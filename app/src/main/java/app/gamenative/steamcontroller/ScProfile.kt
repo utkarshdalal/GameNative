@@ -413,13 +413,16 @@ sealed class GyroMode {
      *  on-device): [speedDeadzone] = rotation speed below which there's no output (kills hand shake); [precisionSpeed]
      *  = below this speed sensitivity scales down proportionally (fine aim); [accel] scales sensitivity UP with speed
      *  (fast flicks turn further); [hvMixer] −1..+1 rebalances horizontal vs vertical (>0 reduces horizontal, <0
-     *  reduces vertical, 0 = 1:1). */
+     *  reduces vertical, 0 = 1:1). [space] = Steam's 3DOF→2D conversion style (which rotation counts as horizontal);
+     *  [rollScale] = `gyro_roll_scale` as a fraction (roll / complementary-axis contribution, Yaw + Roll and Local
+     *  Space); [sampleAngle] = `gyro_mouse_sample_angle_offset` in degrees (Local Space primary-axis tilt). */
     data class Mouse(
         val sensitivity: Float, val gate: GyroGate = GyroGate.EITHER_GRIP,
         val invertX: Boolean = false, val invertY: Boolean = false,
         val activation: GyroActivation = GyroActivation.ENABLE,
         val speedDeadzone: Float = 0f, val precisionSpeed: Float = 0f,
         val accel: GyroAccel = GyroAccel.OFF, val hvMixer: Float = 0f,
+        val space: GyroSpace = GyroSpace.YAW, val rollScale: Float = 1f, val sampleAngle: Float = 0f,
     ) : GyroMode()
     /** Gyro -> virtual XInput stick. Two Steam styles, distinguished by [deflection]:
      *  - **camera** (`gyro_to_joystick_camera`, [deflection]=false): gyro *rate* → stick deflection (fast spin =
@@ -430,13 +433,15 @@ sealed class GyroMode {
      *  Both scaled by [sensitivity], gated by [gate], output to [stick]. [activation] = what the gate button DOES.
      *  Output shaping (Steam camera/deflection settings): [powerCurve] (0.1 aggressive … 1 linear … 4 relaxed) shapes
      *  the stick magnitude; [outputMin]/[outputMax] (0..1) rescale the output range; [lockAtEdges] clamps the combined
-     *  magnitude to [outputMax] (else axes reach it independently → diagonal overshoot).
+     *  magnitude to [outputMax] (else axes reach it independently → diagonal overshoot). [space]/[rollScale]/
+     *  [sampleAngle] = conversion style, as on [Mouse].
      *  (Lean Left/Right roll-axis binds are deferred — need a real bound export for the vdf input name + editor UI.) */
     data class Joystick(
         val stick: Stick = Stick.RIGHT, val sensitivity: Float,
         val gate: GyroGate = GyroGate.EITHER_GRIP, val invertX: Boolean = false, val invertY: Boolean = false,
         val deflection: Boolean = false, val activation: GyroActivation = GyroActivation.ENABLE,
         val powerCurve: Float = 1f, val outputMin: Float = 0f, val outputMax: Float = 1f, val lockAtEdges: Boolean = false,
+        val space: GyroSpace = GyroSpace.YAW, val rollScale: Float = 1f, val sampleAngle: Float = 0f,
     ) : GyroMode()
 }
 

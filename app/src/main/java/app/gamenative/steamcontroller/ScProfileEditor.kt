@@ -431,7 +431,12 @@ data class EditGyro(
     val outputMinPct: Int = 0,
     val outputMaxPct: Int = 100,
     val lockAtEdges: Boolean = false,
+    /** Conversion style (GyroSpace name), roll / complementary contribution (−100..100 %), Local Space axis offset (°). */
+    val space: String = "YAW",
+    val rollScalePct: Int = 100,
+    val sampleAngle: Int = 0,
 ) {
+    private fun spaceEnum() = runCatching { GyroSpace.valueOf(space) }.getOrDefault(GyroSpace.YAW)
     private fun gateEnum() = runCatching { GyroGate.valueOf(gate) }.getOrDefault(GyroGate.EITHER_GRIP)
     private fun activationEnum() = runCatching { GyroActivation.valueOf(activation) }.getOrDefault(GyroActivation.ENABLE)
     private fun accelEnum() = runCatching { GyroAccel.valueOf(accel) }.getOrDefault(GyroAccel.OFF)
@@ -441,6 +446,7 @@ data class EditGyro(
             sensitivity = DEFAULT_GYRO_SENS * sensitivityPct / 100f, gate = gateEnum(), activation = activationEnum(),
             speedDeadzone = speedDeadzone.toFloat(), precisionSpeed = precisionSpeed.toFloat(),
             accel = accelEnum(), hvMixer = hvMixerPct / 100f,
+            space = spaceEnum(), rollScale = rollScalePct / 100f, sampleAngle = sampleAngle.toFloat(),
         )
         GyroEditMode.JOYSTICK -> GyroMode.Joystick(
             stick = runCatching { Stick.valueOf(outputStick) }.getOrDefault(Stick.RIGHT),
@@ -448,6 +454,7 @@ data class EditGyro(
             gate = gateEnum(), deflection = deflection, activation = activationEnum(),
             powerCurve = (powerCurvePct / 100f).coerceIn(0.1f, 4f), outputMin = outputMinPct / 100f,
             outputMax = outputMaxPct / 100f, lockAtEdges = lockAtEdges,
+            space = spaceEnum(), rollScale = rollScalePct / 100f, sampleAngle = sampleAngle.toFloat(),
         )
     }
 
@@ -457,10 +464,12 @@ data class EditGyro(
         const val DEFAULT_GYRO_DEFLECT_SENS = 1f / 60000f // deflection: integrated angle → held position
         fun from(m: GyroMode): EditGyro = when (m) {
             is GyroMode.Joystick -> EditGyro(GyroEditMode.JOYSTICK, sensitivityPct = (m.sensitivity / (if (m.deflection) DEFAULT_GYRO_DEFLECT_SENS else DEFAULT_GYRO_JOY_SENS) * 100f).roundToInt(), gate = m.gate.name, outputStick = m.stick.name, deflection = m.deflection, activation = m.activation.name,
-                powerCurvePct = (m.powerCurve * 100f).roundToInt(), outputMinPct = (m.outputMin * 100f).roundToInt(), outputMaxPct = (m.outputMax * 100f).roundToInt(), lockAtEdges = m.lockAtEdges)
+                powerCurvePct = (m.powerCurve * 100f).roundToInt(), outputMinPct = (m.outputMin * 100f).roundToInt(), outputMaxPct = (m.outputMax * 100f).roundToInt(), lockAtEdges = m.lockAtEdges,
+                space = m.space.name, rollScalePct = (m.rollScale * 100f).roundToInt(), sampleAngle = m.sampleAngle.roundToInt())
             is GyroMode.None -> EditGyro(GyroEditMode.OFF)
             is GyroMode.Mouse -> EditGyro(GyroEditMode.MOUSE, sensitivityPct = (m.sensitivity / DEFAULT_GYRO_SENS * 100f).roundToInt(), gate = m.gate.name, activation = m.activation.name,
-                speedDeadzone = m.speedDeadzone.roundToInt(), precisionSpeed = m.precisionSpeed.roundToInt(), accel = m.accel.name, hvMixerPct = (m.hvMixer * 100f).roundToInt())
+                speedDeadzone = m.speedDeadzone.roundToInt(), precisionSpeed = m.precisionSpeed.roundToInt(), accel = m.accel.name, hvMixerPct = (m.hvMixer * 100f).roundToInt(),
+                space = m.space.name, rollScalePct = (m.rollScale * 100f).roundToInt(), sampleAngle = m.sampleAngle.roundToInt())
         }
     }
 }

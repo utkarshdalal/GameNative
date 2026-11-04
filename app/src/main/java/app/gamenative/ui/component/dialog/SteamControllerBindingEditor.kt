@@ -54,6 +54,7 @@ import app.gamenative.steamcontroller.EditHaptics
 import app.gamenative.steamcontroller.EditMenuSlot
 import app.gamenative.steamcontroller.EditTrigger
 import app.gamenative.steamcontroller.GyroEditMode
+import app.gamenative.steamcontroller.GyroSpace
 import app.gamenative.steamcontroller.OutputKind
 import app.gamenative.steamcontroller.TriggerEditMode
 import app.gamenative.steamcontroller.ScConfigStore
@@ -466,11 +467,14 @@ private fun summarizeTrigger(t: EditTrigger?, click: EditBinding?): String {
 private fun summarizeGyro(g: EditGyro?): String {
     fun g2(s: String) = s.lowercase().replace('_', ' ')
     val act = g2(g?.activation ?: "ENABLE")
+    // Only name the conversion style when it isn't the default Yaw.
+    val style = g?.space?.takeIf { it != GyroSpace.YAW.name }
+        ?.let { s -> ", " + (runCatching { GyroSpace.valueOf(s).label }.getOrDefault(s)) }.orEmpty()
     return when (g?.mode) {
         null -> "Inherit (default)"
         GyroEditMode.OFF -> "Off"
-        GyroEditMode.MOUSE -> "Mouse ($act, ${g2(g.gate)})"
-        GyroEditMode.JOYSTICK -> "Joystick (${g.outputStick.lowercase()}, $act, ${g2(g.gate)})"
+        GyroEditMode.MOUSE -> "Mouse ($act, ${g2(g.gate)}$style)"
+        GyroEditMode.JOYSTICK -> "Joystick (${g.outputStick.lowercase()}, $act, ${g2(g.gate)}$style)"
     }
 }
 
@@ -600,6 +604,9 @@ private fun GyroPickerDialog(current: EditGyro, onDismiss: () -> Unit, onApply: 
     var powerCurve by remember { mutableIntStateOf(current.powerCurvePct) }
     var outMax by remember { mutableIntStateOf(current.outputMaxPct) }
     var lockEdges by remember { mutableStateOf(current.lockAtEdges) }
+    var space by remember { mutableStateOf(current.space) }
+    var rollScale by remember { mutableIntStateOf(current.rollScalePct) }
+    var sampleAngle by remember { mutableIntStateOf(current.sampleAngle) }
     val mode = runCatching { GyroEditMode.valueOf(modeKey) }.getOrNull()
     val nav = remember { ScNavState() }
     // Auto-save: Back (B) / scrim commit the staged config — no Apply/Cancel row (matches the no-Save directive).
@@ -610,6 +617,7 @@ private fun GyroPickerDialog(current: EditGyro, onDismiss: () -> Unit, onApply: 
             accel = accel, hvMixerPct = mixer, speedDeadzone = speedDz, precisionSpeed = precision,
             deflection = deflection, outputStick = outStick, powerCurvePct = powerCurve,
             outputMaxPct = outMax, lockAtEdges = lockEdges,
+            space = space, rollScalePct = rollScale, sampleAngle = sampleAngle,
         ))
     }
 
@@ -682,6 +690,21 @@ private fun GyroPickerDialog(current: EditGyro, onDismiss: () -> Unit, onApply: 
                     AnalogSlider("Speed deadzone", speedDz, 0, 3000, "", nav = nav, navLine = 6) { speedDz = it }
                     Spacer(Modifier.height(8.dp))
                     AnalogSlider("Precision speed", precision, 0, 8000, "", nav = nav, navLine = 7) { precision = it }
+                }
+                // Steam "3DOF to 2D Conversion Style" — which rotation counts as horizontal. Mouse and joystick.
+                if (mode == GyroEditMode.MOUSE || mode == GyroEditMode.JOYSTICK) {
+                    Spacer(Modifier.height(8.dp))
+                    LabeledDropdown("Conversion style", GyroSpace.entries.map { it.name to it.label },
+                        space, nav = nav, navLine = 9) { space = it }
+                    if (space == GyroSpace.LOCAL.name) {
+                        Spacer(Modifier.height(8.dp))
+                        AnalogSlider("Primary axis offset", sampleAngle, -180, 180, "°", nav = nav, navLine = 10) { sampleAngle = it }
+                    }
+                    if (space == GyroSpace.YAW_ROLL.name || space == GyroSpace.LOCAL.name) {
+                        Spacer(Modifier.height(8.dp))
+                        AnalogSlider(if (space == GyroSpace.LOCAL.name) "Complementary axis (roll)" else "Roll contribution",
+                            rollScale, -100, 100, "%", nav = nav, navLine = 11) { rollScale = it }
+                    }
                 }
             }
         },

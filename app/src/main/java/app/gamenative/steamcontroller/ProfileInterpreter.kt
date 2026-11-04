@@ -106,6 +106,7 @@ class ProfileInterpreter(
         const val NAV_CURSOR_TICK_PX = 110f  // detent-tick spacing (px of cursor travel); higher = fewer ticks so the click stands out
         /** Raw gyro rotation-speed reference at which acceleration reaches full [GyroAccel.gain]. Tuned on-device. */
         const val GYRO_ACCEL_REF = 8000f
+        private val ZERO2 = floatArrayOf(0f, 0f)
         /** Held-d-pad menu nav auto-repeat: initial delay, then per-step interval (ms). */
         const val NAV_REPEAT_DELAY_MS = 400L
         const val NAV_REPEAT_INTERVAL_MS = 130L
@@ -136,6 +137,8 @@ class ProfileInterpreter(
     // GyroActivation.TOGGLE state: persistent on/off flipped on each gate press edge.
     private var gyroToggleOn = false
     private var gyroTogglePrevOpen = false
+    // Gravity estimate + laser angle for the 3DOF→2D conversion styles (fed every gyro frame, gated or not).
+    private val gyroSpace = GyroSpaceTracker()
 
     // ---- timed scheduler (per-binding delays + macro playback) ----
     // A queue of press/release ops due at an absolute clock time. Drained each frame. Keys/mouse go straight to the
@@ -1207,15 +1210,26 @@ class ProfileInterpreter(
         return if (v < 0) -out else out
     }
 
+    /** Per-sample conversion bookkeeping: real dt from the IMU clock, and the gravity estimate for the styles that
+     *  need it (kept fresh while the gyro is gated off so it's ready the moment aiming starts). */
+    private fun gyroFrame(space: GyroSpace, s: TritonState): Float {
+        val dt = gyroSpace.dt(s)
+        if (space.needsGravity) gyroSpace.update(s, dt)
+        return dt
+    }
+
     private fun applyGyro(mode: GyroMode, s: TritonState) {
         when (mode) {
             is GyroMode.Mouse -> {
+                val dt = gyroFrame(mode.space, s)
                 if (gyroActive(mode.gate, mode.activation, s)) {
                     // Natural default: yaw-right → aim-right, pitch-up → aim-up (negate the raw sign, which felt
                     // backwards on device). invertX/invertY flip each axis back.
                     val sx = if (mode.invertX) 1f else -1f
                     val sy = if (mode.invertY) 1f else -1f
-                    val gz = s.gyroZ.toFloat(); val gx = s.gyroX.toFloat()
+                    // Conversion style picks which rotation is "horizontal" (YAW = raw Z / raw X, the old behavior).
+                    val hv = gyroSpace.convert(s, mode.space, mode.rollScale, mode.sampleAngle, dt)
+                    val gz = hv[0]; val gx = hv[1]
                     val speed = hypot(gx, gz)                                   // rotation speed (raw units)
                     if (mode.speedDeadzone <= 0f || speed >= mode.speedDeadzone) { // below speed deadzone → no output
                         var sens = mode.sensitivity
@@ -1230,29 +1244,32 @@ class ProfileInterpreter(
                         val dy = (sy * gx * sens * vScale).toInt()
                         if (dx != 0 || dy != 0) sink.mouseMove(dx, dy)
                     }
-                }
+                } else gyroSpace.resetLaser()
             }
             is GyroMode.Joystick -> {
                 // ADDED on top of any physical stick when gated open (so gyro layers onto stick-look rather than
                 // fighting it); no-op when gated closed. Camera = rate→deflection (returns to center at rest);
                 // deflection = integrated angle→held position (stays put until you rotate back).
+                val dt = gyroFrame(mode.space, s)
                 val open = gyroActive(mode.gate, mode.activation, s)
+                if (!open) gyroSpace.resetLaser()
                 val sx = if (mode.invertX) 1f else -1f
                 val sy = if (mode.invertY) 1f else -1f
+                val hv = if (open) gyroSpace.convert(s, mode.space, mode.rollScale, mode.sampleAngle, dt) else ZERO2
                 val x: Float; val y: Float
                 if (mode.deflection) {
                     // Integrate rate while gated; reset the accumulated angle to center when released (ratchet, so
                     // gyro drift can't accumulate). ponytail: raw-count integration, no dt — sensitivity is the
                     // per-game feel knob (matches camera's frame-rate model); switch to dt if frame rate drifts.
                     if (open) {
-                        gyroDefX = (gyroDefX + sx * s.gyroZ * mode.sensitivity).coerceIn(-1f, 1f)
-                        gyroDefY = (gyroDefY + sy * s.gyroX * mode.sensitivity).coerceIn(-1f, 1f)
+                        gyroDefX = (gyroDefX + sx * hv[0] * mode.sensitivity).coerceIn(-1f, 1f)
+                        gyroDefY = (gyroDefY + sy * hv[1] * mode.sensitivity).coerceIn(-1f, 1f)
                     } else { gyroDefX = 0f; gyroDefY = 0f }
                     x = gyroDefX; y = gyroDefY
                 } else {
                     if (!open) return
-                    x = (sx * s.gyroZ * mode.sensitivity).coerceIn(-1f, 1f)
-                    y = (sy * s.gyroX * mode.sensitivity).coerceIn(-1f, 1f)
+                    x = (sx * hv[0] * mode.sensitivity).coerceIn(-1f, 1f)
+                    y = (sy * hv[1] * mode.sensitivity).coerceIn(-1f, 1f)
                 }
                 // Output shaping: power curve + output range per axis, then optional lock-at-edges magnitude clamp.
                 var ox = shapeJoy(x, mode); var oy = shapeJoy(y, mode)

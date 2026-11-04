@@ -7,6 +7,7 @@ import app.gamenative.steamcontroller.GyroAccel
 import app.gamenative.steamcontroller.GyroActivation
 import app.gamenative.steamcontroller.GyroGate
 import app.gamenative.steamcontroller.GyroMode
+import app.gamenative.steamcontroller.GyroSpace
 import app.gamenative.steamcontroller.LayerOpType
 import app.gamenative.steamcontroller.MacroCommand
 import app.gamenative.steamcontroller.MenuSlot
@@ -758,6 +759,9 @@ object SteamControllerProfileImporter {
         // Confirmed vdf modes: gyro_to_mouse, gyro_to_joystick(_camera)/_deflection.
         val gate = gyroGate(s)
         val activation = readGyroActivation(s)
+        val space = GyroSpace.fromVdf(s?.getString("gyro_to_2d_conversion_style")?.toIntOrNull())
+        val rollScale = readGyroRollScale(s)
+        val sampleAngle = (s?.getString("gyro_mouse_sample_angle_offset")?.toFloatOrNull() ?: 0f).coerceIn(-180f, 180f)
         return when (val mode = group.getString("mode")?.lowercase().orEmpty()) {
             "gyro_to_mouse", "mouse", "absolute_mouse", "mouse_region" ->
                 GyroMode.Mouse(
@@ -765,6 +769,7 @@ object SteamControllerProfileImporter {
                     speedDeadzone = s?.getString("gyro_speed_deadzone")?.toFloatOrNull() ?: 0f,   // raw units
                     precisionSpeed = s?.getString("gyro_precision_speed")?.toFloatOrNull() ?: 0f,  // raw units
                     accel = readGyroAccel(s), hvMixer = readGyroMixer(s),
+                    space = space, rollScale = rollScale, sampleAngle = sampleAngle,
                 )
             "gyro_to_joystick", "gyro_to_joystick_camera", "gyro_to_joystick_deflection" -> {
                 // Deflection integrates gyro angle each frame (held position), so its base scale is ~10× smaller than
@@ -777,6 +782,7 @@ object SteamControllerProfileImporter {
                     stick = readOutputStick(s, if (deflection) Stick.LEFT else Stick.RIGHT), // Steam UI defaults: Deflection = Left, Camera = Right
                     sensitivity = (if (deflection) 1.0f / 60000f else 1.0f / 6000f) * readSensScale(s),
                     gate = gate, deflection = deflection, activation = activation, powerCurve = powerCurve,
+                    space = space, rollScale = rollScale, sampleAngle = sampleAngle,
                 )
             }
             "", "disabled" -> GyroMode.None
@@ -811,6 +817,11 @@ object SteamControllerProfileImporter {
         val ratio = (s?.getString("gyro_vertical_horizontal_ratio")?.toFloatOrNull() ?: 100f) / 100f
         return if (ratio >= 1f) (1f - 1f / ratio) else -(1f - ratio)
     }
+
+    /** Steam `gyro_roll_scale` (Roll Axis Contribution / Complementary Axis Contribution, −100..100 % in the UI) as a
+     *  fraction. Absent = 100 %. */
+    private fun readGyroRollScale(s: VdfObject?): Float =
+        ((s?.getString("gyro_roll_scale")?.toFloatOrNull() ?: 100f) / 100f).coerceIn(-1f, 1f)
 
     /** Gyro Enable/Suppress/Toggle mode. CONFIRMED from labeled Steam exports (testGyroEnable/Suppress/Toggle, controlled
      *  same-group diff 2026-07-07): the mode is `gyro_button_invert` — **absent = Enable, "0" = Suppress, "2" = Toggle**
