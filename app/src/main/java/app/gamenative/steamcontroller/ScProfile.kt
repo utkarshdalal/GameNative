@@ -415,7 +415,10 @@ sealed class GyroMode {
      *  (fast flicks turn further); [hvMixer] −1..+1 rebalances horizontal vs vertical (>0 reduces horizontal, <0
      *  reduces vertical, 0 = 1:1). [space] = Steam's 3DOF→2D conversion style (which rotation counts as horizontal);
      *  [rollScale] = `gyro_roll_scale` as a fraction (roll / complementary-axis contribution, Yaw + Roll and Local
-     *  Space); [sampleAngle] = `gyro_mouse_sample_angle_offset` in degrees (Local Space primary-axis tilt). */
+     *  Space); [sampleAngle] = `gyro_mouse_sample_angle_offset` in degrees (Local Space primary-axis tilt).
+     *  [dotsPer360] > 0 switches to Steam's natural-angle model: pixels = degrees turned × [degreeSens] ×
+     *  [dotsPer360] / 360 (Steam "Gyro Angles to Mouse Pixels" + "Gyro ° Sensitivity"), and [sensitivity] is
+     *  ignored. 0 = the legacy per-report raw [sensitivity] (configs authored before this existed). */
     data class Mouse(
         val sensitivity: Float, val gate: GyroGate = GyroGate.EITHER_GRIP,
         val invertX: Boolean = false, val invertY: Boolean = false,
@@ -423,6 +426,7 @@ sealed class GyroMode {
         val speedDeadzone: Float = 0f, val precisionSpeed: Float = 0f,
         val accel: GyroAccel = GyroAccel.OFF, val hvMixer: Float = 0f,
         val space: GyroSpace = GyroSpace.YAW, val rollScale: Float = 1f, val sampleAngle: Float = 0f,
+        val dotsPer360: Float = 0f, val degreeSens: Float = 2.5f,
     ) : GyroMode()
     /** Gyro -> virtual XInput stick. Two Steam styles, distinguished by [deflection]:
      *  - **camera** (`gyro_to_joystick_camera`, [deflection]=false): gyro *rate* → stick deflection (fast spin =

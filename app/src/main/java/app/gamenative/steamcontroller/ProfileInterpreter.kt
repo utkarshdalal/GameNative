@@ -139,6 +139,9 @@ class ProfileInterpreter(
     private var gyroTogglePrevOpen = false
     // Gravity estimate + laser angle for the 3DOF→2D conversion styles (fed every gyro frame, gated or not).
     private val gyroSpace = GyroSpaceTracker()
+    // Sub-pixel carry for the Dots-per-360 gyro mouse.
+    private var gyroRemX = 0f
+    private var gyroRemY = 0f
 
     // ---- timed scheduler (per-binding delays + macro playback) ----
     // A queue of press/release ops due at an absolute clock time. Drained each frame. Keys/mouse go straight to the
@@ -1232,7 +1235,11 @@ class ProfileInterpreter(
                     val gz = hv[0]; val gx = hv[1]
                     val speed = hypot(gx, gz)                                   // rotation speed (raw units)
                     if (mode.speedDeadzone <= 0f || speed >= mode.speedDeadzone) { // below speed deadzone → no output
-                        var sens = mode.sensitivity
+                        // Base gain: Steam's natural-angle model (degrees turned × Degree Sensitivity × Dots per
+                        // 360° / 360 = pixels) when calibrated, else the legacy per-report raw sensitivity.
+                        var sens = if (mode.dotsPer360 > 0f) {
+                            GyroSpaceTracker.RAW_TO_DPS * dt * mode.degreeSens * mode.dotsPer360 / 360f
+                        } else mode.sensitivity
                         // Precision: below precisionSpeed, scale sensitivity down proportionally (fine aim).
                         if (mode.precisionSpeed > 0f && speed < mode.precisionSpeed) sens *= speed / mode.precisionSpeed
                         // Acceleration: scale sensitivity UP with speed (fast flicks turn further).
@@ -1240,9 +1247,18 @@ class ProfileInterpreter(
                         // H/V mixer: >0 reduces horizontal, <0 reduces vertical (0 = 1:1).
                         val hScale = if (mode.hvMixer > 0f) 1f - mode.hvMixer else 1f
                         val vScale = if (mode.hvMixer < 0f) 1f + mode.hvMixer else 1f
-                        val dx = (sx * gz * sens * hScale).toInt()
-                        val dy = (sy * gx * sens * vScale).toInt()
-                        if (dx != 0 || dy != 0) sink.mouseMove(dx, dy)
+                        if (mode.dotsPer360 > 0f) {
+                            // Carry the sub-pixel remainder so slow aim isn't truncated away.
+                            gyroRemX += sx * gz * sens * hScale
+                            gyroRemY += sy * gx * sens * vScale
+                            val dx = gyroRemX.toInt(); val dy = gyroRemY.toInt()
+                            gyroRemX -= dx; gyroRemY -= dy
+                            if (dx != 0 || dy != 0) sink.mouseMove(dx, dy)
+                        } else {
+                            val dx = (sx * gz * sens * hScale).toInt()
+                            val dy = (sy * gx * sens * vScale).toInt()
+                            if (dx != 0 || dy != 0) sink.mouseMove(dx, dy)
+                        }
                     }
                 } else gyroSpace.resetLaser()
             }

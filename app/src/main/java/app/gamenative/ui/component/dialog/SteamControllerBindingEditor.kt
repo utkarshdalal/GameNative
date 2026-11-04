@@ -607,6 +607,8 @@ private fun GyroPickerDialog(current: EditGyro, onDismiss: () -> Unit, onApply: 
     var space by remember { mutableStateOf(current.space) }
     var rollScale by remember { mutableIntStateOf(current.rollScalePct) }
     var sampleAngle by remember { mutableIntStateOf(current.sampleAngle) }
+    var dots by remember { mutableIntStateOf(current.dotsPer360) }
+    var degreeSens by remember { mutableIntStateOf(current.degreeSensPct) }
     val mode = runCatching { GyroEditMode.valueOf(modeKey) }.getOrNull()
     val nav = remember { ScNavState() }
     // Auto-save: Back (B) / scrim commit the staged config — no Apply/Cancel row (matches the no-Save directive).
@@ -618,6 +620,7 @@ private fun GyroPickerDialog(current: EditGyro, onDismiss: () -> Unit, onApply: 
             deflection = deflection, outputStick = outStick, powerCurvePct = powerCurve,
             outputMaxPct = outMax, lockAtEdges = lockEdges,
             space = space, rollScalePct = rollScale, sampleAngle = sampleAngle,
+            dotsPer360 = dots, degreeSensPct = degreeSens,
         ))
     }
 
@@ -633,7 +636,10 @@ private fun GyroPickerDialog(current: EditGyro, onDismiss: () -> Unit, onApply: 
                 // Sensitivity + gate + activation apply to BOTH mouse and joystick gyro.
                 if (mode == GyroEditMode.MOUSE || mode == GyroEditMode.JOYSTICK) {
                     Spacer(Modifier.height(8.dp))
-                    AnalogSlider("Sensitivity", sens, 25, 400, "%", nav = nav, navLine = 1) { sens = it }
+                    // A calibrated gyro mouse (Dots per 360° > 0) takes its speed from the two calibration sliders.
+                    if (mode == GyroEditMode.JOYSTICK || dots == 0) {
+                        AnalogSlider("Sensitivity", sens, 25, 400, "%", nav = nav, navLine = 1) { sens = it }
+                    }
                     Spacer(Modifier.height(8.dp))
                     // "Gyro Enable/Suppress/Toggle" — what the gate button DOES.
                     LabeledDropdown(
@@ -690,20 +696,27 @@ private fun GyroPickerDialog(current: EditGyro, onDismiss: () -> Unit, onApply: 
                     AnalogSlider("Speed deadzone", speedDz, 0, 3000, "", nav = nav, navLine = 6) { speedDz = it }
                     Spacer(Modifier.height(8.dp))
                     AnalogSlider("Precision speed", precision, 0, 8000, "", nav = nav, navLine = 7) { precision = it }
+                    // Steam's angle calibration: pixels = degrees turned × degree sensitivity × dots per 360° / 360.
+                    Spacer(Modifier.height(8.dp))
+                    AnalogSlider("Dots per 360° (0 = off)", dots, 0, 32000, "", nav = nav, navLine = 8) { dots = it }
+                    if (dots > 0) {
+                        Spacer(Modifier.height(8.dp))
+                        AnalogSlider("Degree sensitivity ×100", degreeSens, 0, 3000, "", nav = nav, navLine = 9) { degreeSens = it }
+                    }
                 }
                 // Steam "3DOF to 2D Conversion Style" — which rotation counts as horizontal. Mouse and joystick.
                 if (mode == GyroEditMode.MOUSE || mode == GyroEditMode.JOYSTICK) {
                     Spacer(Modifier.height(8.dp))
                     LabeledDropdown("Conversion style", GyroSpace.entries.map { it.name to it.label },
-                        space, nav = nav, navLine = 9) { space = it }
+                        space, nav = nav, navLine = 20) { space = it }
                     if (space == GyroSpace.LOCAL.name) {
                         Spacer(Modifier.height(8.dp))
-                        AnalogSlider("Primary axis offset", sampleAngle, -180, 180, "°", nav = nav, navLine = 10) { sampleAngle = it }
+                        AnalogSlider("Primary axis offset", sampleAngle, -180, 180, "°", nav = nav, navLine = 21) { sampleAngle = it }
                     }
                     if (space == GyroSpace.YAW_ROLL.name || space == GyroSpace.LOCAL.name) {
                         Spacer(Modifier.height(8.dp))
                         AnalogSlider(if (space == GyroSpace.LOCAL.name) "Complementary axis (roll)" else "Roll contribution",
-                            rollScale, -100, 100, "%", nav = nav, navLine = 11) { rollScale = it }
+                            rollScale, -100, 100, "%", nav = nav, navLine = 22) { rollScale = it }
                     }
                 }
             }

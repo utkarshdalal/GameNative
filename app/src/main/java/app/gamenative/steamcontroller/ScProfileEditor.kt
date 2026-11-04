@@ -435,6 +435,9 @@ data class EditGyro(
     val space: String = "YAW",
     val rollScalePct: Int = 100,
     val sampleAngle: Int = 0,
+    /** MOUSE angle calibration: Dots per 360° (0 = off, use [sensitivityPct]) and Degree Sensitivity ×100. */
+    val dotsPer360: Int = 0,
+    val degreeSensPct: Int = 250,
 ) {
     private fun spaceEnum() = runCatching { GyroSpace.valueOf(space) }.getOrDefault(GyroSpace.YAW)
     private fun gateEnum() = runCatching { GyroGate.valueOf(gate) }.getOrDefault(GyroGate.EITHER_GRIP)
@@ -447,6 +450,7 @@ data class EditGyro(
             speedDeadzone = speedDeadzone.toFloat(), precisionSpeed = precisionSpeed.toFloat(),
             accel = accelEnum(), hvMixer = hvMixerPct / 100f,
             space = spaceEnum(), rollScale = rollScalePct / 100f, sampleAngle = sampleAngle.toFloat(),
+            dotsPer360 = dotsPer360.toFloat(), degreeSens = degreeSensPct / 100f,
         )
         GyroEditMode.JOYSTICK -> GyroMode.Joystick(
             stick = runCatching { Stick.valueOf(outputStick) }.getOrDefault(Stick.RIGHT),
@@ -469,7 +473,8 @@ data class EditGyro(
             is GyroMode.None -> EditGyro(GyroEditMode.OFF)
             is GyroMode.Mouse -> EditGyro(GyroEditMode.MOUSE, sensitivityPct = (m.sensitivity / DEFAULT_GYRO_SENS * 100f).roundToInt(), gate = m.gate.name, activation = m.activation.name,
                 speedDeadzone = m.speedDeadzone.roundToInt(), precisionSpeed = m.precisionSpeed.roundToInt(), accel = m.accel.name, hvMixerPct = (m.hvMixer * 100f).roundToInt(),
-                space = m.space.name, rollScalePct = (m.rollScale * 100f).roundToInt(), sampleAngle = m.sampleAngle.roundToInt())
+                space = m.space.name, rollScalePct = (m.rollScale * 100f).roundToInt(), sampleAngle = m.sampleAngle.roundToInt(),
+                dotsPer360 = m.dotsPer360.roundToInt(), degreeSensPct = (m.degreeSens * 100f).roundToInt())
         }
     }
 }

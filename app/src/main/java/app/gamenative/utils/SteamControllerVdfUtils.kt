@@ -8,6 +8,7 @@ import app.gamenative.steamcontroller.GyroActivation
 import app.gamenative.steamcontroller.GyroGate
 import app.gamenative.steamcontroller.GyroMode
 import app.gamenative.steamcontroller.GyroSpace
+import app.gamenative.steamcontroller.GyroSpaceTracker
 import app.gamenative.steamcontroller.LayerOpType
 import app.gamenative.steamcontroller.MacroCommand
 import app.gamenative.steamcontroller.MenuSlot
@@ -766,10 +767,16 @@ object SteamControllerProfileImporter {
             "gyro_to_mouse", "mouse", "absolute_mouse", "mouse_region" ->
                 GyroMode.Mouse(
                     (1.0f / 900f) * readSensScale(s), gate, activation = activation,
-                    speedDeadzone = s?.getString("gyro_speed_deadzone")?.toFloatOrNull() ?: 0f,   // raw units
-                    precisionSpeed = s?.getString("gyro_precision_speed")?.toFloatOrNull() ?: 0f,  // raw units
+                    speedDeadzone = readGyroSpeed(s, "gyro_speed_deadzone"),
+                    precisionSpeed = readGyroSpeed(s, "gyro_precision_speed"),
                     accel = readGyroAccel(s), hvMixer = readGyroMixer(s),
                     space = space, rollScale = rollScale, sampleAngle = sampleAngle,
+                    // Steam's gyro mouse is always angle-calibrated. Dots per 360° is the setting it shares with Flick
+                    // Stick (`flickstick_rotation_sensitivity`, same key in steamui's GyroAnglesToPixels and
+                    // SensitivityFlickStick); Degree Sensitivity is `gyro_natural_sensitivity` ×100.
+                    dotsPer360 = (s?.getString("flickstick_rotation_sensitivity")?.toFloatOrNull() ?: DEFAULT_DOTS_PER_360)
+                        .coerceIn(1f, 32000f),
+                    degreeSens = ((s?.getString("gyro_natural_sensitivity")?.toFloatOrNull() ?: 250f) / 100f).coerceIn(0f, 30f),
                 )
             "gyro_to_joystick", "gyro_to_joystick_camera", "gyro_to_joystick_deflection" -> {
                 // Deflection integrates gyro angle each frame (held position), so its base scale is ~10× smaller than
@@ -817,6 +824,14 @@ object SteamControllerProfileImporter {
         val ratio = (s?.getString("gyro_vertical_horizontal_ratio")?.toFloatOrNull() ?: 100f) / 100f
         return if (ratio >= 1f) (1f - 1f / ratio) else -(1f - ratio)
     }
+
+    /** Steam's UI default for "Gyro Angles to Mouse Pixels (Dots per 360°)" (docs/STEAM-BEHAVIOR-DEFINITIONS.md). */
+    private const val DEFAULT_DOTS_PER_360 = 6500f
+
+    /** A Steam gyro speed setting (°/s ×100: Speed Deadzone 0–1 °/s, Precision Speed 0–15 °/s, and a capture's
+     *  `gyro_precision_speed "1500"` is that 15 °/s max) → raw gyro units (2000 °/s full scale). */
+    private fun readGyroSpeed(s: VdfObject?, key: String): Float =
+        (s?.getString(key)?.toFloatOrNull() ?: 0f) / 100f / GyroSpaceTracker.RAW_TO_DPS
 
     /** Steam `gyro_roll_scale` (Roll Axis Contribution / Complementary Axis Contribution, −100..100 % in the UI) as a
      *  fraction. Absent = 100 %. */

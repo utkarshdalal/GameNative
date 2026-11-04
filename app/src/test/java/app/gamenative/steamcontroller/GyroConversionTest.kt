@@ -182,4 +182,53 @@ class GyroConversionTest {
         val j = GyroMode.Joystick(Stick.RIGHT, sensitivity = EditGyro.DEFAULT_GYRO_JOY_SENS, space = GyroSpace.PLAYER)
         assertEquals(GyroSpace.PLAYER, (EditGyro.from(j).toRuntime() as GyroMode.Joystick).space)
     }
+
+    @Test
+    fun `dots per 360 turns degrees into pixels with sub-pixel carry`() {
+        // 6500 dots, 1x degree sensitivity: a 360 degree yaw must produce 6500 px no matter how it's sliced.
+        val sink = RecordingSink()
+        val mode = GyroMode.Mouse(sensitivity = 0f, gate = GyroGate.ALWAYS, dotsPer360 = 6500f, degreeSens = 1f)
+        val interp = ProfileInterpreter(sink, ScProfile(gyro = mode), haptics = null)
+        // Turn right at ~90 deg/s (raw 1475) for 4 s in 4 ms IMU steps. Every step is ~5.3 px, so without the
+        // sub-pixel carry this would lose ~0.3 px per step (~300 px total). The first sample has no previous
+        // timestamp and uses the fallback dt.
+        var ts = 4000
+        repeat(1000) {
+            interp.apply(TritonState().apply { gyroZ = -1475; imuTimestamp = ts })
+            ts += 4000
+        }
+        val degrees = 1475 * GyroSpaceTracker.RAW_TO_DPS * (999 * 0.004f + GyroSpaceTracker.DEFAULT_DT)
+        assertEquals(degrees * 6500.0 / 360.0, sink.mouseDx.toDouble(), 1.0)
+        // Degree sensitivity scales it linearly.
+        val sink2 = RecordingSink()
+        val i2 = ProfileInterpreter(sink2, ScProfile(gyro = mode.copy(degreeSens = 2f)), haptics = null)
+        ts = 4000
+        repeat(1000) { i2.apply(TritonState().apply { gyroZ = -1475; imuTimestamp = ts }); ts += 4000 }
+        assertEquals(2.0 * sink.mouseDx, sink2.mouseDx.toDouble(), 2.0)
+    }
+
+    @Test
+    fun `importer uses Steam's angle calibration for gyro mouse`() {
+        val vdf = """
+            "controller_mappings" { "version" "3" "controller_type" "controller_triton"
+            "group" { "id" "0" "mode" "gyro_to_mouse" "inputs" {} "settings" { "flickstick_rotation_sensitivity" "6634"
+              "gyro_natural_sensitivity" "248" "gyro_speed_deadzone" "100" "gyro_precision_speed" "1500" } }
+            "preset" { "id" "0" "name" "Default" "group_source_bindings" { "0" "gyro active" } } }
+        """.trimIndent()
+        val m = SteamControllerProfileImporter.importConfig(vdf).defaultProfile().gyro as GyroMode.Mouse
+        assertEquals(6634f, m.dotsPer360, 1e-3f)
+        assertEquals(2.48f, m.degreeSens, 1e-4f)
+        // 1 deg/s and 15 deg/s in raw units (2000 deg/s full scale).
+        assertEquals(16.384f, m.speedDeadzone, 1e-2f)
+        assertEquals(245.76f, m.precisionSpeed, 1e-2f)
+        // Absent = Steam's defaults (6500 dots, 2.5x).
+        val bare = vdf.replace(Regex("\"settings\" \\{[^}]*\\}"), "")
+        val d = SteamControllerProfileImporter.importConfig(bare).defaultProfile().gyro as GyroMode.Mouse
+        assertEquals(6500f, d.dotsPer360, 1e-3f)
+        assertEquals(2.5f, d.degreeSens, 1e-4f)
+        // The editor keeps the calibration.
+        val back = EditGyro.from(m).toRuntime() as GyroMode.Mouse
+        assertEquals(6634f, back.dotsPer360, 1e-3f)
+        assertEquals(2.48f, back.degreeSens, 1e-4f)
+    }
 }
