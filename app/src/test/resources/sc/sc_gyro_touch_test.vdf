@@ -52,7 +52,7 @@
 		{
 			"sensitivity"		"100"
 			"gyro_ratchet_button_mask"		"211106234105856"
-			"gyro_ratchet_button_requireany_or_all"		"1"
+			"gyro_ratchet_button_requireany_or_all"		"0"
 		}
 	}
 	"group"

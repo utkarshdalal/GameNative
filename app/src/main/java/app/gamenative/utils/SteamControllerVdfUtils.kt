@@ -758,7 +758,7 @@ object SteamControllerProfileImporter {
     private fun importGyro(group: VdfObject): GyroMode {
         val s = group.getObject("settings")
         // Confirmed vdf modes: gyro_to_mouse, gyro_to_joystick(_camera)/_deflection.
-        val gate = gyroGate(s)
+        val (gate, gateChord, gateAll) = gyroGate(s)
         val activation = readGyroActivation(s)
         val space = GyroSpace.fromVdf(s?.getString("gyro_to_2d_conversion_style")?.toIntOrNull())
         val rollScale = readGyroRollScale(s)
@@ -771,6 +771,7 @@ object SteamControllerProfileImporter {
                     precisionSpeed = readGyroSpeed(s, "gyro_precision_speed"),
                     accel = readGyroAccel(s), hvMixer = readGyroMixer(s),
                     space = space, rollScale = rollScale, sampleAngle = sampleAngle,
+                    gateChord = gateChord, gateAll = gateAll,
                     // Steam's gyro mouse is always angle-calibrated. Dots per 360° is the setting it shares with Flick
                     // Stick (`flickstick_rotation_sensitivity`, same key in steamui's GyroAnglesToPixels and
                     // SensitivityFlickStick); Degree Sensitivity is `gyro_natural_sensitivity` ×100.
@@ -790,6 +791,7 @@ object SteamControllerProfileImporter {
                     sensitivity = (if (deflection) 1.0f / 60000f else 1.0f / 6000f) * readSensScale(s),
                     gate = gate, deflection = deflection, activation = activation, powerCurve = powerCurve,
                     space = space, rollScale = rollScale, sampleAngle = sampleAngle,
+                    gateChord = gateChord, gateAll = gateAll,
                 )
             }
             "", "disabled" -> GyroMode.None
@@ -797,16 +799,49 @@ object SteamControllerProfileImporter {
         }
     }
 
-    /** The four thumb-surface touch bits in Steam's `gyro_ratchet_button_mask` (from a real 4-touch export 2026-07-06:
-     *  bits 19,20,46,47 = L/R pad + L/R stick touch, collectively). Which individual bit is which surface isn't yet
-     *  pinned (needs single-surface captures), so a touch-covering mask maps to the "any touch" gate. */
-    private val GYRO_TOUCH_MASK = (1L shl 19) or (1L shl 20) or (1L shl 46) or (1L shl 47) // = 211106234105856
+    /** Steam's button bit → our [TritonProtocol] bit, for `gyro_ratchet_button_mask`. GUESS, marked: the mask looks
+     *  like the Steam Deck 64-bit button word (`ulButtonsL | ulButtonsH << 32`, `SteamDeckButtons` in vendor/SDL
+     *  `SDL_hidapi_steamdeck.c`), matched here by name to SDL's Triton bits. Evidence: the captured 4-touch mask
+     *  {19,20,46,47} is exactly Deck's touchpad + stick-touch bits, a single-input Triton export put the left grip on
+     *  44 (docs/STEAM-VDF-ADVANCED-SCHEMA.md), and Steam's "all buttons" chord (270483205382143 = 0xF600C75FDFFF)
+     *  leaves out 13 (Steam) and 50 (QAM). Not captured: which touch bit is which surface (Deck naming), 45 = right
+     *  grip (pair of 44), every face/dpad/paddle bit. Bits 24, 25, 30, 31 sit in the "all" chord with no Deck name and
+     *  are dropped. One labeled single-button export per input would pin the table. */
+    private val STEAM_GATE_BITS = mapOf(
+        0 to TritonProtocol.BTN_RTRIG_CLICK, 1 to TritonProtocol.BTN_LTRIG_CLICK,
+        2 to TritonProtocol.BTN_RBUMPER, 3 to TritonProtocol.BTN_LBUMPER,
+        4 to TritonProtocol.BTN_Y, 5 to TritonProtocol.BTN_B, 6 to TritonProtocol.BTN_X, 7 to TritonProtocol.BTN_A,
+        8 to TritonProtocol.BTN_DPAD_UP, 9 to TritonProtocol.BTN_DPAD_RIGHT,
+        10 to TritonProtocol.BTN_DPAD_LEFT, 11 to TritonProtocol.BTN_DPAD_DOWN,
+        12 to TritonProtocol.BTN_VIEW, 13 to TritonProtocol.BTN_STEAM, 14 to TritonProtocol.BTN_MENU,
+        15 to TritonProtocol.BTN_L5, 16 to TritonProtocol.BTN_R5,
+        17 to TritonProtocol.BTN_LPAD_CLICK, 18 to TritonProtocol.BTN_RPAD_CLICK,
+        19 to TritonProtocol.BTN_LPAD_TOUCH, 20 to TritonProtocol.BTN_RPAD_TOUCH,
+        22 to TritonProtocol.BTN_L3, 26 to TritonProtocol.BTN_R3,
+        41 to TritonProtocol.BTN_L4, 42 to TritonProtocol.BTN_R4,
+        44 to TritonProtocol.BTN_LGRIP, 45 to TritonProtocol.BTN_RGRIP,
+        46 to TritonProtocol.BTN_LSTICK_TOUCH, 47 to TritonProtocol.BTN_RSTICK_TOUCH,
+        50 to TritonProtocol.BTN_QAM,
+    )
 
-    /** Resolve a gyro group's activation gate. `gyro_ratchet_button_mask` covering any touch surface → touch-to-aim;
-     *  otherwise Steam's common grip default. (Grip/button bit positions in the mask aren't captured yet.) */
-    private fun gyroGate(s: VdfObject?): GyroGate {
-        val mask = s?.getString("gyro_ratchet_button_mask")?.toLongOrNull() ?: 0L
-        return if (mask != 0L && (mask and GYRO_TOUCH_MASK) != 0L) GyroGate.ANY_TOUCH else GyroGate.EITHER_GRIP
+    /** Steam `gyro_ratchet_button_mask` → our button mask (unknown bits dropped). */
+    internal fun steamGateMask(steamMask: Long): Int =
+        STEAM_GATE_BITS.entries.fold(0) { acc, (bit, ours) -> if (steamMask and (1L shl bit) != 0L) acc or ours else acc }
+
+    /** Resolve a gyro group's activation gate: `gyro_ratchet_button_mask` (the chord) +
+     *  `gyro_ratchet_button_requireany_or_all` (1 = all, 0/absent = any). A chord matching a preset maps to it, else
+     *  [GyroGate.CHORD]. No mask (or nothing we can map) keeps the old grip default. ponytail: Steam's own reading of
+     *  "no mask" is "always on"; the grip default predates the chord decode and is kept so existing imports don't change. */
+    private fun gyroGate(s: VdfObject?): Triple<GyroGate, Int, Boolean> {
+        val steamMask = s?.getString("gyro_ratchet_button_mask")?.toLongOrNull() ?: 0L
+        val mask = steamGateMask(steamMask)
+        if (mask == 0) {
+            if (steamMask != 0L) Timber.tag(TAG).d("gyro gate mask $steamMask has no known buttons -> grip default")
+            return Triple(GyroGate.EITHER_GRIP, 0, false)
+        }
+        val all = s?.getString("gyro_ratchet_button_requireany_or_all") == "1"
+        val gate = GyroGate.of(mask, all)
+        return if (gate == GyroGate.CHORD) Triple(gate, mask, all) else Triple(gate, 0, false)
     }
 
     /** Steam Acceleration (`acceleration` 0..3 = Off/Linear/Relaxed/Aggressive; UI order). ponytail: order inferred

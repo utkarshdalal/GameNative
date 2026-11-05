@@ -1160,41 +1160,16 @@ class ProfileInterpreter(
         }
     }
 
-    private fun gyroGateOpen(gate: GyroGate, s: TritonState): Boolean = when (gate) {
-        GyroGate.ALWAYS -> true
-        GyroGate.LEFT_GRIP -> s.has(TritonProtocol.BTN_LGRIP)
-        GyroGate.RIGHT_GRIP -> s.has(TritonProtocol.BTN_RGRIP)
-        GyroGate.EITHER_GRIP -> s.has(TritonProtocol.BTN_LGRIP) || s.has(TritonProtocol.BTN_RGRIP)
-        GyroGate.LEFT_PAD_TOUCH -> s.has(TritonProtocol.BTN_LPAD_TOUCH)
-        GyroGate.RIGHT_PAD_TOUCH -> s.has(TritonProtocol.BTN_RPAD_TOUCH)
-        GyroGate.LEFT_STICK_TOUCH -> s.has(TritonProtocol.BTN_LSTICK_TOUCH)
-        GyroGate.RIGHT_STICK_TOUCH -> s.has(TritonProtocol.BTN_RSTICK_TOUCH)
-        GyroGate.ANY_TOUCH -> s.has(TritonProtocol.BTN_LPAD_TOUCH) || s.has(TritonProtocol.BTN_RPAD_TOUCH) ||
-            s.has(TritonProtocol.BTN_LSTICK_TOUCH) || s.has(TritonProtocol.BTN_RSTICK_TOUCH)
-        GyroGate.ALL_TOUCH -> s.has(TritonProtocol.BTN_LPAD_TOUCH) && s.has(TritonProtocol.BTN_RPAD_TOUCH) &&
-            s.has(TritonProtocol.BTN_LSTICK_TOUCH) && s.has(TritonProtocol.BTN_RSTICK_TOUCH)
-        GyroGate.L4 -> s.has(TritonProtocol.BTN_L4)
-        GyroGate.L5 -> s.has(TritonProtocol.BTN_L5)
-        GyroGate.R4 -> s.has(TritonProtocol.BTN_R4)
-        GyroGate.R5 -> s.has(TritonProtocol.BTN_R5)
-        GyroGate.LEFT_BUMPER -> s.has(TritonProtocol.BTN_LBUMPER)
-        GyroGate.RIGHT_BUMPER -> s.has(TritonProtocol.BTN_RBUMPER)
-        GyroGate.A -> s.has(TritonProtocol.BTN_A)
-        GyroGate.B -> s.has(TritonProtocol.BTN_B)
-        GyroGate.X -> s.has(TritonProtocol.BTN_X)
-        GyroGate.Y -> s.has(TritonProtocol.BTN_Y)
-        GyroGate.L3 -> s.has(TritonProtocol.BTN_L3)
-        GyroGate.R3 -> s.has(TritonProtocol.BTN_R3)
-    }
-
-    /** Whether the gyro is aiming this frame, combining the [gate] input with its [activation] behavior:
-     *  ENABLE = while held, SUPPRESS = while NOT held, TOGGLE = flip on each press edge. */
-    private fun gyroActive(gate: GyroGate, activation: GyroActivation, s: TritonState): Boolean {
-        val open = gyroGateOpen(gate, s)
+    /** Whether the gyro is aiming this frame, combining the gate chord with its [activation] behavior:
+     *  ENABLE = while held, SUPPRESS = while NOT held, TOGGLE = flip on each press edge. A [GyroGate.CHORD] gate reads
+     *  its buttons from [chord]/[all]; every other gate is a fixed preset chord. No gate button = always on. */
+    private fun gyroActive(gate: GyroGate, chord: Int, all: Boolean, activation: GyroActivation, s: TritonState): Boolean {
+        val mask = if (gate == GyroGate.CHORD) chord else gate.mask
+        if (mask == 0) return true
+        val open = gyroChordHeld(s.buttons, mask, if (gate == GyroGate.CHORD) all else gate.all)
         return when (activation) {
             GyroActivation.ENABLE -> open
-            // ALWAYS has no gate button, so "suppress" has nothing to suppress with → gyro just stays on.
-            GyroActivation.SUPPRESS -> gate == GyroGate.ALWAYS || !open
+            GyroActivation.SUPPRESS -> !open
             GyroActivation.TOGGLE -> {
                 if (open && !gyroTogglePrevOpen) gyroToggleOn = !gyroToggleOn // flip on the press edge
                 gyroTogglePrevOpen = open
@@ -1225,7 +1200,7 @@ class ProfileInterpreter(
         when (mode) {
             is GyroMode.Mouse -> {
                 val dt = gyroFrame(mode.space, s)
-                if (gyroActive(mode.gate, mode.activation, s)) {
+                if (gyroActive(mode.gate, mode.gateChord, mode.gateAll, mode.activation, s)) {
                     // Natural default: yaw-right → aim-right, pitch-up → aim-up (negate the raw sign, which felt
                     // backwards on device). invertX/invertY flip each axis back.
                     val sx = if (mode.invertX) 1f else -1f
@@ -1267,7 +1242,7 @@ class ProfileInterpreter(
                 // fighting it); no-op when gated closed. Camera = rate→deflection (returns to center at rest);
                 // deflection = integrated angle→held position (stays put until you rotate back).
                 val dt = gyroFrame(mode.space, s)
-                val open = gyroActive(mode.gate, mode.activation, s)
+                val open = gyroActive(mode.gate, mode.gateChord, mode.gateAll, mode.activation, s)
                 if (!open) gyroSpace.resetLaser()
                 val sx = if (mode.invertX) 1f else -1f
                 val sy = if (mode.invertY) 1f else -1f

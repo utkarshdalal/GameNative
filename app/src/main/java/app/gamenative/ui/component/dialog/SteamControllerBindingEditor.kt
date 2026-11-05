@@ -464,8 +464,24 @@ private fun summarizeTrigger(t: EditTrigger?, click: EditBinding?): String {
     }
 }
 
+/** Physical inputs offered in the gyro button-chord picker: every bindable button plus the four touch surfaces. */
+private val GYRO_CHORD_INPUTS: List<Pair<Int, String>> = ScSource.entries.map { it.bit to it.label } + listOf(
+    TritonProtocol.BTN_LPAD_TOUCH to "Left Pad Touch", TritonProtocol.BTN_RPAD_TOUCH to "Right Pad Touch",
+    TritonProtocol.BTN_LSTICK_TOUCH to "Left Stick Touch", TritonProtocol.BTN_RSTICK_TOUCH to "Right Stick Touch",
+)
+
+private fun summarizeChord(mask: Int, all: Boolean): String {
+    val names = GYRO_CHORD_INPUTS.filter { (bit, _) -> mask and bit != 0 }.map { it.second }
+    return when {
+        names.isEmpty() -> "no buttons (always on)"
+        names.size == 1 -> names[0]
+        else -> names.joinToString(if (all) " + " else " or ")
+    }
+}
+
 private fun summarizeGyro(g: EditGyro?): String {
     fun g2(s: String) = s.lowercase().replace('_', ' ')
+    val gate = g?.let { if (it.gate == "CHORD") summarizeChord(it.gateChord, it.gateAll) else g2(it.gate) }
     val act = g2(g?.activation ?: "ENABLE")
     // Only name the conversion style when it isn't the default Yaw.
     val style = g?.space?.takeIf { it != GyroSpace.YAW.name }
@@ -473,8 +489,8 @@ private fun summarizeGyro(g: EditGyro?): String {
     return when (g?.mode) {
         null -> "Inherit (default)"
         GyroEditMode.OFF -> "Off"
-        GyroEditMode.MOUSE -> "Mouse ($act, ${g2(g.gate)}$style)"
-        GyroEditMode.JOYSTICK -> "Joystick (${g.outputStick.lowercase()}, $act, ${g2(g.gate)}$style)"
+        GyroEditMode.MOUSE -> "Mouse ($act, $gate$style)"
+        GyroEditMode.JOYSTICK -> "Joystick (${g.outputStick.lowercase()}, $act, $gate$style)"
     }
 }
 
@@ -594,6 +610,8 @@ private fun GyroPickerDialog(current: EditGyro, onDismiss: () -> Unit, onApply: 
     var modeKey by remember { mutableStateOf(current.mode.name) }
     var sens by remember { mutableIntStateOf(current.sensitivityPct) }
     var gate by remember { mutableStateOf(current.gate) }
+    var gateChord by remember { mutableIntStateOf(current.gateChord) }
+    var gateAll by remember { mutableStateOf(current.gateAll) }
     var activation by remember { mutableStateOf(current.activation) }
     var accel by remember { mutableStateOf(current.accel) }
     var mixer by remember { mutableIntStateOf(current.hvMixerPct) }
@@ -615,7 +633,7 @@ private fun GyroPickerDialog(current: EditGyro, onDismiss: () -> Unit, onApply: 
     val doApply = {
         if (modeKey == inherit) onApply(null)
         else onApply(current.copy(
-            mode = mode ?: GyroEditMode.MOUSE, sensitivityPct = sens, gate = gate, activation = activation,
+            mode = mode ?: GyroEditMode.MOUSE, sensitivityPct = sens, gate = gate, gateChord = gateChord, gateAll = gateAll, activation = activation,
             accel = accel, hvMixerPct = mixer, speedDeadzone = speedDz, precisionSpeed = precision,
             deflection = deflection, outputStick = outStick, powerCurvePct = powerCurve,
             outputMaxPct = outMax, lockAtEdges = lockEdges,
@@ -663,6 +681,7 @@ private fun GyroPickerDialog(current: EditGyro, onDismiss: () -> Unit, onApply: 
                             "L3" to "Left stick click", "R3" to "Right stick click",
                             "RIGHT_PAD_TOUCH" to "Right pad touch", "LEFT_PAD_TOUCH" to "Left pad touch",
                             "ANY_TOUCH" to "Any pad/stick touch", "ALL_TOUCH" to "All surfaces touched",
+                            "CHORD" to "Button chord (pick below)",
                         ),
                         gate, nav = nav, navLine = 3,
                     ) { gate = it }
@@ -717,6 +736,19 @@ private fun GyroPickerDialog(current: EditGyro, onDismiss: () -> Unit, onApply: 
                         Spacer(Modifier.height(8.dp))
                         AnalogSlider(if (space == GyroSpace.LOCAL.name) "Complementary axis (roll)" else "Roll contribution",
                             rollScale, -100, 100, "%", nav = nav, navLine = 22) { rollScale = it }
+                    }
+                    // "Choose Gyro Button(s)" multi-select + "Multiple Gyro Button Behavior" (Any vs All). Last in the
+                    // dialog because nav lines must stay in visual order.
+                    if (gate == "CHORD") {
+                        Spacer(Modifier.height(8.dp))
+                        ScSectionHeader("Gyro buttons: ${summarizeChord(gateChord, gateAll)}")
+                        LabeledDropdown("Multiple buttons", listOf("false" to "Any one held", "true" to "All held together"),
+                            gateAll.toString(), nav = nav, navLine = 30) { gateAll = it.toBoolean() }
+                        GYRO_CHORD_INPUTS.forEachIndexed { i, (bit, label) ->
+                            AnalogToggle(label, gateChord and bit != 0, nav = nav, navLine = 31 + i) { on ->
+                                gateChord = if (on) gateChord or bit else gateChord and bit.inv()
+                            }
+                        }
                     }
                 }
             }
