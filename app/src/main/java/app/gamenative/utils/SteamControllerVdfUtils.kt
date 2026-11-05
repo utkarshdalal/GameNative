@@ -830,13 +830,14 @@ object SteamControllerProfileImporter {
 
     /** Resolve a gyro group's activation gate: `gyro_ratchet_button_mask` (the chord) +
      *  `gyro_ratchet_button_requireany_or_all` (1 = all, 0/absent = any). A chord matching a preset maps to it, else
-     *  [GyroGate.CHORD]. No mask (or nothing we can map) keeps the old grip default. ponytail: Steam's own reading of
-     *  "no mask" is "always on"; the grip default predates the chord decode and is kept so existing imports don't change. */
+     *  [GyroGate.CHORD]. No mask = always on, as Steam reads it (Jonah's call 2026-11-05). A mask with only bits we
+     *  can't map keeps the grip fallback: Steam has *some* gate there, and always-on would be the bigger surprise. */
     private fun gyroGate(s: VdfObject?): Triple<GyroGate, Int, Boolean> {
         val steamMask = s?.getString("gyro_ratchet_button_mask")?.toLongOrNull() ?: 0L
         val mask = steamGateMask(steamMask)
+        if (steamMask == 0L) return Triple(GyroGate.ALWAYS, 0, false)
         if (mask == 0) {
-            if (steamMask != 0L) Timber.tag(TAG).d("gyro gate mask $steamMask has no known buttons -> grip default")
+            Timber.tag(TAG).d("gyro gate mask $steamMask has no known buttons -> grip fallback")
             return Triple(GyroGate.EITHER_GRIP, 0, false)
         }
         val all = s?.getString("gyro_ratchet_button_requireany_or_all") == "1"
