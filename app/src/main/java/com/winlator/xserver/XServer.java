@@ -365,6 +365,35 @@ public class XServer {
         }
     }
 
+    /**
+     * Types a character the way a keyboard layout that has it would: with its key on the keymap (and Shift), or else on a
+     * spare keycode remapped to its keysym (Keyboard.lendKeycode), which is how soft keyboard text in any script reaches
+     * the game. False for control characters, which no keysym types, and for characters with no key in Gamescope mode,
+     * whose seat takes evdev key codes, which can't carry a keysym.
+     */
+    public boolean injectCharacter(int codePoint) {
+        int keysym = Keyboard.keysymForCodePoint(codePoint);
+        if (keysym == 0) return false;
+
+        XKeycode xKeycode = keyboard.keyFor(keysym);
+        if (xKeycode != null) {
+            boolean shift = keyboard.isShifted(xKeycode, keysym);
+            if (shift) injectKeyPress(XKeycode.KEY_SHIFT_L);
+            injectKeyPress(xKeycode);
+            injectKeyRelease(xKeycode);
+            if (shift) injectKeyRelease(XKeycode.KEY_SHIFT_L);
+            return true;
+        }
+
+        if (inputEventSink != null) return false;
+        try (XLock lock = lock(Lockable.WINDOW_MANAGER, Lockable.INPUT_DEVICE)) {
+            byte keycode = keyboard.lendKeycode(keysym);
+            keyboard.setKeyPress(keycode, keysym);
+            keyboard.setKeyRelease(keycode);
+        }
+        return true;
+    }
+
     private void registerExtension(Extension ext, int[] nextEventId, int[] nextErrorId) {
         if (ext.getNumEvents() > 0) {
             ext.setFirstEventId((byte) nextEventId[0]);

@@ -62,8 +62,8 @@ class IMEInputReceiver(
         return object : BaseInputConnection(this, false) {
             override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
                 Timber.d("IMEInputReceiver: commitText called with: '$text'")
-                text?.forEach { char ->
-                    sendCharacterToGame(char)
+                text?.codePoints()?.forEach { codePoint ->
+                    sendCharacterToGame(codePoint)
                 }
                 return true
             }
@@ -105,8 +105,9 @@ class IMEInputReceiver(
         val requiresShift: Boolean,
     )
 
-    private fun sendCharacterToGame(char: Char) {
-        val keyDispatch = charToKeyDispatch(char)
+    private fun sendCharacterToGame(codePoint: Int) {
+        val char = String(Character.toChars(codePoint))
+        val keyDispatch = if (Character.isBmpCodePoint(codePoint)) charToKeyDispatch(codePoint.toChar()) else null
         if (keyDispatch != null) {
             val metaState = if (keyDispatch.requiresShift) KeyEvent.META_SHIFT_ON else 0
             val downEvent = KeyEvent(
@@ -132,6 +133,9 @@ class IMEInputReceiver(
             Timber.v(
                 "IMEInputReceiver: Sent char '$char' as keyCode ${keyDispatch.keyCode} (shift=${keyDispatch.requiresShift})",
             )
+        } else if (xServer.injectCharacter(codePoint)) {
+            // Characters no key produces (Cyrillic, CJK, accented letters) go out as their keysyms
+            Timber.v("IMEInputReceiver: Sent char '$char' as its keysym")
         } else {
             Timber.w("IMEInputReceiver: Could not map character '$char' to keyCode")
         }

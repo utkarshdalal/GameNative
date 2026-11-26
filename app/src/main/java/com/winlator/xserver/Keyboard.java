@@ -21,6 +21,8 @@ public class Keyboard {
     private final XKeycode[] keycodeMap = createKeycodeMap();
     private final ArraySet<Byte> pressedKeys = new ArraySet<>();
     private final ArrayList<OnKeyboardListener> onKeyboardListeners = new ArrayList<>();
+    /** Keycodes no key on the keymap uses, the least recently lent first: see lendKeycode. */
+    private final ArrayList<Byte> spareKeycodes = createSpareKeycodes();
     private final XServer xServer;
 
     public interface OnKeyboardListener {
@@ -49,6 +51,60 @@ public class Keyboard {
     public boolean hasKeysym(byte keycode, int keysym) {
         int index = (keycode & 0xff) - MIN_KEYCODE;
         return keysyms[index*KEYSYMS_PER_KEYCODE+0] == keysym || keysyms[index*KEYSYMS_PER_KEYCODE+1] == keysym;
+    }
+
+    /**
+     * The keysym for a character: Latin-1 characters are their own keysyms and the rest are in the Unicode keysym range;
+     * newline and tab are the Return and Tab keys'. 0 for the other control characters, which no keysym types.
+     */
+    public static int keysymForCodePoint(int codePoint) {
+        if (codePoint == '\n') return 0xff0d;
+        if (codePoint == '\t') return 0xff09;
+        if (!Character.isValidCodePoint(codePoint) || Character.isISOControl(codePoint) || Character.getType(codePoint) == Character.SURROGATE) return 0;
+        return codePoint <= 0xff ? codePoint : 0x01000000 | codePoint;
+    }
+
+    /** The key on the keymap that has a keysym, or null. */
+    public XKeycode keyFor(int keysym) {
+        for (XKeycode xKeycode : XKeycode.values()) {
+            if ((xKeycode.getId() & 0xff) >= MIN_KEYCODE && hasKeysym(xKeycode.getId(), keysym)) return xKeycode;
+        }
+        return null;
+    }
+
+    /** Whether a key types a keysym with Shift held: it is the key's second keysym. */
+    public boolean isShifted(XKeycode xKeycode, int keysym) {
+        return keysyms[((xKeycode.getId() & 0xff) - MIN_KEYCODE) * KEYSYMS_PER_KEYCODE] != keysym;
+    }
+
+    /**
+     * Lends a spare keycode to type a keysym no key on the keymap has; pressing it with the keysym remaps it
+     * (InputDeviceManager.onKeyPress). One that has the keysym already is reused, else the least recently lent one is
+     * taken. A client reads a remapped keycode's keysyms when it handles the MappingNotify, and when a soft keyboard
+     * commits a word, that is after the whole word's events have gone out: a keycode remapped twice in that time would
+     * type the later character both times.
+     */
+    byte lendKeycode(int keysym) {
+        int index = 0;
+        for (int i = spareKeycodes.size() - 1; i >= 0; i--) {
+            if (hasKeysym(spareKeycodes.get(i), keysym)) {
+                index = i;
+                break;
+            }
+        }
+        byte keycode = spareKeycodes.remove(index);
+        spareKeycodes.add(keycode);
+        return keycode;
+    }
+
+    private static ArrayList<Byte> createSpareKeycodes() {
+        boolean[] onKeymap = new boolean[MAX_KEYCODE + 1];
+        for (XKeycode xKeycode : XKeycode.values()) onKeymap[xKeycode.getId() & 0xff] = true;
+        ArrayList<Byte> spareKeycodes = new ArrayList<>();
+        for (int keycode = MIN_KEYCODE; keycode <= MAX_KEYCODE; keycode++) {
+            if (!onKeymap[keycode]) spareKeycodes.add((byte)keycode);
+        }
+        return spareKeycodes;
     }
 
     public void setKeyPress(byte keycode, int keysym) {
@@ -93,6 +149,14 @@ public class Keyboard {
 
     public boolean onVirtualKeyEvent(KeyEvent event) {
         int action = event.getAction();
+        if (action == KeyEvent.ACTION_MULTIPLE && event.getKeyCode() == KeyEvent.KEYCODE_UNKNOWN) {
+            // A soft keyboard with no text field to type into sends text it has no key events for (a non-Latin letter,
+            // several characters at once) as one event that carries the text.
+            String characters = event.getCharacters();
+            if (characters == null) return false;
+            characters.codePoints().forEach(xServer::injectCharacter);
+            return true;
+        }
         if (action == KeyEvent.ACTION_DOWN || action == KeyEvent.ACTION_UP) {
             int keyCode = event.getKeyCode();
             if (keyCode >= keycodeMap.length) return false;
