@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.os.storage.StorageManager
+import android.os.storage.StorageVolume
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
@@ -243,7 +244,7 @@ object StorageUtils {
      * storage UUID.
      */
     fun isExternalInstallTarget(storageManager: StorageManager?, appFilesDir: File): Boolean {
-        val volume = storageManager?.getStorageVolume(appFilesDir)
+        val volume = findStorageVolume(storageManager, appFilesDir)
             ?: return runCatching { Environment.isExternalStorageRemovable(appFilesDir) }.getOrDefault(false)
         if (!volume.isPrimary) return true
 
@@ -251,7 +252,7 @@ object StorageUtils {
             volume.storageUuid
         } else {
             try {
-                storageManager.getUuidForPath(appFilesDir)
+                storageManager?.getUuidForPath(appFilesDir)
             } catch (_: Exception) {
                 null
             }
@@ -276,6 +277,47 @@ object StorageUtils {
         if (resolvedStorageUuid != null) return resolvedStorageUuid != defaultStorageUuid
         if (isPhysicalPrimary) return true
         return allowLegacyUuidFallback && !legacyVolumeUuid.isNullOrBlank()
+    }
+
+    /**
+     * Resolves the [StorageVolume] that contains [file].
+     *
+     * [StorageManager.getStorageVolume] only recognises paths under the volume's `/storage/...`
+     * view. Some devices (seen on Samsung Galaxy S25 Ultra and Z Fold6) mount USB drives only at
+     * `/mnt/media_rw/<uuid>` with no `/storage/<uuid>` view, so that lookup returns null even though
+     * the volume is listed in [StorageManager.getStorageVolumes] with that directory and the app can
+     * read and write it with All files access. Fall back to matching the volume by its directory.
+     */
+    fun findStorageVolume(storageManager: StorageManager?, file: File): StorageVolume? {
+        if (storageManager == null) return null
+        runCatching { storageManager.getStorageVolume(file) }.getOrNull()?.let { return it }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val volumes = runCatching { storageManager.storageVolumes }.getOrNull() ?: return null
+        return volumes.firstOrNull { volume ->
+            val root = volume.directory?.absolutePath ?: return@firstOrNull false
+            isPathOnVolume(root, file.absolutePath)
+        }
+    }
+
+    internal fun isPathOnVolume(volumeRoot: String, path: String): Boolean {
+        val root = volumeRoot.trimEnd('/')
+        if (root.isEmpty()) return false
+        return path == root || path.startsWith("$root/")
+    }
+
+    /** Mounted state of the volume holding [dir], also for volumes without a `/storage/...` view. */
+    fun isOnMountedVolume(storageManager: StorageManager?, dir: File): Boolean {
+        val state = findStorageVolume(storageManager, dir)?.state
+            ?: Environment.getExternalStorageState(dir)
+        return state == Environment.MEDIA_MOUNTED
+    }
+
+    /** App files dirs on mounted volumes that can be offered as an external install location. */
+    fun getExternalInstallTargets(context: Context): List<File> {
+        val sm = context.getSystemService(Context.STORAGE_SERVICE) as? StorageManager
+        return getAllExternalFilesDirs(context)
+            .filter { isOnMountedVolume(sm, it) }
+            .filter { isExternalInstallTarget(sm, it) }
     }
 
     /**

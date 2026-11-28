@@ -1,7 +1,6 @@
 package app.gamenative.ui.screen.settings
 
 import android.content.res.Configuration
-import android.os.Environment
 import android.os.storage.StorageManager
 import app.gamenative.ui.component.ThemedSlider
 import java.io.File
@@ -686,16 +685,14 @@ fun SettingsGroupInterface(
         val externalStorageFallbackLabel = stringResource(R.string.storage_external)
         val dirs by produceState(initialValue = emptyList<File>(), ctx) {
             value = withContext(Dispatchers.IO) {
-                StorageUtils.getAllExternalFilesDirs(ctx)
-                    .filter { Environment.getExternalStorageState(it) == Environment.MEDIA_MOUNTED }
-                    .filter { StorageUtils.isExternalInstallTarget(sm, it) }
+                StorageUtils.getExternalInstallTargets(ctx)
             }
         }
 
         // Labels the user sees
         val labels = remember(dirs) {
             dirs.map { dir ->
-                sm?.getStorageVolume(dir)?.getDescription(ctx) ?: externalStorageFallbackLabel
+                StorageUtils.findStorageVolume(sm, dir)?.getDescription(ctx) ?: externalStorageFallbackLabel
             }
         }
         var useExternalStorage by rememberSaveable { mutableStateOf(PrefManager.useExternalStorage) }
