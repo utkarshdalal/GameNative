@@ -26,18 +26,61 @@ class OptimizeHeldStepTest {
     )!!
 
     @Test
-    fun aStepWaitsForItsFilesForTwoPlayedSessionsThenIsReported() {
-        assertTrue(OptimizeLadders.holdsForFiles(null))
-        var ladder = ProfileLadder(state = LadderState.TRYING, held = HeldRung(rung(), now))
-        assertTrue(OptimizeLadders.holdsForFiles(ladder.held))
+    fun aStepWaitsForItsFilesForOnePlayedSessionThenIsReported() {
+        val fresh = ProfileLadder(state = LadderState.TRYING)
+        assertTrue(OptimizeLadders.holdsForFiles(null, fresh))
+        var ladder = fresh.copy(held = HeldRung(rung(), now))
+        assertTrue(OptimizeLadders.holdsForFiles(ladder.held, ladder))
         assertNull(OptimizeLadders.playedWhileHeld(ladder, OptimizeJudge.COMPARABLE_GAMEPLAY_SEC - 1))
         ladder = OptimizeLadders.playedWhileHeld(ladder, OptimizeJudge.COMPARABLE_GAMEPLAY_SEC)!!
-        assertTrue(OptimizeLadders.holdsForFiles(ladder.held))
-        ladder = OptimizeLadders.playedWhileHeld(ladder, OptimizeJudge.COMPARABLE_GAMEPLAY_SEC)!!
-        assertEquals(2, ladder.held!!.sessions)
-        assertFalse(OptimizeLadders.holdsForFiles(ladder.held))
-        assertFalse(OptimizeLadders.holdsForFiles(ladder.held!!.copy(sessions = 0, reported = true)))
+        assertEquals(1, ladder.held!!.sessions)
+        assertFalse(OptimizeLadders.holdsForFiles(ladder.held, ladder))
+        assertFalse(OptimizeLadders.holdsForFiles(ladder.held!!.copy(sessions = 0, reported = true), ladder))
         assertNull(OptimizeLadders.playedWhileHeld(ladder.copy(held = ladder.held!!.copy(reported = true)), 10_000))
+    }
+
+    @Test
+    fun aStepIsOnlyHeldWhileNoSessionWasJudgedForTheGoal() {
+        val unplayed = ProfileLadder(state = LadderState.TRYING, tried = listOf(TriedRung("cfg.game.performance.all.s1", "v", OptimizeJudge.NO_OP)))
+        assertTrue(OptimizeLadders.holdsForFiles(null, unplayed))
+        val judged = unplayed.copy(tried = unplayed.tried + TriedRung("stack.x", "v", OptimizeJudge.NO_CHANGE))
+        assertFalse(OptimizeLadders.holdsForFiles(null, judged))
+        assertFalse(OptimizeLadders.holdsForFiles(null, unplayed.copy(pending = PendingRung(rung(), now, null, 0, emptyList()))))
+    }
+
+    @Test
+    fun anEndedLadderWithAFileMissingStepAsksAgainOnceAfterAPlayedSession() {
+        val ended = ProfileLadder(
+            state = LadderState.EXHAUSTED,
+            tried = listOf(TriedRung("cfg.game.performance.all.s2", "v", OptimizeJudge.FILE_MISSING)),
+        )
+        val state = OptimizeLocalState(
+            activeProfile = OptimizeProfile.PERFORMANCE,
+            profiles = mapOf(OptimizeProfile.PERFORMANCE to ended),
+            noRule = NoRuleHold(now + 1_000, "r1", NextRungResponse.STATUS_EXHAUSTED),
+        )
+        assertNull(OptimizeLadders.recheckMissingFiles(state, OptimizeProfile.PERFORMANCE, OptimizeJudge.COMPARABLE_GAMEPLAY_SEC - 1))
+        val again = OptimizeLadders.recheckMissingFiles(state, OptimizeProfile.PERFORMANCE, OptimizeJudge.COMPARABLE_GAMEPLAY_SEC)!!
+        val ladder = again.ladder(OptimizeProfile.PERFORMANCE)
+        assertEquals(LadderState.TRYING, ladder.state)
+        assertTrue(ladder.quietEnd)
+        assertNull(again.noRule)
+        val endedAgain = again.withLadder(OptimizeProfile.PERFORMANCE, ladder.copy(state = LadderState.EXHAUSTED, quietEnd = false))
+        assertNull(OptimizeLadders.recheckMissingFiles(endedAgain, OptimizeProfile.PERFORMANCE, 10_000))
+        val back = ProfileLadder.fromJson(JSONObject(ladder.toJson().toString()))
+        assertTrue(back.quietEnd)
+        assertTrue(back.filesRechecked)
+        assertNull(OptimizeLadders.recheckMissingFiles(state.withLadder(OptimizeProfile.PERFORMANCE, ended.copy(tried = emptyList())), OptimizeProfile.PERFORMANCE, 10_000))
+    }
+
+    @Test
+    fun startingOverForgetsTheHold() {
+        val ladder = ProfileLadder(state = LadderState.TRYING, held = HeldRung(rung(), now, reported = true), quietEnd = true, filesRechecked = true)
+        val state = OptimizeLocalState(activeProfile = OptimizeProfile.PERFORMANCE, profiles = mapOf(OptimizeProfile.PERFORMANCE to ladder))
+        val restarted = OptimizeLadders.restarted(state, OptimizeProfile.PERFORMANCE, LadderState.TRYING, null).ladder(OptimizeProfile.PERFORMANCE)
+        assertNull(restarted.held)
+        assertFalse(restarted.quietEnd)
+        assertFalse(restarted.filesRechecked)
     }
 
     @Test

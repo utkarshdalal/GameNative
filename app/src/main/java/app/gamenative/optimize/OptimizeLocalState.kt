@@ -144,7 +144,7 @@ data class PendingRung(
  * A settings step whose files the game has not created yet in this container. Until [reported] it is neither applied
  * nor reported, and is tried again before each launch; [sessions] counts the sessions long enough to judge played
  * meanwhile. Once [reported] (file_missing), it is kept to notice the files appearing: an ended ladder then asks again
- * ([reopened]).
+ * ([reopened], once).
  */
 data class HeldRung(
     val rung: Rung,
@@ -234,6 +234,10 @@ data class ProfileLadder(
     val skipped: List<SkippedRung> = emptyList(),
     /** A settings step waiting for the game to create its files. */
     val held: HeldRung? = null,
+    /** Asked again because a step's settings files may be there now: an end answer shows no second end card. */
+    val quietEnd: Boolean = false,
+    /** An ended ladder with a file_missing step already asked again once after a played session. */
+    val filesRechecked: Boolean = false,
 ) {
     val hasApplied: Boolean get() = pending != null || kept.any { it.applied }
 
@@ -271,6 +275,8 @@ data class ProfileLadder(
         lastStatus?.let { put("last_status", it) }
         if (skipped.isNotEmpty()) put("skipped", JSONArray().apply { skipped.forEach { put(it.toJson()) } })
         held?.let { put("held", it.toJson()) }
+        if (quietEnd) put("quiet_end", true)
+        if (filesRechecked) put("files_rechecked", true)
     }
 
     companion object {
@@ -284,6 +290,8 @@ data class ProfileLadder(
             lastStatus = o.optStringOrNull("last_status"),
             skipped = o.optJSONArray("skipped").objects().mapNotNull { SkippedRung.fromJson(it) },
             held = HeldRung.fromJson(o.optJSONObject("held")),
+            quietEnd = o.optBoolean("quiet_end", false),
+            filesRechecked = o.optBoolean("files_rechecked", false),
         )
     }
 }

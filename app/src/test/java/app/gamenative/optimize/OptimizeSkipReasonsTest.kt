@@ -156,17 +156,16 @@ class OptimizeSkipReasonsTest {
             "resolution=\"4.000000\"\r\n[audio]\r\nmusic=\"10.000000\"\r\n"
         val ini = file("config.ini", body)
         val count = OptimizeApplier.OpCount()
-        OptimizeApplier.applyFile(
-            0,
-            lever(
-                "config.ini", "ini",
-                step("graphics", "resolution", "2.000000", "1.000000", "2.000000", "4.000000"),
-                step("graphics", "filter", "1.000000", "0.000000", "1.000000"),
-            ),
-            roots, tmp.newFolder(), true, count,
+        val written = lever(
+            "config.ini", "ini",
+            step("graphics", "resolution", "2.000000", "1.000000", "2.000000", "4.000000"),
+            step("graphics", "filter", "1.000000", "0.000000", "1.000000"),
         )
+        val record = OptimizeApplier.applyFile(0, written, roots, tmp.newFolder(), true, count)!!
         assertEquals(body.replace("resolution=\"4.000000\"", "resolution=\"2.000000\""), ini.readText())
         assertEquals(mapOf(OptimizeApplier.SKIP_NOT_LOWER to 1), count.reasons.toMap())
+        // The kept step reads its quoted value back as written, not as reset by the game.
+        assertEquals(0, OptimizeApplier.reverifyFile(record, written)!!.reset)
     }
 
     @Test

@@ -8,30 +8,28 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-/** A settings step on a real UserSettings.json (graphics groups only), as a relative step with only_existing ops. */
+/**
+ * A relative step with only_existing ops that takes every entry to the first item of its list (or off) on a real
+ * UserSettings.json, trimmed to its graphics groups.
+ */
 class OptimizeCyberpunkSettingsTest {
 
     @get:Rule
     val tmp = TemporaryFolder()
 
-    private val targets = linkedMapOf(
-        "CrowdDensity" to "0", "TextureQuality" to "1", "ShadowMeshQuality" to "1", "LocalShadowsQuality" to "1",
-        "CascadedShadowsRange" to "0", "VolumetricCloudsQuality" to "0", "MaxDynamicDecals" to "0",
-        "ScreenSpaceReflectionsQuality" to "0", "SubsurfaceScatteringQuality" to "0", "AmbientOcclusion" to "0",
-        "ColorPrecision" to "0", "GlobalIlluminationRange" to "0", "MirrorQuality" to "0", "LODPreset" to "1",
-        "DepthOfField" to "1", "LensFlares" to "0", "ContactShadows" to "0", "FacialTangentUpdates" to "0", "Anisotropy" to "2",
-        "RayTracing" to "0", "RayTracedReflections" to "0", "RayTracedSunShadows" to "0", "RayTracedLocalShadows" to "0",
-        "RayTracedLighting" to "0", "MotionBlur" to "0", "FilmGrain" to "0", "ChromaticAberration" to "0", "Vignette" to "0",
-        "RayTracedPathTracing" to "0", "RayTracedPathTracingForPhotoMode" to "0",
+    private val names = listOf(
+        "CrowdDensity", "TextureQuality", "ShadowMeshQuality", "LocalShadowsQuality", "CascadedShadowsRange", "VolumetricCloudsQuality",
+        "MaxDynamicDecals", "ScreenSpaceReflectionsQuality", "SubsurfaceScatteringQuality", "AmbientOcclusion", "ColorPrecision",
+        "GlobalIlluminationRange", "MirrorQuality", "LODPreset", "DepthOfField", "LensFlares", "ContactShadows", "FacialTangentUpdates",
+        "Anisotropy", "RayTracing", "RayTracedReflections", "RayTracedSunShadows", "RayTracedLocalShadows", "RayTracedLighting",
+        "MotionBlur", "FilmGrain", "ChromaticAberration", "Vignette", "RayTracedPathTracing", "RayTracedPathTracingForPhotoMode",
     )
 
     private fun key(name: String) = "**[name=$name].value|values|index"
 
     private val lever = Lever.EngineFile(
         "{localAppDataPath}/CD Projekt Red/Cyberpunk 2077/UserSettings.json", "json", "UTF8UnixLF", false,
-        targets.map { (name, value) ->
-            FileOp("set", "", key(name), value, listOf("0", "0", "0", "0", "1", "1", "1", "1", "2", "2", "3", "3"), "less", onlyExisting = true)
-        },
+        names.map { name -> FileOp("set", "", key(name), "0", listOf("0", "1", "2", "3"), "less", onlyExisting = true) },
     )
 
     private fun fixture(name: String): String =
@@ -83,36 +81,36 @@ class OptimizeCyberpunkSettingsTest {
     }
 
     @Test
-    fun theDevicesFileTakesEveryKeyAboveItsTargetWithValueAndIndexTogether() {
+    fun theDevicesFileTakesEveryEntryAboveItsTargetWithValueAndIndexTogether() {
         val run = run("cyberpunk_usersettings.json")
         val expected = setOf(
-            "CascadedShadowsRange", "VolumetricCloudsQuality", "ScreenSpaceReflectionsQuality", "AmbientOcclusion",
-            "LensFlares", "ContactShadows", "FacialTangentUpdates", "Vignette",
+            "LocalShadowsQuality", "CascadedShadowsRange", "VolumetricCloudsQuality", "ScreenSpaceReflectionsQuality", "AmbientOcclusion",
+            "LensFlares", "ContactShadows", "FacialTangentUpdates", "Anisotropy", "Vignette",
         )
         assertEquals(expected, written(run))
-        assertEquals(8, run.count.applied)
-        assertEquals(mapOf(OptimizeApplier.SKIP_NOT_LOWER to 21, OptimizeApplier.SKIP_ABSENT to 1), run.count.reasons.toMap())
+        assertEquals(10, run.count.applied)
+        assertEquals(mapOf(OptimizeApplier.SKIP_NOT_LOWER to 19, OptimizeApplier.SKIP_ABSENT to 1), run.count.reasons.toMap())
         assertConsistent(run.after)
         assertEquals("Low" to 0, options(run.after)["CascadedShadowsRange"])
-        assertEquals(false to null, options(run.after)["Vignette"])
         assertEquals("Off" to 0, options(run.after)["AmbientOcclusion"])
+        assertEquals(false to null, options(run.after)["Vignette"])
         // Only the changed values differ: the rest of the file keeps its bytes.
         assertEquals(run.before.length - 2, run.after.length)
     }
 
     @Test
-    fun atTheGamesDefaultsEveryKeyAboveItsTargetIsWritten() {
+    fun atTheGamesDefaultsEveryEntryAboveItsTargetIsWritten() {
         val run = run("cyberpunk_usersettings_defaults.json")
         val expected = setOf(
-            "CrowdDensity", "TextureQuality", "CascadedShadowsRange", "VolumetricCloudsQuality", "MaxDynamicDecals",
-            "ScreenSpaceReflectionsQuality", "SubsurfaceScatteringQuality", "AmbientOcclusion", "MotionBlur",
-            "LensFlares", "ContactShadows", "FacialTangentUpdates", "FilmGrain", "ChromaticAberration", "Vignette",
+            "CrowdDensity", "TextureQuality", "ShadowMeshQuality", "CascadedShadowsRange", "VolumetricCloudsQuality", "MaxDynamicDecals",
+            "ScreenSpaceReflectionsQuality", "SubsurfaceScatteringQuality", "AmbientOcclusion", "LODPreset", "DepthOfField", "LensFlares",
+            "ContactShadows", "FacialTangentUpdates", "MotionBlur", "FilmGrain", "ChromaticAberration", "Vignette",
         )
         assertEquals(expected, written(run))
-        assertEquals(mapOf(OptimizeApplier.SKIP_NOT_LOWER to 14, OptimizeApplier.SKIP_ABSENT to 1), run.count.reasons.toMap())
+        assertEquals(mapOf(OptimizeApplier.SKIP_NOT_LOWER to 11, OptimizeApplier.SKIP_ABSENT to 1), run.count.reasons.toMap())
         assertConsistent(run.after)
         assertEquals("Low" to 0, options(run.after)["CrowdDensity"])
-        assertEquals("Medium" to 1, options(run.after)["TextureQuality"])
+        assertEquals(run.before.length - 13, run.after.length)
         val skipped = (0 until run.count.skippedKeys.length()).map { run.count.skippedKeys.getJSONObject(it) }
         assertTrue(skipped.any { it.getString("key") == key("GlobalIlluminationRange") && it.getString("reason") == OptimizeApplier.SKIP_ABSENT })
         assertTrue(skipped.all { it.getInt("lever") == 0 })
