@@ -1,6 +1,7 @@
 package app.gamenative.optimize
 
 import java.io.File
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -114,5 +115,55 @@ class OptimizeFoundCandidateTest {
         val count = OptimizeApplier.OpCount()
         count.file(3, found = true, created = false, applied = 1, skipped = 0)
         assertFalse(count.files.getJSONObject(0).has("candidate"))
+    }
+
+    private fun served(path: String, vararg alternatives: String) = Lever.parse(
+        JSONObject()
+            .put("lever_type", "engine_file")
+            .put(
+                "payload",
+                JSONObject()
+                    .put("path", path)
+                    .put("path_alternatives", JSONArray(alternatives.toList()))
+                    .put("format", "ini")
+                    .put("create_if_missing", true)
+                    .put("ops", JSONArray().put(JSONObject().put("op", "set").put("section", "S").put("key", "k").put("value", "1"))),
+            ),
+    ) as Lever.EngineFile
+
+    private fun assertNoDevicePath(json: JSONObject) {
+        val text = json.toString()
+        assertFalse(text.contains(tmp.root.absolutePath))
+        assertFalse(text.contains(tmp.root.canonicalPath))
+        assertFalse(text.contains("Saved/Config/Windows"))
+    }
+
+    @Test
+    fun theServedPathsComeBackVerbatim() {
+        file(File(local, "Arena/Saved/Config/Windows/GameUserSettings.ini"))
+        val dirs = mutableMapOf<Int, File>()
+        val wildcard = "{localAppDataPath}/Arena/Saved/Config/*/GameUserSettings.ini"
+        val main = served("{localAppDataPath}/Missing/GameUserSettings.ini", wildcard)
+        val count = OptimizeApplier.OpCount()
+        OptimizeApplier.applyFile(0, main, roots, tmp.newFolder(), false, count, dirs)!!
+        val nextTo = "{dirOf:0}/Engine.ini"
+        val engine = served("{localAppDataPath}/Gone/Engine.ini", nextTo)
+        OptimizeApplier.applyFile(1, engine, roots, tmp.newFolder(), false, count, dirs)!!
+        OptimizeApplier.applyFile(2, served("{documentsPath}/None/**/a.ini"), roots, tmp.newFolder(), false, count, dirs)
+
+        val first = count.files.getJSONObject(0)
+        assertEquals("{localAppDataPath}/Missing/GameUserSettings.ini", first.getString("path"))
+        assertEquals(wildcard, first.getString("found_path"))
+        assertEquals(1, first.getInt("candidate"))
+        val second = count.files.getJSONObject(1)
+        assertEquals("{localAppDataPath}/Gone/Engine.ini", second.getString("path"))
+        assertEquals(nextTo, second.getString("found_path"))
+        assertTrue(second.getBoolean("created"))
+        val missing = count.files.getJSONObject(2)
+        assertEquals("{documentsPath}/None/**/a.ini", missing.getString("path"))
+        assertFalse(missing.has("found_path"))
+        assertFalse(missing.has("candidate"))
+
+        assertNoDevicePath(count.detail()!!)
     }
 }

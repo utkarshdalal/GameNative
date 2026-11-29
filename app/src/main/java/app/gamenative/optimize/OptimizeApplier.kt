@@ -78,11 +78,26 @@ object OptimizeApplier {
             }
         }
 
-        /** [candidate] is the index, in the lever's served candidate order, of the path that led to the file; null when there is none. */
-        fun file(lever: Int, found: Boolean, created: Boolean, applied: Int, skipped: Int, candidate: Int? = null) {
+        /**
+         * [path] is the lever's served path, [candidate] the index in its served candidate order of the one that led to
+         * the file and [foundPath] that served candidate, both null when there is none. Paths are the served templates,
+         * never resolved.
+         */
+        fun file(
+            lever: Int,
+            found: Boolean,
+            created: Boolean,
+            applied: Int,
+            skipped: Int,
+            candidate: Int? = null,
+            path: String? = null,
+            foundPath: String? = null,
+        ) {
             files.put(
                 JSONObject().put("lever", lever).put("found", found).put("created", created).put("applied", applied).put("skipped", skipped).apply {
+                    if (path != null) put("path", path)
                     if (candidate != null) put("candidate", candidate)
+                    if (foundPath != null) put("found_path", foundPath)
                 },
             )
         }
@@ -253,7 +268,7 @@ object OptimizeApplier {
         if (target == null || (!target.file.isFile && (!lever.createIfMissing || target.file.parentFile?.isDirectory != true))) {
             count.missing++
             lever.ops.forEach { count.skip(index, it.section, it.key, SKIP_NO_FILE) }
-            count.file(index, found = false, created = false, applied = 0, skipped = lever.ops.size)
+            count.file(index, found = false, created = false, applied = 0, skipped = lever.ops.size, path = lever.path)
             Timber.tag("Optimize").i("Lever $index: no file at ${lever.candidates.joinToString()}; ${lever.ops.size} ops skipped (no_file)")
             return null
         }
@@ -283,9 +298,10 @@ object OptimizeApplier {
         skips.forEach { (op, reason) -> count.skip(index, op.section, op.key, reason) }
         count.applied += ops.size
         val created = !existed && ops.isNotEmpty()
+        val chosen = target.candidate.takeIf { existed || created }
         count.file(
             index, found = existed, created = created, applied = ops.size, skipped = skips.size,
-            candidate = target.candidate.takeIf { existed || created },
+            candidate = chosen, path = lever.path, foundPath = chosen?.let { lever.candidates[it] },
         )
         val why = skips.groupingBy { it.second }.eachCount().entries.joinToString { "${it.key} ${it.value}" }
         Timber.tag("Optimize").i("Lever $index: ${file.absolutePath} exists=$existed, ${ops.size} applied, ${skips.size} skipped${if (why.isEmpty()) "" else " ($why)"}")
