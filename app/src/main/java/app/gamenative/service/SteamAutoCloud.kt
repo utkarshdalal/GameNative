@@ -425,7 +425,7 @@ object SteamAutoCloud {
             val result = mutableMapOf<String, MutableList<UserFileInfo>>()
 
             if (savePatterns.isNotEmpty()) {
-                val scannedPaths = mutableSetOf<Pair<String, Path>>()
+                val scannedCloudNames = mutableSetOf<String>()
                 savePatterns.forEach { userFile ->
                     if (userFile.root == PathType.SteamUserData) {
                         // skip handling, use the logic below to scan SteamUserData
@@ -444,9 +444,19 @@ object SteamAutoCloud {
                         maxDepth = 5,
                     ).collect(Collectors.toList())
                     val prefixKey = Paths.get(userFile.prefix).pathString
-                    // A file two rules of the same folder both select (a sibling of one, a match of the other) is one save.
-                    val filePaths = (matchedPaths + matchedPaths.flatMap { userFile.siblingFiles(it) })
-                        .filter { scannedPaths.add(prefixKey to it) }
+                    // A file that two rules select under the same cloud name (a sibling of one, a match of the other) is one save.
+                    val filePaths = (matchedPaths + matchedPaths.flatMap { userFile.siblingFiles(it) }).filter { path ->
+                        val cloudName = UserFileInfo(
+                            root = userFile.root,
+                            path = localPath,
+                            filename = basePath.relativize(path).pathString,
+                            timestamp = 0L,
+                            sha = ByteArray(0),
+                            cloudRoot = userFile.uploadRoot,
+                            cloudPath = userFile.uploadPath,
+                        ).prefixPath
+                        scannedCloudNames.add(cloudName)
+                    }
                     val files = buildList {
                         for (path in filePaths) {
                             // only matters when a UFS pattern roots a chromium User Data dir.

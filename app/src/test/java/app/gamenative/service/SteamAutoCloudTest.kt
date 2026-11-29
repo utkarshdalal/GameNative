@@ -3990,6 +3990,50 @@ class SteamAutoCloudTest {
     }
 
     @Test
+    fun fileSelectedByRulesOfAFolderAndItsSubfolderIsUploadedOnce() {
+        val install = File(tempDir, "install")
+        File(install, "saves/sub").mkdirs()
+        File(install, "saves/sub/slot.txt").writeBytes("slot".toByteArray())
+
+        val (_, uploaded) = runPatternUploadSync(
+            UFS(
+                saveFilePatterns = listOf(
+                    SaveFilePattern(PathType.GameInstall, "saves", "*.txt"),
+                    SaveFilePattern(PathType.GameInstall, "saves/sub", "*.txt"),
+                ),
+            ),
+            mapOf("GameInstall" to install),
+        )
+
+        assertEquals(listOf("%GameInstall%saves/sub/slot.txt"), uploaded)
+    }
+
+    @Test
+    fun fileSelectedByRulesWithDifferentCloudNamesIsUploadedUnderBoth() {
+        val install = File(tempDir, "install")
+        File(install, "saves").mkdirs()
+        File(install, "saves/slot.txt").writeBytes("slot".toByteArray())
+
+        val (_, uploaded) = runPatternUploadSync(
+            UFS(
+                saveFilePatterns = listOf(
+                    SaveFilePattern(PathType.GameInstall, "saves", "*.txt"),
+                    SaveFilePattern(
+                        PathType.GameInstall, "saves", "*.txt",
+                        uploadRoot = PathType.WinMyDocuments, uploadPath = "Game",
+                    ),
+                ),
+            ),
+            mapOf("GameInstall" to install),
+        )
+
+        assertEquals(
+            listOf("%GameInstall%saves/slot.txt", "%WinMyDocuments%Game/slot.txt"),
+            uploaded.sorted(),
+        )
+    }
+
+    @Test
     fun resolveLocalRelativePath_reusesExistingDirectoriesThatDifferOnlyByCase() {
         val root = File(tempDir, "case-root")
         File(root, "my games/testgame").mkdirs()
