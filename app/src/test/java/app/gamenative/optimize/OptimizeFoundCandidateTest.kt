@@ -131,11 +131,17 @@ class OptimizeFoundCandidateTest {
             ),
     ) as Lever.EngineFile
 
+    private fun strings(value: Any?): List<String> = when (value) {
+        is JSONObject -> value.keys().asSequence().flatMap { strings(value.get(it)) + it }.toList()
+        is JSONArray -> (0 until value.length()).flatMap { strings(value.get(it)) }
+        is String -> listOf(value)
+        else -> emptyList()
+    }
+
     private fun assertNoDevicePath(json: JSONObject) {
-        val text = json.toString()
-        assertFalse(text.contains(tmp.root.absolutePath))
-        assertFalse(text.contains(tmp.root.canonicalPath))
-        assertFalse(text.contains("Saved/Config/Windows"))
+        val all = strings(json)
+        assertTrue(all.isNotEmpty())
+        assertTrue(all.none { it.contains(tmp.root.absolutePath) || it.contains(tmp.root.canonicalPath) || it.contains("Saved/Config/Windows") })
     }
 
     @Test
