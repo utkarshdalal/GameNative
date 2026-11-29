@@ -159,8 +159,7 @@ object OptimizeApplier {
     /**
      * The file a lever writes: the first of its path and its alternatives that leads to an existing file (the newest of
      * those with [Lever.EngineFile.pickNewest]), else (when it may create the file) the first that leads to a missing
-     * file in a folder that exists. A `{dirOf:N}` candidate that leads to either is taken as soon as it is reached.
-     * [dirs] holds the folders of the files earlier levers of the rung resolved to. Null when none does.
+     * file in a folder that exists. [dirs] holds the folders of the files earlier levers of the rung resolved to. Null when none does.
      */
     internal fun leverFile(roots: PathRoots, lever: Lever.EngineFile, dirs: Map<Int, File> = emptyMap()): File? {
         var toCreate: File? = null
@@ -169,7 +168,6 @@ object OptimizeApplier {
             val file = OptimizePaths.resolve(roots, candidate, lever.createIfMissing, dirs) ?: continue
             val creatable = lever.createIfMissing && !file.exists() && file.parentFile?.isDirectory == true && OptimizePaths.creatable(file)
             if (!file.isFile && !creatable) continue
-            if (candidate.startsWith(DIR_OF) && !lever.pickNewest) return file
             if (creatable) {
                 if (toCreate == null) toCreate = file
             } else if (!lever.pickNewest) {
@@ -180,8 +178,6 @@ object OptimizeApplier {
         }
         return newest ?: toCreate
     }
-
-    private const val DIR_OF = "{dirOf:"
 
     /** Why a relative op with a distance has nothing to write: its value is off the ladder and not above the target, or there is no level to go to. */
     private fun stepSkip(current: String?, ladder: List<String?>, lowerIs: String?, down: Int): String =

@@ -142,13 +142,27 @@ class OptimizeSettingsLookupTest {
         val dirs = mutableMapOf<Int, File>()
         val main = lever("{localAppDataPath}/Arena/Saved/Config/**/GameUserSettings.ini")
         OptimizeApplier.applyFile(0, main, roots, tmp.newFolder(), false, OptimizeApplier.OpCount(), dirs)!!
-        val engine = lever("{dirOf:0}/Engine.ini", "{localAppDataPath}/Arena/Saved/Config/**/Engine.ini", create = true)
+        val engine = lever("{dirOf:0}/Engine.ini", create = true)
         val record = OptimizeApplier.applyFile(1, engine, roots, tmp.newFolder(), false, OptimizeApplier.OpCount(), dirs)!!
         val created = File(config, "Windows/Engine.ini")
         assertEquals(created.canonicalPath, File(record.getString("path")).canonicalPath)
         assertEquals("[S]\nk=3\n", stale.readText())
         OptimizeReverter.revertFile(record)
         assertFalse(created.exists())
+    }
+
+    @Test
+    fun anExistingFileInALaterAlternativeWinsOverCreatingNextToAnEarlierLever() {
+        val config = File(local, "Arena/Saved/Config")
+        file(File(config, "Windows/GameUserSettings.ini"))
+        val existing = file(File(config, "WindowsNoEditor/Engine.ini"))
+        val dirs = mutableMapOf<Int, File>()
+        OptimizeApplier.applyFile(0, lever("{localAppDataPath}/Arena/Saved/Config/Windows/GameUserSettings.ini"), roots, tmp.newFolder(), false, OptimizeApplier.OpCount(), dirs)!!
+        val engine = lever("{dirOf:0}/Engine.ini", "{localAppDataPath}/Arena/Saved/Config/WindowsNoEditor/Engine.ini", create = true)
+        val record = OptimizeApplier.applyFile(1, engine, roots, tmp.newFolder(), false, OptimizeApplier.OpCount(), dirs)!!
+        assertEquals(existing.canonicalPath, File(record.getString("path")).canonicalPath)
+        assertTrue(existing.readText().contains("k=1"))
+        assertFalse(File(config, "Windows/Engine.ini").exists())
     }
 
     @Test
