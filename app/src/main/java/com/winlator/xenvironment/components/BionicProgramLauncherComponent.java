@@ -103,13 +103,15 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         if (container != null) FEXCoreManager.deleteContainerConfig(container.getRootDir());
     }
 
-    // Full shim only while the external-storage fast path is active; otherwise minimal on modern, none on legacy.
+    // Legacy preloads no redirect shim. Modern preloads the minimal one, or the full one while the
+    // external-storage fast path is active.
     private String resolveLibredirectPreload(ImageFs imageFs) {
-        if (fastExternalLoadingActive()) return imageFs.getLibDir() + "/" + BuildConfig.PRELOAD_BIONIC_SO;
-        return BuildConfig.MODERN_ANDROID ? imageFs.getLibDir() + "/libredirect-bionic-wx-minimal.so" : null;
+        if (!BuildConfig.MODERN_ANDROID) return null;
+        return imageFs.getLibDir() + (fastExternalLoadingActive() ? "/libredirect-bionic-wx.so" : "/libredirect-bionic-wx-minimal.so");
     }
 
     private boolean fastExternalLoadingActive() {
+        if (!BuildConfig.MODERN_ANDROID) return false;
         if (container == null || !container.isFasterExternalLoading() || isColorOs17()) return false;
         String ffpGameDir = null;
         for (String[] drive : Container.drivesIterator(container.getDrives())) {

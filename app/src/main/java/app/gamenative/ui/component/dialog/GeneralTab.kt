@@ -38,6 +38,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.gamenative.BuildConfig
 import app.gamenative.R
 import app.gamenative.ui.component.NoExtractOutlinedTextField
 import app.gamenative.ui.component.focusRing
@@ -512,13 +513,15 @@ fun GeneralTabContent(
                 },
             )
         }
-        SettingsSwitch(
-            colors = settingsTileColorsAlt(),
-            title = { Text(text = stringResource(R.string.faster_external_loading_title)) },
-            subtitle = { Text(text = stringResource(R.string.faster_external_loading_subtitle)) },
-            state = config.fasterExternalLoading,
-            onCheckedChange = { state.config.value = config.copy(fasterExternalLoading = it) },
-        )
+        if (BuildConfig.MODERN_ANDROID) {
+            SettingsSwitch(
+                colors = settingsTileColorsAlt(),
+                title = { Text(text = stringResource(R.string.faster_external_loading_title)) },
+                subtitle = { Text(text = stringResource(R.string.faster_external_loading_subtitle)) },
+                state = config.fasterExternalLoading,
+                onCheckedChange = { state.config.value = config.copy(fasterExternalLoading = it) },
+            )
+        }
         SettingsListDropdown(
             colors = settingsTileColors(),
             title = { Text(text = stringResource(R.string.suspend_behavior)) },
