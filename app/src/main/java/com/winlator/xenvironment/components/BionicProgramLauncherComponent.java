@@ -103,18 +103,29 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         if (container != null) FEXCoreManager.deleteContainerConfig(container.getRootDir());
     }
 
-    // Resolve which libredirect shim to preload. Normally the flavor default
-    // (PRELOAD_BIONIC_SO). When the container disables libredirect, modern falls
-    // back to the W^X-only minimal shim (still required to run Wine on a strict
-    // W^X kernel) and legacy preloads nothing. Returns null to preload nothing.
+    // Legacy preloads no redirect shim. Modern preloads the minimal one, or the full one while the
+    // external-storage fast path is active.
     private String resolveLibredirectPreload(ImageFs imageFs) {
-        if ((container != null && container.isDisableLibredirect()) || isColorOs17()) {
-            if (BuildConfig.MODERN_ANDROID) {
-                return imageFs.getLibDir() + "/libredirect-bionic-wx-minimal.so";
+        if (!BuildConfig.MODERN_ANDROID) return null;
+        return imageFs.getLibDir() + (fastExternalLoadingActive() ? "/libredirect-bionic-wx.so" : "/libredirect-bionic-wx-minimal.so");
+    }
+
+    private boolean fastExternalLoadingActive() {
+        if (!BuildConfig.MODERN_ANDROID) return false;
+        if (container == null || !container.isFasterExternalLoading() || isColorOs17()) return false;
+        String ffpGameDir = null;
+        for (String[] drive : Container.drivesIterator(container.getDrives())) {
+            if (drive[0].equals("A")) {
+                try {
+                    ffpGameDir = new File(drive[1]).getCanonicalPath();
+                } catch (IOException e) {
+                    ffpGameDir = drive[1];
+                }
+                break;
             }
-            return null;
         }
-        return imageFs.getLibDir() + "/" + BuildConfig.PRELOAD_BIONIC_SO;
+        return ffpGameDir != null && ffpGameDir.startsWith("/storage/")
+                && !ffpGameDir.startsWith("/storage/emulated/");
     }
 
     static boolean isColorOs17() {
@@ -435,23 +446,9 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         envVars.put("EVSHIM_SHM_NAME", "controller-shm0");
         envVars.put("SDL_LINUX_JOYSTICK_CLASSIC", "1");
 
-        if (container != null && container.isFasterExternalLoading()) {
-            String ffpGameDir = null;
-            for (String[] drive : Container.drivesIterator(container.getDrives())) {
-                if (drive[0].equals("A")) {
-                    try {
-                        ffpGameDir = new File(drive[1]).getCanonicalPath();
-                    } catch (IOException e) {
-                        ffpGameDir = drive[1];
-                    }
-                    break;
-                }
-            }
-            if (ffpGameDir != null && ffpGameDir.startsWith("/storage/")
-                    && !ffpGameDir.startsWith("/storage/emulated/")) {
-                envVars.put("FFP_ENABLE", "1");
-                envVars.put("FFP_MARKERS", "/steamapps/common/;/dosdevices/a:");
-            }
+        if (fastExternalLoadingActive()) {
+            envVars.put("FFP_ENABLE", "1");
+            envVars.put("FFP_MARKERS", "/steamapps/common/;/dosdevices/a:");
         }
 
         // Check for specific shared memory libraries
