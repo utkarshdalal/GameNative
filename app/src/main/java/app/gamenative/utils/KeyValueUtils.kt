@@ -28,8 +28,12 @@ import java.util.Date
 import java.util.Locale
 import timber.log.Timber
 
-// Bumping re-parses the whole SteamApp row from PICS on next login and also triggers the root-override cloud requery.
+// Bumping re-parses the whole SteamApp row from PICS on next login.
 const val CURRENT_UFS_PARSE_VERSION = 11
+
+// Last version that changed how save paths resolve. Rows parsed before it also get the root-override
+// cloud requery; raise it together with CURRENT_UFS_PARSE_VERSION only for such a change.
+const val UFS_PATH_LOGIC_PARSE_VERSION = 10
 
 /**
  * Extension functions relating to [KeyValue] as the receiver type.
