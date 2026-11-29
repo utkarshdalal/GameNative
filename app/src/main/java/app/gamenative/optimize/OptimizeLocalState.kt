@@ -140,40 +140,6 @@ data class PendingRung(
     }
 }
 
-/**
- * A settings step whose files the game has not created yet in this container. Until [reported] it is neither applied
- * nor reported, and is tried again before each launch; [sessions] counts the sessions long enough to judge played
- * meanwhile. Once [reported] (file_missing), it is kept to notice the files appearing: an ended ladder then asks again
- * ([reopened], once).
- */
-data class HeldRung(
-    val rung: Rung,
-    val heldAt: Long,
-    val sessions: Int = 0,
-    val reported: Boolean = false,
-    val reopened: Boolean = false,
-) {
-    /** True when [other] is this step again: the same rung or a retry of it, or the same settings step number. */
-    fun sameStep(other: Rung): Boolean =
-        retryBase(other.rungId) == retryBase(rung.rungId) ||
-            settingsStep(other.rungId, other.raw)?.let { it == settingsStep(rung.rungId, rung.raw) } == true
-
-    fun toJson(): JSONObject = JSONObject().apply {
-        put("rung", rung.raw)
-        put("held_at", heldAt)
-        put("sessions", sessions)
-        if (reported) put("reported", true)
-        if (reopened) put("reopened", true)
-    }
-
-    companion object {
-        fun fromJson(o: JSONObject?): HeldRung? {
-            val rung = Rung.parse(o?.optJSONObject("rung")) ?: return null
-            return HeldRung(rung, o!!.optLong("held_at", 0L), o.optInt("sessions", 0), o.optBoolean("reported", false), o.optBoolean("reopened", false))
-        }
-    }
-}
-
 data class TriedRung(val rungId: String, val version: String, val result: String, val reason: String? = null) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("rung_id", rungId)
@@ -233,9 +199,7 @@ data class ProfileLadder(
     val lastStatus: String? = null,
     /** Rungs the server offered that were not applied and never will be; the next request lists them. */
     val skipped: List<SkippedRung> = emptyList(),
-    /** A settings step waiting for the game to create its files. */
-    val held: HeldRung? = null,
-    /** Asked again because a step's settings files may be there now: an end answer shows no second end card. */
+    /** Asked again after a step's settings file was missing: an end answer shows no second end card. */
     val quietEnd: Boolean = false,
     /** An ended ladder with a file_missing step already asked again once after a played session. */
     val filesRechecked: Boolean = false,
@@ -275,7 +239,6 @@ data class ProfileLadder(
         put("baseline_override", baselineOverride?.toJson() ?: JSONObject.NULL)
         lastStatus?.let { put("last_status", it) }
         if (skipped.isNotEmpty()) put("skipped", JSONArray().apply { skipped.forEach { put(it.toJson()) } })
-        held?.let { put("held", it.toJson()) }
         if (quietEnd) put("quiet_end", true)
         if (filesRechecked) put("files_rechecked", true)
     }
@@ -290,7 +253,6 @@ data class ProfileLadder(
             baselineOverride = Metrics.fromJson(o.optJSONObject("baseline_override")),
             lastStatus = o.optStringOrNull("last_status"),
             skipped = o.optJSONArray("skipped").objects().mapNotNull { SkippedRung.fromJson(it) },
-            held = HeldRung.fromJson(o.optJSONObject("held")),
             quietEnd = o.optBoolean("quiet_end", false),
             filesRechecked = o.optBoolean("files_rechecked", false),
         )
@@ -298,10 +260,7 @@ data class ProfileLadder(
 }
 
 private val SETTINGS_STEP = Regex("""\.s(\d+)$""")
-private val RETRY = Regex("""\.retry\d+$""")
 
-/** The id a re-offered step (`<id>.retry<N>`) was first offered under; other ids as they are. */
-internal fun retryBase(rungId: String): String = rungId.replace(RETRY, "")
 
 /** The step number of a settings rung, from its raw step or else its id; null for other rungs. */
 internal fun settingsStep(rungId: String, raw: JSONObject?): Int? {

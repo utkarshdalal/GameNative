@@ -164,10 +164,6 @@ object OptimizeApplier {
         return resolved.firstOrNull { it.isFile } ?: resolved.firstOrNull().takeIf { lever.createIfMissing }
     }
 
-    /** Whether any settings file of [rung] is there now. */
-    fun filesFound(roots: PathRoots, rung: Rung): Boolean =
-        rung.levers.filterIsInstance<Lever.EngineFile>().any { leverFile(roots, it)?.isFile == true }
-
     /** Why a relative op with a distance has nothing to write: its value is off the ladder and not above the target, or there is no level to go to. */
     private fun stepSkip(current: String?, ladder: List<String?>, lowerIs: String?, down: Int): String =
         if (down != 0 && current != null && OptimizeRelative.levelOf(current, ladder, lowerIs) == null) SKIP_NOT_LOWER else SKIP_AT_FLOOR

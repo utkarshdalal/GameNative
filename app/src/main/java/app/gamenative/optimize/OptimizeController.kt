@@ -23,6 +23,7 @@ import app.gamenative.utils.AppExitRecorder
 import app.gamenative.utils.ContainerUtils
 import app.gamenative.utils.HardwareUtils
 import app.gamenative.utils.OptimizeState
+import app.gamenative.utils.SessionReport
 import app.gamenative.utils.SessionSeries
 import com.winlator.container.Container
 import com.winlator.core.GPUInformation
@@ -824,8 +825,6 @@ object OptimizeController {
                     return@withLock
                 }
 
-                state = reopenForFiles(context, appId, container, state, profile)
-
                 // A game the server had nothing for waits until its hold lets go; then the ladder tries again.
                 state = OptimizeLadders.held(state, profile, System.currentTimeMillis(), appRulesVersion())
 
@@ -869,9 +868,6 @@ object OptimizeController {
                                 "fetched from rules ${prefetched.rulesVersion ?: "unknown"}, " +
                                 "server now ${state.lastRulesVersion ?: "unknown"}; asking the server",
                         )
-                    }
-                    val heldPrefetch = ladder.held?.takeIf { !state.capPreferred && OptimizeLadders.retriesHeld(it, now, state.lastRulesVersion) }?.let {
-                        PrefetchedRung(it.rung, now, profile, key, PrefetchedRung.keptIds(ladder), it.rung.rulesVersion)
                     }
                     val deadline = System.currentTimeMillis() + budgetMs
                     suspend fun ask(): NextRungResult? {
@@ -950,9 +946,9 @@ object OptimizeController {
                                     }
                                     response.hasNothing || response.status == NextRungResponse.STATUS_EXHAUSTED || capChoice == OptimizeCards.UnaskedCap.END -> {
                                         if (unaskedCap != null) Timber.tag(TAG).i("Optimize: the cap ${unaskedCap.rungId} is offered and the game is set to never; the ladder ends here")
-                                        // A ladder asked again because a step's files appeared already showed its end card.
+                                        // A ladder asked again after a step's settings file was missing already showed its end card.
                                         val quiet = ladder.quietEnd
-                                        if (quiet) ladder = ladder.copy(quietEnd = false, held = ladder.held?.takeUnless { it.reopened })
+                                        if (quiet) ladder = ladder.copy(quietEnd = false)
                                         val endKind = if (response.hasNothing) OptimizeCard.NO_RULE else OptimizeCards.endCard(ladder)
                                         if (endKind == OptimizeCard.EXHAUSTED && response.retryAfterSec != null && unaskedCap == null) {
                                             // Nothing yet, but the server will have a step again (one waiting for a played session):
@@ -1018,7 +1014,6 @@ object OptimizeController {
                                                             appliedOps = outcome.appliedOps, skippedOps = outcome.skippedOps, applyDetail = outcome.detail,
                                                         ),
                                                         baselineOverride = null,
-                                                        held = ladder.held?.takeUnless { it.sameStep(rung) },
                                                     )
                                                     applyResult = "ok"
                                                     event(appId, OptimizeEvents.APPLY_OK, state, profile, baseline?.cls, rungId = rung.rungId)
@@ -1027,23 +1022,10 @@ object OptimizeController {
                                                     Timber.tag(TAG).i("applied ${rung.rungId} v${rung.version} order ${rung.order} ($types$skipped)")
                                                 }
                                                 is ApplyOutcome.NoOp -> {
-                                                    val filesMissing = OptimizeLadders.allFilesMissing(rung, outcome.missingFiles)
-                                                    val prior = ladder.held?.takeIf { it.sameStep(rung) }
-                                                    if (filesMissing && OptimizeLadders.holdsForFiles(prior, ladder, rung)) {
-                                                        // The game writes its settings file once it has run: the step waits for it, unreported.
-                                                        ladder = ladder.copy(held = HeldRung(rung, prior?.heldAt ?: System.currentTimeMillis(), prior?.sessions ?: 0))
-                                                        Timber.tag(TAG).i(
-                                                            "Optimize: holding ${rung.rungId} v${rung.version} until the game creates its settings files " +
-                                                                "(${prior?.sessions ?: 0} of ${OptimizeLadders.MAX_HELD_SESSIONS} sessions played)",
-                                                        )
-                                                        return false
-                                                    }
                                                     // None of its settings files there: nothing to write for the game's settings, which the
                                                     // server reads from the tried list; otherwise every key was at or below its step.
-                                                    val tried = if (filesMissing) OptimizeJudge.FILE_MISSING else OptimizeJudge.NO_OP
-                                                    ladder = ladder.triedWith(rung.rungId, rung.version, tried).copy(
-                                                        held = if (filesMissing) HeldRung(rung, prior?.heldAt ?: System.currentTimeMillis(), prior?.sessions ?: 0, reported = true) else null,
-                                                    )
+                                                    val tried = if (OptimizeLadders.allFilesMissing(rung, outcome.missingFiles)) OptimizeJudge.FILE_MISSING else OptimizeJudge.NO_OP
+                                                    ladder = ladder.triedWith(rung.rungId, rung.version, tried)
                                                     state = state.queued(
                                                         outcomeBody(
                                                             appId, profile, rung.rungId, rung.version, baseline, null, OptimizeJudge.NO_OP,
@@ -1059,7 +1041,6 @@ object OptimizeController {
                                                 }
                                                 is ApplyOutcome.Failed -> {
                                                     ladder = ladder.triedWith(rung.rungId, rung.version, OptimizeJudge.APPLY_FAILED)
-                                                        .let { l -> l.copy(held = l.held?.takeUnless { it.sameStep(rung) }) }
                                                     state = state.queued(
                                                         outcomeBody(
                                                             appId, profile, rung.rungId, rung.version, baseline, null, OptimizeJudge.APPLY_FAILED,
@@ -1073,7 +1054,7 @@ object OptimizeController {
                                                     if (fromPrefetch != null) return true
                                                 }
                                                 is ApplyOutcome.Deferred -> {
-                                                    if (fromPrefetch != null && fromPrefetch !== heldPrefetch) state = state.copy(prefetched = fromPrefetch)
+                                                    if (fromPrefetch != null) state = state.copy(prefetched = fromPrefetch)
                                                     Timber.tag(TAG).i("Not applying ${rung.rungId}: ${outcome.reason}")
                                                 }
                                             }
@@ -1087,10 +1068,6 @@ object OptimizeController {
 
                     val firstAsksCap = usable?.capAsked ?: state.capPreferred
                     val first = when {
-                        heldPrefetch != null -> {
-                            Timber.tag(TAG).i("Optimize: trying the held step ${heldPrefetch.rung.rungId} v${heldPrefetch.rung.version} again")
-                            NextRungResult.Answered(NextRungResponse(NextRungResponse.STATUS_RUNG, null, heldPrefetch.rung))
-                        }
                         usable != null -> {
                             Timber.tag(TAG).i("Using the next rung fetched ${(now - usable.fetchedAt) / 60_000} min ago")
                             NextRungResult.Answered(NextRungResponse(NextRungResponse.STATUS_RUNG, null, usable.rung))
@@ -1101,7 +1078,7 @@ object OptimizeController {
                         }
                         else -> askSkippingRepeat()
                     }
-                    if (take(first, heldPrefetch ?: usable, if (heldPrefetch != null) false else firstAsksCap) && deadline > System.currentTimeMillis()) {
+                    if (take(first, usable, firstAsksCap) && deadline > System.currentTimeMillis()) {
                         val asksCap = state.capPreferred
                         take(askSkippingRepeat(), null, asksCap)
                     }
@@ -1116,20 +1093,6 @@ object OptimizeController {
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Optimize before launch failed; launching unchanged")
         }
-    }
-
-    /**
-     * A step reported file_missing whose files the game has since created: a ladder that ended asks the server again,
-     * which can offer the step now. Once per reported step.
-     */
-    private fun reopenForFiles(context: Context, appId: String, container: Container, state: OptimizeLocalState, profile: OptimizeProfile): OptimizeLocalState {
-        val ladder = state.ladder(profile)
-        val held = ladder.held?.takeIf { it.reported && !it.reopened } ?: return state
-        if (!OptimizeApplier.filesFound(roots(context, appId, container), held.rung)) return state
-        val ended = ladder.state == LadderState.EXHAUSTED || ladder.state == LadderState.WAITING
-        Timber.tag(TAG).i("Optimize: the settings files of ${held.rung.rungId} are there now${if (ended) "; asking again" else ""}")
-        val next = ladder.copy(held = held.copy(reopened = true), state = if (ended) LadderState.TRYING else ladder.state, quietEnd = ended)
-        return (if (ended) state.copy(noRule = null) else state).withLadder(profile, next)
     }
 
     /**
@@ -1461,14 +1424,6 @@ object OptimizeController {
                         }
                         store.write(state)
                     }
-                    val holding = state.ladder(profile)
-                    if (holding.pending == null) {
-                        OptimizeLadders.playedWhileHeld(holding, after.gameplaySec)?.let { next ->
-                            Timber.tag(TAG).i("Optimize: a session played while ${next.held?.rung?.rungId} waits for its settings files (${next.held?.sessions})")
-                            state = state.withLadder(profile, next)
-                            store.write(state)
-                        }
-                    }
                     val current = state.ladder(profile)
                     if (current.pending == null && !state.capPreferred) {
                         doneAtBaseline(appId, state, profile, current.baselineOverride ?: baselineRun(container), refresh, userCap)?.let {
@@ -1481,7 +1436,7 @@ object OptimizeController {
                         store.write(state)
                     }
                     OptimizeLadders.recheckMissingFiles(state, profile, after.gameplaySec)?.let {
-                        Timber.tag(TAG).i("Optimize: a step of this game had no settings file before; asking again after a played session")
+                        Timber.tag(TAG).i("Optimize: a step of this game had no settings file; asking again after a played session")
                         state = it
                         store.write(state)
                     }
@@ -1603,7 +1558,6 @@ object OptimizeController {
     ): (() -> Unit)? {
         val ladder = state.ladder(profile)
         if (!wouldAsk(state, ladder, nowMillis)) return null
-        if (!state.capPreferred && ladder.held?.let { OptimizeLadders.retriesHeld(it, nowMillis, state.lastRulesVersion) } == true) return null
         val key = prefetchKey(container)
         if (state.prefetched?.isUsable(nowMillis, profile, key, ladder, state.lastRulesVersion) == true) return null
         val flagged = ladder.pending?.takeIf { it.revert != null }
@@ -1786,7 +1740,7 @@ object OptimizeController {
         cardRequest.value = CardRequest(appId, card, shownEntitlement(state))
     }
 
-    enum class ChangeResult { DONE, GAME_RUNNING, NO_CONTAINER, FAILED }
+    enum class ChangeResult { DONE, GAME_RUNNING, NO_CONTAINER, FAILED, NOT_PLAYED }
 
     /** Runs [block] on the game's state under the lock; it returns the new state and whether everything worked. */
     private suspend fun change(
@@ -1856,10 +1810,13 @@ object OptimizeController {
      * No profile's ladder is reset. [OptimizeProfile.OFF] takes everything off and keeps every ladder.
      * The goal picked reads as tuning on the next launch; whether it is already met is judged at that launch.
      */
-    suspend fun setProfile(context: Context, appId: String, profile: OptimizeProfile): ChangeResult =
-        change(context, appId, touchesFiles = true, what = "changing the profile") { container, store, state ->
+    suspend fun setProfile(context: Context, appId: String, profile: OptimizeProfile): ChangeResult {
+        // A goal is only picked once the game has run in its container, so its settings files are there.
+        if (profile != OptimizeProfile.OFF && !withContext(Dispatchers.IO) { SessionReport.hasRun(context, appId) }) return ChangeResult.NOT_PLAYED
+        return change(context, appId, touchesFiles = true, what = "changing the profile") { container, store, state ->
             switchTo(context, appId, container, store, state, profile.takeIf { it != OptimizeProfile.OFF }, doneCard = false, doneAtPick = false)
         }
+    }
 
     /**
      * Takes the active profile's changes off and forgets what it kept, and the profile stays active. What it tried stays,

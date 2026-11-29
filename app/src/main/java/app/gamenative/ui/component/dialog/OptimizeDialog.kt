@@ -154,7 +154,7 @@ class OptimizeActions(
                         confirmation = it
                         SnackbarManager.show(context.getString(it))
                     }
-                    OptimizeController.ChangeResult.NO_CONTAINER -> Unit
+                    OptimizeController.ChangeResult.NO_CONTAINER, OptimizeController.ChangeResult.NOT_PLAYED -> Unit
                 }
                 busy = false
             }

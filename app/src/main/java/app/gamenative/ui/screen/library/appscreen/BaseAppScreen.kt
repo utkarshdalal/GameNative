@@ -720,6 +720,8 @@ abstract class BaseAppScreen {
         // optimize tunes the wine container from wine session samples; html5 runs never produce any.
         val isHtml5 = Html5Routing.rememberIsHtml5App(context, libraryItem.appId)
         if (isHtml5) return null
+        // A goal can only be picked once the game has run in its container.
+        if (!SessionReport.hasRun(context, libraryItem.appId)) return null
         return AppMenuOption(
             optionType = AppOptionMenuType.Optimize,
             onClick = { requestOptimize(libraryItem.appId) },
