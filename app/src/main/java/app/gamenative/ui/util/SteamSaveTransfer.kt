@@ -94,11 +94,14 @@ object SteamSaveTransfer {
                         zip.write(json.encodeToString(SaveArchiveManifest.serializer(), manifest).toByteArray())
                         zip.closeEntry()
 
+                        val writtenEntries = mutableSetOf<String>()
                         roots.forEach { root ->
                             root.files.forEach { file ->
                                 if (!Files.isRegularFile(file)) return@forEach
                                 val relativePath = normalizeRelativePath(root.absolutePath.relativize(file).toString())
-                                zip.putNextEntry(ZipEntry("$FILES_PREFIX${root.rootId}/$relativePath"))
+                                val entryName = "$FILES_PREFIX${root.rootId}/$relativePath"
+                                if (!writtenEntries.add(entryName)) return@forEach
+                                zip.putNextEntry(ZipEntry(entryName))
                                 file.inputStream().use { it.copyTo(zip) }
                                 zip.closeEntry()
                             }

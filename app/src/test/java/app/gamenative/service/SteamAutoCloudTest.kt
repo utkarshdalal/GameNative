@@ -3968,6 +3968,28 @@ class SteamAutoCloudTest {
     }
 
     @Test
+    fun siblingAlsoMatchedByAnotherRuleIsUploadedOnce() {
+        val install = File(tempDir, "install")
+        File(install, "saves").mkdirs()
+        listOf("slot1.save", "slot1.txt").forEach { File(install, "saves/$it").writeBytes(it.toByteArray()) }
+
+        val (_, uploaded) = runPatternUploadSync(
+            UFS(
+                saveFilePatterns = listOf(
+                    SaveFilePattern(PathType.GameInstall, "saves", "*.save", siblings = listOf("txt")),
+                    SaveFilePattern(PathType.GameInstall, "saves", "*.txt"),
+                ),
+            ),
+            mapOf("GameInstall" to install),
+        )
+
+        assertEquals(
+            listOf("%GameInstall%saves/slot1.save", "%GameInstall%saves/slot1.txt"),
+            uploaded.sorted(),
+        )
+    }
+
+    @Test
     fun resolveLocalRelativePath_reusesExistingDirectoriesThatDifferOnlyByCase() {
         val root = File(tempDir, "case-root")
         File(root, "my games/testgame").mkdirs()
