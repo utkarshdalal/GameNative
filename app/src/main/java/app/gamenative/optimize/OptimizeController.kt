@@ -1153,7 +1153,7 @@ object OptimizeController {
         } else {
             null
         }
-        return when (val lost = OptimizeJudge.lostSession(pending.unjudged, run, hardExit)) {
+        return when (val lost = OptimizeJudge.lostSession(pending.unjudged, run)) {
             is OptimizeJudge.Lost.Crash -> {
                 Timber.tag(TAG).w(
                     "Optimize: the trial session of ${pending.rung.rungId} was never judged (${lost.after.exitReason}, app exit ${hardExit ?: "none"}); treating it as a crash",
@@ -1165,7 +1165,9 @@ object OptimizeController {
                 )
             }
             is OptimizeJudge.Lost.Again -> {
-                Timber.tag(TAG).i("Optimize: the trial session of ${pending.rung.rungId} was never judged; trying it again (${lost.unjudged} unjudged)")
+                Timber.tag(TAG).i(
+                    "Optimize: the trial session of ${pending.rung.rungId} was never judged (app exit ${hardExit ?: "none"}); it stays on trial (${lost.unjudged} unjudged)",
+                )
                 state.withLadder(profile, ladder.copy(pending = pending.copy(trialStartedAt = null, unjudged = lost.unjudged)))
             }
         }

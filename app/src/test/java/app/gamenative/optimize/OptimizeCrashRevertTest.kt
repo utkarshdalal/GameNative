@@ -46,10 +46,25 @@ class OptimizeCrashRevertTest {
     }
 
     @Test
-    fun noGameWindowOrAGuestCrashInTheFirstTwoMinutesStaysACrash() {
-        assertTrue(OptimizeJudge.isCrash(session(gameplay = 60, reason = "quick_menu", window = false)))
+    fun aGuestCrashInTheFirstTwoMinutesStaysACrash() {
         assertTrue(OptimizeJudge.isCrash(session(gameplay = 60, reason = "guest_terminated")))
+        assertTrue(OptimizeJudge.isCrash(session(gameplay = 0, reason = "guest_terminated", window = false)))
         assertFalse(OptimizeJudge.isCrash(session(gameplay = 60, reason = "quick_menu")))
+    }
+
+    @Test
+    fun aSessionWithNoGameplayThatTheAppOrThePlayerEndedIsNotACrash() {
+        for (reason in listOf("app_killed", "no_exit", "quick_menu", "activity_destroyed", "force_close", "playing_blocked", "steamhost_failed")) {
+            assertFalse(reason, OptimizeJudge.isCrash(session(gameplay = 0, reason = reason, window = false)))
+            assertFalse(reason, OptimizeJudge.isCrash(session(gameplay = 0, reason = reason)))
+        }
+        assertFalse(OptimizeJudge.isCrash(session(gameplay = 60, reason = "quick_menu", window = false)))
+    }
+
+    @Test
+    fun aSelfExitOnAFatalFingerprintRightAfterTheStartIsACrash() {
+        assertTrue(OptimizeJudge.isCrash(session(gameplay = 5, reason = "processes_exited", kind = "exception", code = "c0000005")))
+        assertTrue(OptimizeJudge.isCrash(session(gameplay = 0, reason = "processes_exited", window = false, kind = "device_lost")))
     }
 
     @Test
@@ -73,30 +88,22 @@ class OptimizeCrashRevertTest {
     @Test
     fun aLostTrialSessionThatCrashedIsACrash() {
         val crashed = session(gameplay = 30, reason = "guest_terminated")
-        val lost = OptimizeJudge.lostSession(0, crashed, null)
+        val lost = OptimizeJudge.lostSession(0, crashed)
         assertTrue(lost is OptimizeJudge.Lost.Crash)
         assertEquals("guest_terminated", (lost as OptimizeJudge.Lost.Crash).after.exitReason)
     }
 
     @Test
     fun aLostTrialSessionThatRanFineStaysOnTrial() {
-        assertEquals(OptimizeJudge.Lost.Again(0), OptimizeJudge.lostSession(1, session(gameplay = 900), "LOW_MEMORY"))
+        assertEquals(OptimizeJudge.Lost.Again(0), OptimizeJudge.lostSession(1, session(gameplay = 900)))
     }
 
     @Test
-    fun theAppDyingHardDuringTheTrialIsACrash() {
-        val lost = OptimizeJudge.lostSession(0, null, "CRASH_NATIVE")
-        assertTrue(lost is OptimizeJudge.Lost.Crash)
-        assertEquals(OptimizeJudge.EXIT_APP_KILLED, (lost as OptimizeJudge.Lost.Crash).after.exitReason)
-        assertTrue(OptimizeJudge.isCrash(lost.after))
-    }
-
-    @Test
-    fun theSecondUnjudgedLaunchWithNoSignIsACrash() {
-        assertEquals(OptimizeJudge.Lost.Again(1), OptimizeJudge.lostSession(0, null, null))
-        val second = OptimizeJudge.lostSession(1, null, null)
-        assertTrue(second is OptimizeJudge.Lost.Crash)
-        assertEquals(OptimizeJudge.EXIT_NO_EXIT, (second as OptimizeJudge.Lost.Crash).after.exitReason)
+    fun theAppBeingKilledOrUnjudgedLaunchesLeaveTheStepOnTrial() {
+        assertEquals(OptimizeJudge.Lost.Again(1), OptimizeJudge.lostSession(0, null))
+        assertEquals(OptimizeJudge.Lost.Again(2), OptimizeJudge.lostSession(1, null))
+        assertEquals(OptimizeJudge.Lost.Again(5), OptimizeJudge.lostSession(4, null))
+        assertEquals(OptimizeJudge.Lost.Again(0), OptimizeJudge.lostSession(1, session(gameplay = 0, reason = "quick_menu", window = false)))
     }
 
     @Test
@@ -178,7 +185,7 @@ class OptimizeCrashRevertTest {
             OptimizeJudge.Decision.TooShort,
             OptimizeJudge.judge(frozenSession(gameplay = short, stopped = 5), baseline, isFpsCap = false, shortSessions = 0),
         )
-        val lost = OptimizeJudge.lostSession(0, frozen, null)
+        val lost = OptimizeJudge.lostSession(0, frozen)
         assertTrue(lost is OptimizeJudge.Lost.Crash)
     }
 

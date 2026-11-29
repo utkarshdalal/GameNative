@@ -96,20 +96,14 @@ object OptimizeJudge {
     const val WORK_FPS_DOWN_SHARE = 0.05
     const val WORK_EQUAL_SHARE = 0.03
 
-    private val CRASH_REASONS = setOf("guest_terminated", "force_close")
+    /** The game's own processes ended by themselves: a crash when it happens during or right after the start. */
+    private const val EXIT_GUEST_TERMINATED = "guest_terminated"
 
     /** Exits the game made on its own (every guest process gone), as opposed to the user leaving through the app. */
     private val SELF_EXITS = setOf("guest_terminated", "processes_exited")
 
     /** Crash fingerprint kinds that end a process: an unhandled exception, a failed assertion, a lost GPU device. */
     private val FATAL_KINDS = setOf("exception", "assert", "device_lost")
-
-    /** Exit reasons for a trial session the app never judged: the app process died hard, or two launches went unjudged. */
-    const val EXIT_APP_KILLED = "app_killed"
-    const val EXIT_NO_EXIT = "no_exit"
-
-    /** Unjudged trial launches after which the step counts as a crash. */
-    const val MAX_UNJUDGED_LAUNCHES = 2
 
     /** Offline fallback tuning. */
     private const val GPU_BOUND_MEDIAN = 60.0
@@ -179,9 +173,14 @@ object OptimizeJudge {
     fun baselineOf(runsNewestFirst: Sequence<JSONObject>): Metrics? =
         runsNewestFirst.map { Metrics.fromRun(it) }.firstOrNull { it.gameplaySec >= COMPARABLE_GAMEPLAY_SEC }
 
-    /** Whether the session counts as a crash. */
+    /**
+     * Whether the session counts as a crash: only on evidence that the game failed. Its processes ended by themselves
+     * within [CRASH_GAMEPLAY_SEC] of gameplay, it ended by itself on a fatal fingerprint ([fatalEnd]), or it froze
+     * ([frozen]). A session that never reached gameplay and ended any other way (the player leaving, the app being
+     * closed or killed) is not one.
+     */
     fun isCrash(m: Metrics): Boolean =
-        (m.gameplaySec < CRASH_GAMEPLAY_SEC && (m.exitReason in CRASH_REASONS || !m.windowSeen)) || fatalEnd(m) || frozen(m)
+        (m.gameplaySec < CRASH_GAMEPLAY_SEC && m.exitReason == EXIT_GUEST_TERMINATED) || fatalEnd(m) || frozen(m)
 
     /**
      * The game reached gameplay and then stopped presenting frames until the session ended: its last
@@ -212,16 +211,14 @@ object OptimizeJudge {
     }
 
     /**
-     * [run] is the session's run record if it was written (exit ran, judging did not); [hardExitReason] the Android exit
-     * reason of the app process if it died hard since the session started. A run that crashed is a crash; a run that
-     * did not leaves the step on trial; with no run a hard app exit is a crash, and so is the second unjudged launch.
+     * [run] is the session's run record if it was written (exit ran, judging did not). A run that crashed is a crash; a
+     * run that did not leaves the step on trial. With no run (the app was closed or killed before the session ended)
+     * there is nothing to judge, so the step stays on trial like a session too short to judge, however often it happens.
      */
-    fun lostSession(unjudgedBefore: Int, run: Metrics?, hardExitReason: String?): Lost = when {
+    fun lostSession(unjudgedBefore: Int, run: Metrics?): Lost = when {
         run != null && noWindow(run) -> Lost.Again(0)
         run != null && isCrash(run) -> Lost.Crash(run)
         run != null -> Lost.Again(0)
-        hardExitReason != null -> Lost.Crash(Metrics(gameplaySec = 0, exitReason = EXIT_APP_KILLED, windowSeen = false))
-        unjudgedBefore + 1 >= MAX_UNJUDGED_LAUNCHES -> Lost.Crash(Metrics(gameplaySec = 0, exitReason = EXIT_NO_EXIT, windowSeen = false))
         else -> Lost.Again(unjudgedBefore + 1)
     }
 
