@@ -1153,20 +1153,22 @@ object OptimizeController {
         } else {
             null
         }
-        return when (val lost = OptimizeJudge.lostSession(pending.unjudged, run, hardExit)) {
+        return when (val lost = OptimizeJudge.lostSession(pending.noWindowStarts, run, hardExit)) {
             is OptimizeJudge.Lost.Crash -> {
                 Timber.tag(TAG).w(
                     "Optimize: the trial session of ${pending.rung.rungId} was never judged (${lost.after.exitReason}, app exit ${hardExit ?: "none"}); treating it as a crash",
                 )
-                val cleared = pending.copy(trialStartedAt = null, unjudged = 0)
+                val cleared = pending.copy(trialStartedAt = null, unjudged = 0, noWindowStarts = 0)
                 finish(
-                    appId, state, profile, ladder.copy(pending = cleared), cleared, OptimizeJudge.CRASH, null, lost.after,
+                    appId, state, profile, ladder.copy(pending = cleared), cleared, OptimizeJudge.CRASH, lost.reason, lost.after,
                     refreshHz(context), userFpsLimit(container, ladder), fpsLimit(container),
                 )
             }
             is OptimizeJudge.Lost.Again -> {
-                Timber.tag(TAG).i("Optimize: the trial session of ${pending.rung.rungId} was never judged; trying it again (${lost.unjudged} unjudged)")
-                state.withLadder(profile, ladder.copy(pending = pending.copy(trialStartedAt = null, unjudged = lost.unjudged)))
+                Timber.tag(TAG).i(
+                    "Optimize: the trial session of ${pending.rung.rungId} was never judged (app exit ${hardExit ?: "none"}); it stays on trial (${lost.failedStarts} launches in a row without gameplay)",
+                )
+                state.withLadder(profile, ladder.copy(pending = pending.copy(trialStartedAt = null, unjudged = 0, noWindowStarts = lost.failedStarts)))
             }
         }
     }
@@ -1384,13 +1386,12 @@ object OptimizeController {
                         val decision = OptimizeJudge.judge(
                             after, pending.baseline, pending.rung.isFpsCap, pending.shortSessions, fpsTarget,
                             noWindowStarts = pending.noWindowStarts,
-                            windowWithoutStep = OptimizeJudge.windowWithoutStep(runsNewestFirst(container)) ?: pending.baseline?.windowSeen,
                         )
                         state = when (decision) {
                             OptimizeJudge.Decision.TooShort -> {
                                 // No result: the step stays on trial, nothing is reported, and the card says how long to play.
                                 Timber.tag(TAG).i("Optimize: ${after.gameplaySec} s of gameplay is too short to judge ${pending.rung.rungId}; it stays on trial")
-                                state.withLadder(profile, ladder.copy(pending = pending))
+                                state.withLadder(profile, ladder.copy(pending = pending.copy(noWindowStarts = 0)))
                                     .copy(card = OptimizeCard(OptimizeCard.SHORT, now, gameName(appId), profile, rungId = pending.rung.rungId, metrics = after))
                             }
                             is OptimizeJudge.Decision.NoWindow -> {

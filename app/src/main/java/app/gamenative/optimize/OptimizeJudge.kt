@@ -65,7 +65,7 @@ object OptimizeJudge {
     const val FATAL_END_GAMEPLAY_SEC = 600
     const val MAX_SHORT_SESSIONS = 3
 
-    /** Starts in a row without the game's window, with the step applied, that blame the step. */
+    /** Launches in a row with the step applied that reached no gameplay (or were never judged) and take the step off. */
     const val MAX_NO_WINDOW_STARTS = 2
 
     /** Seconds without a frame before the user's exit, with the game on screen and not suspended, that mean it froze. */
@@ -96,20 +96,21 @@ object OptimizeJudge {
     const val WORK_FPS_DOWN_SHARE = 0.05
     const val WORK_EQUAL_SHARE = 0.03
 
-    private val CRASH_REASONS = setOf("guest_terminated", "force_close")
+    /** The game's own processes ended by themselves: a crash when it happens during or right after the start. */
+    private const val EXIT_GUEST_TERMINATED = "guest_terminated"
+
+    /** The game was closed through Steam's own request: the player's way out of a start that hangs. */
+    private const val EXIT_FORCE_CLOSE = "force_close"
+
+    /** Exit reasons for a trial session the app never judged: the app process died hard, or it was never ended. */
+    const val EXIT_APP_KILLED = "app_killed"
+    const val EXIT_NO_EXIT = "no_exit"
 
     /** Exits the game made on its own (every guest process gone), as opposed to the user leaving through the app. */
     private val SELF_EXITS = setOf("guest_terminated", "processes_exited")
 
     /** Crash fingerprint kinds that end a process: an unhandled exception, a failed assertion, a lost GPU device. */
     private val FATAL_KINDS = setOf("exception", "assert", "device_lost")
-
-    /** Exit reasons for a trial session the app never judged: the app process died hard, or two launches went unjudged. */
-    const val EXIT_APP_KILLED = "app_killed"
-    const val EXIT_NO_EXIT = "no_exit"
-
-    /** Unjudged trial launches after which the step counts as a crash. */
-    const val MAX_UNJUDGED_LAUNCHES = 2
 
     /** Offline fallback tuning. */
     private const val GPU_BOUND_MEDIAN = 60.0
@@ -127,7 +128,7 @@ object OptimizeJudge {
         data object Crash : Decision()
         data class Short(val shortSessions: Int) : Decision()
 
-        /** The game never showed its window; nothing is judged yet. [starts]: such starts in a row with the step applied. */
+        /** The session reached no gameplay; nothing is judged yet. [starts]: such launches in a row with the step applied. */
         data class NoWindow(val starts: Int) : Decision()
 
         /** [judged] is the session as compared once menu-like windows were taken out, null when none were; [excludedWindows] their fps_by_5min indices. */
@@ -179,9 +180,18 @@ object OptimizeJudge {
     fun baselineOf(runsNewestFirst: Sequence<JSONObject>): Metrics? =
         runsNewestFirst.map { Metrics.fromRun(it) }.firstOrNull { it.gameplaySec >= COMPARABLE_GAMEPLAY_SEC }
 
-    /** Whether the session counts as a crash. */
+    /**
+     * Whether the session counts as a crash: only on evidence that the game failed. Its processes ended by themselves
+     * within [CRASH_GAMEPLAY_SEC] of gameplay, it ended by itself on a fatal fingerprint ([fatalEnd]), or it froze
+     * ([frozen]), or it was force closed before it reached gameplay. A session that never reached gameplay and ended
+     * any other way (the player leaving, the app being closed or killed) is not one; [failedStart] counts those.
+     */
     fun isCrash(m: Metrics): Boolean =
-        (m.gameplaySec < CRASH_GAMEPLAY_SEC && (m.exitReason in CRASH_REASONS || !m.windowSeen)) || fatalEnd(m) || frozen(m)
+        (m.gameplaySec < CRASH_GAMEPLAY_SEC && m.exitReason == EXIT_GUEST_TERMINATED) ||
+            (m.exitReason == EXIT_FORCE_CLOSE && failedStart(m)) || fatalEnd(m) || frozen(m)
+
+    /** The session reached no gameplay: the game's window never showed, or it showed without a single second of play. */
+    fun failedStart(m: Metrics): Boolean = !m.windowSeen || m.gameplaySec <= 0
 
     /**
      * The game reached gameplay and then stopped presenting frames until the session ended: its last
@@ -204,40 +214,34 @@ object OptimizeJudge {
 
     /** What the next launch makes of a trial session that was started but never judged (the app did not run afterExit). */
     sealed class Lost {
-        /** The step is judged a crash; [after] stands in for the session. */
-        data class Crash(val after: Metrics) : Lost()
+        /** The step is judged a crash; [after] stands in for the session, [reason] says why when it is not a crash of its own. */
+        data class Crash(val after: Metrics, val reason: String? = null) : Lost()
 
-        /** Not enough to blame the step: launch it once more, counting [unjudged] launches. */
-        data class Again(val unjudged: Int) : Lost()
+        /** Not enough to blame the step: launch it once more, [failedStarts] launches in a row having reached no gameplay. */
+        data class Again(val failedStarts: Int) : Lost()
     }
 
     /**
-     * [run] is the session's run record if it was written (exit ran, judging did not); [hardExitReason] the Android exit
-     * reason of the app process if it died hard since the session started. A run that crashed is a crash; a run that
-     * did not leaves the step on trial; with no run a hard app exit is a crash, and so is the second unjudged launch.
+     * [run] is the session's run record if it was written (exit ran, judging did not), [hardExitReason] the Android exit
+     * reason of the app process if it died hard since the session started, [failedStartsBefore] the launches in a row
+     * before this one that reached no gameplay. A run that crashed is a crash. A session that reached no gameplay, or
+     * left no run at all, is forgiven once and takes the step off ([REASON_NO_WINDOW]) the [MAX_NO_WINDOW_STARTS]th
+     * time in a row; one that reached gameplay starts the count again.
      */
-    fun lostSession(unjudgedBefore: Int, run: Metrics?, hardExitReason: String?): Lost = when {
-        run != null && noWindow(run) -> Lost.Again(0)
-        run != null && isCrash(run) -> Lost.Crash(run)
-        run != null -> Lost.Again(0)
-        hardExitReason != null -> Lost.Crash(Metrics(gameplaySec = 0, exitReason = EXIT_APP_KILLED, windowSeen = false))
-        unjudgedBefore + 1 >= MAX_UNJUDGED_LAUNCHES -> Lost.Crash(Metrics(gameplaySec = 0, exitReason = EXIT_NO_EXIT, windowSeen = false))
-        else -> Lost.Again(unjudgedBefore + 1)
+    fun lostSession(failedStartsBefore: Int, run: Metrics?, hardExitReason: String? = null): Lost {
+        if (run != null && isCrash(run)) return Lost.Crash(run)
+        if (run != null && !failedStart(run)) return Lost.Again(0)
+        val starts = failedStartsBefore + 1
+        if (starts < MAX_NO_WINDOW_STARTS) return Lost.Again(starts)
+        val after = run ?: Metrics(gameplaySec = 0, exitReason = if (hardExitReason != null) EXIT_APP_KILLED else EXIT_NO_EXIT, windowSeen = false)
+        return Lost.Crash(after, REASON_NO_WINDOW)
     }
 
-    /** The game never showed its window and the session left no fatal fingerprint: a failed start, not yet a crash. */
-    fun noWindow(m: Metrics): Boolean = !m.windowSeen && m.gameplaySec < CRASH_GAMEPLAY_SEC && !fatalEnd(m)
-
-    /** Whether the newest of [runsNewestFirst] that had no step on trial reached the game's window; null when there is none. */
-    fun windowWithoutStep(runsNewestFirst: Sequence<JSONObject>): Boolean? =
-        runsNewestFirst.firstOrNull { it.optJSONObject("optimize_state")?.optStringOrNull("template_id") == null }?.let { Metrics.fromRun(it).windowSeen }
-
     /**
-     * [fpsCap] is the frame rate the game is held to; null judges without it. A session too short to judge is no
-     * result ([Decision.TooShort]) before anything else is looked at. A start that never showed the game's
-     * window is no result ([Decision.NoWindow]) unless it is the [MAX_NO_WINDOW_STARTS]th in a row with the step applied
-     * ([noWindowStarts] before this one) while the game's last session without a step on trial did show it
-     * ([windowWithoutStep]); then it is a crash.
+     * [fpsCap] is the frame rate the game is held to; null judges without it. A session that reached no gameplay
+     * ([failedStart]) is a crash when [isCrash] says so, else no result ([Decision.NoWindow]) unless it is the
+     * [MAX_NO_WINDOW_STARTS]th such launch in a row with the step applied ([noWindowStarts] before this one); then the
+     * step comes off as a crash. Any other session too short to judge is no result ([Decision.TooShort]).
      */
     fun judge(
         after: Metrics,
@@ -246,15 +250,14 @@ object OptimizeJudge {
         shortSessions: Int,
         fpsCap: Double? = null,
         noWindowStarts: Int = 0,
-        windowWithoutStep: Boolean? = null,
     ): Decision {
-        if (after.gameplaySec < COMPARABLE_GAMEPLAY_SEC) return Decision.TooShort
-        if (noWindow(after)) {
+        if (failedStart(after)) {
+            if (isCrash(after)) return Decision.Crash
             val starts = noWindowStarts + 1
-            if (starts >= MAX_NO_WINDOW_STARTS && windowWithoutStep == true) return Decision.Final(CRASH, REASON_NO_WINDOW)
-            if (starts >= MAX_SHORT_SESSIONS) return Decision.Final(NOT_COMPARABLE, REASON_NO_WINDOW)
+            if (starts >= MAX_NO_WINDOW_STARTS) return Decision.Final(CRASH, REASON_NO_WINDOW)
             return Decision.NoWindow(starts)
         }
+        if (after.gameplaySec < COMPARABLE_GAMEPLAY_SEC) return Decision.TooShort
         if (isCrash(after)) {
             val sameAsBefore = baseline != null && isCrash(baseline) && baseline.exitReason == after.exitReason &&
                 baseline.crashHash == after.crashHash

@@ -119,11 +119,12 @@ object OptimizeApplier {
         rungDir.mkdirs()
         val applied = mutableListOf<JSONObject>()
         val count = OpCount()
+        val dirs = mutableMapOf<Int, File>()
         withContext(NonCancellable) {
             for ((i, lever) in rung.levers.withIndex()) {
                 try {
                     applied += when (lever) {
-                        is Lever.EngineFile -> applyFile(i, lever, roots, rungDir, rung.relative, count) ?: continue
+                        is Lever.EngineFile -> applyFile(i, lever, roots, rungDir, rung.relative, count, dirs) ?: continue
                         is Lever.Registry -> applyRegistry(i, lever, container, rung.relative, count) ?: continue
                         is Lever.ContainerSet -> applyContainer(i, lever, context, container, onProgress)
                         // The bionic Turnip and wrapper are built without driconf files; Mesa still reads each option
@@ -156,12 +157,26 @@ object OptimizeApplier {
     }
 
     /**
-     * The file a lever writes: the first of its path and its alternatives that leads to an existing file, else (when it
-     * may create the file) the first that resolves at all. Null when none does.
+     * The file a lever writes: the first of its path and its alternatives that leads to an existing file (the newest of
+     * those with [Lever.EngineFile.pickNewest]), else (when it may create the file) the first that leads to a missing
+     * file in a folder that exists. [dirs] holds the folders of the files earlier levers of the rung resolved to. Null when none does.
      */
-    internal fun leverFile(roots: PathRoots, lever: Lever.EngineFile): File? {
-        val resolved = lever.candidates.mapNotNull { OptimizePaths.resolve(roots, it, lever.createIfMissing) }
-        return resolved.firstOrNull { it.isFile } ?: resolved.firstOrNull().takeIf { lever.createIfMissing }
+    internal fun leverFile(roots: PathRoots, lever: Lever.EngineFile, dirs: Map<Int, File> = emptyMap()): File? {
+        var toCreate: File? = null
+        var newest: File? = null
+        for (candidate in lever.candidates) {
+            val file = OptimizePaths.resolve(roots, candidate, lever.createIfMissing, dirs) ?: continue
+            val creatable = lever.createIfMissing && !file.exists() && file.parentFile?.isDirectory == true && OptimizePaths.creatable(file)
+            if (!file.isFile && !creatable) continue
+            if (creatable) {
+                if (toCreate == null) toCreate = file
+            } else if (!lever.pickNewest) {
+                return file
+            } else if (newest == null || file.lastModified() > newest.lastModified()) {
+                newest = file
+            }
+        }
+        return newest ?: toCreate
     }
 
     /** Why a relative op with a distance has nothing to write: its value is off the ladder and not above the target, or there is no level to go to. */
@@ -211,20 +226,29 @@ object OptimizeApplier {
     /**
      * Null when nothing was written: every op was skipped (relative or only_existing), or the file is not there and the
      * lever may not create it (its ops count as skipped and the file as missing, so the rung reports nothing to write
-     * rather than failing). Each skipped op is counted with its reason in [count].
+     * rather than failing). Each skipped op is counted with its reason in [count]. The folder of the file found or to
+     * be created goes into [dirs] under [index], for the levers after it.
      */
-    internal fun applyFile(index: Int, lever: Lever.EngineFile, roots: PathRoots, rungDir: File, relative: Boolean, count: OpCount): JSONObject? {
+    internal fun applyFile(
+        index: Int,
+        lever: Lever.EngineFile,
+        roots: PathRoots,
+        rungDir: File,
+        relative: Boolean,
+        count: OpCount,
+        dirs: MutableMap<Int, File> = mutableMapOf(),
+    ): JSONObject? {
         val format = ConfigFormats.forName(lever.format) ?: throw LeverFailure("unknown format ${lever.format}")
-        val file = leverFile(roots, lever)
-        if (file == null || (!file.isFile && !lever.createIfMissing)) {
+        val file = leverFile(roots, lever, dirs)
+        if (file == null || (!file.isFile && (!lever.createIfMissing || file.parentFile?.isDirectory != true))) {
             count.missing++
             lever.ops.forEach { count.skip(index, it.section, it.key, SKIP_NO_FILE) }
             count.file(index, found = false, created = false, applied = 0, skipped = lever.ops.size)
-            val tried = lever.candidates.joinToString { c -> OptimizePaths.resolve(roots, c, lever.createIfMissing)?.absolutePath ?: c }
-            Timber.tag("Optimize").i("Lever $index: no file at $tried; ${lever.ops.size} ops skipped (no_file)")
+            Timber.tag("Optimize").i("Lever $index: no file at ${lever.candidates.joinToString()}; ${lever.ops.size} ops skipped (no_file)")
             return null
         }
         if (file.isDirectory) throw LeverFailure("path is a folder")
+        file.parentFile?.let { dirs[index] = it }
         val existed = file.isFile
         val wasWritable = !existed || file.canWrite()
         val bytes = if (existed) file.readBytes() else ByteArray(0)
