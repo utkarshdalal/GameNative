@@ -3939,6 +3939,35 @@ class SteamAutoCloudTest {
     }
 
     @Test
+    fun siblingsOfMatchedFilesAreUploaded() {
+        val install = File(tempDir, "install")
+        File(install, "q4base/savegames").mkdirs()
+        listOf("slot1.save", "slot1.txt", "slot1.TGA", "slot2.save", "other.tga", "notes.txt").forEach {
+            File(install, "q4base/savegames/$it").writeBytes(it.toByteArray())
+        }
+
+        val (_, uploaded) = runPatternUploadSync(
+            UFS(
+                saveFilePatterns = listOf(
+                    SaveFilePattern(PathType.GameInstall, "q4base/savegames", "*.save", siblings = listOf("txt", "tga")),
+                ),
+            ),
+            mapOf("GameInstall" to install),
+        )
+
+        assertEquals(
+            setOf(
+                "%GameInstall%q4base/savegames/slot1.save",
+                "%GameInstall%q4base/savegames/slot1.txt",
+                "%GameInstall%q4base/savegames/slot1.TGA",
+                "%GameInstall%q4base/savegames/slot2.save",
+            ),
+            uploaded.toSet(),
+        )
+        assertEquals(4, uploaded.size)
+    }
+
+    @Test
     fun resolveLocalRelativePath_reusesExistingDirectoriesThatDifferOnlyByCase() {
         val root = File(tempDir, "case-root")
         File(root, "my games/testgame").mkdirs()

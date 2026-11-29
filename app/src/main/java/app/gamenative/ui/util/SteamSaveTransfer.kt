@@ -262,13 +262,14 @@ object SteamSaveTransfer {
     private fun findPatternFiles(basePath: Path, pattern: SaveFilePattern): List<Path> {
         if (!Files.exists(basePath)) return emptyList()
         val depth = if (pattern.recursive > 0) pattern.recursive else 5
-        return FileUtils.findFilesRecursive(
+        val matched = FileUtils.findFilesRecursive(
             rootPath = basePath,
             pattern = pattern.pattern,
             maxDepth = depth,
         )
             .filter { Files.isRegularFile(it) }
             .collect(Collectors.toList())
+        return (matched + matched.flatMap { pattern.siblingFiles(it) }).distinct()
     }
 
     private fun patternRootId(pattern: SaveFilePattern): String {

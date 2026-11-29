@@ -29,7 +29,7 @@ import java.util.Locale
 import timber.log.Timber
 
 // Bumping re-parses the whole SteamApp row from PICS on next login and also triggers the root-override cloud requery.
-const val CURRENT_UFS_PARSE_VERSION = 10
+const val CURRENT_UFS_PARSE_VERSION = 11
 
 /**
  * Extension functions relating to [KeyValue] as the receiver type.
@@ -258,6 +258,8 @@ fun KeyValue.generateSteamApp(): SteamApp {
                         recursive = saveFile["recursive"].asInteger(0),
                         uploadRoot = originalRoot,
                         uploadPath = originalPath,
+                        // Steam splits this list on spaces, commas and semicolons (Quake 4: "txt;tga").
+                        siblings = saveFile["siblings"].value.orEmpty().split(' ', ',', ';').filter { it.isNotEmpty() },
                     )
                 },
             )

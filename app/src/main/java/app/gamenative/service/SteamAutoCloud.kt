@@ -437,11 +437,12 @@ object SteamAutoCloud {
 
                     Timber.i("Looking for saves in $basePath with pattern ${userFile.pattern} (prefix ${userFile.prefix})")
 
-                    val filePaths = FileUtils.findFilesRecursive(
+                    val matchedPaths = FileUtils.findFilesRecursive(
                         rootPath = basePath,
                         pattern = userFile.pattern,
                         maxDepth = 5,
                     ).collect(Collectors.toList())
+                    val filePaths = (matchedPaths + matchedPaths.flatMap { userFile.siblingFiles(it) }).distinct()
                     val files = buildList {
                         for (path in filePaths) {
                             // only matters when a UFS pattern roots a chromium User Data dir.
