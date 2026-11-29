@@ -1,6 +1,7 @@
 package app.gamenative.optimize
 
 import java.io.File
+import java.nio.file.Files
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -223,6 +224,43 @@ class OptimizeSettingsLookupTest {
         assertNull(resolve("{gameInstallPath}/Game/../../Other/a.ini"))
         assertNull(resolve("{documentsPath}/../../../../../etc/passwd"))
         assertNull(resolve("{localAppDataPath}/./Arena/a.ini"))
+    }
+
+    @Test
+    fun aSearchNeverFollowsALinkOutOfTheRoots() {
+        val outside = tmp.newFolder("outside")
+        file(File(outside, "Saved/Config/Windows/GameUserSettings.ini"), 9_000_000L)
+        File(local, "Arena").mkdirs()
+        Files.createSymbolicLink(File(local, "Arena/Linked").toPath(), outside.toPath())
+        assertNull(resolve("{localAppDataPath}/Arena/**/GameUserSettings.ini"))
+        assertNull(resolve("{localAppDataPath}/Arena/**/Config/*/GameUserSettings.ini"))
+        val inside = file(File(local, "Arena/Real/Saved/Config/Windows/GameUserSettings.ini"), 1_000_000L)
+        assertEquals(inside.canonicalPath, resolve("{localAppDataPath}/Arena/**/GameUserSettings.ini"))
+        assertEquals(inside.canonicalPath, resolve("{localAppDataPath}/Arena/**/Config/*/GameUserSettings.ini"))
+        assertEquals(inside.canonicalPath, resolve("{localAppDataPath}/Arena/*/Saved/Config/Windows/GameUserSettings.ini"))
+        assertEquals(inside.canonicalPath, resolve("{localAppDataPath}/Arena/*e*/Saved/Config/Windows/GameUserSettings.ini"))
+    }
+
+    @Test
+    fun aNameFileLinkedFromOutsideTheRootsIsRefused() {
+        val accounts = File(local, "Studio/accounts")
+        file(File(accounts, "Mira/options.cfg"))
+        val pointer = file(File(tmp.newFolder("elsewhere"), "current.txt"), text = "Mira\n")
+        Files.createSymbolicLink(File(accounts, "current.txt").toPath(), pointer.toPath())
+        assertNull(resolve("{localAppDataPath}/Studio/accounts/{nameFrom:current.txt}/options.cfg"))
+    }
+
+    @Test
+    fun theFolderLimitCountsEveryListingOnce() {
+        repeat(40) { File(install, "wide/d$it/inner").mkdirs() }
+        val (none, listedCapped) = OptimizePaths.resolveCounted(roots, "{gameInstallPath}/WIDE/**/X/*.cfg", maxFolders = 10)
+        assertNull(none)
+        assertTrue(listedCapped <= 10)
+        val cfg = file(File(install, "wide/d3/inner/x/a.cfg"))
+        val (hit, listed) = OptimizePaths.resolveCounted(roots, "{gameInstallPath}/WIDE/**/X/*.cfg")
+        assertEquals(cfg.canonicalPath, hit?.canonicalPath)
+        // install, wide, the 40 folders, their inner folders and x, each listed once
+        assertTrue("$listed", listed in 80..90)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package app.gamenative.optimize
 
 import java.io.File
+import java.nio.file.Files
 
 /** Where a game's settings can live: the install folder, the Wine prefix and the prefix user's home. */
 class PathRoots(
@@ -45,23 +46,49 @@ object OptimizePaths {
     }
 
     /**
-     * How many folders one resolve may still list, and the roots a `..` or `{nameFrom}` must stay in. A search that
-     * runs out of folders ([exhausted]) resolves to nothing rather than to what it found so far.
+     * How many folder listings one resolve may still make ([listed] so far, each folder listed once), and the roots a
+     * `..`, a `{nameFrom}` file or a followed folder link must stay in. A search that runs out of listings
+     * ([exhausted]) resolves to nothing rather than to what it found so far.
      */
     private class Walk(val roots: PathRoots, var folders: Int) {
         var exhausted = false
+        var listed = 0
+        private val listings = HashMap<String, Array<File>>()
+        private val bases: List<String> by lazy { bases(roots).map { it.canonicalPath } }
 
         fun list(dir: File): Array<File> {
+            listings[dir.path]?.let { return it }
             if (!dir.isDirectory) return emptyArray()
             if (folders <= 0) {
                 exhausted = true
                 return emptyArray()
             }
             folders--
-            return dir.listFiles() ?: emptyArray()
+            listed++
+            return (dir.listFiles() ?: emptyArray()).also { listings[dir.path] = it }
         }
 
-        fun dirs(dir: File): List<File> = list(dir).filter { it.isDirectory }
+        /** The subfolders of [dir] a search may enter: a link to a folder only when its target is inside the roots. */
+        fun dirs(dir: File): List<File> = list(dir).filter { it.isDirectory && (!Files.isSymbolicLink(it.toPath()) || within(it)) }
+
+        /** [name] in [dir], matched case-insensitively when there is no exact match. */
+        fun child(dir: File, name: String): File {
+            val exact = File(dir, name)
+            if (exact.exists()) return exact
+            return list(dir).firstOrNull { it.name.equals(name, ignoreCase = true) } ?: exact
+        }
+
+        /** One of the roots or inside one. */
+        fun within(dir: File): Boolean {
+            val path = dir.canonicalPath
+            return bases.any { path == it || path.startsWith(it + File.separator) }
+        }
+
+        /** Inside one of the roots, as [allowed]. */
+        fun allowed(file: File): Boolean {
+            val path = file.canonicalPath
+            return bases.any { path.startsWith(it + File.separator) }
+        }
     }
 
     fun resolve(
@@ -70,20 +97,29 @@ object OptimizePaths {
         createIfMissing: Boolean = false,
         dirs: Map<Int, File> = emptyMap(),
         maxFolders: Int = MAX_LISTED_FOLDERS,
-    ): File? {
+    ): File? = resolveCounted(roots, template, createIfMissing, dirs, maxFolders).first
+
+    /** [resolve], and how many folders it listed. */
+    internal fun resolveCounted(
+        roots: PathRoots,
+        template: String,
+        createIfMissing: Boolean = false,
+        dirs: Map<Int, File> = emptyMap(),
+        maxFolders: Int = MAX_LISTED_FOLDERS,
+    ): Pair<File?, Int> {
         val userName = roots.userHome?.name ?: USER_NAME
         val normalized = template.replace('\\', '/').replace("{userName}", userName)
-        val match = PLACEHOLDER.find(normalized) ?: return null
+        val match = PLACEHOLDER.find(normalized) ?: return null to 0
         val name = match.groupValues[1]
-        val base = base(roots, name, match.groupValues[2], dirs) ?: return null
+        val base = base(roots, name, match.groupValues[2], dirs) ?: return null to 0
         val rest = normalized.substring(match.range.last + 1)
-        val segments = rest.split('/').filter { it.isNotEmpty() }.map { segment(it) ?: return null }
+        val segments = rest.split('/').filter { it.isNotEmpty() }.map { segment(it) ?: return null to 0 }
         // The forms served before the folder limit existed keep searching as they did.
         val walk = Walk(roots, if (name != "dirOf" && earlierForm(segments)) Int.MAX_VALUE else maxFolders)
         val create = createIfMissing && segments.none { it is Seg.Glob }
         val target = walkPath(walk, base, segments, create)
-        if (target == null || walk.exhausted) return null
-        return target.takeIf { allowed(roots, it) }
+        if (target == null || walk.exhausted) return null to walk.listed
+        return target.takeIf { walk.allowed(it) } to walk.listed
     }
 
     private fun earlierForm(segments: List<Seg>): Boolean {
@@ -167,9 +203,9 @@ object OptimizePaths {
 
     /** One named segment: a folder or file name, `..`, or the name a file holds. Null when it cannot be taken. */
     private fun step(walk: Walk, dir: File, seg: Seg): File? = when (seg) {
-        is Seg.Name -> child(dir, seg.name)
-        Seg.Up -> dir.parentFile?.takeIf { within(walk.roots, it) }
-        is Seg.NameFrom -> nameIn(walk.roots, dir, seg.file)?.let { child(dir, it) }
+        is Seg.Name -> walk.child(dir, seg.name)
+        Seg.Up -> dir.parentFile?.takeIf { walk.within(it) }
+        is Seg.NameFrom -> nameIn(walk, dir, seg.file)?.let { walk.child(dir, it) }
         Seg.Star, Seg.Deep, is Seg.Glob -> null
     }
 
@@ -204,11 +240,11 @@ object OptimizePaths {
                 if (rest.isEmpty()) dirs.firstOrNull() else dirs.firstNotNullOfOrNull { wild(walk, it, rest, createIfMissing) }
             }
             is Seg.Glob -> {
-                val matching = walk.list(head).filter { seg.pattern.matches(it.name) }.sortedByDescending { it.lastModified() }
                 if (rest.isEmpty()) {
-                    matching.firstOrNull { it.isFile }
+                    walk.list(head).filter { it.isFile && seg.pattern.matches(it.name) && walk.allowed(it) }.maxByOrNull { it.lastModified() }
                 } else {
-                    matching.filter { it.isDirectory }.firstNotNullOfOrNull { wild(walk, it, rest, createIfMissing) }
+                    walk.dirs(head).filter { seg.pattern.matches(it.name) }.sortedByDescending { it.lastModified() }
+                        .firstNotNullOfOrNull { wild(walk, it, rest, createIfMissing) }
                 }
             }
             is Seg.Name, Seg.Up, is Seg.NameFrom -> null
@@ -225,7 +261,7 @@ object OptimizePaths {
         for (depth in 0..DEEP_SEARCH_DEPTH) {
             for (dir in level) {
                 val candidate = named(walk, dir, rest)
-                if (candidate?.isFile == true) found += candidate
+                if (candidate?.isFile == true && walk.allowed(candidate)) found += candidate
             }
             if (depth == DEEP_SEARCH_DEPTH) break
             level = level.flatMap { walk.dirs(it) }
@@ -243,7 +279,7 @@ object OptimizePaths {
 
     private fun collect(walk: Walk, dir: File, segments: List<Seg>, found: MutableList<File>) {
         if (segments.isEmpty()) {
-            if (dir.isFile) found += dir
+            if (dir.isFile && walk.allowed(dir)) found += dir
             return
         }
         val rest = segments.subList(1, segments.size)
@@ -258,16 +294,17 @@ object OptimizePaths {
                 }
             }
             Seg.Star -> walk.dirs(dir).forEach { collect(walk, it, rest, found) }
-            is Seg.Glob -> walk.list(dir).filter { seg.pattern.matches(it.name) }.forEach { collect(walk, it, rest, found) }
+            is Seg.Glob -> (if (rest.isEmpty()) walk.list(dir).toList() else walk.dirs(dir))
+                .filter { seg.pattern.matches(it.name) }.forEach { collect(walk, it, rest, found) }
             is Seg.Name, Seg.Up, is Seg.NameFrom -> step(walk, dir, seg)?.let { collect(walk, it, rest, found) }
         }
     }
 
     /** The plain folder name on the first line of [fileName] in [dir]; null when the file is missing or holds anything else. */
-    private fun nameIn(roots: PathRoots, dir: File, fileName: String): String? {
+    private fun nameIn(walk: Walk, dir: File, fileName: String): String? {
         if (!plainName(fileName)) return null
-        val file = child(dir, fileName)
-        if (!file.isFile || !allowed(roots, file)) return null
+        val file = walk.child(dir, fileName)
+        if (!file.isFile || !walk.allowed(file)) return null
         val bytes = runCatching {
             file.inputStream().use { input ->
                 val buf = ByteArray(NAME_FILE_MAX_BYTES)
@@ -280,7 +317,7 @@ object OptimizePaths {
                 buf.copyOf(n)
             }
         }.getOrNull() ?: return null
-        val text = bytes.toString(Charsets.UTF_8).removePrefix("﻿")
+        val text = bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
         val end = text.indexOfFirst { it == '\n' || it == '\r' }
         if (end < 0 && bytes.size == NAME_FILE_MAX_BYTES) return null
         val name = (if (end < 0) text else text.substring(0, end)).trim()
@@ -299,12 +336,6 @@ object OptimizePaths {
         val bases = listOfNotNull(roots.prefix, roots.userHome, roots.install).toMutableList()
         roots.userHome?.listFiles()?.filter { it.isDirectory }?.let { bases += it }
         return bases
-    }
-
-    /** A folder a `..` may reach: one of the roots or inside one. */
-    private fun within(roots: PathRoots, dir: File): Boolean {
-        val path = dir.canonicalPath
-        return bases(roots).any { it.canonicalPath == path || inside(it, dir) }
     }
 
     /** Folders under the user home count through their link targets, since Wine links Documents and friends out. */
