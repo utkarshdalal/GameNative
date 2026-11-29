@@ -23,6 +23,9 @@ class FormatException(message: String) : Exception(message)
 interface ConfigFormat {
     fun read(text: String, op: FileOp): String?
 
+    /** Whether [text] has the key [op] addresses, even when [read] cannot give its value. */
+    fun has(text: String, op: FileOp): Boolean = read(text, op) != null
+
     /** Applies [ops] in order; an op that cannot be written is left out (see [canApply]). */
     fun apply(text: String, ops: List<FileOp>): String
 
@@ -223,6 +226,26 @@ object IniFormat : ConfigFormat {
 
     override fun read(text: String, op: FileOp): String? = matches(doc(text), op).lastOrNull()?.value
 
+    private fun findHeader(doc: Doc, name: String): Header? =
+        doc.headers.firstOrNull { it.name == name } ?: doc.headers.firstOrNull { it.name.equals(name, ignoreCase = true) }
+
+    /** Whether [text] has a `[name]` header. */
+    internal fun hasSection(text: String, name: String): Boolean = findHeader(doc(text), name) != null
+
+    /**
+     * Removes the `[name]` header when nothing but blank lines follows it up to the next header, together with one
+     * blank line above it. [text] is returned as it is otherwise.
+     */
+    internal fun removeEmptySection(text: String, name: String): String {
+        val doc = doc(text)
+        val h = findHeader(doc, name) ?: return text
+        val next = doc.headers.firstOrNull { it.line > h.line }?.line ?: doc.lines.size
+        if ((h.line + 1 until next).any { i -> doc.lines[i].let { l -> text.substring(l.start, l.end).isNotBlank() } }) return text
+        val blankAbove = h.line > 0 && doc.lines[h.line - 1].let { l -> text.substring(l.start, l.end).isBlank() }
+        val from = if (blankAbove) h.line - 1 else h.line
+        return TextLines.splice(text, doc.lines[from].start, doc.lines[next - 1].breakEnd, "")
+    }
+
     private fun insertAfter(text: String, doc: Doc, line: Int, newLine: String): String {
         val at = doc.lines[line].end
         return TextLines.splice(text, at, at, ConfigFormats.eolOf(text) + newLine)
@@ -248,7 +271,7 @@ object IniFormat : ConfigFormat {
             val after = lastContentLine(doc, 0, firstHeader) ?: return if (text.isEmpty()) line else line + ConfigFormats.eolOf(text) + text
             return insertAfter(text, doc, after, line)
         }
-        val header = doc.headers.firstOrNull { it.name == op.section } ?: doc.headers.firstOrNull { it.name.equals(op.section, ignoreCase = true) }
+        val header = findHeader(doc, op.section)
         if (header == null) {
             val eol = ConfigFormats.eolOf(text)
             val block = "[${op.section}]$eol${op.key}=$value"
@@ -739,6 +762,12 @@ object JsonFormat : ConfigFormat {
             return if (ENTRY_SEPARATOR in op.key) entry(root, op.key)?.let { readEntry(it) } else selectorPrim(root, op.key)?.value
         }
         return prims(root)[op.key]?.value
+    }
+
+    override fun has(text: String, op: FileOp): Boolean {
+        if (text.isBlank()) return false
+        val root = parse(text) ?: return CfgFormat.has(text, op)
+        return if (ENTRY_SEPARATOR in op.key) entry(root, op.key) != null else read(text, op) != null
     }
 
     private fun applySelector(text: String, root: Node, op: FileOp): String? {
