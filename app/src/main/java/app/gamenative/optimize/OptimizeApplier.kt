@@ -78,8 +78,13 @@ object OptimizeApplier {
             }
         }
 
-        fun file(lever: Int, found: Boolean, created: Boolean, applied: Int, skipped: Int) {
-            files.put(JSONObject().put("lever", lever).put("found", found).put("created", created).put("applied", applied).put("skipped", skipped))
+        /** [candidate] is the index, in the lever's served candidate order, of the path that led to the file; null when there is none. */
+        fun file(lever: Int, found: Boolean, created: Boolean, applied: Int, skipped: Int, candidate: Int? = null) {
+            files.put(
+                JSONObject().put("lever", lever).put("found", found).put("created", created).put("applied", applied).put("skipped", skipped).apply {
+                    if (candidate != null) put("candidate", candidate)
+                },
+            )
         }
 
         /** The outcome's optional apply fields: skipped_reasons, files and skipped_keys; null when there is nothing to say. */
@@ -161,19 +166,24 @@ object OptimizeApplier {
      * those with [Lever.EngineFile.pickNewest]), else (when it may create the file) the first that leads to a missing
      * file in a folder that exists. [dirs] holds the folders of the files earlier levers of the rung resolved to. Null when none does.
      */
-    internal fun leverFile(roots: PathRoots, lever: Lever.EngineFile, dirs: Map<Int, File> = emptyMap()): File? {
-        var toCreate: File? = null
-        var newest: File? = null
-        for (candidate in lever.candidates) {
+    internal fun leverFile(roots: PathRoots, lever: Lever.EngineFile, dirs: Map<Int, File> = emptyMap()): File? = leverTarget(roots, lever, dirs)?.file
+
+    /** The file [leverFile] picks and the index of the candidate it came from. */
+    internal data class LeverTarget(val file: File, val candidate: Int)
+
+    internal fun leverTarget(roots: PathRoots, lever: Lever.EngineFile, dirs: Map<Int, File> = emptyMap()): LeverTarget? {
+        var toCreate: LeverTarget? = null
+        var newest: LeverTarget? = null
+        for ((i, candidate) in lever.candidates.withIndex()) {
             val file = OptimizePaths.resolve(roots, candidate, lever.createIfMissing, dirs) ?: continue
             val creatable = lever.createIfMissing && !file.exists() && file.parentFile?.isDirectory == true && OptimizePaths.creatable(file)
             if (!file.isFile && !creatable) continue
             if (creatable) {
-                if (toCreate == null) toCreate = file
+                if (toCreate == null) toCreate = LeverTarget(file, i)
             } else if (!lever.pickNewest) {
-                return file
-            } else if (newest == null || file.lastModified() > newest.lastModified()) {
-                newest = file
+                return LeverTarget(file, i)
+            } else if (newest == null || file.lastModified() > newest.file.lastModified()) {
+                newest = LeverTarget(file, i)
             }
         }
         return newest ?: toCreate
@@ -239,14 +249,15 @@ object OptimizeApplier {
         dirs: MutableMap<Int, File> = mutableMapOf(),
     ): JSONObject? {
         val format = ConfigFormats.forName(lever.format) ?: throw LeverFailure("unknown format ${lever.format}")
-        val file = leverFile(roots, lever, dirs)
-        if (file == null || (!file.isFile && (!lever.createIfMissing || file.parentFile?.isDirectory != true))) {
+        val target = leverTarget(roots, lever, dirs)
+        if (target == null || (!target.file.isFile && (!lever.createIfMissing || target.file.parentFile?.isDirectory != true))) {
             count.missing++
             lever.ops.forEach { count.skip(index, it.section, it.key, SKIP_NO_FILE) }
             count.file(index, found = false, created = false, applied = 0, skipped = lever.ops.size)
             Timber.tag("Optimize").i("Lever $index: no file at ${lever.candidates.joinToString()}; ${lever.ops.size} ops skipped (no_file)")
             return null
         }
+        val file = target.file
         if (file.isDirectory) throw LeverFailure("path is a folder")
         file.parentFile?.let { dirs[index] = it }
         val existed = file.isFile
@@ -271,7 +282,11 @@ object OptimizeApplier {
         }
         skips.forEach { (op, reason) -> count.skip(index, op.section, op.key, reason) }
         count.applied += ops.size
-        count.file(index, found = existed, created = !existed && ops.isNotEmpty(), applied = ops.size, skipped = skips.size)
+        val created = !existed && ops.isNotEmpty()
+        count.file(
+            index, found = existed, created = created, applied = ops.size, skipped = skips.size,
+            candidate = target.candidate.takeIf { existed || created },
+        )
         val why = skips.groupingBy { it.second }.eachCount().entries.joinToString { "${it.key} ${it.value}" }
         Timber.tag("Optimize").i("Lever $index: ${file.absolutePath} exists=$existed, ${ops.size} applied, ${skips.size} skipped${if (why.isEmpty()) "" else " ($why)"}")
         if (ops.isEmpty()) return null
