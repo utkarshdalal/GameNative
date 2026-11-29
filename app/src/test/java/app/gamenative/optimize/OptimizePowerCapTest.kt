@@ -88,6 +88,7 @@ class OptimizePowerCapTest {
         val count = OptimizeApplier.OpCount()
         assertNull(OptimizeApplier.applyPowerCap(0, Lever.PowerCap(mapOf("prime" to 2)), c, count, emptySet()))
         assertEquals(1, count.skipped)
+        assertEquals(mapOf(OptimizeApplier.SKIP_UNSUPPORTED to 1), count.reasons.toMap())
         assertEquals("", c.getExtra(PowerCap.EXTRA, ""))
     }
 }

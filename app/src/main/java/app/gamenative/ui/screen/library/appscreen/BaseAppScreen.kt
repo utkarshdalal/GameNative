@@ -723,6 +723,8 @@ abstract class BaseAppScreen {
         return AppMenuOption(
             optionType = AppOptionMenuType.Optimize,
             onClick = { requestOptimize(libraryItem.appId) },
+            // A goal can only be picked once the game has run in its container.
+            enabled = SessionReport.hasRun(context, libraryItem.appId),
         )
     }
 

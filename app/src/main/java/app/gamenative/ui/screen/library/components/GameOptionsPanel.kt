@@ -75,6 +75,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
@@ -207,8 +208,10 @@ fun GameOptionsPanel(
                             title = categoryLabels[category] ?: category.name,
                             options = categoryOptions,
                             onOptionClick = { option ->
-                                option.onClick()
-                                onDismiss()
+                                if (option.enabled) {
+                                    option.onClick()
+                                    onDismiss()
+                                }
                             },
                             firstItemFocusRequester = if (isFirstItem) firstItemFocusRequester else null,
                         )
@@ -220,6 +223,8 @@ fun GameOptionsPanel(
         }
     }
 }
+
+private const val DISABLED_ALPHA = 0.38f
 
 private enum class OptionCategory {
     QUICK_ACTIONS,
@@ -318,7 +323,8 @@ private fun OptionItem(
                 indication = null,
                 onClick = onClick,
             )
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .alpha(if (option.enabled) 1f else DISABLED_ALPHA),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {

@@ -39,6 +39,19 @@ object OptimizeLadders {
         return files > 0 && missingFiles >= files && rung.levers.none { it is Lever.Registry }
     }
 
+    private val ENDED = setOf(LadderState.EXHAUSTED, LadderState.WAITING)
+
+    /**
+     * An ended [profile] ladder that reported a step file_missing asks the server again once, after a session long
+     * enough to judge: the game has written its settings by then.
+     */
+    fun recheckMissingFiles(state: OptimizeLocalState, profile: OptimizeProfile, gameplaySec: Int): OptimizeLocalState? {
+        val ladder = state.ladder(profile)
+        if (ladder.state !in ENDED || ladder.filesRechecked || ladder.pending != null) return null
+        if (gameplaySec < OptimizeJudge.COMPARABLE_GAMEPLAY_SEC || ladder.tried.none { it.result == OptimizeJudge.FILE_MISSING }) return null
+        return state.copy(noRule = null).withLadder(profile, ladder.copy(state = LadderState.TRYING, quietEnd = true, filesRechecked = true))
+    }
+
     /** A profile picked from the dialog, the options row or a card starts trying again when it was idle, paused or done. */
     fun picked(ladder: ProfileLadder): ProfileLadder =
         if (ladder.state in RESUMABLE) ladder.copy(state = LadderState.TRYING, noChangeStreak = 0) else ladder
@@ -113,6 +126,8 @@ object OptimizeLadders {
                 tried = ladder.tried.filter { it.result == OptimizeJudge.CRASH },
                 noChangeStreak = 0,
                 baselineOverride = baseline.takeIf { p == profile },
+                quietEnd = false,
+                filesRechecked = false,
             )
         }
         return state.copy(profiles = profiles, noRule = null, prefetched = null)

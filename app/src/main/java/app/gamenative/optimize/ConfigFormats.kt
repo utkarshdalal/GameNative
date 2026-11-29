@@ -23,6 +23,9 @@ class FormatException(message: String) : Exception(message)
 interface ConfigFormat {
     fun read(text: String, op: FileOp): String?
 
+    /** Whether [text] has the key [op] addresses, even when [read] cannot give its value. */
+    fun has(text: String, op: FileOp): Boolean = read(text, op) != null
+
     /** Applies [ops] in order; an op that cannot be written is left out (see [canApply]). */
     fun apply(text: String, ops: List<FileOp>): String
 
@@ -157,7 +160,10 @@ internal object TextLines {
  * and key together address `Section.key`. Lines starting with `;`, `#` or `//` are comments. When a key appears more
  * than once the last occurrence is the one read and written. Keys and sections match exactly, else ignoring case.
  * The section [ANY_SECTION] addresses the key in whatever section holds it: every occurrence is written, the last one
- * is read, and a key the file does not have is never added.
+ * is read, and a key the file does not have is never added. A `;` after the value starts an inline comment when it is
+ * outside double quotes and has whitespace before or after it, or ends the line (`DOF=3 ; 0 is off`, `ENABLED=1; on`,
+ * `KEY=-1;`); the comment is not part of the value and stays as it is when the value is written. A `;` between two
+ * characters of a value (`Provider=sqloledb;Data Source=x`, `Sets;Flash Movies`) is part of it.
  */
 object IniFormat : ConfigFormat {
 
@@ -171,6 +177,30 @@ object IniFormat : ConfigFormat {
     internal class Header(val name: String, val line: Int)
 
     internal class Doc(val text: String, val lines: List<Line>, val entries: List<Entry>, val headers: List<Header>)
+
+    /** Where an inline comment starts between [from] and [to] in [text], or -1. */
+    private fun commentAt(text: String, from: Int, to: Int): Int {
+        var quoted = false
+        for (i in from until to) {
+            val c = text[i]
+            if (c == '"') {
+                quoted = !quoted
+            } else if (c == ';' && !quoted && i > from && (text[i - 1].isWhitespace() || i + 1 == to || text[i + 1].isWhitespace())) {
+                return i
+            }
+        }
+        return -1
+    }
+
+    /** [value] without an inline comment after it. */
+    fun bare(value: String): String {
+        val at = commentAt(value, 0, value.length)
+        return if (at < 0) value else value.substring(0, at).trimEnd()
+    }
+
+    /** [op] with its value, ladder and default compared and written without an inline comment. */
+    internal fun bareOp(op: FileOp): FileOp =
+        op.copy(value = op.value?.let { bare(it) }, ladder = op.ladder?.map { step -> step?.let { bare(it) } }, default = op.default?.let { bare(it) })
 
     internal fun parse(text: String, strict: Boolean): Doc? {
         val lines = TextLines.of(text)
@@ -195,7 +225,11 @@ object IniFormat : ConfigFormat {
             }
             val name = m.groupValues[1].trim()
             val g = m.groups[2]!!.range
-            val v = TextLines.trimmed(text, r.first + g.first, r.first + g.last + 1)
+            var v = TextLines.trimmed(text, r.first + g.first, r.first + g.last + 1)
+            if (!v.isEmpty()) {
+                val comment = commentAt(text, v.first, v.last + 1)
+                if (comment >= 0) v = TextLines.trimmed(text, v.first, comment)
+            }
             val flat = section?.let { "$it.$name" } ?: name
             entries += Entry(flat, section, name, i, v.first, v.last + 1, text.substring(v.first, v.last + 1))
         }
@@ -223,6 +257,26 @@ object IniFormat : ConfigFormat {
 
     override fun read(text: String, op: FileOp): String? = matches(doc(text), op).lastOrNull()?.value
 
+    private fun findHeader(doc: Doc, name: String): Header? =
+        doc.headers.firstOrNull { it.name == name } ?: doc.headers.firstOrNull { it.name.equals(name, ignoreCase = true) }
+
+    /** Whether [text] has a `[name]` header. */
+    internal fun hasSection(text: String, name: String): Boolean = findHeader(doc(text), name) != null
+
+    /**
+     * Removes the `[name]` header when nothing but blank lines follows it up to the next header, together with one
+     * blank line above it. [text] is returned as it is otherwise.
+     */
+    internal fun removeEmptySection(text: String, name: String): String {
+        val doc = doc(text)
+        val h = findHeader(doc, name) ?: return text
+        val next = doc.headers.firstOrNull { it.line > h.line }?.line ?: doc.lines.size
+        if ((h.line + 1 until next).any { i -> doc.lines[i].let { l -> text.substring(l.start, l.end).isNotBlank() } }) return text
+        val blankAbove = h.line > 0 && doc.lines[h.line - 1].let { l -> text.substring(l.start, l.end).isBlank() }
+        val from = if (blankAbove) h.line - 1 else h.line
+        return TextLines.splice(text, doc.lines[from].start, doc.lines[next - 1].breakEnd, "")
+    }
+
     private fun insertAfter(text: String, doc: Doc, line: Int, newLine: String): String {
         val at = doc.lines[line].end
         return TextLines.splice(text, at, at, ConfigFormats.eolOf(text) + newLine)
@@ -248,7 +302,7 @@ object IniFormat : ConfigFormat {
             val after = lastContentLine(doc, 0, firstHeader) ?: return if (text.isEmpty()) line else line + ConfigFormats.eolOf(text) + text
             return insertAfter(text, doc, after, line)
         }
-        val header = doc.headers.firstOrNull { it.name == op.section } ?: doc.headers.firstOrNull { it.name.equals(op.section, ignoreCase = true) }
+        val header = findHeader(doc, op.section)
         if (header == null) {
             val eol = ConfigFormats.eolOf(text)
             val block = "[${op.section}]$eol${op.key}=$value"
@@ -739,6 +793,12 @@ object JsonFormat : ConfigFormat {
             return if (ENTRY_SEPARATOR in op.key) entry(root, op.key)?.let { readEntry(it) } else selectorPrim(root, op.key)?.value
         }
         return prims(root)[op.key]?.value
+    }
+
+    override fun has(text: String, op: FileOp): Boolean {
+        if (text.isBlank()) return false
+        val root = parse(text) ?: return CfgFormat.has(text, op)
+        return if (ENTRY_SEPARATOR in op.key) entry(root, op.key) != null else read(text, op) != null
     }
 
     private fun applySelector(text: String, root: Node, op: FileOp): String? {
