@@ -86,11 +86,75 @@ class EngineHintTest {
         assertEquals(EngineHint.UNREAL, EngineHint.detect(tree("Game/Binaries/Win64/Game-Win64-Shipping.exe", "Extra_Data/x")))
     }
 
+    private fun exe(root: File, path: String, size: Int) = File(root, path).apply {
+        parentFile?.mkdirs()
+        writeBytes(ByteArray(size))
+    }
+
     @Test
-    fun unrealProjectFromTheShippingExeAndItsFolder() {
-        assertEquals("Astro", EngineHint.unrealProject(tree("Astro.exe", "Astro/Binaries/Win64/Astro-Win64-Shipping.exe")))
-        assertEquals("OakGame", EngineHint.unrealProject(tree("OakGame/Binaries/Win64/OakGame-Win64-Shipping.exe")))
-        assertEquals("Game", EngineHint.unrealProject(tree("Game/Binaries/WinGDK/Game-WinGDK-Shipping.exe")))
-        assertNull(EngineHint.unrealProject(tree("Game.exe", "UnityPlayer.dll")))
+    fun unrealProjectIsTheFolderHoldingBinariesAndContent() {
+        assertEquals("Astro", EngineHint.unrealProject(tree("Astro.exe", "Astro/Binaries/Win64/Astro-Win64-Shipping.exe", "Astro/Content/Paks/")))
+        assertEquals("OakGame", EngineHint.unrealProject(tree("Borderlands/OakGame/Binaries/Win64/OakGame-Win64-Shipping.exe", "Borderlands/OakGame/Content/")))
+    }
+
+    @Test
+    fun withoutAQualifyingFolderTheShippingExeDecides() {
+        assertEquals("Astro", EngineHint.unrealProject(tree("Astro/Binaries/Win64/Astro-Win64-Shipping.exe")))
+        assertEquals("FactoryGameSteam", EngineHint.unrealProject(tree("FactoryGame/Binaries/Win64/FactoryGameSteam-Win64-Shipping.exe")))
+    }
+
+    @Test
+    fun aProjectAtTheInstallRoot() {
+        assertEquals("Proj", EngineHint.unrealProject(tree("Binaries/Win64/Proj-Win64-Shipping.exe", "Content/Paks/")))
+    }
+
+    @Test
+    fun aProjectThreeFoldersDown() {
+        assertEquals("Proj", EngineHint.unrealProject(tree("Game/WindowsNoEditor/Proj/Binaries/Win64/Proj-Win64-Shipping.exe", "Game/WindowsNoEditor/Proj/Content/")))
+    }
+
+    @Test
+    fun foldersInAnyLetterCase() {
+        val root = tree("Game/binaries/win64/Game-Win64-Shipping.exe", "Game/content/", "Other/binaries/wingdk/Other-WinGDK-Shipping.exe", "Other/CONTENT/")
+        File(root, "Game/binaries/win64/Game-Win64-Shipping.exe").writeBytes(ByteArray(10))
+        assertEquals("Game", EngineHint.unrealProject(root))
+    }
+
+    @Test
+    fun unrealProjectIsTheFolderNotTheExeName() {
+        val root = tree(
+            "FactoryGameSteam.exe",
+            "FactoryGame/Binaries/Win64/FactoryGameSteam-Win64-Shipping.exe",
+            "FactoryGame/Content/Paks/",
+            "Engine/Binaries/ThirdParty/",
+        )
+        assertEquals("FactoryGame", EngineHint.unrealProject(root))
+    }
+
+    @Test
+    fun unrealProjectIsNeverEngine() {
+        val root = tree("Game/Binaries/Win64/Game-Win64-Shipping.exe", "Game/Content/", "Engine/Content/")
+        exe(root, "Engine/Binaries/Win64/CrashReportClient.exe", 4096)
+        exe(root, "Engine/Binaries/Win64/Engine-Win64-Shipping.exe", 8192)
+        assertEquals("Game", EngineHint.unrealProject(root))
+    }
+
+    @Test
+    fun unrealProjectFromAWinGdkLayout() {
+        assertEquals("Game", EngineHint.unrealProject(tree("gamelaunchhelper.exe", "Game/Binaries/WinGDK/Game-WinGDK-Shipping.exe", "Game/Content/")))
+    }
+
+    @Test
+    fun theLargestExeWinsWhenTwoFoldersQualify() {
+        val root = tree("Aaa/Content/", "Main/Content/")
+        exe(root, "Aaa/Binaries/Win64/Setup-Win64-Shipping.exe", 100)
+        exe(root, "Main/Binaries/Win64/Main-Win64-Shipping.exe", 5000)
+        assertEquals("Main", EngineHint.unrealProject(root))
+    }
+
+    @Test
+    fun noUnrealProjectInANonUnrealTree() {
+        assertNull(EngineHint.unrealProject(tree("Game.exe", "UnityPlayer.dll", "Game_Data/Content/")))
+        assertNull(EngineHint.unrealProject(null))
     }
 }
