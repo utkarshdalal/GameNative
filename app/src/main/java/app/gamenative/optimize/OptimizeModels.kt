@@ -497,6 +497,8 @@ sealed class Lever {
         val readOnly: Boolean = false,
         /** Other places the same file can be, tried in order when [path] does not lead to it. */
         val pathAlternatives: List<String> = emptyList(),
+        /** Of the candidates that lead to an existing file, the most recently written one is used rather than the first. */
+        val pickNewest: Boolean = false,
     ) : Lever() {
         override val type: String get() = TYPE_ENGINE_FILE
 
@@ -530,6 +532,7 @@ sealed class Lever {
         const val TYPE_CONTAINER = "container"
         const val TYPE_DRIRC = "drirc"
         const val TYPE_POWER_CAP = "power_cap"
+        const val PICK_NEWEST = "newest"
 
         private val DRIRC_OPTION = Regex("^[A-Za-z0-9_]{1,64}$")
         private val CONTROL = Regex("[\\x00-\\x1f\\x7f]")
@@ -553,6 +556,7 @@ sealed class Lever {
                         ops = ops,
                         readOnly = payload.optBoolean("read_only", false),
                         pathAlternatives = payload.optJSONArray("path_alternatives").strings().filter { it.isNotBlank() },
+                        pickNewest = payload.optString("pick") == PICK_NEWEST,
                     )
                 }
                 TYPE_REGISTRY -> {
