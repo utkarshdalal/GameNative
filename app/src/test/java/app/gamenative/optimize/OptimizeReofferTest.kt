@@ -11,10 +11,10 @@ class OptimizeReofferTest {
 
     private val now = 1_800_000_000_000L
 
-    private fun rung(id: String = "cfg.game.performance.all.s2", expires: String = "2030-01-01T00:00:00Z", rules: String = "r1"): Rung = Rung.parse(
+    private fun rung(id: String = "cfg.game.performance.all.s2"): Rung = Rung.parse(
         JSONObject(
-            """{"rung_id":"$id","version":"v-$id","step":${settingsStep(id, null) ?: "null"},"relative":true,"rules_version":"$rules",
-              "expires_at":"$expires","levers":[{"lever_type":"engine_file","payload":{"path":"{documentsPath}/Game/settings.ini",
+            """{"rung_id":"$id","version":"v-$id","step":${settingsStep(id, null) ?: "null"},"relative":true,"rules_version":"r1",
+              "expires_at":"2030-01-01T00:00:00Z","levers":[{"lever_type":"engine_file","payload":{"path":"{documentsPath}/Game/settings.ini",
               "format":"ini","ops":[{"op":"set","section":"Video","key":"Shadows","value":"1","ladder":["0","1","2"],"lower_is":"less"}]}}]}""",
         ),
     )!!
@@ -45,15 +45,6 @@ class OptimizeReofferTest {
     }
 
     @Test
-    fun aRetryOfAStepReportedFileMissingIsNotARepeat() {
-        val first = rung()
-        val retry = Rung.parse(JSONObject(first.raw.toString()).put("rung_id", "${first.rungId}.retry1").put("version", "v-retry").put("step", JSONObject.NULL))!!
-        assertNull(settingsStep(retry.rungId, retry.raw))
-        val ladder = ProfileLadder(state = LadderState.TRYING, tried = listOf(TriedRung(first.rungId, first.version, OptimizeJudge.FILE_MISSING)))
-        assertNull(ladder.repeatReason(retry))
-    }
-
-    @Test
     fun startingOverForgetsTheRecheck() {
         val ladder = ProfileLadder(state = LadderState.TRYING, quietEnd = true, filesRechecked = true)
         val state = OptimizeLocalState(activeProfile = OptimizeProfile.PERFORMANCE, profiles = mapOf(OptimizeProfile.PERFORMANCE to ladder))
@@ -67,6 +58,9 @@ class OptimizeReofferTest {
         val offered = rung()
         val missing = ProfileLadder(state = LadderState.TRYING, tried = listOf(TriedRung(offered.rungId, offered.version, OptimizeJudge.FILE_MISSING)))
         assertNull(missing.repeatReason(offered))
+        val retry = Rung.parse(JSONObject(offered.raw.toString()).put("rung_id", "${offered.rungId}.retry1").put("version", "v-retry").put("step", JSONObject.NULL))!!
+        assertNull(settingsStep(retry.rungId, retry.raw))
+        assertNull(missing.repeatReason(retry))
         val noOp = missing.copy(tried = listOf(TriedRung(offered.rungId, offered.version, OptimizeJudge.NO_OP)))
         assertEquals("version ${offered.version} already kept/tried", noOp.repeatReason(offered))
 
