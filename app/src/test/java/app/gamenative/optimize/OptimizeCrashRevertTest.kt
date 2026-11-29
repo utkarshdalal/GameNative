@@ -54,7 +54,7 @@ class OptimizeCrashRevertTest {
 
     @Test
     fun aSessionWithNoGameplayThatTheAppOrThePlayerEndedIsNotACrash() {
-        for (reason in listOf("app_killed", "no_exit", "quick_menu", "activity_destroyed", "force_close", "playing_blocked", "steamhost_failed")) {
+        for (reason in listOf("app_killed", "no_exit", "quick_menu", "activity_destroyed", "playing_blocked", "steamhost_failed")) {
             assertFalse(reason, OptimizeJudge.isCrash(session(gameplay = 0, reason = reason, window = false)))
             assertFalse(reason, OptimizeJudge.isCrash(session(gameplay = 0, reason = reason)))
         }
@@ -99,11 +99,53 @@ class OptimizeCrashRevertTest {
     }
 
     @Test
-    fun theAppBeingKilledOrUnjudgedLaunchesLeaveTheStepOnTrial() {
+    fun oneAppKillWithoutGameplayIsForgivenTwoInARowTakeTheStepOff() {
+        val killed = session(gameplay = 0, reason = "app_killed", window = false)
+        assertEquals(OptimizeJudge.Lost.Again(1), OptimizeJudge.lostSession(0, killed))
+        val second = OptimizeJudge.lostSession(1, killed)
+        assertEquals(OptimizeJudge.Lost.Crash(killed, OptimizeJudge.REASON_NO_WINDOW), second)
+    }
+
+    @Test
+    fun aLostSessionTwiceTakesTheStepOff() {
+        assertEquals(OptimizeJudge.Lost.Again(1), OptimizeJudge.lostSession(0, null, "CRASH_NATIVE"))
+        val hard = OptimizeJudge.lostSession(1, null, "CRASH_NATIVE") as OptimizeJudge.Lost.Crash
+        assertEquals(OptimizeJudge.EXIT_APP_KILLED, hard.after.exitReason)
+        assertEquals(OptimizeJudge.REASON_NO_WINDOW, hard.reason)
+        val unjudged = OptimizeJudge.lostSession(1, null) as OptimizeJudge.Lost.Crash
+        assertEquals(OptimizeJudge.EXIT_NO_EXIT, unjudged.after.exitReason)
+    }
+
+    @Test
+    fun aSessionWithGameplayStartsTheCountAgain() {
         assertEquals(OptimizeJudge.Lost.Again(1), OptimizeJudge.lostSession(0, null))
-        assertEquals(OptimizeJudge.Lost.Again(2), OptimizeJudge.lostSession(1, null))
-        assertEquals(OptimizeJudge.Lost.Again(5), OptimizeJudge.lostSession(4, null))
-        assertEquals(OptimizeJudge.Lost.Again(0), OptimizeJudge.lostSession(1, session(gameplay = 0, reason = "quick_menu", window = false)))
+        assertEquals(OptimizeJudge.Lost.Again(0), OptimizeJudge.lostSession(1, session(gameplay = 40, reason = "quick_menu")))
+        assertEquals(OptimizeJudge.Lost.Again(1), OptimizeJudge.lostSession(0, null))
+        val played = session(gameplay = 1200, reason = "quick_menu")
+        assertEquals(OptimizeJudge.Decision.Short(1), OptimizeJudge.judge(played, null, isFpsCap = false, shortSessions = 0, noWindowStarts = 1))
+        val short = session(gameplay = 30, reason = "quick_menu")
+        assertEquals(OptimizeJudge.Decision.TooShort, OptimizeJudge.judge(short, baseline, isFpsCap = false, shortSessions = 0, noWindowStarts = 1))
+    }
+
+    @Test
+    fun aBlackWindowWithoutGameplayTwiceTakesTheStepOff() {
+        val black = session(gameplay = 0, reason = "quick_menu", window = true)
+        assertEquals(OptimizeJudge.Decision.NoWindow(1), OptimizeJudge.judge(black, baseline, isFpsCap = false, shortSessions = 0))
+        assertEquals(
+            OptimizeJudge.Decision.Final(OptimizeJudge.CRASH, OptimizeJudge.REASON_NO_WINDOW),
+            OptimizeJudge.judge(black, baseline, isFpsCap = false, shortSessions = 0, noWindowStarts = 1),
+        )
+        assertEquals(OptimizeJudge.Lost.Again(1), OptimizeJudge.lostSession(0, black))
+        assertTrue(OptimizeJudge.lostSession(1, black) is OptimizeJudge.Lost.Crash)
+    }
+
+    @Test
+    fun aForceCloseIsACrashOnlyBeforeGameplay() {
+        assertTrue(OptimizeJudge.isCrash(session(gameplay = 0, reason = "force_close", window = false)))
+        assertTrue(OptimizeJudge.isCrash(session(gameplay = 0, reason = "force_close")))
+        assertTrue(OptimizeJudge.lostSession(0, session(gameplay = 0, reason = "force_close", window = false)) is OptimizeJudge.Lost.Crash)
+        assertFalse(OptimizeJudge.isCrash(session(gameplay = 60, reason = "force_close")))
+        assertFalse(OptimizeJudge.isCrash(session(gameplay = 900, reason = "force_close")))
     }
 
     @Test

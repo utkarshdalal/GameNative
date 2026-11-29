@@ -82,9 +82,9 @@ data class PendingRung(
     val skippedOps: Int? = null,
     /** When a game session started with this step on trial; cleared once a session is judged. Set means judging never ran. */
     val trialStartedAt: Long? = null,
-    /** Trial launches in a row that were never judged and left no sign of a crash. */
+    /** Kept for state written by earlier builds; [noWindowStarts] now counts unjudged launches too. */
     val unjudged: Int = 0,
-    /** Judged trial starts in a row that never showed the game's window. */
+    /** Trial launches in a row that reached no gameplay: no window, a window without gameplay, or never judged. */
     val noWindowStarts: Int = 0,
     /** The apply report's optional fields (skipped_reasons, files, skipped_keys), sent with the judged outcome. */
     val applyDetail: JSONObject? = null,
