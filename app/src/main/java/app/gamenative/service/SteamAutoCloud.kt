@@ -425,7 +425,7 @@ object SteamAutoCloud {
             val result = mutableMapOf<String, MutableList<UserFileInfo>>()
 
             if (savePatterns.isNotEmpty()) {
-                val scannedCloudNames = mutableSetOf<String>()
+                val scannedCloudNames = mutableSetOf<Pair<String, String>>()
                 savePatterns.forEach { userFile ->
                     if (userFile.root == PathType.SteamUserData) {
                         // skip handling, use the logic below to scan SteamUserData
@@ -444,7 +444,9 @@ object SteamAutoCloud {
                         maxDepth = 5,
                     ).collect(Collectors.toList())
                     val prefixKey = Paths.get(userFile.prefix).pathString
-                    // A file that two rules select under the same cloud name (a sibling of one, a match of the other) is one save.
+                    // A file that two rules of one folder select under the same cloud name (a sibling of one,
+                    // a match of the other) is one save. Rules of different folders keep their own entries,
+                    // because downloads are checked per rule folder.
                     val filePaths = (matchedPaths + matchedPaths.flatMap { userFile.siblingFiles(it) }).filter { path ->
                         val cloudName = UserFileInfo(
                             root = userFile.root,
@@ -455,7 +457,7 @@ object SteamAutoCloud {
                             cloudRoot = userFile.uploadRoot,
                             cloudPath = userFile.uploadPath,
                         ).prefixPath
-                        scannedCloudNames.add(cloudName)
+                        scannedCloudNames.add(prefixKey to cloudName)
                     }
                     val files = buildList {
                         for (path in filePaths) {
