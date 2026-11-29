@@ -1924,7 +1924,7 @@ object OptimizeController {
             when (answerCard(appContext, appId, card, action, profile)) {
                 ChangeResult.GAME_RUNNING -> SnackbarManager.show(appContext.getString(R.string.optimize_game_running))
                 ChangeResult.FAILED -> SnackbarManager.show(appContext.getString(R.string.optimize_undo_failed))
-                ChangeResult.DONE, ChangeResult.NO_CONTAINER -> Unit
+                ChangeResult.DONE, ChangeResult.NO_CONTAINER, ChangeResult.NOT_PLAYED -> Unit
             }
         }
     }
