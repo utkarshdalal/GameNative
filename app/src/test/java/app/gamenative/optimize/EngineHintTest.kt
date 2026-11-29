@@ -95,8 +95,29 @@ class EngineHintTest {
     fun unrealProjectIsTheFolderHoldingBinariesAndContent() {
         assertEquals("Astro", EngineHint.unrealProject(tree("Astro.exe", "Astro/Binaries/Win64/Astro-Win64-Shipping.exe", "Astro/Content/Paks/")))
         assertEquals("OakGame", EngineHint.unrealProject(tree("Borderlands/OakGame/Binaries/Win64/OakGame-Win64-Shipping.exe", "Borderlands/OakGame/Content/")))
-        assertNull(EngineHint.unrealProject(tree("Astro/Binaries/Win64/Astro-Win64-Shipping.exe")))
-        assertNull(EngineHint.unrealProject(tree("a/b/Game/Binaries/Win64/Game-Win64-Shipping.exe", "a/b/Game/Content/")))
+    }
+
+    @Test
+    fun withoutAQualifyingFolderTheShippingExeDecides() {
+        assertEquals("Astro", EngineHint.unrealProject(tree("Astro/Binaries/Win64/Astro-Win64-Shipping.exe")))
+        assertEquals("FactoryGameSteam", EngineHint.unrealProject(tree("FactoryGame/Binaries/Win64/FactoryGameSteam-Win64-Shipping.exe")))
+    }
+
+    @Test
+    fun aProjectAtTheInstallRoot() {
+        assertEquals("Proj", EngineHint.unrealProject(tree("Binaries/Win64/Proj-Win64-Shipping.exe", "Content/Paks/")))
+    }
+
+    @Test
+    fun aProjectThreeFoldersDown() {
+        assertEquals("Proj", EngineHint.unrealProject(tree("Game/WindowsNoEditor/Proj/Binaries/Win64/Proj-Win64-Shipping.exe", "Game/WindowsNoEditor/Proj/Content/")))
+    }
+
+    @Test
+    fun foldersInAnyLetterCase() {
+        val root = tree("Game/binaries/win64/Game-Win64-Shipping.exe", "Game/content/", "Other/binaries/wingdk/Other-WinGDK-Shipping.exe", "Other/CONTENT/")
+        File(root, "Game/binaries/win64/Game-Win64-Shipping.exe").writeBytes(ByteArray(10))
+        assertEquals("Game", EngineHint.unrealProject(root))
     }
 
     @Test

@@ -71,13 +71,13 @@ object EngineHint {
         if (files.any { CRY_DLL.matches(it) } || ("system.cfg" in files && dirs.any { it.name.equals("Bin64", ignoreCase = true) })) found += CRYENGINE
     }
 
-    private val PLATFORM_BINARIES = listOf("Binaries/Win64", "Binaries/WinGDK")
+    private val PLATFORMS = listOf("Win64", "WinGDK")
 
     /**
      * An Unreal game's project name: the folder, one or two below [install], that holds `Binaries/Win64` (or
      * `Binaries/WinGDK`) with a shipping exe and a `Content` folder next to it, and is not `Engine`. When more than one
-     * does, the one whose Binaries holds the largest exe. Only [install] and the folders directly in it are listed;
-     * null when no folder qualifies.
+     * does, the one whose Binaries holds the largest exe. Only [install] and the folders directly in it are listed
+     * to find them. When no folder qualifies, [shippingExeProject].
      */
     fun unrealProject(install: File?): String? {
         if (install == null || !install.isDirectory) return null
@@ -86,28 +86,61 @@ object EngineHint {
         var best: File? = null
         var bestSize = -1L
         for (dir in candidates) {
-            if (dir.name.equals("Engine", ignoreCase = true) || !File(dir, "Content").isDirectory) continue
-            val size = largestExe(dir) ?: continue
+            if (dir.name.equals("Engine", ignoreCase = true)) continue
+            val entries = subdirs(dir)
+            if (entries.none { it.name.equals("Content", ignoreCase = true) }) continue
+            val binaries = entries.firstOrNull { it.name.equals("Binaries", ignoreCase = true) } ?: continue
+            val size = largestExe(binaries) ?: continue
             if (size > bestSize) {
                 best = dir
                 bestSize = size
             }
         }
-        return best?.name?.take(MAX_META_LENGTH)?.takeIf { it.isNotBlank() }
+        return best?.name?.take(MAX_META_LENGTH)?.takeIf { it.isNotBlank() } ?: shippingExeProject(install)
     }
 
     private fun subdirs(dir: File): List<File> = dir.listFiles()?.filter { it.isDirectory }.orEmpty().sortedBy { it.name.lowercase() }
 
-    /** The size of the largest exe in the project's Binaries platform folders; null when none holds a shipping exe. */
-    private fun largestExe(project: File): Long? {
+    /** The size of the largest exe in [binaries]' platform folders; null when none holds a shipping exe. */
+    private fun largestExe(binaries: File): Long? {
         var shipping = false
         var largest = -1L
-        for (path in PLATFORM_BINARIES) {
-            val exes = File(project, path).listFiles()?.filter { it.isFile && it.name.endsWith(".exe", ignoreCase = true) } ?: continue
+        for (platform in subdirs(binaries).filter { d -> PLATFORMS.any { d.name.equals(it, ignoreCase = true) } }) {
+            val exes = platform.listFiles()?.filter { it.isFile && it.name.endsWith(".exe", ignoreCase = true) } ?: continue
             if (exes.any { SHIPPING_EXE.matches(it.name) }) shipping = true
             exes.forEach { largest = maxOf(largest, it.length()) }
         }
         return largest.takeIf { shipping }
+    }
+
+    private val SHIPPING_PROJECT = Regex("^(.+?)-(Win64|WinGDK)-Shipping\\.exe$", RegexOption.IGNORE_CASE)
+
+    /**
+     * The `<Project>` of `<Project>/Binaries/Win64/<Project>-Win64-Shipping.exe` under [install] (at most
+     * [MAX_DEPTH] + 2 folders down), the shipping exe's name when no folder above it repeats it; null without a
+     * shipping exe.
+     */
+    private fun shippingExeProject(install: File): String? {
+        var level = listOf(install)
+        var visited = 0
+        for (depth in 0..MAX_DEPTH + 2) {
+            val next = mutableListOf<File>()
+            for (dir in level) {
+                if (visited++ >= MAX_DIRS) return null
+                val entries = dir.listFiles() ?: continue
+                val exe = entries.filter { it.isFile }.mapNotNull { SHIPPING_PROJECT.find(it.name)?.groupValues?.get(1) }.minOrNull()
+                if (exe != null) {
+                    // <Project>/Binaries/Win64: the project folder two levels up, when it is named like the exe
+                    val folder = dir.parentFile?.parentFile?.name
+                    val name = folder?.takeIf { it.equals(exe, ignoreCase = true) } ?: exe
+                    return name.take(MAX_META_LENGTH).takeIf { it.isNotBlank() && !it.contains('/') && !it.contains('\\') }
+                }
+                next += entries.filter { it.isDirectory }.sortedBy { it.name.lowercase() }
+            }
+            if (next.isEmpty()) break
+            level = next
+        }
+        return null
     }
 
     /**
