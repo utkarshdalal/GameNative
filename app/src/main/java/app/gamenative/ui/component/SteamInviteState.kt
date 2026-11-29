@@ -3,6 +3,7 @@ package app.gamenative.ui.component
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.gamenative.PluviaApp
 import app.gamenative.R
 import app.gamenative.SteamBootstrap
 import app.gamenative.service.SteamOverlayClient
@@ -105,11 +106,26 @@ class SteamInviteState private constructor(private val isHeadless: Boolean) {
         return true
     }
 
+    /**
+     * Headless Steam is a Wine process in the game's container, so suspending the game stops it
+     * too: the friends list and the invite would time out. Keeps both running while the invite
+     * tab is shown, and resumes them if the menu was opened on another tab first.
+     */
+    fun keepGameRunningWhileShown() {
+        if (!isHeadless) return
+        openedForGameRequest = true
+        if (PluviaApp.isOverlayPaused) {
+            PluviaApp.xEnvironment?.onResume()
+            PluviaApp.isOverlayPaused = false
+            PluviaApp.inputControlsView?.setGyroGameplayActive(true)
+        }
+    }
+
     companion object {
         /**
-         * Set while the menu is open because the game asked for it, so the host screen can skip
-         * suspending the game. An invite dialog must not pause: the game has to keep running to
-         * receive the peer that's joining.
+         * Set while the menu is open because the game asked for it, or on the invite tab under
+         * headless Steam, so the host screen can skip suspending the game. An invite dialog must
+         * not pause: the game has to keep running to receive the peer that's joining.
          */
         @Volatile
         var openedForGameRequest: Boolean = false
