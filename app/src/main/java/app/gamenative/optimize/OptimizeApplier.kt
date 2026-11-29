@@ -230,7 +230,9 @@ object OptimizeApplier {
         val bytes = if (existed) file.readBytes() else ByteArray(0)
         val codec = if (existed) TextCodecs.codecFor(bytes, lever.encoding) else TextCodecs.forNewFile(lever.encoding)
         val text = TextCodecs.decode(bytes, codec)
-        val decided = lever.ops.map { op ->
+        // A served ini value may carry the file's comment ("1 ; on (1) or off (0)"): it is compared and written bare.
+        val served = if (format === IniFormat) lever.ops.map { IniFormat.bareOp(it) } else lever.ops
+        val decided = served.map { op ->
             val (kept, reason) = decide(format, text, op, relative)
             op to (kept?.let { quotedLike(format, text, it) } to reason)
         }

@@ -78,7 +78,8 @@ object OptimizeReverter {
         val codec = TextCodecs.codecFor(current, record.optString("encoding", "default"))
         val keys = record.optJSONArray("keys").objects()
         val ops = keys.map { key ->
-            val prior = key.optStringOrNull("prior") ?: if (key.has("prior") && !key.isNull("prior")) "" else null
+            val prior = (key.optStringOrNull("prior") ?: if (key.has("prior") && !key.isNull("prior")) "" else null)
+                ?.let { if (format === IniFormat) IniFormat.bare(it) else it }
             FileOp(if (prior != null) "set" else "delete", key.optString("section"), key.getString("key"), prior)
         }
         var text = format.apply(TextCodecs.decode(current, codec), ops)

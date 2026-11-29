@@ -160,7 +160,10 @@ internal object TextLines {
  * and key together address `Section.key`. Lines starting with `;`, `#` or `//` are comments. When a key appears more
  * than once the last occurrence is the one read and written. Keys and sections match exactly, else ignoring case.
  * The section [ANY_SECTION] addresses the key in whatever section holds it: every occurrence is written, the last one
- * is read, and a key the file does not have is never added.
+ * is read, and a key the file does not have is never added. A `;` after the value starts an inline comment when it is
+ * outside double quotes and has whitespace before or after it, or ends the line (`DOF=3 ; 0 is off`, `ENABLED=1; on`,
+ * `KEY=-1;`); the comment is not part of the value and stays as it is when the value is written. A `;` between two
+ * characters of a value (`Provider=sqloledb;Data Source=x`, `Sets;Flash Movies`) is part of it.
  */
 object IniFormat : ConfigFormat {
 
@@ -174,6 +177,30 @@ object IniFormat : ConfigFormat {
     internal class Header(val name: String, val line: Int)
 
     internal class Doc(val text: String, val lines: List<Line>, val entries: List<Entry>, val headers: List<Header>)
+
+    /** Where an inline comment starts between [from] and [to] in [text], or -1. */
+    private fun commentAt(text: String, from: Int, to: Int): Int {
+        var quoted = false
+        for (i in from until to) {
+            val c = text[i]
+            if (c == '"') {
+                quoted = !quoted
+            } else if (c == ';' && !quoted && i > from && (text[i - 1].isWhitespace() || i + 1 == to || text[i + 1].isWhitespace())) {
+                return i
+            }
+        }
+        return -1
+    }
+
+    /** [value] without an inline comment after it. */
+    fun bare(value: String): String {
+        val at = commentAt(value, 0, value.length)
+        return if (at < 0) value else value.substring(0, at).trimEnd()
+    }
+
+    /** [op] with its value, ladder and default compared and written without an inline comment. */
+    internal fun bareOp(op: FileOp): FileOp =
+        op.copy(value = op.value?.let { bare(it) }, ladder = op.ladder?.map { step -> step?.let { bare(it) } }, default = op.default?.let { bare(it) })
 
     internal fun parse(text: String, strict: Boolean): Doc? {
         val lines = TextLines.of(text)
@@ -198,7 +225,11 @@ object IniFormat : ConfigFormat {
             }
             val name = m.groupValues[1].trim()
             val g = m.groups[2]!!.range
-            val v = TextLines.trimmed(text, r.first + g.first, r.first + g.last + 1)
+            var v = TextLines.trimmed(text, r.first + g.first, r.first + g.last + 1)
+            if (!v.isEmpty()) {
+                val comment = commentAt(text, v.first, v.last + 1)
+                if (comment >= 0) v = TextLines.trimmed(text, v.first, comment)
+            }
             val flat = section?.let { "$it.$name" } ?: name
             entries += Entry(flat, section, name, i, v.first, v.last + 1, text.substring(v.first, v.last + 1))
         }
