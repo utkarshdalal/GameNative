@@ -39,6 +39,24 @@ object OptimizeLadders {
         return files > 0 && missingFiles >= files && rung.levers.none { it is Lever.Registry }
     }
 
+    /** Sessions long enough to judge a step waits for its files before it is reported file_missing. */
+    const val MAX_HELD_SESSIONS = 2
+
+    /** Whether a step whose files are all missing waits for them again; [prior] is its earlier hold, if any. */
+    fun holdsForFiles(prior: HeldRung?): Boolean = prior == null || (!prior.reported && prior.sessions < MAX_HELD_SESSIONS)
+
+    /** [ladder] with one more session counted for its waiting step when [gameplaySec] is long enough to judge; null otherwise. */
+    fun playedWhileHeld(ladder: ProfileLadder, gameplaySec: Int): ProfileLadder? {
+        val held = ladder.held?.takeIf { !it.reported } ?: return null
+        if (gameplaySec < OptimizeJudge.COMPARABLE_GAMEPLAY_SEC) return null
+        return ladder.copy(held = held.copy(sessions = held.sessions + 1))
+    }
+
+    /** Whether the held step is tried before a launch in place of asking the server: still waiting, not expired, from the current rules. */
+    fun retriesHeld(held: HeldRung, nowMillis: Long, lastRulesVersion: String?): Boolean =
+        !held.reported && !held.rung.isExpired(nowMillis) &&
+            (lastRulesVersion == null || held.rung.rulesVersion == null || held.rung.rulesVersion == lastRulesVersion)
+
     /** A profile picked from the dialog, the options row or a card starts trying again when it was idle, paused or done. */
     fun picked(ladder: ProfileLadder): ProfileLadder =
         if (ladder.state in RESUMABLE) ladder.copy(state = LadderState.TRYING, noChangeStreak = 0) else ladder
