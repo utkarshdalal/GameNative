@@ -28,24 +28,24 @@ class OptimizeHeldStepTest {
     @Test
     fun aStepWaitsForItsFilesForOnePlayedSessionThenIsReported() {
         val fresh = ProfileLadder(state = LadderState.TRYING)
-        assertTrue(OptimizeLadders.holdsForFiles(null, fresh))
+        assertTrue(OptimizeLadders.holdsForFiles(null, fresh, rung()))
         var ladder = fresh.copy(held = HeldRung(rung(), now))
-        assertTrue(OptimizeLadders.holdsForFiles(ladder.held, ladder))
+        assertTrue(OptimizeLadders.holdsForFiles(ladder.held, ladder, rung()))
         assertNull(OptimizeLadders.playedWhileHeld(ladder, OptimizeJudge.COMPARABLE_GAMEPLAY_SEC - 1))
         ladder = OptimizeLadders.playedWhileHeld(ladder, OptimizeJudge.COMPARABLE_GAMEPLAY_SEC)!!
         assertEquals(1, ladder.held!!.sessions)
-        assertFalse(OptimizeLadders.holdsForFiles(ladder.held, ladder))
-        assertFalse(OptimizeLadders.holdsForFiles(ladder.held!!.copy(sessions = 0, reported = true), ladder))
+        assertFalse(OptimizeLadders.holdsForFiles(ladder.held, ladder, rung()))
+        assertFalse(OptimizeLadders.holdsForFiles(ladder.held!!.copy(sessions = 0, reported = true), ladder, rung()))
         assertNull(OptimizeLadders.playedWhileHeld(ladder.copy(held = ladder.held!!.copy(reported = true)), 10_000))
     }
 
     @Test
     fun aStepIsOnlyHeldWhileNoSessionWasJudgedForTheGoal() {
         val unplayed = ProfileLadder(state = LadderState.TRYING, tried = listOf(TriedRung("cfg.game.performance.all.s1", "v", OptimizeJudge.NO_OP)))
-        assertTrue(OptimizeLadders.holdsForFiles(null, unplayed))
+        assertTrue(OptimizeLadders.holdsForFiles(null, unplayed, rung()))
         val judged = unplayed.copy(tried = unplayed.tried + TriedRung("stack.x", "v", OptimizeJudge.NO_CHANGE))
-        assertFalse(OptimizeLadders.holdsForFiles(null, judged))
-        assertFalse(OptimizeLadders.holdsForFiles(null, unplayed.copy(pending = PendingRung(rung(), now, null, 0, emptyList()))))
+        assertFalse(OptimizeLadders.holdsForFiles(null, judged, rung()))
+        assertFalse(OptimizeLadders.holdsForFiles(null, unplayed.copy(pending = PendingRung(rung(), now, null, 0, emptyList())), rung()))
     }
 
     @Test
@@ -71,6 +71,18 @@ class OptimizeHeldStepTest {
         assertTrue(back.quietEnd)
         assertTrue(back.filesRechecked)
         assertNull(OptimizeLadders.recheckMissingFiles(state.withLadder(OptimizeProfile.PERFORMANCE, ended.copy(tried = emptyList())), OptimizeProfile.PERFORMANCE, 10_000))
+    }
+
+    @Test
+    fun aRetryOfAStepReportedFileMissingIsTakenAndNotHeldAgain() {
+        val first = rung()
+        val retry = Rung.parse(JSONObject(first.raw.toString()).put("rung_id", "${first.rungId}.retry1").put("version", "v-retry").put("step", JSONObject.NULL))!!
+        assertNull(settingsStep(retry.rungId, retry.raw))
+        val ladder = ProfileLadder(state = LadderState.TRYING, tried = listOf(TriedRung(first.rungId, first.version, OptimizeJudge.FILE_MISSING)))
+        assertNull(ladder.repeatReason(retry))
+        assertFalse(OptimizeLadders.holdsForFiles(null, ladder, retry))
+        assertTrue(HeldRung(first, now, reported = true).sameStep(retry))
+        assertFalse(OptimizeLadders.holdsForFiles(HeldRung(first, now, reported = true), ladder, retry))
     }
 
     @Test

@@ -954,7 +954,17 @@ object OptimizeController {
                                         val quiet = ladder.quietEnd
                                         if (quiet) ladder = ladder.copy(quietEnd = false, held = ladder.held?.takeUnless { it.reopened })
                                         val endKind = if (response.hasNothing) OptimizeCard.NO_RULE else OptimizeCards.endCard(ladder)
-                                        if (endKind == OptimizeCard.EXHAUSTED) {
+                                        if (endKind == OptimizeCard.EXHAUSTED && response.retryAfterSec != null && unaskedCap == null) {
+                                            // Nothing yet, but the server will have a step again (one waiting for a played session):
+                                            // the ladder waits instead of ending, and the end card is shown once.
+                                            val hold = NoRuleHold.of(response, at)
+                                            Timber.tag(TAG).i("Optimize: exhausted for now; asking again after ${hold.untilMillis}")
+                                            val card = !quiet && previousStatus != NextRungResponse.STATUS_EXHAUSTED
+                                            ladder = ladder.copy(state = LadderState.WAITING, lastStatus = NextRungResponse.STATUS_EXHAUSTED)
+                                            state = state.copy(noRule = hold)
+                                            if (card) state = state.copy(card = OptimizeCard(OptimizeCard.EXHAUSTED, at, gameName(appId), profile))
+                                            event(appId, OptimizeEvents.EXHAUSTED, state, profile, baseline?.cls, OptimizeCard.EXHAUSTED.takeIf { card })
+                                        } else if (endKind == OptimizeCard.EXHAUSTED) {
                                             ladder = ladder.copy(state = LadderState.EXHAUSTED, lastStatus = NextRungResponse.STATUS_EXHAUSTED)
                                             if (!quiet) state = state.copy(card = OptimizeCard(OptimizeCard.EXHAUSTED, at, gameName(appId), profile))
                                             event(appId, OptimizeEvents.EXHAUSTED, state, profile, baseline?.cls, OptimizeCard.EXHAUSTED.takeIf { !quiet })
@@ -1019,7 +1029,7 @@ object OptimizeController {
                                                 is ApplyOutcome.NoOp -> {
                                                     val filesMissing = OptimizeLadders.allFilesMissing(rung, outcome.missingFiles)
                                                     val prior = ladder.held?.takeIf { it.sameStep(rung) }
-                                                    if (filesMissing && OptimizeLadders.holdsForFiles(prior, ladder)) {
+                                                    if (filesMissing && OptimizeLadders.holdsForFiles(prior, ladder, rung)) {
                                                         // The game writes its settings file once it has run: the step waits for it, unreported.
                                                         ladder = ladder.copy(held = HeldRung(rung, prior?.heldAt ?: System.currentTimeMillis(), prior?.sessions ?: 0))
                                                         Timber.tag(TAG).i(

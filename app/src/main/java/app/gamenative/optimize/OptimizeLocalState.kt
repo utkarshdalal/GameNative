@@ -153,9 +153,10 @@ data class HeldRung(
     val reported: Boolean = false,
     val reopened: Boolean = false,
 ) {
-    /** True when [other] is this step again: the same rung, or the same settings step number. */
+    /** True when [other] is this step again: the same rung or a retry of it, or the same settings step number. */
     fun sameStep(other: Rung): Boolean =
-        other.rungId == rung.rungId || settingsStep(other.rungId, other.raw)?.let { it == settingsStep(rung.rungId, rung.raw) } == true
+        retryBase(other.rungId) == retryBase(rung.rungId) ||
+            settingsStep(other.rungId, other.raw)?.let { it == settingsStep(rung.rungId, rung.raw) } == true
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("rung", rung.raw)
@@ -297,6 +298,10 @@ data class ProfileLadder(
 }
 
 private val SETTINGS_STEP = Regex("""\.s(\d+)$""")
+private val RETRY = Regex("""\.retry\d+$""")
+
+/** The id a re-offered step (`<id>.retry<N>`) was first offered under; other ids as they are. */
+internal fun retryBase(rungId: String): String = rungId.replace(RETRY, "")
 
 /** The step number of a settings rung, from its raw step or else its id; null for other rungs. */
 internal fun settingsStep(rungId: String, raw: JSONObject?): Int? {
