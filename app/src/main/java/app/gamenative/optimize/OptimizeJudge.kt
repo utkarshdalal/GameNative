@@ -73,6 +73,20 @@ object OptimizeJudge {
 
     private const val FPS_HELPED_RATIO = 1.08
     private const val FPS_REGRESSION_RATIO = 0.95
+
+    /** An fps gain this large stands against any stutter rise: the frame rate is what the player sees. */
+    private const val FPS_LARGE_GAIN_RATIO = 1.5
+
+    /**
+     * A stutter is a frame longer than [STUTTER_MEDIAN_MULTIPLE] times the median frame time, and frame times are
+     * clamped at [FRAME_TIME_CLAMP_MS]. A session whose median is so long that no frame under the clamp can be a
+     * stutter has a stutter share of 0 by construction: it is not a measurement.
+     */
+    private const val STUTTER_MEDIAN_MULTIPLE = 3
+    private const val FRAME_TIME_CLAMP_MS = 200.0
+
+    /** Without a median frame time: at this frame rate or less every frame is at the clamp. */
+    private const val STUTTER_UNMEASURED_FPS = 5.0
     private const val STUTTER_RELATIVE = 0.30
     private const val STUTTER_ABSOLUTE = 0.005
     private const val THROTTLE_LATER_SEC = 180
@@ -294,7 +308,7 @@ object OptimizeJudge {
         before: Metrics,
         after: Metrics,
         fpsRatio: Double?,
-        stutterUp: Boolean,
+        stutterWorse: Boolean,
         stutterDown: Boolean,
         throttleLater: Boolean,
     ): Verdict? {
@@ -304,7 +318,7 @@ object OptimizeJudge {
         val workRatio = wa / wb
         val equalOrLower = workRatio <= 1 + WORK_EQUAL_SHARE + EPS
         val equalOrHigher = workRatio >= 1 - WORK_EQUAL_SHARE - EPS
-        if (stutterUp) return Verdict(WORSE, REASON_STUTTER)
+        if (stutterWorse) return Verdict(WORSE, REASON_STUTTER)
         if (workRatio <= 1 - WORK_DROP_SHARE + EPS && fpsRatio >= WORK_FPS_HOLD - EPS) return Verdict(HELPED, REASON_GPU_WORK)
         if (fpsRatio >= 1 + WORK_FPS_UP_SHARE - EPS && equalOrLower) return Verdict(HELPED, REASON_FPS)
         if (fpsRatio < 1 - WORK_FPS_DOWN_SHARE - EPS && equalOrHigher) return Verdict(WORSE, REASON_FPS)
@@ -334,6 +348,16 @@ object OptimizeJudge {
             sb - sa >= STUTTER_ABSOLUTE - EPS && (sb - sa) / sb >= STUTTER_RELATIVE - EPS
         val stutterUp = sb != null && sa != null &&
             sa - sb >= STUTTER_ABSOLUTE - EPS && (sb <= 0 || (sa - sb) / sb >= STUTTER_RELATIVE - EPS)
+        // A stutter rise does not make a step worse when the session before has no measured stutter (see the clamp above),
+        // when the fps gain is large, or when the gain is clear and the stutter stays within Quality's target.
+        // The median covers the whole session and the stutter share only gameplay, so a share above 0 is a measurement.
+        val stutterUnmeasured = sb != null && sb <= EPS && (
+            before.frameTimeP50Ms?.let { STUTTER_MEDIAN_MULTIPLE * it >= FRAME_TIME_CLAMP_MS - EPS }
+                ?: (fpsBefore != null && fpsBefore <= STUTTER_UNMEASURED_FPS + EPS)
+            )
+        val fpsLargeGain = fpsRatio != null && fpsRatio >= FPS_LARGE_GAIN_RATIO - EPS
+        val stutterWorse = stutterUp && !stutterUnmeasured && !fpsLargeGain &&
+            !(fpsUp && sa != null && sa <= OptimizeTarget.QUALITY_MAX_STUTTER + EPS)
 
         val tb = before.throttleOnsetSec
         val ta = after.throttleOnsetSec
@@ -353,12 +377,12 @@ object OptimizeJudge {
             return Verdict(NO_CHANGE, REASON_NONE)
         }
 
-        workVerdict(before, after, fpsRatio, stutterUp, stutterDown, throttleLater)?.let { return it }
+        workVerdict(before, after, fpsRatio, stutterWorse, stutterDown, throttleLater)?.let { return it }
 
         val nearCap = !isFpsCap && fpsCap != null && fpsCap > 0 && fpsBefore != null && fpsBefore >= NEAR_CAP_SHARE * fpsCap - EPS
         if (!nearCap) {
             if (fpsDown && !isFpsCap) return Verdict(WORSE, REASON_FPS)
-            if (stutterUp) return Verdict(WORSE, REASON_STUTTER)
+            if (stutterWorse) return Verdict(WORSE, REASON_STUTTER)
             if (fpsUp) return Verdict(HELPED, REASON_FPS)
             if (stutterDown) return Verdict(HELPED, REASON_STUTTER)
             if (throttleLater) return Verdict(HELPED, REASON_THROTTLE)
@@ -382,7 +406,7 @@ object OptimizeJudge {
 
         if (fpsDown) return Verdict(WORSE, REASON_FPS)
         if (minDown) return Verdict(WORSE, REASON_MIN_WINDOW)
-        if (stutterUp) return Verdict(WORSE, REASON_STUTTER)
+        if (stutterWorse) return Verdict(WORSE, REASON_STUTTER)
         if (throttleEarlier) return Verdict(WORSE, REASON_THROTTLE)
         if (fpsUp) return Verdict(HELPED, REASON_FPS)
         if (minUp) return Verdict(HELPED, REASON_MIN_WINDOW)

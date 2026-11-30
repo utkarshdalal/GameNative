@@ -387,6 +387,50 @@ class OptimizeJudgeTest {
     }
 
     @Test
+    fun largeFpsGainStandsAgainstAnyStutterRise() {
+        assertEquals(OptimizeJudge.HELPED, OptimizeJudge.compare(session(fps = 20.0, stutter = 0.005), session(fps = 30.0, stutter = 0.08), isFpsCap = false))
+        assertEquals(OptimizeJudge.WORSE, OptimizeJudge.compare(session(fps = 20.0, stutter = 0.005), session(fps = 29.0, stutter = 0.08), isFpsCap = false))
+        // A clear gain with stutter within Quality's target.
+        assertEquals(OptimizeJudge.HELPED, OptimizeJudge.compare(session(fps = 32.8, stutter = 0.0032), session(fps = 42.3, stutter = 0.01), isFpsCap = false))
+        assertEquals(OptimizeJudge.WORSE, OptimizeJudge.compare(session(fps = 40.0, stutter = 0.005), session(fps = 48.0, stutter = 0.03), isFpsCap = false))
+    }
+
+    @Test
+    fun sessionAtTheFrameTimeClampHasNoMeasuredStutter() {
+        // Every frame of the session before at 200 ms: 3.8 fps to 17.4 fps with GPU work per frame down 88 %.
+        assertEquals(
+            OptimizeJudge.Verdict(OptimizeJudge.HELPED, OptimizeJudge.REASON_GPU_WORK),
+            OptimizeJudge.verdict(
+                gpuSession(3.8, 191.0, stutter = 0.0).copy(frameTimeP50Ms = 200.0),
+                gpuSession(17.4, 22.24, cls = "none", stutter = 0.1001),
+                false,
+            ),
+        )
+        // A median of 67 ms or more leaves no frame under the clamp that can be a stutter: the rise is not a regression.
+        assertEquals(
+            OptimizeJudge.NO_CHANGE,
+            OptimizeJudge.compare(session(fps = 13.0, stutter = 0.0).copy(frameTimeP50Ms = 70.0), session(fps = 13.2, stutter = 0.05), isFpsCap = false),
+        )
+        assertEquals(
+            OptimizeJudge.WORSE,
+            OptimizeJudge.compare(session(fps = 15.5, stutter = 0.0).copy(frameTimeP50Ms = 66.0), session(fps = 15.6, stutter = 0.05), isFpsCap = false),
+        )
+        // A share above 0 is a measurement, whatever the median.
+        assertEquals(
+            OptimizeJudge.WORSE,
+            OptimizeJudge.compare(session(fps = 13.0, stutter = 0.02).copy(frameTimeP50Ms = 70.0), session(fps = 13.2, stutter = 0.10), isFpsCap = false),
+        )
+        // A low average with a short median is measured: long frames among fast ones are stutter.
+        assertEquals(
+            OptimizeJudge.WORSE,
+            OptimizeJudge.compare(session(fps = 3.9, stutter = 0.02).copy(frameTimeP50Ms = 60.0), session(fps = 3.9, stutter = 0.10), isFpsCap = false),
+        )
+        assertEquals(OptimizeJudge.HELPED, OptimizeJudge.compare(session(fps = 3.8, stutter = 0.0), session(fps = 17.4, stutter = 0.1001), isFpsCap = false))
+        assertEquals(OptimizeJudge.NO_CHANGE, OptimizeJudge.compare(session(fps = 4.0, stutter = 0.0), session(fps = 4.1, stutter = 0.05), isFpsCap = false))
+        assertEquals(OptimizeJudge.WORSE, OptimizeJudge.compare(session(fps = 6.0, stutter = 0.0), session(fps = 6.1, stutter = 0.05), isFpsCap = false))
+    }
+
+    @Test
     fun stutterRulesStillApplyUnderTheWorkRule() {
         assertEquals(OptimizeJudge.WORSE, OptimizeJudge.compare(gpuSession(57.0, 12.6), gpuSession(57.0, 11.0, stutter = 0.03), isFpsCap = false))
         assertEquals(OptimizeJudge.HELPED, OptimizeJudge.compare(gpuSession(57.0, 12.6, stutter = 0.02), gpuSession(57.0, 12.6, stutter = 0.01), isFpsCap = false))
