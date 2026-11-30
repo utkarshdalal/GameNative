@@ -1731,8 +1731,13 @@ impl DepotFiles {
             // and whether the bytes can be believed when the update delta calls this file unchanged
             // (a missing file, a directory in its place or a different length cannot).
             let (preexisting, blocking_dir, shape_ok) = if is_regular {
+                // A link to a FILE is not that file: it is replaced before the write (see
+                // `open_regular_file`), so nothing behind it counts as already on disk or trusted.
+                let is_link = fs::symlink_metadata(&path)
+                    .is_ok_and(|meta| meta.file_type().is_symlink());
                 match fs::metadata(&path) {
                     Ok(meta) if meta.is_dir() => (0, true, false),
+                    Ok(_) if is_link => (0, false, false),
                     Ok(meta) => (meta.len(), false, meta.is_file() && meta.len() == file.size),
                     Err(_) => (0, false, false),
                 }
@@ -1923,12 +1928,7 @@ impl DepotFiles {
         let mut st = slot.state.lock().expect("slot state poisoned");
         if !st.opened {
             self.create_parent_dirs(Path::new(&slot.path))?;
-            let file = OpenOptions::new()
-                .create(true)
-                .write(true)
-                .read(true)
-                .truncate(false)
-                .open(&slot.path)
+            let file = open_regular_file(&slot.path, true)
                 .map_err(|err| format!("write_depot: open '{}': {err}", slot.path))?;
             set_file_mode(Path::new(&slot.path), slot.mode)?;
             st.handle = Some(Arc::new(file));
@@ -1983,11 +1983,7 @@ impl DepotFiles {
             } else if !st.opened {
                 // 0-chunk regular file (never touched by a worker): ensure it exists at exact size.
                 self.create_parent_dirs(Path::new(&slot.path))?;
-                let file = OpenOptions::new()
-                    .create(true)
-                    .write(true)
-                    .truncate(false)
-                    .open(&slot.path)
+                let file = open_regular_file(&slot.path, false)
                     .map_err(|err| format!("write_depot: final open '{}': {err}", slot.path))?;
                 file.set_len(slot.size).map_err(|err| {
                     format!("write_depot: final truncate '{}': {err}", slot.path)
@@ -3898,6 +3894,25 @@ fn make_parent_dirs(path: &Path, target_dir: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Opens the regular file the manifest declares at `path`, replacing a link that stands there.
+/// Only the way TO the entry is checked against the install dir (`ensure_ancestor_within`): a link
+/// as the entry itself would make the open write through it, possibly outside the tree, and the
+/// manifest's kind wins anyway (the same rule as `create_directory` and `create_symlink`). The open
+/// does not follow a link that appears in between either.
+fn open_regular_file(path: &str, read: bool) -> std::io::Result<File> {
+    if fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        fs::remove_file(path)?;
+    }
+    let mut options = OpenOptions::new();
+    options.create(true).write(true).read(read).truncate(false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW);
+    }
+    options.open(path)
+}
+
 #[cfg(unix)]
 fn create_platform_symlink(target: &str, path: &Path) -> std::io::Result<()> {
     std::os::unix::fs::symlink(target, path)
@@ -4676,6 +4691,55 @@ rename, a missing hash and a new file all fall through to the normal walk"
         assert!(!files.is_trusted(2), "a directory is not that file");
         assert!(!files.is_trusted(3), "a missing file must be re-created");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A link standing where the manifest declares a regular file is replaced, never written
+    /// through: its target may be outside the install dir (or a file the app does not own, whose
+    /// failed chmod no longer stops the write).
+    #[test]
+    fn a_link_in_place_of_a_file_is_replaced_not_written_through() {
+        let root = std::env::temp_dir().join(format!("gnfilelink-{}", std::process::id()));
+        let outside = std::env::temp_dir().join(format!("gnfilelink-out-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let _ = fs::remove_dir_all(&outside);
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("precious.bin"), b"keep me").unwrap();
+        std::os::unix::fs::symlink(outside.join("precious.bin"), root.join("a.bin")).unwrap();
+        std::os::unix::fs::symlink(outside.join("precious.bin"), root.join("b.bin")).unwrap();
+        std::os::unix::fs::symlink(outside.join("missing.bin"), root.join("c.bin")).unwrap();
+        let manifest = ContentManifest {
+            metadata: crate::store_dl::steam::content_manifest::Metadata {
+                filenames_encrypted: false,
+                ..Default::default()
+            },
+            files: ["a.bin", "b.bin", "c.bin"]
+                .iter()
+                .map(|name| crate::store_dl::steam::content_manifest::FileMapping {
+                    filename: (*name).into(),
+                    size: 5,
+                    ..Default::default()
+                })
+                .collect(),
+            signature: Vec::new(),
+        };
+        let base = root.to_str().unwrap();
+        let plan = plan_depot_write(&manifest, &[1u8; 32], 4, base, 4).unwrap();
+        let files = DepotFiles::prepare(&manifest, &plan, base);
+        assert!(!files.needs_verify(0), "the bytes behind a link are not this file's");
+        files.mark_trusted(&[0, 1, 2]);
+        assert!(files.trusted_indices().is_empty(), "a link is not the file it stands for");
+        files.acquire(0).unwrap(); // a worker's first touch
+        files.finalize_remaining().unwrap(); // the 0-chunk path for b.bin and c.bin
+        for name in ["a.bin", "b.bin", "c.bin"] {
+            let meta = fs::symlink_metadata(root.join(name)).unwrap();
+            assert!(meta.is_file(), "{name} must be a regular file now");
+            assert_eq!(meta.len(), 5);
+        }
+        assert_eq!(fs::read(outside.join("precious.bin")).unwrap(), b"keep me");
+        assert!(!outside.join("missing.bin").exists(), "a dangling link must not create its target");
+        let _ = fs::remove_dir_all(&root);
+        let _ = fs::remove_dir_all(&outside);
     }
 
     /// A recursive removal must not be redirected outside the install directory by a symlinked
