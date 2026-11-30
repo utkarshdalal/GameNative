@@ -1,7 +1,6 @@
 package app.gamenative.service
 
 import android.content.Context
-import android.os.Environment
 import app.gamenative.PrefManager
 import app.gamenative.utils.StorageUtils
 import kotlinx.coroutines.Dispatchers
@@ -37,10 +36,7 @@ object DownloadService {
         val extFiles = context.getExternalFilesDir(null)
         baseExternalAppDirPath = extFiles?.parentFile?.path ?: ""
 
-        val sm = context.getSystemService(android.os.storage.StorageManager::class.java)
-        val appFilesDirs = StorageUtils.getAllExternalFilesDirs(context)
-            .filter { Environment.getExternalStorageState(it) == Environment.MEDIA_MOUNTED }
-            .filter { StorageUtils.isExternalInstallTarget(sm, it) }
+        val appFilesDirs = StorageUtils.getExternalInstallTargets(context)
         // both layouts per volume: legacy Android/data (existing installs) + public root (new installs)
         externalVolumePaths = appFilesDirs
             .flatMap { dir -> listOfNotNull(dir.absolutePath, StorageUtils.publicInstallRoot(dir)?.absolutePath) }
