@@ -68,6 +68,23 @@ class Html5FsBridgeInstallFallbackTest {
     }
 
     @Test
+    fun sandboxFileHidesInstallDir() {
+        write(File(saves, "data"), "x")
+        write(File(install, "data/global.json"), "{}")
+        val b = bridge()
+        assertFalse(JSONObject(b.stat("data")).getBoolean("isDirectory"))
+        assertEquals(emptyList<String>(), names(b.readdir("data")))
+    }
+
+    @Test
+    fun readdirDropsInstallCaseAliasOfSandboxName() {
+        write(File(saves, "data/Slot1.json"), "x")
+        write(File(install, "data/slot1.json"), "{}")
+        write(File(install, "data/global.json"), "{}")
+        assertEquals(listOf("Slot1.json", "global.json"), names(bridge().readdir("data")))
+    }
+
+    @Test
     fun noFallbackWithoutInstallRoot() {
         File(install, "assets/extension/post-game").mkdirs()
         assertEquals(emptyList<String>(), names(bridge(installRoot = null).readdir("assets/extension/")))

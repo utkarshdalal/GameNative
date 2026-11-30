@@ -167,13 +167,19 @@ class Html5FsBridge(
                 Timber.tag(TAG).d("readdir UNRESOLVED relPath=%s", relPath)
                 return@runCatching "[]"
             }
-            // union: a dir present in both roots shows the game's files and its saves.
-            val dirs = listOfNotNull(f, installFallback(relPath)).filter { it.isDirectory }
-            if (dirs.isEmpty()) {
+            // the sandbox shadows the install dir as in readable(): a sandbox FILE hides an install dir, so
+            // readdir agrees with stat.
+            val installDir = if (f.exists() && !f.isDirectory) null else installFallback(relPath)?.takeIf { it.isDirectory }
+            if (!f.isDirectory && installDir == null) {
                 Timber.tag(TAG).d("readdir relPath=%s -> abs=%s exists=%s", relPath, f.absolutePath, f.exists())
                 return@runCatching "[]"
             }
-            val names = dirs.flatMap { it.list()?.toList().orEmpty() }.filterNot(::isGnTempName).distinct().sorted()
+            // union of both roots. an install name that differs from a sandbox name only in case would resolve to
+            // the sandbox entry anyway, so it's dropped; case variants within one root stay distinct.
+            val sandboxNames = if (f.isDirectory) f.list()?.toList().orEmpty() else emptyList()
+            val shadowed = sandboxNames.mapTo(HashSet()) { it.lowercase() }
+            val installNames = installDir?.list()?.filterNot { it.lowercase() in shadowed }.orEmpty()
+            val names = (sandboxNames + installNames).filterNot(::isGnTempName).distinct().sorted()
             val arr = JSONArray()
             names.forEach { arr.put(it) }
             arr.toString()
