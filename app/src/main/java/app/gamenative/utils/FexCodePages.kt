@@ -17,6 +17,11 @@ import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 import java.security.DigestOutputStream
 import java.security.MessageDigest
 import java.util.Base64
@@ -47,6 +52,12 @@ import java.util.zip.GZIPOutputStream
  * bytes, little endian. Pages known to be held are kept per unit id in a state file next to the
  * sent-block file and are never offered again. Runs where code maps are uploaded, for store games, on
  * an unmetered network only; an HTTP error ends the pass with no state change.
+ *
+ * The list of the game's program files (every `.exe` and `.dll` under the install folder, with its
+ * size and PE header fields) is sent once per game build, in the first lookup of a pass, which is
+ * made with no images when there is nothing else to send. A fingerprint of the files' paths, sizes
+ * and modified times in the state file tells when the build changed; it is stored when an answer
+ * names the build.
  */
 object FexCodePages {
 
@@ -68,6 +79,10 @@ object FexCodePages {
     private const val SCN_MEM_EXECUTE = 0x20000000L
     private const val U32 = 0xffffffffL
     private const val HASH_BUFFER_BYTES = 256 * 1024
+    private const val MAX_PROGRAM_FILES = 20000
+    internal const val MAX_PROGRAM_PATH_BYTES = 512
+    private const val MAX_LOOKUP_BYTES = 4 * 1024 * 1024
+    private const val PE32_MAGIC = 0x10b
     private val SKIPPED_IN_IDENTITY = setOf(".rsrc", ".reloc")
     private val HEADERS_PREFIX = "GNHDR".toByteArray(Charsets.US_ASCII)
 
@@ -116,6 +131,43 @@ object FexCodePages {
 
     /** codeSha256 and unit ids of an image; a section id is empty for .rsrc and .reloc, which are hashed only when needed. */
     internal class Identity(val codeSha256: String, val headersId: String, val sectionIds: List<String>)
+
+    /** A `.exe` or `.dll` under the install folder; [path] is relative to it, `/`-separated, case as on disk. */
+    internal class ProgramFile(val path: String, val file: File, val size: Long, val modified: Long)
+
+    internal class ProgramHeader(
+        val timeDateStamp: Long,
+        val sizeOfImage: Long,
+        val machine: Int,
+        val imageBase: String,
+        val characteristics: Int,
+        val dllCharacteristics: Int,
+    )
+
+    /** A program file as listed; [header] is null for a file that is not a PE image. */
+    internal class ProgramEntry(val path: String, val size: Long, val header: ProgramHeader?)
+
+    /** The program files of a game build, in path order, with the fingerprint they were listed under. */
+    internal class ProgramList(val fingerprint: String, val mainExe: String?, val files: List<ProgramEntry>) {
+        val buildId: String get() = sha256Hex(canonicalText(files))
+
+        fun json(): JSONObject {
+            val entries = JSONArray()
+            for (entry in files) {
+                val item = JSONObject().put("path", entry.path).put("size", entry.size)
+                entry.header?.let { h ->
+                    item.put("timeDateStamp", h.timeDateStamp)
+                        .put("sizeOfImage", h.sizeOfImage)
+                        .put("machine", h.machine)
+                        .put("imageBase", h.imageBase)
+                        .put("characteristics", h.characteristics)
+                        .put("dllCharacteristics", h.dllCharacteristics)
+                }
+                entries.put(item)
+            }
+            return JSONObject().put("mainExe", mainExe ?: JSONObject.NULL).put("files", entries)
+        }
+    }
 
     /**
      * Per container: an install id, cached identities by host path, and the pages held per unit id.
@@ -167,6 +219,12 @@ object FexCodePages {
             if (known.containsAll(unitIds)) return
             section("reportedUnits").put(codeSha256, JSONArray((known + unitIds).sorted()))
         }
+
+        val programFingerprint: String get() = json.optString("programFingerprint")
+
+        fun setProgramList(fingerprint: String, buildId: String) {
+            json.put("programFingerprint", fingerprint).put("programBuildId", buildId)
+        }
     }
 
     private class Totals(val considered: Int) {
@@ -175,6 +233,7 @@ object FexCodePages {
         var needed = 0
         var uploaded = 0
         var bytes = 0L
+        var programFiles: Int? = null
     }
 
     /** Reads the image paths and blocks of the maps FEX wrote this session. Call before [FexCodeMaps.uploadAfterSession]. */
@@ -252,9 +311,14 @@ object FexCodePages {
             candidates.putIfAbsent(candidate.codeSha256, candidate)
         }
         pruneHashes(state)
+        val programs = ContainerUtils.getADrivePath(container.drives)?.let { File(it) }?.takeIf { it.isDirectory }?.let { dir ->
+            runCatching { programList(dir, container.executablePath, state) }
+                .onFailure { Timber.tag(TAG).w(it, "Could not list the game's program files") }
+                .getOrNull()
+        }
 
         val offering = dedupe(candidates.values.toList())
-        if (offering.isEmpty()) {
+        if (offering.isEmpty() && programs == null) {
             writeState(stateFile, state)
             Timber.tag(TAG).i("Code pages for ${container.id}: ${candidates.size} images considered, nothing new to offer")
             return
@@ -265,27 +329,43 @@ object FexCodePages {
             .put("installId", state.installId)
         val totals = Totals(candidates.size)
         try {
-            send(context, base, state, stateFile, offering, totals)
+            send(context, base, state, stateFile, offering, programs, totals)
         } finally {
             writeState(stateFile, state)
             Timber.tag(TAG).i(
                 "Code pages for ${container.id}: ${totals.considered} images considered, ${totals.units} units, ${totals.offered} pages offered, " +
-                    "${totals.needed} needed, ${totals.uploaded} uploaded, ${totals.bytes} B sent",
+                    "${totals.needed} needed, ${totals.uploaded} uploaded, ${totals.bytes} B sent" +
+                    totals.programFiles?.let { ", build list sent ($it files)" }.orEmpty(),
             )
         }
     }
 
-    private fun send(context: Context, base: JSONObject, state: State, stateFile: File, offering: List<Candidate>, totals: Totals) {
+    private fun send(
+        context: Context,
+        base: JSONObject,
+        state: State,
+        stateFile: File,
+        offering: List<Candidate>,
+        programs: ProgramList?,
+        totals: Totals,
+    ) {
         totals.units = offering.flatMap { candidate -> candidate.units.map { it.id } }.toSet().size
         totals.offered = offering.sumOf { it.offered }
         val needs = LinkedHashMap<String, ByteArray>()
-        for (batch in offering.chunked(MAX_LOOKUP_IMAGES)) {
+        for ((index, batch) in lookupBatches(offering, programs).withIndex()) {
             if (!PrefManager.fexCodeMapUploadEnabled) return
-            val images = JSONArray()
-            batch.forEach { images.put(lookupImage(it)) }
-            when (val result = CodePageApi.lookup(JSONObject(base.toString()).put("images", images))) {
+            var carried = programs.takeIf { index == 0 }
+            var body = lookupBody(base, batch, carried)
+            if (carried != null && body.toString().toByteArray(Charsets.UTF_8).size > MAX_LOOKUP_BYTES) {
+                Timber.tag(TAG).i("Program file list not sent: the lookup would be over $MAX_LOOKUP_BYTES bytes")
+                carried = null
+                if (batch.isEmpty()) return
+                body = lookupBody(base, batch, null)
+            }
+            when (val result = CodePageApi.lookup(body)) {
                 is ApiResult.Success -> {
-                    val answered = applyLookup(state, batch, result.data)
+                    if (carried != null && applyProgramAnswer(state, carried, result.data)) totals.programFiles = carried.files.size
+                    val answered = if (batch.isEmpty()) emptyMap<String, ByteArray>() else applyLookup(state, batch, result.data)
                     if (answered == null) {
                         Timber.tag(TAG).w("Code page lookup answer unreadable")
                         return
@@ -363,6 +443,147 @@ object FexCodePages {
             .put("timeDateStamp", candidate.pe.timeDateStamp)
             .put("sizeOfImage", candidate.pe.sizeOfImage)
             .put("units", units)
+    }
+
+    /** The lookups of a pass by images; one with no images when only [programs] is to be sent. */
+    internal fun lookupBatches(offering: List<Candidate>, programs: ProgramList?): List<List<Candidate>> =
+        offering.chunked(MAX_LOOKUP_IMAGES).ifEmpty { if (programs != null) listOf(emptyList()) else emptyList() }
+
+    internal fun lookupBody(base: JSONObject, batch: List<Candidate>, programs: ProgramList?): JSONObject {
+        val images = JSONArray()
+        batch.forEach { images.put(lookupImage(it)) }
+        val body = JSONObject(base.toString()).put("images", images)
+        if (programs != null) body.put("build", programs.json())
+        return body
+    }
+
+    /** Records [programs] as sent when the answer names its build; true when it does. */
+    internal fun applyProgramAnswer(state: State, programs: ProgramList, response: JSONObject): Boolean {
+        val buildId = (response.opt("build") as? String)?.takeIf { it.isNotEmpty() } ?: return false
+        if (buildId != programs.buildId) Timber.tag(TAG).w("Build id answered for the program file list differs from the local one")
+        state.setProgramList(programs.fingerprint, buildId)
+        return true
+    }
+
+    /**
+     * The program files under [installDir] with their headers, when their fingerprint differs from the
+     * one [state] recorded; null when unchanged, empty or over the list limits.
+     */
+    internal fun programList(installDir: File, executablePath: String, state: State): ProgramList? {
+        val found = programFiles(installDir)
+        if (found.isEmpty()) return null
+        if (found.size > MAX_PROGRAM_FILES || found.any { it.path.toByteArray(Charsets.UTF_8).size > MAX_PROGRAM_PATH_BYTES }) {
+            Timber.tag(TAG).i("Program file list not sent: over $MAX_PROGRAM_FILES files or a path over $MAX_PROGRAM_PATH_BYTES bytes")
+            return null
+        }
+        val fingerprint = programFingerprint(found)
+        if (fingerprint == state.programFingerprint) return null
+        val entries = found.map { ProgramEntry(it.path, it.size, readProgramHeader(it.file)) }
+        return ProgramList(fingerprint, mainExe(executablePath, entries), entries)
+    }
+
+    /**
+     * Regular `.exe` and `.dll` files under [root], symbolic links not followed, sorted by
+     * [UTF8_ORDER]; a path with a control character or a backslash is left out. Stops after
+     * [MAX_PROGRAM_FILES] + 1 files.
+     */
+    internal fun programFiles(root: File): List<ProgramFile> {
+        val base = root.toPath().toRealPath()
+        val found = ArrayList<ProgramFile>()
+        Files.walkFileTree(
+            base,
+            object : SimpleFileVisitor<Path>() {
+                override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    val name = file.fileName?.toString().orEmpty()
+                    if (attrs.isRegularFile && (name.endsWith(".exe", ignoreCase = true) || name.endsWith(".dll", ignoreCase = true))) {
+                        val path = base.relativize(file).joinToString("/")
+                        if (path.any { it < ' ' || it == '\\' }) return FileVisitResult.CONTINUE
+                        found += ProgramFile(path, file.toFile(), attrs.size(), attrs.lastModifiedTime().toMillis())
+                        if (found.size > MAX_PROGRAM_FILES) return FileVisitResult.TERMINATE
+                    }
+                    return FileVisitResult.CONTINUE
+                }
+            },
+        )
+        return found.sortedWith(compareBy<ProgramFile, String>(UTF8_ORDER) { it.path })
+    }
+
+    /** Unsigned bytewise order of the UTF-8 bytes. */
+    internal val UTF8_ORDER = Comparator<String> { a, b ->
+        val x = a.toByteArray(Charsets.UTF_8)
+        val y = b.toByteArray(Charsets.UTF_8)
+        for (i in 0 until minOf(x.size, y.size)) {
+            val d = (x[i].toInt() and 0xff) - (y[i].toInt() and 0xff)
+            if (d != 0) return@Comparator d
+        }
+        x.size - y.size
+    }
+
+    internal fun programFingerprint(files: List<ProgramFile>): String =
+        sha256Hex(files.joinToString("") { "${it.path}\t${it.size}\t${it.modified}\n" })
+
+    /** One line per entry: path, size and the six header fields, tab-separated, empty for a non-PE file. */
+    internal fun canonicalText(files: List<ProgramEntry>): String = buildString {
+        for (entry in files) {
+            append(entry.path).append('\t').append(entry.size)
+            val h = entry.header
+            val fields: List<Any> = if (h == null) {
+                List(6) { "" }
+            } else {
+                listOf(h.timeDateStamp, h.sizeOfImage, h.machine, h.imageBase, h.characteristics, h.dllCharacteristics)
+            }
+            fields.forEach { append('\t').append(it) }
+            append('\n')
+        }
+    }
+
+    /** The listed path of the launched executable, a path relative to the install folder or on A:, ignoring case. */
+    internal fun mainExe(executablePath: String, files: List<ProgramEntry>): String? {
+        val path = executablePath.replace('\\', '/')
+        val relative = if (path.length >= 3 && path[1] == ':' && path[2] == '/') {
+            if (!path[0].equals('A', ignoreCase = true)) return null
+            path.substring(3)
+        } else {
+            path.trimStart('/')
+        }
+        if (relative.isEmpty()) return null
+        return files.firstOrNull { it.path.equals(relative, ignoreCase = true) }?.path
+    }
+
+    internal fun readProgramHeader(file: File): ProgramHeader? {
+        val head = ByteArray(PAGE_SIZE)
+        var length = 0
+        file.inputStream().use { input ->
+            while (length < head.size) {
+                val n = input.read(head, length, head.size - length)
+                if (n < 0) break
+                length += n
+            }
+        }
+        return programHeader(head, length)
+    }
+
+    /** Header fields of a PE image whose headers lie in the first [length] bytes of [head]; null otherwise. */
+    internal fun programHeader(head: ByteArray, length: Int): ProgramHeader? {
+        if (length < 0x40 || head[0] != 'M'.code.toByte() || head[1] != 'Z'.code.toByte()) return null
+        val nt = u32(head, 0x3c)
+        if (nt + 24 + 72 > length) return null
+        val coff = nt.toInt()
+        val optional = coff + 24
+        if (u32(head, coff) != 0x00004550L) return null
+        val imageBase = when (u16(head, optional)) {
+            PE32_MAGIC -> u32(head, optional + 28).toString()
+            PE32_PLUS_MAGIC -> ByteBuffer.wrap(head, optional + 24, 8).order(ByteOrder.LITTLE_ENDIAN).long.toULong().toString()
+            else -> return null
+        }
+        return ProgramHeader(
+            timeDateStamp = u32(head, coff + 8),
+            sizeOfImage = u32(head, optional + 56),
+            machine = u16(head, coff + 4),
+            imageBase = imageBase,
+            characteristics = u16(head, coff + 22),
+            dllCharacteristics = u16(head, optional + 70),
+        )
     }
 
     /**
@@ -819,4 +1040,6 @@ object FexCodePages {
         ByteBuffer.wrap(bytes, at, 4).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and U32
 
     private fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
+
+    private fun sha256Hex(text: String): String = hex(MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8)))
 }

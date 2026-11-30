@@ -4,6 +4,7 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
 import org.json.JSONArray
@@ -536,5 +537,180 @@ class FexCodePagesTest {
         val later = FexCodePages.withKnownPaths(FexCodePages.Snapshot(emptyMap(), emptyMap()), state, cached)
         assertEquals(setOf(1L, 2L), later.paths.keys)
         assertEquals(setOf(1L, 2L), FexCodePages.State(JSONObject(state.json.toString())).paths().keys)
+    }
+
+    private fun programPe(magic: Int = 0x20b, imageBase: Long = 5368709120L): ByteArray {
+        val bytes = ByteArray(1024)
+        val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        bytes[0] = 'M'.code.toByte()
+        bytes[1] = 'Z'.code.toByte()
+        buf.putInt(0x3c, 0x80)
+        buf.putInt(0x80, 0x00004550)
+        buf.putShort(0x84, 34404.toShort())
+        buf.putInt(0x88, 1700000000)
+        buf.putShort(0x96, 34.toShort())
+        val optional = 0x98
+        buf.putShort(optional, magic.toShort())
+        if (magic == 0x20b) buf.putLong(optional + 24, imageBase) else buf.putInt(optional + 28, imageBase.toInt())
+        buf.putInt(optional + 56, 8192)
+        buf.putShort(optional + 70, 33120.toShort())
+        return bytes
+    }
+
+    private fun write(root: File, path: String, bytes: ByteArray): File =
+        File(root, path).apply { parentFile!!.mkdirs(); writeBytes(bytes) }
+
+    @Test
+    fun `the walk lists exe and dll files in any case, without following symbolic links`() {
+        val root = tmp.newFolder("install")
+        write(root, "Game.EXE", programPe())
+        write(root, "bin/Lib.Dll", buildPe())
+        write(root, "bin/deep/readme.dll", "not a program".toByteArray())
+        write(root, "bin/notes.txt", ByteArray(4))
+        write(root, "bin/tab\there.dll", ByteArray(4))
+        write(root, "bin/back\\slash.dll", ByteArray(4))
+        val outside = tmp.newFolder("outside")
+        write(outside, "other.exe", programPe())
+        Files.createSymbolicLink(File(root, "linked").toPath(), outside.toPath())
+        Files.createSymbolicLink(File(root, "alias.exe").toPath(), File(root, "Game.EXE").toPath())
+
+        val files = FexCodePages.programFiles(root)
+        assertEquals(listOf("Game.EXE", "bin/Lib.Dll", "bin/deep/readme.dll"), files.map { it.path })
+        assertEquals(listOf(1024L, buildPe().size.toLong(), 13L), files.map { it.size })
+
+        val list = FexCodePages.programList(root, "bin\\lib.dll", FexCodePages.State(JSONObject()))!!
+        assertEquals("bin/Lib.Dll", list.mainExe)
+        val game = list.files[0].header!!
+        assertEquals(1700000000L, game.timeDateStamp)
+        assertEquals(8192L, game.sizeOfImage)
+        assertEquals(34404, game.machine)
+        assertEquals("5368709120", game.imageBase)
+        assertEquals(34, game.characteristics)
+        assertEquals(33120, game.dllCharacteristics)
+        assertEquals(0x5f000000L, list.files[1].header!!.timeDateStamp)
+        assertEquals("0", list.files[1].header!!.imageBase)
+        assertNull(list.files[2].header)
+    }
+
+    @Test
+    fun `header fields come from the first 4096 bytes of a 32- or 64-bit image`() {
+        val pe32 = FexCodePages.programHeader(programPe(magic = 0x10b, imageBase = 0x400000), 1024)!!
+        assertEquals("4194304", pe32.imageBase)
+        assertEquals(8192L, pe32.sizeOfImage)
+        assertEquals("18446744071562067968", FexCodePages.programHeader(programPe(imageBase = -0x80000000L), 1024)!!.imageBase)
+        val badSignature = programPe().also { it[0x80] = 0 }
+        assertNull(FexCodePages.programHeader(badSignature, 1024))
+        val headersPastTheRead = ByteArray(4096).also { programPe().copyInto(it); ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).putInt(0x3c, 4000) }
+        assertNull(FexCodePages.programHeader(headersPastTheRead, 4096))
+        assertNull(FexCodePages.programHeader(programPe(), 0xd0))
+    }
+
+    @Test
+    fun `paths sort by their UTF-8 bytes`() {
+        val paths = listOf("b.dll", "\uD83D\uDE00.dll", "a/b.dll", "\uFF21.dll", "B.dll", "a.dll", "Z.dll")
+        val expected = listOf("B.dll", "Z.dll", "a.dll", "a/b.dll", "b.dll", "\uFF21.dll", "\uD83D\uDE00.dll")
+        assertEquals(expected, paths.sortedWith(FexCodePages.UTF8_ORDER))
+        // UTF-16 order puts the surrogate pair before U+FF21.
+        assertNotEquals(expected, paths.sorted())
+    }
+
+    private fun exampleList(mainExe: String? = null) = FexCodePages.ProgramList(
+        "f".repeat(64),
+        mainExe,
+        listOf(
+            FexCodePages.ProgramEntry("Game.exe", 1000, FexCodePages.ProgramHeader(1700000000, 8192, 34404, "5368709120", 34, 33120)),
+            FexCodePages.ProgramEntry("data/readme.dll", 12, null),
+        ),
+    )
+
+    @Test
+    fun `the canonical text and build id follow the wire format`() {
+        val canonical = "Game.exe\t1000\t1700000000\t8192\t34404\t5368709120\t34\t33120\ndata/readme.dll\t12\t\t\t\t\t\t\n"
+        val list = exampleList()
+        assertEquals(canonical, FexCodePages.canonicalText(list.files))
+        assertEquals(sha256Hex(canonical.toByteArray(Charsets.UTF_8)), list.buildId)
+        assertEquals("db28903b0e291d401ded9783108a130e8a30a4865b397585ab694cebc06a81f9", list.buildId)
+    }
+
+    @Test
+    fun `an unchanged fingerprint sends nothing and a changed file lists the build again`() {
+        val root = tmp.newFolder("same")
+        val exe = write(root, "Game.exe", programPe())
+        val state = FexCodePages.State(JSONObject())
+        val first = FexCodePages.programList(root, "", state)!!
+        assertNull(first.mainExe)
+        state.setProgramList(first.fingerprint, first.buildId)
+        assertNull(FexCodePages.programList(root, "", FexCodePages.State(JSONObject(state.json.toString()))))
+        assertTrue(exe.setLastModified(exe.lastModified() - 60_000))
+        assertNotNull(FexCodePages.programList(root, "", state))
+    }
+
+    @Test
+    fun `a list with a path over the limit is not sent`() {
+        val root = tmp.newFolder("long")
+        val dir = List(3) { "d".repeat(200) }.joinToString("/")
+        write(root, "$dir/x.dll", ByteArray(4))
+        assertTrue(FexCodePages.programFiles(root).single().path.length > FexCodePages.MAX_PROGRAM_PATH_BYTES)
+        assertNull(FexCodePages.programList(root, "", FexCodePages.State(JSONObject())))
+    }
+
+    @Test
+    fun `the lookup carries the build object, with images empty when only the list is new`() {
+        val list = exampleList(mainExe = "Game.exe")
+        assertEquals(listOf(emptyList<FexCodePages.Candidate>()), FexCodePages.lookupBatches(emptyList(), list))
+        assertTrue(FexCodePages.lookupBatches(emptyList(), null).isEmpty())
+        val image = FexCodePages.plan(peFile(), "game.exe", intArrayOf(0x1100), FexCodePages.State(JSONObject()))!!
+        assertEquals(listOf(40, 1), FexCodePages.lookupBatches(List(41) { image }, list).map { it.size })
+
+        val base = JSONObject().put("store", "STEAM").put("gameId", "1").put("installId", "i")
+        val body = FexCodePages.lookupBody(base, emptyList(), list)
+        assertEquals(setOf("store", "gameId", "installId", "images", "build"), keys(body))
+        assertEquals(0, body.getJSONArray("images").length())
+        val build = body.getJSONObject("build")
+        assertEquals(setOf("mainExe", "files"), keys(build))
+        assertEquals("Game.exe", build.getString("mainExe"))
+        val files = build.getJSONArray("files")
+        assertEquals(2, files.length())
+        val game = files.getJSONObject(0)
+        assertEquals(
+            setOf("path", "size", "timeDateStamp", "sizeOfImage", "machine", "imageBase", "characteristics", "dllCharacteristics"),
+            keys(game),
+        )
+        assertEquals(1000L, game.getLong("size"))
+        assertEquals("5368709120", game.get("imageBase"))
+        assertEquals(34404, game.getInt("machine"))
+        assertEquals(setOf("path", "size"), keys(files.getJSONObject(1)))
+        assertEquals("data/readme.dll", files.getJSONObject(1).getString("path"))
+
+        val withoutMain = FexCodePages.lookupBody(base, emptyList(), exampleList()).getJSONObject("build")
+        assertTrue(withoutMain.has("mainExe"))
+        assertTrue(withoutMain.isNull("mainExe"))
+        assertTrue(withoutMain.toString().contains("\"mainExe\":null"))
+        assertFalse(FexCodePages.lookupBody(base, listOf(image), null).has("build"))
+    }
+
+    @Test
+    fun `the state records the list only when the answer names the build`() {
+        val list = exampleList()
+        val state = FexCodePages.State(JSONObject())
+        assertFalse(FexCodePages.applyProgramAnswer(state, list, JSONObject().put("units", JSONArray())))
+        assertFalse(FexCodePages.applyProgramAnswer(state, list, JSONObject().put("build", JSONObject.NULL)))
+        assertFalse(FexCodePages.applyProgramAnswer(state, list, JSONObject().put("build", "")))
+        assertEquals("", state.programFingerprint)
+        assertFalse(state.json.has("programBuildId"))
+
+        assertTrue(FexCodePages.applyProgramAnswer(state, list, JSONObject().put("build", list.buildId)))
+        assertEquals(list.fingerprint, state.programFingerprint)
+        assertEquals(list.buildId, state.json.getString("programBuildId"))
+    }
+
+    @Test
+    fun `the main executable is a listed path inside the install folder`() {
+        val files = exampleList().files
+        assertEquals("Game.exe", FexCodePages.mainExe("game.exe", files))
+        assertEquals("data/readme.dll", FexCodePages.mainExe("A:\\Data\\README.dll", files))
+        assertNull(FexCodePages.mainExe("C:\\Windows\\notepad.exe", files))
+        assertNull(FexCodePages.mainExe("other.exe", files))
+        assertNull(FexCodePages.mainExe("", files))
     }
 }
