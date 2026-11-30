@@ -1,6 +1,7 @@
 package app.gamenative.html5.host
 
 import android.os.Process
+import app.gamenative.PluviaApp
 import app.gamenative.data.GameProcessInfo
 import app.gamenative.service.ActiveGameRegistry
 import app.gamenative.service.SteamService
@@ -24,6 +25,11 @@ internal suspend fun announceHtml5SteamGame(steamAppId: Int) = withContext(Dispa
         ActiveGameRegistry.set(game)
         SteamService.notifyRunningProcesses(game)
         Timber.tag("WebViewScreen").i("told Steam appId=%d is being played (branch=%s)", steamAppId, branch)
+        // a pause before registration (menu or background during inbound sync) was dropped by
+        // onGameProcessesSuspended, which needs an active game; replay it so the countdown starts.
+        if (!PluviaApp.isNeverSuspendMode() && (PluviaApp.isOverlayPaused || !PluviaApp.isActivityInForeground)) {
+            SteamService.onGameProcessesSuspended()
+        }
     } catch (e: CancellationException) {
         throw e
     } catch (t: Throwable) {
