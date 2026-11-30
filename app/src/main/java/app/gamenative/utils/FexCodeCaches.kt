@@ -824,6 +824,15 @@ object FexCodeCaches {
         return marked.isNotEmpty()
     }
 
+    /** Windows paths of the images this container has cumulative maps for, by file id. */
+    internal fun imagePaths(container: Container): Map<Long, String> {
+        val images = imagesOf(readState(container))
+        return images.keys().asSequence().mapNotNull { key ->
+            val path = images.optJSONObject(key)?.optString("path").orEmpty()
+            key.toULongOrNull(16)?.toLong()?.takeIf { path.isNotEmpty() }?.let { it to path }
+        }.toMap()
+    }
+
     private fun imagesOf(state: JSONObject): JSONObject =
         state.optJSONObject("images") ?: JSONObject().also { state.put("images", it) }
 

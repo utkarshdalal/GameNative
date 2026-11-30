@@ -349,4 +349,17 @@ class FexCodePagesTest {
         val exe = File(root, ".wine/drive_c/Games/Game.exe").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(4)) }
         assertEquals(exe.canonicalPath, FexCodePages.hostFile(root, null, "\\??\\c:\\games\\game.exe")?.canonicalPath)
     }
+
+    @Test
+    fun `an image named only by an earlier session or the cache state is still a candidate`() {
+        val state = FexCodePages.State(JSONObject())
+        val game = "\\??\\c:\\program files (x86)\\steam\\steamapps\\common\\game\\game.exe"
+        val first = FexCodePages.withKnownPaths(FexCodePages.Snapshot(mapOf(1L to game), mapOf(1L to intArrayOf(16))), state, emptyMap())
+        assertEquals(game, first.paths[1L])
+
+        val cached = mapOf(2L to game.replace("game.exe", "lib.dll"), 3L to "\\??\\c:\\windows\\system32\\ntdll.dll")
+        val later = FexCodePages.withKnownPaths(FexCodePages.Snapshot(emptyMap(), emptyMap()), state, cached)
+        assertEquals(setOf(1L, 2L), later.paths.keys)
+        assertEquals(setOf(1L, 2L), FexCodePages.State(JSONObject(state.json.toString())).paths().keys)
+    }
 }

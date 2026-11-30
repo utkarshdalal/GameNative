@@ -100,6 +100,19 @@ object FexCodePages {
 
         val hashes: JSONObject get() = section("hashes")
 
+        /** Image paths by file id from earlier sessions: a session that loads a code cache writes no record for a covered image. */
+        fun paths(): Map<Long, String> {
+            val stored = section("paths")
+            return stored.keys().asSequence().mapNotNull { key ->
+                key.toULongOrNull(16)?.toLong()?.let { it to stored.optString(key) }
+            }.toMap()
+        }
+
+        fun addPaths(paths: Map<Long, String>) {
+            val stored = section("paths")
+            for ((fileId, path) in paths) stored.put("%016x".format(fileId), path)
+        }
+
         val installId: String
             get() = json.optString("installId").ifEmpty { UUID.randomUUID().toString().also { json.put("installId", it) } }
 
@@ -188,9 +201,10 @@ object FexCodePages {
 
         val stateFile = File(container.rootDir, STATE_FILE)
         val state = readState(stateFile)
-        val offsets = withSentBlocks(snapshot, FexCodeMaps.sentBlocksFile(container))
+        val known = withKnownPaths(snapshot, state, FexCodeCaches.imagePaths(container))
+        val offsets = withSentBlocks(known, FexCodeMaps.sentBlocksFile(container))
         val candidates = LinkedHashMap<String, Candidate>()
-        for ((fileId, path) in snapshot.paths) {
+        for ((fileId, path) in known.paths) {
             val file = hostFile(container.rootDir, container.drives, path) ?: continue
             val name = FexCodeCaches.imageName(path).lowercase(Locale.ROOT)
             val candidate = runCatching { plan(file, name, offsets[fileId] ?: IntArray(0), state) }
@@ -310,6 +324,13 @@ object FexCodePages {
             state.addHeld(candidate.codeSha256, andNot(candidate.offer, need))
             candidate to need
         }
+    }
+
+    /** [snapshot] with the candidate images earlier sessions and the code cache state named; the state keeps them all. */
+    internal fun withKnownPaths(snapshot: Snapshot, state: State, cached: Map<Long, String>): Snapshot {
+        val paths = cached.filterValues(::isCandidatePath) + state.paths() + snapshot.paths
+        state.addPaths(paths)
+        return Snapshot(paths, snapshot.offsets)
     }
 
     internal fun withSentBlocks(snapshot: Snapshot, sentBlocks: File): Map<Long, IntArray> {
