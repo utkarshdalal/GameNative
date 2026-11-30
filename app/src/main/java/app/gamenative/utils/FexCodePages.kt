@@ -25,21 +25,27 @@ import java.util.UUID
 import java.util.zip.GZIPOutputStream
 
 /**
- * Pages of game code that ran are uploaded once. A page is 4 KiB of a 64-bit PE image at RVA
- * `[p * 4096, p * 4096 + 4096)`, built from the file without relocations: the headers at file
- * offset = RVA, each section's `SizeOfRawData` bytes at `PointerToRawData`, zeros elsewhere and past
- * the end of the file. An image named in the session's code maps (not a Windows, temp or Steam
- * client file) offers the pages of its headers and exception directory and, for each recorded block
+ * Pages of game code that ran are uploaded once. An image named in the session's code maps (a
+ * 64-bit PE that is not a Windows, temp or Steam client file) offers the image pages (RVA
+ * `[p * 4096, p * 4096 + 4096)`) of its headers and exception directory and, for each recorded block
  * inside an executable section's raw data, the pages of the exception-table function holding it or,
  * without one, the block's page and the next. Only pages with file data behind them are offered.
  *
- * Offers go to a lookup as bitmaps (bit `p` = byte `p >> 3`, mask `1 << (p & 7)`, base64); the pages
- * it answers as needed go up as gzip blobs of at most [MAX_PAGES_PER_UPLOAD] pages: "GNCP", u32
- * version 1, u32 count, count u32 ascending page indices, count x 4096 page bytes, little endian.
- * Pages known to be held are kept per code identity (`codeSha256`: SHA-256 over every section but
- * .rsrc and .reloc as u32 VirtualAddress, VirtualSize, SizeOfRawData and its raw bytes) in a state
- * file next to the sent-block file and are never offered again. Runs where code maps are uploaded,
- * for store games, on an unmetered network only; an HTTP error ends the pass with no state change.
+ * Pages are keyed by unit, not by image: one unit per section with raw data, plus one for the
+ * headers. A section unit's id is SHA-256 over u32 VirtualAddress, VirtualSize, SizeOfRawData and
+ * its `SizeOfRawData` raw bytes (zeros past the end of the file), exactly that section's share of the
+ * image's `codeSha256` (the same over every section but .rsrc and .reloc); the headers unit's id is
+ * SHA-256 over "GNHDR" and the first SizeOfHeaders bytes. Unit page `u` is the unit's raw bytes at
+ * `[u * 4096, u * 4096 + 4096)`, zero-filled, and lies at RVA `rva + u * 4096`, so an image whose
+ * sections do not start on a page boundary is skipped. A section shared by several images is offered
+ * and uploaded once.
+ *
+ * Offers go to a lookup as bitmaps over unit pages (bit `u` = byte `u >> 3`, mask `1 << (u & 7)`,
+ * base64); the pages it answers as needed go up as gzip blobs of at most [MAX_PAGES_PER_UPLOAD]
+ * pages: "GNCP", u32 version 1, u32 count, count u32 ascending unit page indices, count x 4096 page
+ * bytes, little endian. Pages known to be held are kept per unit id in a state file next to the
+ * sent-block file and are never offered again. Runs where code maps are uploaded, for store games, on
+ * an unmetered network only; an HTTP error ends the pass with no state change.
  */
 object FexCodePages {
 
@@ -47,6 +53,8 @@ object FexCodePages {
     internal const val PAGE_SIZE = 4096
     internal const val MAX_PAGES_PER_UPLOAD = 2048
     private const val MAX_LOOKUP_IMAGES = 200
+    internal const val MAX_LOOKUP_UNITS = 32
+    internal const val HEADERS = -1
     private const val BLOB_VERSION = 1
     private const val STATE_FILE = ".gamenative/fex-codepages.json"
     private const val MAX_SECTIONS = 96
@@ -58,7 +66,9 @@ object FexCodePages {
     private const val EXCEPTION_DIRECTORY = 3
     private const val SCN_MEM_EXECUTE = 0x20000000L
     private const val U32 = 0xffffffffL
+    private const val HASH_BUFFER_BYTES = 256 * 1024
     private val SKIPPED_IN_IDENTITY = setOf(".rsrc", ".reloc")
+    private val HEADERS_PREFIX = "GNHDR".toByteArray(Charsets.US_ASCII)
 
     /** Candidate image paths and their recorded block offsets by file id, read before the map upload deletes the maps. */
     class Snapshot internal constructor(internal val paths: Map<Long, String>, internal val offsets: Map<Long, IntArray>)
@@ -90,12 +100,31 @@ object FexCodePages {
         val pageCount: Int get() = ((sizeOfImage + PAGE_SIZE - 1) / PAGE_SIZE).toInt()
     }
 
-    internal class Candidate(val file: File, val name: String, val pe: PeImage, val codeSha256: String, val offer: ByteArray) {
+    /** The headers ([section] = [HEADERS]) or one section's raw data, as unit pages from RVA [rva]. */
+    internal class CodeUnit(val section: Int, val rva: Long, val rawSize: Long, val rawPointer: Long) {
+        val pageCount: Int get() = ((rawSize + PAGE_SIZE - 1) / PAGE_SIZE).toInt()
+    }
+
+    internal class UnitOffer(val unit: CodeUnit, val id: String, val offer: ByteArray) {
         val offered: Int get() = countBits(offer)
     }
 
-    /** Per container: an install id, cached code identities by host path, and the pages held per code identity. */
+    internal class Candidate(val file: File, val name: String, val pe: PeImage, val codeSha256: String, val units: List<UnitOffer>) {
+        val offered: Int get() = units.sumOf { it.offered }
+    }
+
+    /** codeSha256 and unit ids of an image; a section id is empty for .rsrc and .reloc, which are hashed only when needed. */
+    internal class Identity(val codeSha256: String, val headersId: String, val sectionIds: List<String>)
+
+    /**
+     * Per container: an install id, cached identities by host path, and the pages held per unit id.
+     * Held pages from the image-keyed format are dropped.
+     */
     internal class State(val json: JSONObject) {
+        init {
+            json.remove("held")
+        }
+
         private fun section(key: String): JSONObject = json.optJSONObject(key) ?: JSONObject().also { json.put(key, it) }
 
         val hashes: JSONObject get() = section("hashes")
@@ -116,22 +145,19 @@ object FexCodePages {
         val installId: String
             get() = json.optString("installId").ifEmpty { UUID.randomUUID().toString().also { json.put("installId", it) } }
 
-        fun held(codeSha256: String): ByteArray =
-            section("held").optString(codeSha256).takeIf { it.isNotEmpty() }
+        fun held(unitId: String): ByteArray =
+            section("heldUnits").optString(unitId).takeIf { it.isNotEmpty() }
                 ?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() }
                 ?: ByteArray(0)
 
-        fun addHeld(codeSha256: String, pages: ByteArray) {
+        fun addHeld(unitId: String, pages: ByteArray) {
             if (countBits(pages) == 0) return
-            val held = held(codeSha256)
-            val merged = ByteArray(maxOf(held.size, pages.size)) { i ->
-                ((held.getOrNull(i)?.toInt() ?: 0) or (pages.getOrNull(i)?.toInt() ?: 0)).toByte()
-            }
-            section("held").put(codeSha256, encode(merged))
+            section("heldUnits").put(unitId, encode(or(held(unitId), pages)))
         }
     }
 
     private class Totals(val considered: Int) {
+        var units = 0
         var offered = 0
         var needed = 0
         var uploaded = 0
@@ -214,7 +240,7 @@ object FexCodePages {
         }
         pruneHashes(state)
 
-        val offering = candidates.values.filter { it.offered > 0 }
+        val offering = dedupe(candidates.values.toList())
         if (offering.isEmpty()) {
             writeState(stateFile, state)
             Timber.tag(TAG).i("Code pages for ${container.id}: ${candidates.size} images considered, nothing new to offer")
@@ -230,19 +256,20 @@ object FexCodePages {
         } finally {
             writeState(stateFile, state)
             Timber.tag(TAG).i(
-                "Code pages for ${container.id}: ${totals.considered} images considered, ${totals.offered} pages offered, " +
+                "Code pages for ${container.id}: ${totals.considered} images considered, ${totals.units} units, ${totals.offered} pages offered, " +
                     "${totals.needed} needed, ${totals.uploaded} uploaded, ${totals.bytes} B sent",
             )
         }
     }
 
     private fun send(context: Context, base: JSONObject, state: State, stateFile: File, offering: List<Candidate>, totals: Totals) {
+        totals.units = offering.sumOf { it.units.size }
         totals.offered = offering.sumOf { it.offered }
-        val needs = ArrayList<Pair<Candidate, ByteArray>>()
+        val needs = LinkedHashMap<String, ByteArray>()
         for (batch in offering.chunked(MAX_LOOKUP_IMAGES)) {
             if (!PrefManager.fexCodeMapUploadEnabled) return
             val images = JSONArray()
-            batch.forEach { images.put(imageFields(JSONObject(), it).put("pages", encode(it.offer))) }
+            batch.forEach { images.put(lookupImage(it)) }
             when (val result = CodePageApi.lookup(JSONObject(base.toString()).put("images", images))) {
                 is ApiResult.Success -> {
                     val answered = applyLookup(state, batch, result.data)
@@ -251,7 +278,7 @@ object FexCodePages {
                         return
                     }
                     writeState(stateFile, state)
-                    answered.filterTo(needs) { countBits(it.second) > 0 }
+                    answered.filterTo(needs) { countBits(it.value) > 0 }
                 }
                 is ApiResult.HttpError -> {
                     Timber.tag(TAG).w("Code page lookup rejected: HTTP ${result.code} ${result.message}")
@@ -263,23 +290,29 @@ object FexCodePages {
                 }
             }
         }
-        totals.needed = needs.sumOf { countBits(it.second) }
+        totals.needed = needs.values.sumOf { countBits(it) }
 
-        for ((candidate, need) in needs) {
+        val sources = HashMap<String, Pair<Candidate, CodeUnit>>()
+        offering.forEach { candidate -> candidate.units.forEach { sources[it.id] = candidate to it.unit } }
+        for ((unitId, need) in needs) {
+            val (candidate, unit) = sources[unitId] ?: continue
             RandomAccessFile(candidate.file, "r").use { raf ->
-                for (chunk in pagesOf(need, candidate.pe.pageCount).asList().chunked(MAX_PAGES_PER_UPLOAD)) {
+                for (chunk in pagesOf(need, unit.pageCount).asList().chunked(MAX_PAGES_PER_UPLOAD)) {
                     if (!PrefManager.fexCodeMapUploadEnabled) return
                     val pages = chunk.toIntArray()
                     val gz = File.createTempFile("codepages-", ".gz", context.cacheDir)
                     try {
-                        val sha256 = writeBlob(raf, candidate.pe, pages, gz)
-                        val meta = imageFields(JSONObject(base.toString()), candidate)
+                        val sha256 = writeBlob(raf, unit, pages, gz)
+                        val meta = JSONObject(base.toString())
+                            .put("unitId", unitId)
+                            .put("rva", unit.rva)
+                            .put("rawSize", unit.rawSize)
                             .put("pageCount", pages.size)
                             .put("sha256", sha256)
                         totals.bytes += gz.length()
                         when (val result = CodePageApi.upload(meta, gz)) {
                             is ApiResult.Success -> {
-                                state.addHeld(candidate.codeSha256, bitmapOf(pages, candidate.pe.pageCount))
+                                state.addHeld(unitId, bitmapOf(pages, unit.pageCount))
                                 writeState(stateFile, state)
                                 totals.uploaded += pages.size
                             }
@@ -300,30 +333,64 @@ object FexCodePages {
         }
     }
 
-    private fun imageFields(json: JSONObject, candidate: Candidate): JSONObject = json
-        .put("codeSha256", candidate.codeSha256)
-        .put("name", candidate.name)
-        .put("timeDateStamp", candidate.pe.timeDateStamp)
-        .put("sizeOfImage", candidate.pe.sizeOfImage)
+    internal fun lookupImage(candidate: Candidate): JSONObject {
+        val units = JSONArray()
+        for (offer in candidate.units) {
+            units.put(
+                JSONObject()
+                    .put("id", offer.id)
+                    .put("rva", offer.unit.rva)
+                    .put("rawSize", offer.unit.rawSize)
+                    .put("pages", encode(offer.offer)),
+            )
+        }
+        return JSONObject()
+            .put("codeSha256", candidate.codeSha256)
+            .put("name", candidate.name)
+            .put("timeDateStamp", candidate.pe.timeDateStamp)
+            .put("sizeOfImage", candidate.pe.sizeOfImage)
+            .put("units", units)
+    }
 
     /**
-     * Records the offered pages a lookup did not ask for as held and returns each image's needed
-     * pages (an image left out needs none). Null, with nothing changed, for an answer without an
-     * image list or with an entry that does not decode.
+     * [candidates] with each unit id kept only under the first image that offers it, holding the union
+     * of every image's offer for it; images left with no unit are dropped.
      */
-    internal fun applyLookup(state: State, batch: List<Candidate>, response: JSONObject): List<Pair<Candidate, ByteArray>>? {
-        val images = response.optJSONArray("images") ?: return null
-        val needBySha = HashMap<String, ByteArray>()
-        for (i in 0 until images.length()) {
-            val image = images.optJSONObject(i) ?: return null
-            val need = runCatching { Base64.getDecoder().decode(image.getString("need")) }.getOrNull() ?: return null
-            needBySha[image.optString("codeSha256")] = need
+    internal fun dedupe(candidates: List<Candidate>): List<Candidate> {
+        val union = HashMap<String, ByteArray>()
+        val owner = HashMap<String, Int>()
+        candidates.forEachIndexed { index, candidate ->
+            for (offer in candidate.units) {
+                union[offer.id] = or(union[offer.id] ?: ByteArray(0), offer.offer)
+                owner.putIfAbsent(offer.id, index)
+            }
         }
-        return batch.map { candidate ->
-            val need = and(candidate.offer, needBySha[candidate.codeSha256] ?: ByteArray(0))
-            state.addHeld(candidate.codeSha256, andNot(candidate.offer, need))
-            candidate to need
+        return candidates.mapIndexedNotNull { index, candidate ->
+            val units = candidate.units.filter { owner[it.id] == index }.map { UnitOffer(it.unit, it.id, union.getValue(it.id)) }
+            if (units.isEmpty()) null else Candidate(candidate.file, candidate.name, candidate.pe, candidate.codeSha256, units)
         }
+    }
+
+    /**
+     * Records the offered pages a lookup did not ask for as held and returns the needed pages per unit
+     * id of [batch] (a unit left out needs none). Null, with nothing changed, for an answer without a
+     * unit list or with an entry that does not decode.
+     */
+    internal fun applyLookup(state: State, batch: List<Candidate>, response: JSONObject): Map<String, ByteArray>? {
+        val units = response.optJSONArray("units") ?: return null
+        val needById = HashMap<String, ByteArray>()
+        for (i in 0 until units.length()) {
+            val unit = units.optJSONObject(i) ?: return null
+            val need = runCatching { Base64.getDecoder().decode(unit.getString("need")) }.getOrNull() ?: return null
+            needById[unit.optString("id")] = need
+        }
+        val needs = LinkedHashMap<String, ByteArray>()
+        for (offer in batch.flatMap { it.units }) {
+            val need = and(offer.offer, needById[offer.id] ?: ByteArray(0))
+            state.addHeld(offer.id, andNot(offer.offer, need))
+            needs[offer.id] = need
+        }
+        return needs
     }
 
     /** [snapshot] with the candidate images earlier sessions and the code cache state named; the state keeps them all. */
@@ -352,28 +419,78 @@ object FexCodePages {
         }
     }
 
-    /** The image's offer with [state]'s held pages taken out; null when it is not a readable 64-bit PE. */
+    /**
+     * The image's offer per unit with [state]'s held pages taken out, at most [MAX_LOOKUP_UNITS] units;
+     * null when it is not a readable 64-bit PE or a section does not start on a page boundary.
+     */
     internal fun plan(file: File, name: String, offsets: IntArray, state: State): Candidate? {
         RandomAccessFile(file, "r").use { raf ->
             val pe = readPe(raf) ?: return null
-            val codeSha256 = cachedCodeSha256(file, raf, pe, state) ?: return null
-            val offer = andNot(offeredPages(pe, readFunctions(raf, pe), offsets), state.held(codeSha256))
-            return Candidate(file, name, pe, codeSha256, offer)
+            if (pe.sections.any { it.virtualAddress % PAGE_SIZE != 0L }) return null
+            val entry = cachedIdentity(file, raf, pe, state) ?: return null
+            val image = offeredPages(pe, readFunctions(raf, pe), offsets)
+            val units = unitPages(pe, image).mapNotNull { (unit, pages) ->
+                val id = unitId(raf, pe, entry, unit) ?: return@mapNotNull null
+                UnitOffer(unit, id, andNot(pages, state.held(id))).takeIf { it.offered > 0 }
+            }.take(MAX_LOOKUP_UNITS)
+            return Candidate(file, name, pe, entry.getString("codeSha256"), units)
         }
     }
 
-    private fun cachedCodeSha256(file: File, raf: RandomAccessFile, pe: PeImage, state: State): String? {
+    /** The cached identity entry of [file], computed in one pass over it when missing or stale. */
+    private fun cachedIdentity(file: File, raf: RandomAccessFile, pe: PeImage, state: State): JSONObject? {
         val key = file.absolutePath
         val size = file.length()
         val modified = file.lastModified()
         state.hashes.optJSONObject(key)
-            ?.takeIf { it.optLong("size", -1) == size && it.optLong("modified", -1) == modified }
-            ?.optString("codeSha256")?.takeIf { it.length == 64 }
+            ?.takeIf {
+                it.optLong("size", -1) == size && it.optLong("modified", -1) == modified &&
+                    it.optString("codeSha256").length == 64 && it.optJSONArray("sections")?.length() == pe.sections.size
+            }
             ?.let { return it }
-        val codeSha256 = codeSha256(raf, pe) ?: return null
-        state.hashes.put(key, JSONObject().put("size", size).put("modified", modified).put("codeSha256", codeSha256))
-        return codeSha256
+        val computed = identity(raf, pe) ?: return null
+        val entry = JSONObject()
+            .put("size", size)
+            .put("modified", modified)
+            .put("codeSha256", computed.codeSha256)
+            .put("headers", computed.headersId)
+            .put("sections", JSONArray(computed.sectionIds))
+        state.hashes.put(key, entry)
+        return entry
     }
+
+    /** Id of [unit] from the identity [entry]; a section left out of the identity is hashed now and stored there. */
+    private fun unitId(raf: RandomAccessFile, pe: PeImage, entry: JSONObject, unit: CodeUnit): String? {
+        if (unit.section == HEADERS) return entry.optString("headers").takeIf { it.length == 64 }
+        val sections = entry.getJSONArray("sections")
+        sections.optString(unit.section).takeIf { it.length == 64 }?.let { return it }
+        val id = sectionId(raf, pe.sections[unit.section]) ?: return null
+        sections.put(unit.section, id)
+        return id
+    }
+
+    /** The headers unit and one unit per section with raw data, in section table order. */
+    internal fun units(pe: PeImage): List<CodeUnit> {
+        val units = ArrayList<CodeUnit>()
+        if (pe.sizeOfHeaders > 0) units += CodeUnit(HEADERS, 0, pe.sizeOfHeaders, 0)
+        pe.sections.forEachIndexed { index, section ->
+            if (section.rawSize > 0) units += CodeUnit(index, section.virtualAddress, section.rawSize, section.rawPointer)
+        }
+        return units
+    }
+
+    /** [imagePages] as unit page bitmaps, for the units holding at least one of them; other pages are dropped. */
+    internal fun unitPages(pe: PeImage, imagePages: ByteArray): List<Pair<CodeUnit, ByteArray>> =
+        units(pe).mapNotNull { unit ->
+            val first = unit.rva / PAGE_SIZE
+            val bits = ByteArray(bitmapBytes(unit.pageCount))
+            for (page in 0 until unit.pageCount) {
+                val imagePage = first + page
+                if (imagePage >= pe.pageCount) break
+                if (isSet(imagePages, imagePage.toInt())) setBit(bits, page)
+            }
+            if (countBits(bits) > 0) unit to bits else null
+        }
 
     private fun pruneHashes(state: State) {
         val hashes = state.hashes
@@ -442,8 +559,17 @@ object FexCodePages {
         return out
     }
 
-    internal fun pageBytes(raf: RandomAccessFile, pe: PeImage, page: Int): ByteArray =
-        readRva(raf, pe, page.toLong() * PAGE_SIZE, PAGE_SIZE)
+    /** Unit page [page]: the unit's raw bytes at `page * 4096`, zeros past its raw size and past the end of the file. */
+    internal fun unitPageBytes(raf: RandomAccessFile, unit: CodeUnit, page: Int): ByteArray {
+        val out = ByteArray(PAGE_SIZE)
+        val start = page.toLong() * PAGE_SIZE
+        val take = minOf(PAGE_SIZE.toLong(), unit.rawSize - start, raf.length() - (unit.rawPointer + start))
+        if (take > 0) {
+            raf.seek(unit.rawPointer + start)
+            raf.readFully(out, 0, take.toInt())
+        }
+        return out
+    }
 
     /** Exception-table functions as `BeginAddress << 32 | EndAddress`, sorted; empty ranges are left out. */
     internal fun readFunctions(raf: RandomAccessFile, pe: PeImage): LongArray {
@@ -507,49 +633,81 @@ object FexCodePages {
         return and(offered, backed)
     }
 
-    /** codeSha256 of the image, streamed from the file; null when a section claims more raw data than the file holds. */
-    internal fun codeSha256(raf: RandomAccessFile, pe: PeImage): String? {
+    /**
+     * codeSha256 of the image with the headers id and every identity section's id, all from one pass
+     * over the file; null when a section claims more raw data than the file holds.
+     */
+    internal fun identity(raf: RandomAccessFile, pe: PeImage): Identity? {
         val length = raf.length()
-        val digest = MessageDigest.getInstance("SHA-256")
-        val buffer = ByteArray(256 * 1024)
-        val fields = ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN)
-        for (section in pe.sections) {
-            if (section.name in SKIPPED_IN_IDENTITY) continue
+        val code = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(HASH_BUFFER_BYTES)
+        val ids = MutableList(pe.sections.size) { "" }
+        pe.sections.forEachIndexed { index, section ->
+            if (section.name in SKIPPED_IN_IDENTITY) return@forEachIndexed
             if (section.rawSize > length) return null
-            fields.clear()
-            fields.putInt(section.virtualAddress.toInt()).putInt(section.virtualSize.toInt()).putInt(section.rawSize.toInt())
-            digest.update(fields.array())
-            var remaining = section.rawSize
-            var position = section.rawPointer
-            while (remaining > 0 && position < length) {
-                raf.seek(position)
-                val n = raf.read(buffer, 0, minOf(remaining, buffer.size.toLong(), length - position).toInt())
-                if (n <= 0) break
-                digest.update(buffer, 0, n)
-                remaining -= n
-                position += n
-            }
-            if (remaining > 0) {
-                buffer.fill(0)
-                while (remaining > 0) {
-                    val n = minOf(remaining, buffer.size.toLong()).toInt()
-                    digest.update(buffer, 0, n)
-                    remaining -= n
-                }
-            }
+            val own = MessageDigest.getInstance("SHA-256")
+            val fields = sectionFields(section)
+            code.update(fields)
+            own.update(fields)
+            feed(raf, section.rawPointer, section.rawSize, buffer, code, own)
+            ids[index] = hex(own.digest())
         }
+        val headersId = if (pe.sizeOfHeaders <= length) {
+            val headers = MessageDigest.getInstance("SHA-256")
+            headers.update(HEADERS_PREFIX)
+            feed(raf, 0, pe.sizeOfHeaders, buffer, headers)
+            hex(headers.digest())
+        } else {
+            ""
+        }
+        return Identity(hex(code.digest()), headersId, ids)
+    }
+
+    /** Id of one section's unit, streamed from the file; null when it claims more raw data than the file holds. */
+    internal fun sectionId(raf: RandomAccessFile, section: Section): String? {
+        if (section.rawSize > raf.length()) return null
+        val digest = MessageDigest.getInstance("SHA-256")
+        digest.update(sectionFields(section))
+        feed(raf, section.rawPointer, section.rawSize, ByteArray(HASH_BUFFER_BYTES), digest)
         return hex(digest.digest())
     }
 
-    /** Writes the gzip blob of [pages] (ascending) to [target]; returns the SHA-256 hex of the gzip bytes. */
-    internal fun writeBlob(raf: RandomAccessFile, pe: PeImage, pages: IntArray, target: File): String {
+    private fun sectionFields(section: Section): ByteArray = ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN)
+        .putInt(section.virtualAddress.toInt()).putInt(section.virtualSize.toInt()).putInt(section.rawSize.toInt())
+        .array()
+
+    /** Feeds [size] bytes of the file at [offset] to every digest, zeros past the end of the file. */
+    private fun feed(raf: RandomAccessFile, offset: Long, size: Long, buffer: ByteArray, vararg digests: MessageDigest) {
+        val length = raf.length()
+        var remaining = size
+        var position = offset
+        while (remaining > 0 && position < length) {
+            raf.seek(position)
+            val n = raf.read(buffer, 0, minOf(remaining, buffer.size.toLong(), length - position).toInt())
+            if (n <= 0) break
+            digests.forEach { it.update(buffer, 0, n) }
+            remaining -= n
+            position += n
+        }
+        if (remaining > 0) {
+            buffer.fill(0)
+            while (remaining > 0) {
+                val n = minOf(remaining, buffer.size.toLong()).toInt()
+                digests.forEach { it.update(buffer, 0, n) }
+                remaining -= n
+            }
+        }
+    }
+
+    /** Writes the gzip blob of [unit]'s [pages] (ascending) to [target]; returns the SHA-256 hex of the gzip bytes. */
+    internal fun writeBlob(raf: RandomAccessFile, unit: CodeUnit, pages: IntArray, target: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         GZIPOutputStream(DigestOutputStream(BufferedOutputStream(FileOutputStream(target)), digest)).use { gz ->
             val header = ByteBuffer.allocate(12 + pages.size * 4).order(ByteOrder.LITTLE_ENDIAN)
             header.put("GNCP".toByteArray(Charsets.US_ASCII)).putInt(BLOB_VERSION).putInt(pages.size)
             pages.forEach { header.putInt(it) }
             gz.write(header.array())
-            pages.forEach { gz.write(pageBytes(raf, pe, it)) }
+            pages.forEach { gz.write(unitPageBytes(raf, unit, it)) }
         }
         return hex(digest.digest())
     }
@@ -572,6 +730,10 @@ object FexCodePages {
     /** [a] with the pages of [b] removed, sized like [a]. */
     internal fun andNot(a: ByteArray, b: ByteArray): ByteArray =
         ByteArray(a.size) { i -> (a[i].toInt() and (b.getOrNull(i)?.toInt() ?: 0).inv()).toByte() }
+
+    /** Pages in either, sized like the longer. */
+    internal fun or(a: ByteArray, b: ByteArray): ByteArray =
+        ByteArray(maxOf(a.size, b.size)) { i -> ((a.getOrNull(i)?.toInt() ?: 0) or (b.getOrNull(i)?.toInt() ?: 0)).toByte() }
 
     /** Pages in both, sized like [a]. */
     internal fun and(a: ByteArray, b: ByteArray): ByteArray =

@@ -142,33 +142,64 @@ class FexCodePagesTest {
     }
 
     @Test
-    fun `page bytes come from the raw data and are zero where the file has none`() {
+    fun `an image has a headers unit and one unit per section with raw data`() {
+        val pe = pe(peFile(buildPe(standard + Sec(".bss", 0x8000, 0x1000, 0, 0, data), sizeOfImage = 0x9000)))
+        val units = FexCodePages.units(pe)
+        assertEquals(listOf(FexCodePages.HEADERS, 0, 1, 2), units.map { it.section })
+        assertEquals(listOf(0L, 0x1000L, 0x6000L, 0x7000L), units.map { it.rva })
+        assertEquals(listOf(0x400L, 0x3000L, 0x200L, 0x200L), units.map { it.rawSize })
+        assertEquals(listOf(1, 3, 1, 1), units.map { it.pageCount })
+    }
+
+    @Test
+    fun `unit page bytes come from the unit's raw data and are zero past it`() {
         val bytes = buildPe()
-        val file = peFile(bytes)
-        RandomAccessFile(file, "r").use { raf ->
-            val pe = FexCodePages.readPe(raf)!!
-            val headers = FexCodePages.pageBytes(raf, pe, 0)
+        RandomAccessFile(peFile(bytes), "r").use { raf ->
+            val units = FexCodePages.units(FexCodePages.readPe(raf)!!)
+            val headers = FexCodePages.unitPageBytes(raf, units[0], 0)
             assertArrayEquals(bytes.copyOfRange(0, 0x400), headers.copyOfRange(0, 0x400))
             assertArrayEquals(ByteArray(0x1000 - 0x400), headers.copyOfRange(0x400, 0x1000))
-            assertArrayEquals(bytes.copyOfRange(0x400, 0x1400), FexCodePages.pageBytes(raf, pe, 1))
-            assertArrayEquals(bytes.copyOfRange(0x2400, 0x3400), FexCodePages.pageBytes(raf, pe, 3))
-            // Inside .text's virtual size but past its raw size.
-            assertArrayEquals(ByteArray(4096), FexCodePages.pageBytes(raf, pe, 4))
-            val pdata = FexCodePages.pageBytes(raf, pe, 6)
+            assertArrayEquals(bytes.copyOfRange(0x400, 0x1400), FexCodePages.unitPageBytes(raf, units[1], 0))
+            assertArrayEquals(bytes.copyOfRange(0x2400, 0x3400), FexCodePages.unitPageBytes(raf, units[1], 2))
+            // Only 0x200 raw bytes; the rest of the page is zeros, not the next section's bytes.
+            val pdata = FexCodePages.unitPageBytes(raf, units[2], 0)
             assertArrayEquals(bytes.copyOfRange(0x3400, 0x3600), pdata.copyOfRange(0, 0x200))
             assertArrayEquals(ByteArray(4096 - 0x200), pdata.copyOfRange(0x200, 4096))
         }
     }
 
     @Test
-    fun `a section cut short by the end of the file reads as zeros`() {
+    fun `a unit cut short by the end of the file reads as zeros`() {
         val bytes = buildPe().copyOf(0x1000)
         RandomAccessFile(peFile(bytes), "r").use { raf ->
-            val pe = FexCodePages.readPe(raf)!!
-            val page = FexCodePages.pageBytes(raf, pe, 1)
+            val text = FexCodePages.units(FexCodePages.readPe(raf)!!)[1]
+            val page = FexCodePages.unitPageBytes(raf, text, 0)
             assertArrayEquals(bytes.copyOfRange(0x400, 0x1000), page.copyOfRange(0, 0xc00))
             assertArrayEquals(ByteArray(0x400), page.copyOfRange(0xc00, 0x1000))
+            assertArrayEquals(ByteArray(4096), FexCodePages.unitPageBytes(raf, text, 1))
         }
+    }
+
+    @Test
+    fun `image pages map to unit pages and a page past a unit's raw size is dropped`() {
+        val pe = pe(peFile())
+        // Image pages 4 and 5 are inside .text's virtual size but past its raw size.
+        val mapped = FexCodePages.unitPages(pe, FexCodePages.bitmapOf(intArrayOf(0, 1, 3, 4, 5, 6), 8))
+        assertEquals(listOf(FexCodePages.HEADERS, 0, 1), mapped.map { it.first.section })
+        assertEquals(
+            listOf(listOf(0), listOf(0, 2), listOf(0)),
+            mapped.map { (unit, bits) -> FexCodePages.pagesOf(bits, unit.pageCount).toList() },
+        )
+        mapped.forEach { (unit, bits) -> assertEquals(FexCodePages.bitmapBytes(unit.pageCount), bits.size) }
+        assertTrue(FexCodePages.unitPages(pe, FexCodePages.bitmapOf(intArrayOf(4, 5), 8)).isEmpty())
+    }
+
+    @Test
+    fun `an image with a section off a page boundary is skipped`() {
+        val shifted = listOf(Sec(".text", 0x1200, 0x4e00, 0x3000, 0x400, code)) + standard.drop(1)
+        val state = FexCodePages.State(JSONObject())
+        assertNull(FexCodePages.plan(peFile(buildPe(shifted)), "game.exe", intArrayOf(0x1300), state))
+        assertEquals(0, state.hashes.length())
     }
 
     @Test
@@ -201,11 +232,20 @@ class FexCodePagesTest {
         assertEquals(listOf(0, 1, 2), offered(file, 0x1100))
     }
 
+    private fun sha256Hex(vararg parts: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        parts.forEach { digest.update(it) }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun fields(s: Sec): ByteArray =
+        ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN).putInt(s.va).putInt(s.virtualSize).putInt(s.rawSize).array()
+
     @Test
     fun `code identity skips resources and streams every other section`() {
         val withRsrc = standard + Sec(".rsrc", 0x8000, 0x100, 0x200, 0x3800, readOnly)
         fun identity(bytes: ByteArray, name: String): String = RandomAccessFile(peFile(bytes, name), "r").use { raf ->
-            FexCodePages.codeSha256(raf, FexCodePages.readPe(raf)!!)!!
+            FexCodePages.identity(raf, FexCodePages.readPe(raf)!!)!!.codeSha256
         }
         val base = buildPe(withRsrc, sizeOfImage = 0x9000)
         val otherResources = base.copyOf().also { it[0x3900] = (it[0x3900] + 1).toByte() }
@@ -216,21 +256,42 @@ class FexCodePagesTest {
 
         // Recomputed by hand for the image without .rsrc: each section's fields, then its raw bytes.
         val bytes = buildPe()
-        val digest = MessageDigest.getInstance("SHA-256")
-        for (s in standard) {
-            digest.update(ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN).putInt(s.va).putInt(s.virtualSize).putInt(s.rawSize).array())
-            digest.update(bytes, s.rawPointer, s.rawSize)
-        }
-        assertEquals(digest.digest().joinToString("") { "%02x".format(it) }, identity(bytes, "d.exe"))
+        val parts = standard.flatMap { listOf(fields(it), bytes.copyOfRange(it.rawPointer, it.rawPointer + it.rawSize)) }
+        assertEquals(sha256Hex(*parts.toTypedArray()), identity(bytes, "d.exe"))
     }
 
     @Test
-    fun `the blob holds the header, ascending indices and page bytes, and its hash is of the gzip`() {
+    fun `a section unit id is exactly its share of the code identity`() {
+        val withRsrc = standard + Sec(".rsrc", 0x8000, 0x100, 0x200, 0x3800, readOnly)
+        val bytes = buildPe(withRsrc, sizeOfImage = 0x9000)
+        RandomAccessFile(peFile(bytes), "r").use { raf ->
+            val pe = FexCodePages.readPe(raf)!!
+            val identity = FexCodePages.identity(raf, pe)!!
+            withRsrc.forEachIndexed { i, s ->
+                val manual = sha256Hex(fields(s), bytes.copyOfRange(s.rawPointer, s.rawPointer + s.rawSize))
+                assertEquals(manual, FexCodePages.sectionId(raf, pe.sections[i]))
+                // .rsrc is not part of the code identity, so the single pass leaves it for later.
+                assertEquals(if (s.name == ".rsrc") "" else manual, identity.sectionIds[i])
+            }
+        }
+    }
+
+    @Test
+    fun `the headers unit id is a prefix and the first SizeOfHeaders bytes`() {
+        val bytes = buildPe()
+        RandomAccessFile(peFile(bytes), "r").use { raf ->
+            val identity = FexCodePages.identity(raf, FexCodePages.readPe(raf)!!)!!
+            assertEquals(sha256Hex("GNHDR".toByteArray(Charsets.US_ASCII), bytes.copyOfRange(0, 0x400)), identity.headersId)
+        }
+    }
+
+    @Test
+    fun `the blob holds the header, ascending unit page indices and page bytes, and its hash is of the gzip`() {
         val file = peFile()
         val gz = tmp.newFile("pages.gz")
         RandomAccessFile(file, "r").use { raf ->
-            val pe = FexCodePages.readPe(raf)!!
-            val sha256 = FexCodePages.writeBlob(raf, pe, intArrayOf(1, 3), gz)
+            val text = FexCodePages.units(FexCodePages.readPe(raf)!!)[1]
+            val sha256 = FexCodePages.writeBlob(raf, text, intArrayOf(0, 2), gz)
             assertEquals(MessageDigest.getInstance("SHA-256").digest(gz.readBytes()).joinToString("") { "%02x".format(it) }, sha256)
             val inflated = GZIPInputStream(gz.inputStream()).use { it.readBytes() }
             assertEquals(12 + 2 * 4 + 2 * 4096, inflated.size)
@@ -239,60 +300,139 @@ class FexCodePagesTest {
             buf.position(4)
             assertEquals(1, buf.int)
             assertEquals(2, buf.int)
-            assertEquals(1, buf.int)
-            assertEquals(3, buf.int)
-            assertArrayEquals(FexCodePages.pageBytes(raf, pe, 1), inflated.copyOfRange(20, 20 + 4096))
-            assertArrayEquals(FexCodePages.pageBytes(raf, pe, 3), inflated.copyOfRange(20 + 4096, 20 + 8192))
+            assertEquals(0, buf.int)
+            assertEquals(2, buf.int)
+            assertArrayEquals(FexCodePages.unitPageBytes(raf, text, 0), inflated.copyOfRange(20, 20 + 4096))
+            assertArrayEquals(FexCodePages.unitPageBytes(raf, text, 2), inflated.copyOfRange(20 + 4096, 20 + 8192))
         }
     }
 
-    private fun lookupAnswer(codeSha256: String, need: ByteArray) = JSONObject().put(
-        "images",
-        JSONArray().put(JSONObject().put("codeSha256", codeSha256).put("need", FexCodePages.encode(need))),
+    private fun keys(json: JSONObject): Set<String> = json.keys().asSequence().toSet()
+
+    @Test
+    fun `the lookup lists each image's units with their offered unit pages`() {
+        val image = FexCodePages.plan(peFile(), "game.exe", intArrayOf(0x1100), FexCodePages.State(JSONObject()))!!
+        val json = FexCodePages.lookupImage(image)
+        assertEquals(setOf("codeSha256", "name", "timeDateStamp", "sizeOfImage", "units"), keys(json))
+        assertEquals(image.codeSha256, json.getString("codeSha256"))
+        assertEquals("game.exe", json.getString("name"))
+        assertEquals(0x5f000000L, json.getLong("timeDateStamp"))
+        assertEquals(0x8000L, json.getLong("sizeOfImage"))
+        val units = json.getJSONArray("units")
+        // Headers page 0, .text unit pages 0 and 1 (image pages 1 and 2), .pdata page 0.
+        val expected = listOf(Triple(0L, 0x400L, "AQ=="), Triple(0x1000L, 0x3000L, "Aw=="), Triple(0x6000L, 0x200L, "AQ=="))
+        assertEquals(expected.size, units.length())
+        expected.forEachIndexed { i, (rva, rawSize, pages) ->
+            val unit = units.getJSONObject(i)
+            assertEquals(setOf("id", "rva", "rawSize", "pages"), keys(unit))
+            assertEquals(image.units[i].id, unit.getString("id"))
+            assertTrue(unit.getString("id").matches(Regex("[0-9a-f]{64}")))
+            assertEquals(rva, unit.getLong("rva"))
+            assertEquals(rawSize, unit.getLong("rawSize"))
+            assertEquals(pages, unit.getString("pages"))
+        }
+    }
+
+    private fun lookupAnswer(unitId: String, need: ByteArray) = JSONObject().put(
+        "units",
+        JSONArray().put(JSONObject().put("id", unitId).put("need", FexCodePages.encode(need))),
     )
 
     @Test
-    fun `held pages are subtracted, so a second run offers nothing`() {
+    fun `held unit pages are subtracted, so a second run offers nothing`() {
         val file = peFile()
         val state = FexCodePages.State(JSONObject())
         val first = FexCodePages.plan(file, "game.exe", intArrayOf(0x1100), state)!!
-        assertEquals(listOf(0, 1, 2, 6), FexCodePages.pagesOf(first.offer, 8).toList())
+        val text = first.units[1]
+        assertEquals(listOf(0, 1), FexCodePages.pagesOf(text.offer, 3).toList())
 
         // An unreadable answer changes nothing.
         assertNull(FexCodePages.applyLookup(state, listOf(first), JSONObject()))
-        val badNeed = JSONObject().put("images", JSONArray().put(JSONObject().put("codeSha256", first.codeSha256).put("need", "not base64!")))
+        val badNeed = JSONObject().put("units", JSONArray().put(JSONObject().put("id", text.id).put("need", "not base64!")))
         assertNull(FexCodePages.applyLookup(state, listOf(first), badNeed))
-        assertEquals(0, state.held(first.codeSha256).size)
+        first.units.forEach { assertEquals(0, state.held(it.id).size) }
 
-        // The server needs page 1 only and asks for page 5, which was not offered.
-        val answer = lookupAnswer(first.codeSha256, FexCodePages.bitmapOf(intArrayOf(1, 5), 8))
-        val needs = FexCodePages.applyLookup(state, listOf(first), answer)!!
-        assertEquals(listOf(1), FexCodePages.pagesOf(needs.single().second, 8).toList())
-        assertEquals(listOf(0, 2, 6), FexCodePages.pagesOf(state.held(first.codeSha256), 8).toList())
+        // The server needs .text page 1 only and asks for page 2, which was not offered.
+        val needs = FexCodePages.applyLookup(state, listOf(first), lookupAnswer(text.id, FexCodePages.bitmapOf(intArrayOf(1, 2), 3)))!!
+        assertEquals(first.units.map { it.id }.toSet(), needs.keys)
+        assertEquals(listOf(1), FexCodePages.pagesOf(needs.getValue(text.id), 3).toList())
+        assertEquals(listOf(0), FexCodePages.pagesOf(state.held(text.id), 3).toList())
+        assertEquals(listOf(0), FexCodePages.pagesOf(state.held(first.units[0].id), 1).toList())
+        assertEquals(0, FexCodePages.countBits(needs.getValue(first.units[2].id)))
 
         // The upload of page 1 succeeded; the state survives a save and a load.
-        state.addHeld(first.codeSha256, FexCodePages.bitmapOf(intArrayOf(1), 8))
+        state.addHeld(text.id, FexCodePages.bitmapOf(intArrayOf(1), 3))
         val reloaded = FexCodePages.State(JSONObject(state.json.toString()))
         assertNotNull(reloaded.hashes.optJSONObject(file.absolutePath))
         val second = FexCodePages.plan(file, "game.exe", intArrayOf(0x1100), reloaded)!!
         assertEquals(first.codeSha256, second.codeSha256)
         assertEquals(0, second.offered)
+        assertTrue(second.units.isEmpty())
 
-        // A new block in the other function offers only its page.
+        // A new block in the other function offers only its .text page.
         val third = FexCodePages.plan(file, "game.exe", intArrayOf(0x1100, 0x3050), reloaded)!!
-        assertEquals(listOf(3), FexCodePages.pagesOf(third.offer, 8).toList())
+        assertEquals(listOf(text.id), third.units.map { it.id })
+        assertEquals(listOf(2), FexCodePages.pagesOf(third.units.single().offer, 3).toList())
     }
 
     @Test
-    fun `an image left out of the answer needs nothing`() {
+    fun `a unit left out of the answer needs nothing`() {
         val file = peFile()
-        for (answer in listOf(lookupAnswer("0".repeat(64), FexCodePages.bitmapOf(intArrayOf(1), 8)), JSONObject().put("images", JSONArray()))) {
+        for (answer in listOf(lookupAnswer("0".repeat(64), FexCodePages.bitmapOf(intArrayOf(0), 3)), JSONObject().put("units", JSONArray()))) {
             val state = FexCodePages.State(JSONObject())
             val image = FexCodePages.plan(file, "game.exe", intArrayOf(0x1100), state)!!
             val needs = FexCodePages.applyLookup(state, listOf(image), answer)!!
-            assertEquals(0, FexCodePages.countBits(needs.single().second))
-            assertEquals(listOf(0, 1, 2, 6), FexCodePages.pagesOf(state.held(image.codeSha256), 8).toList())
+            assertTrue(needs.values.all { FexCodePages.countBits(it) == 0 })
+            image.units.forEach { assertArrayEquals(it.offer, state.held(it.id)) }
         }
+    }
+
+    @Test
+    fun `a section shared by two images is offered once, under the first, with both offers`() {
+        val a = buildPe()
+        // Same sections, other headers (time stamp) and other .data bytes.
+        val b = a.copyOf().also {
+            it[0x48] = (it[0x48] + 1).toByte()
+            it[0x3600] = (it[0x3600] + 1).toByte()
+        }
+        val state = FexCodePages.State(JSONObject())
+        val first = FexCodePages.plan(peFile(a, "a.exe"), "a.exe", intArrayOf(0x1100), state)!!
+        val second = FexCodePages.plan(peFile(b, "b.exe"), "b.exe", intArrayOf(0x3050), state)!!
+        assertNotEquals(first.codeSha256, second.codeSha256)
+        assertEquals(first.units[1].id, second.units[1].id)
+        assertNotEquals(first.units[0].id, second.units[0].id)
+
+        val offering = FexCodePages.dedupe(listOf(first, second))
+        assertEquals(2, offering.size)
+        assertEquals(first.units.map { it.id }, offering[0].units.map { it.id })
+        assertEquals(listOf(second.units[0].id), offering[1].units.map { it.id })
+        assertEquals(listOf(0, 1, 2), FexCodePages.pagesOf(offering[0].units[1].offer, 3).toList())
+        val ids = offering.flatMap { candidate -> candidate.units.map { it.id } }
+        assertEquals(ids.toSet().size, ids.size)
+
+        // An image whose units all belong to an earlier one is left out.
+        assertEquals(1, FexCodePages.dedupe(listOf(first, first)).size)
+    }
+
+    @Test
+    fun `state from the image-keyed format keeps its install id and paths but not its held pages`() {
+        val file = peFile()
+        val v1 = JSONObject()
+            .put("installId", "11111111-2222-3333-4444-555555555555")
+            .put("paths", JSONObject().put("0000000000000001", "\\??\\c:\\game\\game.exe"))
+            .put("hashes", JSONObject().put(file.absolutePath, JSONObject().put("size", file.length()).put("modified", file.lastModified()).put("codeSha256", "a".repeat(64))))
+            .put("held", JSONObject().put("a".repeat(64), "/w=="))
+        val state = FexCodePages.State(JSONObject(v1.toString()))
+        assertFalse(state.json.has("held"))
+        assertEquals("11111111-2222-3333-4444-555555555555", state.installId)
+        assertEquals(mapOf(1L to "\\??\\c:\\game\\game.exe"), state.paths())
+
+        val image = FexCodePages.plan(file, "game.exe", intArrayOf(0x1100), state)!!
+        assertNotEquals("a".repeat(64), image.codeSha256)
+        assertEquals(4, image.offered)
+        val entry = state.hashes.getJSONObject(file.absolutePath)
+        assertEquals(image.codeSha256, entry.getString("codeSha256"))
+        assertEquals(3, entry.getJSONArray("sections").length())
     }
 
     @Test
