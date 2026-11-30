@@ -376,7 +376,7 @@ object FexCodeCaches {
         Timber.tag(TAG).i("Skip compile for ${container.id}: $reason")
     }
 
-    private class Offsets {
+    internal class Offsets {
         var values = IntArray(1024)
         var size = 0
 
@@ -482,7 +482,7 @@ object FexCodeCaches {
     }
 
     /** The path in a library-load record: after the 12-byte entry and the 8-byte file id, up to the NUL. */
-    private fun recordPath(record: ByteArray): String {
+    internal fun recordPath(record: ByteArray): String {
         val start = FexCodeMaps.ENTRY_BYTES + 8
         var end = start
         while (end < record.size && record[end] != 0.toByte()) end++
@@ -490,9 +490,9 @@ object FexCodeCaches {
     }
 
     // Wine substitutes its own builtins for these at load time, so a cache compiled from the file is invalid.
-    private fun isWineBuiltin(path: String): Boolean = path.lowercase(Locale.ROOT).contains(":\\windows\\")
+    internal fun isWineBuiltin(path: String): Boolean = path.lowercase(Locale.ROOT).contains(":\\windows\\")
 
-    private fun imageName(path: String): String = path.substringAfterLast('\\').substringAfterLast('/')
+    internal fun imageName(path: String): String = path.substringAfterLast('\\').substringAfterLast('/')
 
     private fun fileIdHex(fileId: Long) = "%016x".format(fileId)
 
@@ -822,6 +822,15 @@ object FexCodeCaches {
         }
         Timber.tag(TAG).i("Code caches are off: deleted $deleted caches (${mb(bytes)}) for ${container.id}")
         return marked.isNotEmpty()
+    }
+
+    /** Windows paths of the images this container has cumulative maps for, by file id. */
+    internal fun imagePaths(container: Container): Map<Long, String> {
+        val images = imagesOf(readState(container))
+        return images.keys().asSequence().mapNotNull { key ->
+            val path = images.optJSONObject(key)?.optString("path").orEmpty()
+            key.toULongOrNull(16)?.toLong()?.takeIf { path.isNotEmpty() }?.let { it to path }
+        }.toMap()
     }
 
     private fun imagesOf(state: JSONObject): JSONObject =

@@ -35,7 +35,7 @@ object FexCodeMaps {
     private const val TAG = "FexCodeMaps"
     private const val CODEMAP_DIR = ".wine/drive_c/users/xuser/AppData/Local/fex-emu/codemap/new"
     internal const val ENTRY_BYTES = 12
-    private const val MAX_MAP_BYTES = 8L * 1024 * 1024
+    internal const val MAX_MAP_BYTES = 8L * 1024 * 1024
     private const val MAX_FILES_PER_SESSION = 10
 
     // Reserved file id that introduces a record instead of a block, and the record kinds.

@@ -166,6 +166,7 @@ import app.gamenative.utils.DebugRunParamsHolder
 import app.gamenative.utils.ExecutableSelectionUtils
 import app.gamenative.utils.FexCodeCaches
 import app.gamenative.utils.FexCodeMaps
+import app.gamenative.utils.FexCodePages
 import app.gamenative.utils.LsfgQuickMenuHelper
 import app.gamenative.utils.LsfgVkManager
 import app.gamenative.utils.ManifestComponentHelper
@@ -5755,8 +5756,12 @@ private fun exit(
             // Keeps this session's maps for the on-device compile before the upload deletes them; the compile runs on its own.
             runCatching { app.gamenative.utils.FexCodeCaches.afterSession(appContext, container, sessionLauncher) }
                 .onFailure { Timber.w(it, "Code cache compile could not start") }
+            // Read before the map upload deletes the maps it sent.
+            val codePages = runCatching { FexCodePages.collect(appContext, container) }.getOrNull()
             runCatching { FexCodeMaps.uploadAfterSession(appContext, container, appId, sessionLengthSec) }
                 .onFailure { Timber.w(it, "Code map upload failed") }
+            runCatching { FexCodePages.uploadAfterSession(appContext, container, appId, codePages) }
+                .onFailure { Timber.w(it, "Code page upload failed") }
         }
     }
     // A step judged a crash comes off now that Wine is down, not at the next launch.
