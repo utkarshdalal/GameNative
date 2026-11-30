@@ -387,17 +387,18 @@ class FexCodePagesTest {
         }
     }
 
-    @Test
-    fun `a section shared by two images is offered once, under the first, with both offers`() {
-        val a = buildPe()
+    private fun otherImage(a: ByteArray): ByteArray = a.copyOf().also {
         // Same sections, other headers (time stamp) and other .data bytes.
-        val b = a.copyOf().also {
-            it[0x48] = (it[0x48] + 1).toByte()
-            it[0x3600] = (it[0x3600] + 1).toByte()
-        }
+        it[0x48] = (it[0x48] + 1).toByte()
+        it[0x3600] = (it[0x3600] + 1).toByte()
+    }
+
+    @Test
+    fun `a section shared by two images offers its pages once, under the first, and both images name it`() {
+        val a = buildPe()
         val state = FexCodePages.State(JSONObject())
         val first = FexCodePages.plan(peFile(a, "a.exe"), "a.exe", intArrayOf(0x1100), state)!!
-        val second = FexCodePages.plan(peFile(b, "b.exe"), "b.exe", intArrayOf(0x3050), state)!!
+        val second = FexCodePages.plan(peFile(otherImage(a), "b.exe"), "b.exe", intArrayOf(0x3050), state)!!
         assertNotEquals(first.codeSha256, second.codeSha256)
         assertEquals(first.units[1].id, second.units[1].id)
         assertNotEquals(first.units[0].id, second.units[0].id)
@@ -405,13 +406,47 @@ class FexCodePagesTest {
         val offering = FexCodePages.dedupe(listOf(first, second))
         assertEquals(2, offering.size)
         assertEquals(first.units.map { it.id }, offering[0].units.map { it.id })
-        assertEquals(listOf(second.units[0].id), offering[1].units.map { it.id })
+        assertEquals(second.units.map { it.id }, offering[1].units.map { it.id })
         assertEquals(listOf(0, 1, 2), FexCodePages.pagesOf(offering[0].units[1].offer, 3).toList())
-        val ids = offering.flatMap { candidate -> candidate.units.map { it.id } }
-        assertEquals(ids.toSet().size, ids.size)
+        // Under the second image the shared units carry an empty bitmap of the right length.
+        assertEquals(1, offering[1].units[0].offered)
+        assertArrayEquals(ByteArray(1), offering[1].units[1].offer)
+        assertArrayEquals(ByteArray(1), offering[1].units[2].offer)
+        assertEquals("AA==", FexCodePages.lookupImage(offering[1]).getJSONArray("units").getJSONObject(1).getString("pages"))
 
-        // An image whose units all belong to an earlier one is left out.
-        assertEquals(1, FexCodePages.dedupe(listOf(first, first)).size)
+        // One answer for both images: the shared unit's need is that of its first listing.
+        val answer = lookupAnswer(first.units[1].id, FexCodePages.bitmapOf(intArrayOf(2), 3))
+        val needs = FexCodePages.applyLookup(state, offering, answer)!!
+        assertEquals(listOf(2), FexCodePages.pagesOf(needs.getValue(first.units[1].id), 3).toList())
+        assertEquals(first.units.map { it.id }.toSet(), state.reported(first.codeSha256))
+        assertEquals(second.units.map { it.id }.toSet(), state.reported(second.codeSha256))
+    }
+
+    @Test
+    fun `a held unit is named once by a new image, then neither image makes a request`() {
+        val a = buildPe()
+        val fileA = peFile(a, "a.exe")
+        val fileB = peFile(otherImage(a), "b.exe")
+        val state = FexCodePages.State(JSONObject())
+        val first = FexCodePages.plan(fileA, "a.exe", intArrayOf(0x1100), state)!!
+        FexCodePages.applyLookup(state, listOf(first), JSONObject().put("units", JSONArray()))!!
+
+        // .text and .pdata are held, but this image has not named them yet.
+        val second = FexCodePages.plan(fileB, "b.exe", intArrayOf(0x1100), state)!!
+        assertEquals(first.units.drop(1).map { it.id }, second.units.drop(1).map { it.id })
+        assertEquals(listOf(1, 0, 0), second.units.map { it.offered })
+        assertArrayEquals(ByteArray(1), second.units[1].offer)
+        val offering = FexCodePages.dedupe(listOf(second))
+        assertEquals(3, offering.single().units.size)
+        FexCodePages.applyLookup(state, offering, JSONObject().put("units", JSONArray()))!!
+
+        // Nothing to offer and nothing unnamed: no image is left to send.
+        val again = listOf(
+            FexCodePages.plan(fileA, "a.exe", intArrayOf(0x1100), state)!!,
+            FexCodePages.plan(fileB, "b.exe", intArrayOf(0x1100), state)!!,
+        )
+        assertTrue(again.all { it.units.isEmpty() })
+        assertTrue(FexCodePages.dedupe(again).isEmpty())
     }
 
     @Test

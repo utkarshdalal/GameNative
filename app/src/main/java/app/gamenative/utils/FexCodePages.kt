@@ -38,7 +38,8 @@ import java.util.zip.GZIPOutputStream
  * SHA-256 over "GNHDR" and the first SizeOfHeaders bytes. Unit page `u` is the unit's raw bytes at
  * `[u * 4096, u * 4096 + 4096)`, zero-filled, and lies at RVA `rva + u * 4096`, so an image whose
  * sections do not start on a page boundary is skipped. A section shared by several images is offered
- * and uploaded once.
+ * and uploaded once, and each image names every unit its offered pages fall in once in a lookup, with
+ * an empty bitmap when it has nothing new for it.
  *
  * Offers go to a lookup as bitmaps over unit pages (bit `u` = byte `u >> 3`, mask `1 << (u & 7)`,
  * base64); the pages it answers as needed go up as gzip blobs of at most [MAX_PAGES_PER_UPLOAD]
@@ -154,6 +155,18 @@ object FexCodePages {
             if (countBits(pages) == 0) return
             section("heldUnits").put(unitId, encode(or(held(unitId), pages)))
         }
+
+        /** Unit ids a lookup has already listed under the image [codeSha256]. */
+        fun reported(codeSha256: String): Set<String> {
+            val ids = section("reportedUnits").optJSONArray(codeSha256) ?: return emptySet()
+            return (0 until ids.length()).map { ids.optString(it) }.toSet()
+        }
+
+        fun addReported(codeSha256: String, unitIds: Collection<String>) {
+            val known = reported(codeSha256)
+            if (known.containsAll(unitIds)) return
+            section("reportedUnits").put(codeSha256, JSONArray((known + unitIds).sorted()))
+        }
     }
 
     private class Totals(val considered: Int) {
@@ -263,7 +276,7 @@ object FexCodePages {
     }
 
     private fun send(context: Context, base: JSONObject, state: State, stateFile: File, offering: List<Candidate>, totals: Totals) {
-        totals.units = offering.sumOf { it.units.size }
+        totals.units = offering.flatMap { candidate -> candidate.units.map { it.id } }.toSet().size
         totals.offered = offering.sumOf { it.offered }
         val needs = LinkedHashMap<String, ByteArray>()
         for (batch in offering.chunked(MAX_LOOKUP_IMAGES)) {
@@ -293,7 +306,7 @@ object FexCodePages {
         totals.needed = needs.values.sumOf { countBits(it) }
 
         val sources = HashMap<String, Pair<Candidate, CodeUnit>>()
-        offering.forEach { candidate -> candidate.units.forEach { sources[it.id] = candidate to it.unit } }
+        offering.forEach { candidate -> candidate.units.forEach { sources.putIfAbsent(it.id, candidate to it.unit) } }
         for ((unitId, need) in needs) {
             val (candidate, unit) = sources[unitId] ?: continue
             RandomAccessFile(candidate.file, "r").use { raf ->
@@ -353,8 +366,9 @@ object FexCodePages {
     }
 
     /**
-     * [candidates] with each unit id kept only under the first image that offers it, holding the union
-     * of every image's offer for it; images left with no unit are dropped.
+     * [candidates] with a unit listed by several images offering pages under the first of them only,
+     * holding the union of every image's offer for it; the others keep it with an empty bitmap so each
+     * image still names it. Images with no unit are dropped.
      */
     internal fun dedupe(candidates: List<Candidate>): List<Candidate> {
         val union = HashMap<String, ByteArray>()
@@ -366,15 +380,17 @@ object FexCodePages {
             }
         }
         return candidates.mapIndexedNotNull { index, candidate ->
-            val units = candidate.units.filter { owner[it.id] == index }.map { UnitOffer(it.unit, it.id, union.getValue(it.id)) }
+            val units = candidate.units.map {
+                UnitOffer(it.unit, it.id, if (owner[it.id] == index) union.getValue(it.id) else ByteArray(it.offer.size))
+            }
             if (units.isEmpty()) null else Candidate(candidate.file, candidate.name, candidate.pe, candidate.codeSha256, units)
         }
     }
 
     /**
-     * Records the offered pages a lookup did not ask for as held and returns the needed pages per unit
-     * id of [batch] (a unit left out needs none). Null, with nothing changed, for an answer without a
-     * unit list or with an entry that does not decode.
+     * Records the offered pages a lookup did not ask for as held and the listed units as reported for
+     * their images, and returns the needed pages per unit id of [batch] (a unit left out needs none).
+     * Null, with nothing changed, for an answer without a unit list or with an entry that does not decode.
      */
     internal fun applyLookup(state: State, batch: List<Candidate>, response: JSONObject): Map<String, ByteArray>? {
         val units = response.optJSONArray("units") ?: return null
@@ -385,10 +401,13 @@ object FexCodePages {
             needById[unit.optString("id")] = need
         }
         val needs = LinkedHashMap<String, ByteArray>()
-        for (offer in batch.flatMap { it.units }) {
-            val need = and(offer.offer, needById[offer.id] ?: ByteArray(0))
-            state.addHeld(offer.id, andNot(offer.offer, need))
-            needs[offer.id] = need
+        for (candidate in batch) {
+            for (offer in candidate.units) {
+                val need = and(offer.offer, needById[offer.id] ?: ByteArray(0))
+                state.addHeld(offer.id, andNot(offer.offer, need))
+                needs[offer.id] = or(needs[offer.id] ?: ByteArray(0), need)
+            }
+            state.addReported(candidate.codeSha256, candidate.units.map { it.id })
         }
         return needs
     }
@@ -420,20 +439,24 @@ object FexCodePages {
     }
 
     /**
-     * The image's offer per unit with [state]'s held pages taken out, at most [MAX_LOOKUP_UNITS] units;
-     * null when it is not a readable 64-bit PE or a section does not start on a page boundary.
+     * The image's offer per unit with [state]'s held pages taken out, for the units its offered pages
+     * fall in that have pages left or that no lookup has listed for this image yet (with an empty
+     * bitmap), at most [MAX_LOOKUP_UNITS]; null when it is not a readable 64-bit PE or a section does
+     * not start on a page boundary.
      */
     internal fun plan(file: File, name: String, offsets: IntArray, state: State): Candidate? {
         RandomAccessFile(file, "r").use { raf ->
             val pe = readPe(raf) ?: return null
             if (pe.sections.any { it.virtualAddress % PAGE_SIZE != 0L }) return null
             val entry = cachedIdentity(file, raf, pe, state) ?: return null
+            val codeSha256 = entry.getString("codeSha256")
+            val reported = state.reported(codeSha256)
             val image = offeredPages(pe, readFunctions(raf, pe), offsets)
             val units = unitPages(pe, image).mapNotNull { (unit, pages) ->
                 val id = unitId(raf, pe, entry, unit) ?: return@mapNotNull null
-                UnitOffer(unit, id, andNot(pages, state.held(id))).takeIf { it.offered > 0 }
+                UnitOffer(unit, id, andNot(pages, state.held(id))).takeIf { it.offered > 0 || id !in reported }
             }.take(MAX_LOOKUP_UNITS)
-            return Candidate(file, name, pe, entry.getString("codeSha256"), units)
+            return Candidate(file, name, pe, codeSha256, units)
         }
     }
 
