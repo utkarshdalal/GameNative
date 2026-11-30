@@ -53,7 +53,7 @@ object FexCodePages {
     private const val TAG = "FexCodePages"
     internal const val PAGE_SIZE = 4096
     internal const val MAX_PAGES_PER_UPLOAD = 2048
-    private const val MAX_LOOKUP_IMAGES = 200
+    private const val MAX_LOOKUP_IMAGES = 40
     internal const val MAX_LOOKUP_UNITS = 32
     internal const val HEADERS = -1
     private const val BLOB_VERSION = 1
