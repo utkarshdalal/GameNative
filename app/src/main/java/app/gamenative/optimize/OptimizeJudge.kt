@@ -350,8 +350,11 @@ object OptimizeJudge {
             sa - sb >= STUTTER_ABSOLUTE - EPS && (sb <= 0 || (sa - sb) / sb >= STUTTER_RELATIVE - EPS)
         // A stutter rise does not make a step worse when the session before has no measured stutter (see the clamp above),
         // when the fps gain is large, or when the gain is clear and the stutter stays within Quality's target.
-        val stutterUnmeasured = before.frameTimeP50Ms?.let { STUTTER_MEDIAN_MULTIPLE * it >= FRAME_TIME_CLAMP_MS - EPS }
-            ?: (fpsBefore != null && fpsBefore <= STUTTER_UNMEASURED_FPS + EPS)
+        // The median covers the whole session and the stutter share only gameplay, so a share above 0 is a measurement.
+        val stutterUnmeasured = sb != null && sb <= EPS && (
+            before.frameTimeP50Ms?.let { STUTTER_MEDIAN_MULTIPLE * it >= FRAME_TIME_CLAMP_MS - EPS }
+                ?: (fpsBefore != null && fpsBefore <= STUTTER_UNMEASURED_FPS + EPS)
+            )
         val fpsLargeGain = fpsRatio != null && fpsRatio >= FPS_LARGE_GAIN_RATIO - EPS
         val stutterWorse = stutterUp && !stutterUnmeasured && !fpsLargeGain &&
             !(fpsUp && sa != null && sa <= OptimizeTarget.QUALITY_MAX_STUTTER + EPS)

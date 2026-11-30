@@ -415,6 +415,11 @@ class OptimizeJudgeTest {
             OptimizeJudge.WORSE,
             OptimizeJudge.compare(session(fps = 15.5, stutter = 0.0).copy(frameTimeP50Ms = 66.0), session(fps = 15.6, stutter = 0.05), isFpsCap = false),
         )
+        // A share above 0 is a measurement, whatever the median.
+        assertEquals(
+            OptimizeJudge.WORSE,
+            OptimizeJudge.compare(session(fps = 13.0, stutter = 0.02).copy(frameTimeP50Ms = 70.0), session(fps = 13.2, stutter = 0.10), isFpsCap = false),
+        )
         // A low average with a short median is measured: long frames among fast ones are stutter.
         assertEquals(
             OptimizeJudge.WORSE,
