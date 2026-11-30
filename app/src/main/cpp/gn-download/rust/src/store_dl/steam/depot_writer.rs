@@ -3912,8 +3912,21 @@ fn create_platform_symlink(target: &str, path: &Path) -> std::io::Result<()> {
 fn set_file_mode(path: &Path, mode: u32) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
     let permissions = fs::Permissions::from_mode(mode);
-    fs::set_permissions(path, permissions)
-        .map_err(|err| format!("write_depot: chmod '{}': {err}", path.display()))
+    chmod_result(path, fs::set_permissions(path, permissions))
+}
+
+/// A volume that has no per-file permissions refuses chmod with EPERM. A USB drive that Android
+/// mounts only at /mnt/media_rw/<uuid> is one: the kernel exFAT/vfat driver owns every file as root
+/// with a mount-wide fmask, so the app may write the file but not change its mode. Through a
+/// /storage view the same chmod is accepted and ignored. Such a mount is also noexec, so the mode
+/// has no effect there and the file is kept as written.
+#[cfg(unix)]
+fn chmod_result(path: &Path, result: std::io::Result<()>) -> Result<(), String> {
+    match result {
+        Ok(()) => Ok(()),
+        Err(err) if err.raw_os_error() == Some(libc::EPERM) => Ok(()),
+        Err(err) => Err(format!("write_depot: chmod '{}': {err}", path.display())),
+    }
 }
 
 #[cfg(not(unix))]
@@ -3926,6 +3939,24 @@ mod tests {
     use super::*;
     use crate::store_dl::steam::crypto::{aes256_cbc_encrypt, aes256_ecb_encrypt_block, AES_BLOCK_BYTES};
     use std::path::PathBuf;
+
+    #[cfg(unix)]
+    #[test]
+    fn chmod_refused_by_volume_keeps_the_file() {
+        let path = Path::new("/mnt/media_rw/B004-C89B/game/bin.dll");
+        let eperm = std::io::Error::from_raw_os_error(libc::EPERM);
+        assert_eq!(chmod_result(path, Err(eperm)), Ok(()));
+        assert_eq!(chmod_result(path, Ok(())), Ok(()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn chmod_failure_other_than_eperm_still_fails() {
+        let path = Path::new("/data/game/bin.dll");
+        let eacces = std::io::Error::from_raw_os_error(libc::EACCES);
+        let err = chmod_result(path, Err(eacces)).unwrap_err();
+        assert!(err.starts_with("write_depot: chmod '/data/game/bin.dll'"), "{err}");
+    }
 
     #[test]
     fn depot_adler_uses_steam_zero_seed() {
