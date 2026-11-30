@@ -258,8 +258,10 @@ class FexCodePagesTest {
         val first = FexCodePages.plan(file, "game.exe", intArrayOf(0x1100), state)!!
         assertEquals(listOf(0, 1, 2, 6), FexCodePages.pagesOf(first.offer, 8).toList())
 
-        // An empty answer changes nothing.
-        assertNull(FexCodePages.applyLookup(state, listOf(first), JSONObject().put("images", JSONArray())))
+        // An unreadable answer changes nothing.
+        assertNull(FexCodePages.applyLookup(state, listOf(first), JSONObject()))
+        val badNeed = JSONObject().put("images", JSONArray().put(JSONObject().put("codeSha256", first.codeSha256).put("need", "not base64!")))
+        assertNull(FexCodePages.applyLookup(state, listOf(first), badNeed))
         assertEquals(0, state.held(first.codeSha256).size)
 
         // The server needs page 1 only and asks for page 5, which was not offered.
@@ -282,13 +284,15 @@ class FexCodePagesTest {
     }
 
     @Test
-    fun `an image left out of a non-empty answer needs nothing`() {
-        val state = FexCodePages.State(JSONObject())
-        val image = FexCodePages.plan(peFile(), "game.exe", intArrayOf(0x1100), state)!!
-        val answer = lookupAnswer("0".repeat(64), FexCodePages.bitmapOf(intArrayOf(1), 8))
-        val needs = FexCodePages.applyLookup(state, listOf(image), answer)!!
-        assertEquals(0, FexCodePages.countBits(needs.single().second))
-        assertEquals(listOf(0, 1, 2, 6), FexCodePages.pagesOf(state.held(image.codeSha256), 8).toList())
+    fun `an image left out of the answer needs nothing`() {
+        val file = peFile()
+        for (answer in listOf(lookupAnswer("0".repeat(64), FexCodePages.bitmapOf(intArrayOf(1), 8)), JSONObject().put("images", JSONArray()))) {
+            val state = FexCodePages.State(JSONObject())
+            val image = FexCodePages.plan(file, "game.exe", intArrayOf(0x1100), state)!!
+            val needs = FexCodePages.applyLookup(state, listOf(image), answer)!!
+            assertEquals(0, FexCodePages.countBits(needs.single().second))
+            assertEquals(listOf(0, 1, 2, 6), FexCodePages.pagesOf(state.held(image.codeSha256), 8).toList())
+        }
     }
 
     @Test
@@ -337,5 +341,12 @@ class FexCodePagesTest {
         assertEquals(exe.canonicalPath, resolved?.canonicalPath)
         assertNull(FexCodePages.hostFile(root, null, "\\??\\c:\\program files (x86)\\steam\\steamapps\\common\\game\\missing.exe"))
         assertNull(FexCodePages.hostFile(root, null, "game.exe"))
+    }
+
+    @Test
+    fun `without a drive link C is the prefix's drive_c`() {
+        val root = tmp.newFolder("bare")
+        val exe = File(root, ".wine/drive_c/Games/Game.exe").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(4)) }
+        assertEquals(exe.canonicalPath, FexCodePages.hostFile(root, null, "\\??\\c:\\games\\game.exe")?.canonicalPath)
     }
 }

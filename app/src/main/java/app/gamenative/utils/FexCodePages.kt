@@ -168,6 +168,7 @@ object FexCodePages {
         if (p.length < 4 || !p[0].isLetter() || p[1] != ':' || p[2] != '\\') return null
         val letter = p[0].lowercaseChar()
         val drive = File(containerRoot, ".wine/dosdevices/$letter:").takeIf { it.exists() }
+            ?: File(containerRoot, ".wine/drive_c").takeIf { letter == 'c' && it.isDirectory }
             ?: drives?.let { all ->
                 Container.drivesIterator(all).firstOrNull { it[0].equals(letter.toString(), ignoreCase = true) }?.let { File(it[1]) }
             }
@@ -230,7 +231,11 @@ object FexCodePages {
             batch.forEach { images.put(imageFields(JSONObject(), it).put("pages", encode(it.offer))) }
             when (val result = CodePageApi.lookup(JSONObject(base.toString()).put("images", images))) {
                 is ApiResult.Success -> {
-                    val answered = applyLookup(state, batch, result.data) ?: continue
+                    val answered = applyLookup(state, batch, result.data)
+                    if (answered == null) {
+                        Timber.tag(TAG).w("Code page lookup answer unreadable")
+                        return
+                    }
                     writeState(stateFile, state)
                     answered.filterTo(needs) { countBits(it.second) > 0 }
                 }
@@ -289,15 +294,15 @@ object FexCodePages {
 
     /**
      * Records the offered pages a lookup did not ask for as held and returns each image's needed
-     * pages (an image left out needs none). Null for an empty answer, which changes nothing.
+     * pages (an image left out needs none). Null, with nothing changed, for an answer without an
+     * image list or with an entry that does not decode.
      */
     internal fun applyLookup(state: State, batch: List<Candidate>, response: JSONObject): List<Pair<Candidate, ByteArray>>? {
         val images = response.optJSONArray("images") ?: return null
-        if (images.length() == 0) return null
         val needBySha = HashMap<String, ByteArray>()
         for (i in 0 until images.length()) {
-            val image = images.optJSONObject(i) ?: continue
-            val need = runCatching { Base64.getDecoder().decode(image.optString("need")) }.getOrNull() ?: continue
+            val image = images.optJSONObject(i) ?: return null
+            val need = runCatching { Base64.getDecoder().decode(image.getString("need")) }.getOrNull() ?: return null
             needBySha[image.optString("codeSha256")] = need
         }
         return batch.map { candidate ->
