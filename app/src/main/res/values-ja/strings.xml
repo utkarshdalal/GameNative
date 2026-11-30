@@ -312,6 +312,11 @@
     <string name="dpad_left">方向キー左</string>
     <string name="dpad_right">方向キー右</string>
     <string name="input_controls">オンスクリーンコントローラー</string>
+    <string name="on_screen_controls_visibility">オンスクリーンコントローラーの既定の表示</string>
+    <string name="on_screen_controls_visibility_description">入力デバイスの接続や切断に合わせて表示を切り替えるのは「自動」のみです。ゲーム内の切り替えは一時的なもので、この設定は変わりません。</string>
+    <string name="on_screen_controls_visibility_automatic">自動</string>
+    <string name="on_screen_controls_visibility_show">表示</string>
+    <string name="on_screen_controls_visibility_hide">非表示</string>
     <string name="edit_controls">オンスクリーンコントローラーの編集</string>
     <string name="on_screen_controller_settings">オンスクリーンコントローラー設定</string>
     <string name="mouse_speed">マウス速度</string>

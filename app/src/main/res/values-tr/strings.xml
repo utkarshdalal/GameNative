@@ -304,6 +304,11 @@
     <string name="dpad_left">Yön tuşu sol</string>
     <string name="dpad_right">Yön tuşu sağ</string>
     <string name="input_controls">Ekran kontrolcüsü</string>
+    <string name="on_screen_controls_visibility">Ekran kontrolcüsünün varsayılan görünürlüğü</string>
+    <string name="on_screen_controls_visibility_description">Yalnızca Otomatik, giriş aygıtları bağlandığında veya ayrıldığında görünürlüğü ayarlar. Oyun içi düğme, bu ayarı değiştirmeden görünürlüğü geçici olarak değiştirir.</string>
+    <string name="on_screen_controls_visibility_automatic">Otomatik</string>
+    <string name="on_screen_controls_visibility_show">Göster</string>
+    <string name="on_screen_controls_visibility_hide">Gizle</string>
     <string name="edit_controls">Ekran kontrolcüsünü düzenle</string>
     <string name="on_screen_controller_settings">Ekran kontrolcüsü ayarları</string>
     <string name="mouse_speed">Fare hızı</string>

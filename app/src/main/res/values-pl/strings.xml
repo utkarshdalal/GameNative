@@ -332,6 +332,11 @@
     <string name="dpad_left">D-Pad Lewo</string>
     <string name="dpad_right">D-Pad Prawo</string>
     <string name="input_controls">Kontroler ekranowy</string>
+    <string name="on_screen_controls_visibility">Domyślna widoczność kontrolera ekranowego</string>
+    <string name="on_screen_controls_visibility_description">Tylko tryb Automatycznie dostosowuje widoczność po podłączeniu lub odłączeniu urządzeń wejściowych. Przełącznik w grze tymczasowo zmienia widoczność bez zmiany tego ustawienia.</string>
+    <string name="on_screen_controls_visibility_automatic">Automatycznie</string>
+    <string name="on_screen_controls_visibility_show">Pokaż</string>
+    <string name="on_screen_controls_visibility_hide">Ukryj</string>
     <string name="edit_controls">Edytuj kontroler ekranowy</string>
     <string name="on_screen_controller_settings">Ustawienia kontrolera ekranowego</string>
     <string name="mouse_speed">Prędkość myszy</string>

@@ -8,33 +8,26 @@ import org.junit.Test
 
 class ControlProfileVisibilityTest {
     @Test
-    fun savedHiddenDefaultStartsHiddenRegardlessOfAutomaticVisibility() {
-        assertFalse(shouldShowInputControls(OnScreenControlsVisibility.HIDE, true))
-        assertFalse(shouldShowInputControls(OnScreenControlsVisibility.HIDE, false))
+    fun automaticStartsVisibleOnlyWithoutAnotherInputDevice() {
+        assertTrue(shouldShowControlsAtLaunch(OnScreenControlsVisibility.AUTOMATIC, false, false))
+        assertFalse(shouldShowControlsAtLaunch(OnScreenControlsVisibility.AUTOMATIC, false, true))
     }
 
     @Test
-    fun savedShowDefaultIgnoresAutomaticHiding() {
-        assertTrue(shouldShowInputControls(OnScreenControlsVisibility.SHOW, false))
+    fun showStartsVisibleWithAnotherInputDevice() {
+        assertTrue(shouldShowControlsAtLaunch(OnScreenControlsVisibility.SHOW, false, true))
     }
 
     @Test
-    fun automaticGamesContinueToFollowDeviceAndInputModeDecisions() {
-        assertTrue(shouldShowInputControls(OnScreenControlsVisibility.AUTOMATIC, true))
-        assertFalse(shouldShowInputControls(OnScreenControlsVisibility.AUTOMATIC, false))
+    fun hideStartsHiddenWithoutAnotherInputDevice() {
+        assertFalse(shouldShowControlsAtLaunch(OnScreenControlsVisibility.HIDE, false, false))
     }
 
     @Test
-    fun editorTemporarilyShowsHiddenControlsThenRestoresTheSavedChoice() {
-        assertTrue(shouldShowInputControls(OnScreenControlsVisibility.HIDE, true, isEditing = true))
-        assertFalse(shouldShowInputControls(OnScreenControlsVisibility.HIDE, true, isEditing = false))
-    }
-
-    @Test
-    fun profileLeavingTouchscreenModeCannotOverrideASavedHiddenChoice() {
-        val automaticVisibility = shouldShowControlsAfterProfileApply(false, true, false, true, false)
-        assertTrue(automaticVisibility)
-        assertFalse(shouldShowInputControls(OnScreenControlsVisibility.HIDE, automaticVisibility))
+    fun touchscreenModeStartsHiddenForEveryDefault() {
+        for (visibility in OnScreenControlsVisibility.values()) {
+            assertFalse(shouldShowControlsAtLaunch(visibility, true, false))
+        }
     }
 
     @Test

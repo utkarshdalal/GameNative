@@ -255,6 +255,11 @@
     <string name="dpad_left">D-Pad Esquerda</string>
     <string name="dpad_right">D-Pad Direita</string>
     <string name="input_controls">Controle On-screen</string>
+    <string name="on_screen_controls_visibility">Visibilidade padrão do Controle On-screen</string>
+    <string name="on_screen_controls_visibility_description">Somente Automático ajusta a visibilidade quando dispositivos de entrada são conectados ou desconectados. O botão no jogo altera a visibilidade temporariamente sem mudar esta configuração.</string>
+    <string name="on_screen_controls_visibility_automatic">Automático</string>
+    <string name="on_screen_controls_visibility_show">Mostrar</string>
+    <string name="on_screen_controls_visibility_hide">Ocultar</string>
     <string name="edit_controls">Editar Controle On-screen</string>
     <string name="on_screen_controller_settings">Configurações do controle na tela</string>
     <string name="mouse_speed">Velocidade do mouse</string>
