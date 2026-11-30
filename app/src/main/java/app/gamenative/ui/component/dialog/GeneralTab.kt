@@ -371,14 +371,19 @@ fun GeneralTabContent(
                 onCheckedChange = { state.config.value = config.copy(portraitBelowCutout = it) },
             )
         }
+        val audioDrivers = if (config.containerVariant.equals(Container.GLIBC, ignoreCase = true)) {
+            state.audioDrivers.filterNot { StringUtils.parseIdentifier(it) == Container.AUDIO_DRIVER_GNAUDIO }
+        } else {
+            state.audioDrivers
+        }
         SettingsListDropdown(
             colors = settingsTileColors(),
             title = { Text(text = stringResource(R.string.audio_driver)) },
-            value = state.audioDriverIndex.value,
-            items = state.audioDrivers,
+            value = audioDrivers.indexOfFirst { StringUtils.parseIdentifier(it) == config.audioDriver }.coerceAtLeast(0),
+            items = audioDrivers,
             onItemSelected = {
-                state.audioDriverIndex.value = it
-                state.config.value = config.copy(audioDriver = StringUtils.parseIdentifier(state.audioDrivers[it]))
+                state.audioDriverIndex.value = state.audioDrivers.indexOf(audioDrivers[it])
+                state.config.value = config.copy(audioDriver = StringUtils.parseIdentifier(audioDrivers[it]))
             },
         )
         if (config.audioDriver == "pulseaudio") {

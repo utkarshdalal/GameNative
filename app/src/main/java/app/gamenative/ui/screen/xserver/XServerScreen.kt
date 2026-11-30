@@ -2586,13 +2586,7 @@ fun XServerScreen(
                                 }
                             }
                             if (xServerState.value.audioDriver == Container.AUDIO_DRIVER_GNAUDIO) {
-                                val installed = container.containerVariant.equals(Container.BIONIC, ignoreCase = true) &&
-                                    GameNativeAudio.install(context, container, xServerState.value.wineInfo)
-                                if (!installed) {
-                                    Timber.w("GNAudio is not available for this container; using ${Container.DEFAULT_AUDIO_DRIVER}")
-                                    GameNativeAudio.uninstall(context)
-                                    xServerState.value = xServerState.value.copy(audioDriver = Container.DEFAULT_AUDIO_DRIVER)
-                                }
+                                GameNativeAudio.install(context, container, xServerState.value.wineInfo)
                             } else {
                                 GameNativeAudio.uninstall(context)
                             }
