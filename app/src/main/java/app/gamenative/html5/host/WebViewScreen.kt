@@ -248,6 +248,7 @@ fun WebViewScreen(
         // seed failure (offline) falls back to on-disk state.
         val gameIdInt = steamAppIdInt
         if (gameIdInt != null) {
+            announceHtml5SteamGame(gameIdInt)
             withContext(Dispatchers.IO) {
                 val seedResult = runCatching {
                     Html5AchievementSeed.seed(context, gameIdInt, container)
