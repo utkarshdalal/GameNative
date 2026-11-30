@@ -78,9 +78,14 @@ object OptimizeJudge {
     private const val FPS_LARGE_GAIN_RATIO = 1.5
 
     /**
-     * Frame times are clamped at 200 ms, so at this frame rate or less every frame of a session is at the clamp and
-     * none counts as a stutter: its stutter share of 0 is not a measurement.
+     * A stutter is a frame longer than [STUTTER_MEDIAN_MULTIPLE] times the median frame time, and frame times are
+     * clamped at [FRAME_TIME_CLAMP_MS]. A session whose median is so long that no frame under the clamp can be a
+     * stutter has a stutter share of 0 by construction: it is not a measurement.
      */
+    private const val STUTTER_MEDIAN_MULTIPLE = 3
+    private const val FRAME_TIME_CLAMP_MS = 200.0
+
+    /** Without a median frame time: at this frame rate or less every frame is at the clamp. */
     private const val STUTTER_UNMEASURED_FPS = 5.0
     private const val STUTTER_RELATIVE = 0.30
     private const val STUTTER_ABSOLUTE = 0.005
@@ -343,9 +348,10 @@ object OptimizeJudge {
             sb - sa >= STUTTER_ABSOLUTE - EPS && (sb - sa) / sb >= STUTTER_RELATIVE - EPS
         val stutterUp = sb != null && sa != null &&
             sa - sb >= STUTTER_ABSOLUTE - EPS && (sb <= 0 || (sa - sb) / sb >= STUTTER_RELATIVE - EPS)
-        // A stutter rise does not make a step worse when the session before ran too slow for its stutter to be measured,
+        // A stutter rise does not make a step worse when the session before has no measured stutter (see the clamp above),
         // when the fps gain is large, or when the gain is clear and the stutter stays within Quality's target.
-        val stutterUnmeasured = fpsBefore != null && fpsBefore <= STUTTER_UNMEASURED_FPS + EPS
+        val stutterUnmeasured = before.frameTimeP50Ms?.let { STUTTER_MEDIAN_MULTIPLE * it >= FRAME_TIME_CLAMP_MS - EPS }
+            ?: (fpsBefore != null && fpsBefore <= STUTTER_UNMEASURED_FPS + EPS)
         val fpsLargeGain = fpsRatio != null && fpsRatio >= FPS_LARGE_GAIN_RATIO - EPS
         val stutterWorse = stutterUp && !stutterUnmeasured && !fpsLargeGain &&
             !(fpsUp && sa != null && sa <= OptimizeTarget.QUALITY_MAX_STUTTER + EPS)

@@ -400,7 +400,25 @@ class OptimizeJudgeTest {
         // Every frame of the session before at 200 ms: 3.8 fps to 17.4 fps with GPU work per frame down 88 %.
         assertEquals(
             OptimizeJudge.Verdict(OptimizeJudge.HELPED, OptimizeJudge.REASON_GPU_WORK),
-            OptimizeJudge.verdict(gpuSession(3.8, 191.0, stutter = 0.0), gpuSession(17.4, 22.24, cls = "none", stutter = 0.1001), false),
+            OptimizeJudge.verdict(
+                gpuSession(3.8, 191.0, stutter = 0.0).copy(frameTimeP50Ms = 200.0),
+                gpuSession(17.4, 22.24, cls = "none", stutter = 0.1001),
+                false,
+            ),
+        )
+        // A median of 67 ms or more leaves no frame under the clamp that can be a stutter: the rise is not a regression.
+        assertEquals(
+            OptimizeJudge.NO_CHANGE,
+            OptimizeJudge.compare(session(fps = 13.0, stutter = 0.0).copy(frameTimeP50Ms = 70.0), session(fps = 13.2, stutter = 0.05), isFpsCap = false),
+        )
+        assertEquals(
+            OptimizeJudge.WORSE,
+            OptimizeJudge.compare(session(fps = 15.5, stutter = 0.0).copy(frameTimeP50Ms = 66.0), session(fps = 15.6, stutter = 0.05), isFpsCap = false),
+        )
+        // A low average with a short median is measured: long frames among fast ones are stutter.
+        assertEquals(
+            OptimizeJudge.WORSE,
+            OptimizeJudge.compare(session(fps = 3.9, stutter = 0.02).copy(frameTimeP50Ms = 60.0), session(fps = 3.9, stutter = 0.10), isFpsCap = false),
         )
         assertEquals(OptimizeJudge.HELPED, OptimizeJudge.compare(session(fps = 3.8, stutter = 0.0), session(fps = 17.4, stutter = 0.1001), isFpsCap = false))
         assertEquals(OptimizeJudge.NO_CHANGE, OptimizeJudge.compare(session(fps = 4.0, stutter = 0.0), session(fps = 4.1, stutter = 0.05), isFpsCap = false))
