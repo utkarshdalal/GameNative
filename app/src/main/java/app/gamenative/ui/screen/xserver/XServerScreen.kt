@@ -5008,18 +5008,6 @@ private fun setupXEnvironment(
         }
     }
 
-    if (container.wineVersion.lowercase().contains("proton-10") && container.getExtra("xaudioDllsExtracted").isEmpty()) {
-        try {
-            // Only proton 10 can apply this fix; gated so it only runs once per container
-            // (cleared by applyGeneralPatches when it wipes system32 DLLs).
-            XAudioUtils.replaceXAudioDllsFromRedistributable(context, guestProgramLauncherComponent, appId)
-            container.putExtra("xaudioDllsExtracted", "1")
-            container.saveData()
-        } catch (e: Exception) {
-            Timber.tag("replaceXAudioDllsFromRedistributable").w(e, "Failed to replace XAudio DLLs; continuing launch")
-        }
-    }
-
     xServer.winHandler.start()
     try {
         immersiveHooks?.windowsVr?.beforeGuestProcessStart()
@@ -6364,7 +6352,6 @@ private suspend fun applyGeneralPatches(
     SteamInstallScriptRegistry.clearPrefixStamps(File(container.rootDir, ".wine"))
     container.putExtra("graphicsDriver", null)
     container.putExtra("desktopTheme", null)
-    container.putExtra("xaudioDllsExtracted", null)
     container.putExtra("wincomponents", null)
     container.putExtra("audioDriver", null)
     container.putExtra("startupSelection", null)

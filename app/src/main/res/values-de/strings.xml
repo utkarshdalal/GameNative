@@ -3177,7 +3177,6 @@
     <string name="boot_progress_launch">Spiel wird gestartet</string>
     <string name="boot_progress_downloading">Download %1$s %2$d%%</string>
     <string name="boot_progress_unpacking">%1$s wird entpackt</string>
-    <string name="boot_progress_extracting_xaudio">XAudio-DLLs werden extrahiert</string>
     <string name="boot_progress_steam_signing_in">Steam: Anmeldung</string>
     <string name="boot_progress_steam_downloading">Steam: Download %1$.1f / %2$.1f MB</string>
     <string name="boot_progress_steam_waiting">Steam: Warten auf den DRM-Dienst</string>

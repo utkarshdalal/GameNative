@@ -3107,7 +3107,6 @@
     <string name="boot_progress_launch">Starter spil</string>
     <string name="boot_progress_downloading">downloader %1$s %2$d%%</string>
     <string name="boot_progress_unpacking">udpakker %1$s</string>
-    <string name="boot_progress_extracting_xaudio">udpakker XAudio-DLL\'er</string>
     <string name="boot_progress_steam_signing_in">Steam: logger ind</string>
     <string name="boot_progress_steam_downloading">Steam: downloader %1$.1f / %2$.1f MB</string>
     <string name="boot_progress_steam_waiting">Steam: venter på DRM-tjenesten</string>
