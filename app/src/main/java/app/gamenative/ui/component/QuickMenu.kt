@@ -668,6 +668,9 @@ fun QuickMenu(
                 delay(1000)
             }
         }
+        LaunchedEffect(isVisible, selectedTab) {
+            if (isVisible && selectedTab == QuickMenuTab.INVITE) inviteMenu.keepGameRunningWhileShown()
+        }
     }
     val powerItemFocusRequester = remember { FocusRequester() }
     val gamescopeScrollState = rememberScrollState()
