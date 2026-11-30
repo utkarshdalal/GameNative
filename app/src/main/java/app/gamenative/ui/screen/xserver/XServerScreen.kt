@@ -2586,8 +2586,12 @@ fun XServerScreen(
                                 }
                             }
                             if (xServerState.value.audioDriver == Container.AUDIO_DRIVER_GNAUDIO) {
-                                if (GameNativeAudio.ensurePayload(context)) {
+                                val installed = container.containerVariant.equals(Container.BIONIC, ignoreCase = true) &&
                                     GameNativeAudio.install(context, container, xServerState.value.wineInfo)
+                                if (!installed) {
+                                    Timber.w("GNAudio is not available for this container; using ${Container.DEFAULT_AUDIO_DRIVER}")
+                                    GameNativeAudio.uninstall(context)
+                                    xServerState.value = xServerState.value.copy(audioDriver = Container.DEFAULT_AUDIO_DRIVER)
                                 }
                             } else {
                                 GameNativeAudio.uninstall(context)
@@ -7274,17 +7278,17 @@ private fun readLibraryNameFromExtractedDir(destinationDir: File): String? {
     }
 }
 private fun changeWineAudioDriver(audioDriver: String, container: Container, imageFs: ImageFs) {
-    val rootDir = imageFs.rootDir
-    val userRegFile = File(rootDir, ImageFs.WINEPREFIX + "/user.reg")
-    WineRegistryEditor(userRegFile).use { registryEditor ->
-        when (audioDriver) {
-            "alsa", Container.AUDIO_DRIVER_GNAUDIO ->
-                registryEditor.setStringValue("Software\\Wine\\Drivers", "Audio", "alsa")
-            "pulseaudio" -> registryEditor.setStringValue("Software\\Wine\\Drivers", "Audio", "pulse")
-            "disabled" -> registryEditor.setStringValue("Software\\Wine\\Drivers", "Audio", "")
-        }
-    }
     if (audioDriver != container.getExtra("audioDriver")) {
+        val rootDir = imageFs.rootDir
+        val userRegFile = File(rootDir, ImageFs.WINEPREFIX + "/user.reg")
+        WineRegistryEditor(userRegFile).use { registryEditor ->
+            when (audioDriver) {
+                "alsa", Container.AUDIO_DRIVER_GNAUDIO ->
+                    registryEditor.setStringValue("Software\\Wine\\Drivers", "Audio", "alsa")
+                "pulseaudio" -> registryEditor.setStringValue("Software\\Wine\\Drivers", "Audio", "pulse")
+                "disabled" -> registryEditor.setStringValue("Software\\Wine\\Drivers", "Audio", "")
+            }
+        }
         container.putExtra("audioDriver", audioDriver)
         container.saveData()
     }
