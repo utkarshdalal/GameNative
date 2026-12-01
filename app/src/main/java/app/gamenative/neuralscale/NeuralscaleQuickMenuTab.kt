@@ -109,20 +109,34 @@ fun NeuralscaleQuickMenuTab(
         applyLive()
     }
 
-    val npuUsable = NeuralscaleSettings.fastrpcAvailable()
-    val backends = listOfNotNull(
+    val nsCtx = LocalContext.current.applicationContext
+    val allBackends = listOf(
         NeuralscaleSettings.BACKEND_OFF,
-        NeuralscaleSettings.BACKEND_GPU,
-        NeuralscaleSettings.BACKEND_NPU.takeIf { npuUsable },
+        NeuralscaleSettings.BACKEND_FSR3_GPU,
+        NeuralscaleSettings.BACKEND_XESS3_GPU,
+        NeuralscaleSettings.BACKEND_GPU_LITE,
+        NeuralscaleSettings.BACKEND_GPU_FULL,
+        NeuralscaleSettings.BACKEND_FSR4_0_NPU,
+        NeuralscaleSettings.BACKEND_NPU_LITE,
+        NeuralscaleSettings.BACKEND_NPU_FULL,
     )
-    val backendLabels = listOfNotNull(
+    val allLabels = listOf(
         stringResource(R.string.neuralscale_backend_off),
-        stringResource(R.string.neuralscale_backend_gpu),
-        stringResource(R.string.neuralscale_backend_npu).takeIf { npuUsable },
+        stringResource(R.string.neuralscale_backend_fsr3),
+        stringResource(R.string.neuralscale_backend_xess3),
+        stringResource(R.string.neuralscale_backend_gpu_lite),
+        stringResource(R.string.neuralscale_backend_gpu_full),
+        stringResource(R.string.neuralscale_backend_npu_40),
+        stringResource(R.string.neuralscale_backend_npu),
+        stringResource(R.string.neuralscale_backend_npu_full),
     )
+    val gameApisCsv = NeuralscaleSettings.gameApisCsv(container)
+    val usableFlags = allBackends.map { NeuralscaleSettings.offered(it, nsCtx.filesDir, gameApisCsv) }
+    val backends = allBackends.filterIndexed { i, _ -> usableFlags[i] }
+    val backendLabels = allLabels.filterIndexed { i, _ -> usableFlags[i] }
+    val gameBlocked = NeuralscaleSettings.gameCanUpscale(gameApisCsv) == false
     val shownBackend = backend
-        .takeIf { it != NeuralscaleSettings.BACKEND_NPU || npuUsable }
-        ?: NeuralscaleSettings.BACKEND_GPU
+        .takeIf { it in backends } ?: backends.first()
     val spoofs = listOf(
         NeuralscaleSettings.SPOOF_OFF,
         NeuralscaleSettings.SPOOF_DLSS,
@@ -157,10 +171,20 @@ fun NeuralscaleQuickMenuTab(
             accentColor = accentColor,
             onSelect = { setBackend(backends[it]) },
             focusRequester = focusRequester,
+            enabled = !gameBlocked,
             modifier = Modifier.fillMaxWidth(),
         )
 
-        if (shownBackend == NeuralscaleSettings.BACKEND_NPU) {
+        if (gameBlocked) {
+            Text(
+                text = stringResource(R.string.neuralscale_no_game_api),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            )
+        }
+
+        if (NeuralscaleSettings.isNpu(shownBackend)) {
             Spacer(modifier = Modifier.height(8.dp))
             QuickMenuToggleRow(
                 title = stringResource(R.string.neuralscale_sync),
@@ -212,51 +236,53 @@ fun NeuralscaleQuickMenuTab(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-            QuickMenuSectionHeader(title = stringResource(R.string.neuralscale_power))
-            SelectorRow(
-                valueText = powerLabels[powers.indexOf(power).coerceAtLeast(0)],
-                accentColor = accentColor,
-                expanded = powerExpanded,
-                onExpandedChange = { powerExpanded = it },
-                descriptionText = stringResource(R.string.neuralscale_next_launch),
-                modifier = Modifier.fillMaxWidth(),
-            ) { menuFocusRequester ->
-                powers.forEachIndexed { index, entry ->
-                    SelectorMenuItem(
-                        accentColor = accentColor,
-                        focusRequester = if (entry == power) menuFocusRequester else null,
-                        onClick = {
-                            powerExpanded = false
-                            power = entry
-                            persist(container, NeuralscaleSettings.EXTRA_POWER, entry)
-                        },
-                        text = {
-                            Text(
-                                text = powerLabels[index],
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        },
-                    )
+            if (NeuralscaleSettings.isNpu(shownBackend)) {
+                Spacer(modifier = Modifier.height(8.dp))
+                QuickMenuSectionHeader(title = stringResource(R.string.neuralscale_power))
+                SelectorRow(
+                    valueText = powerLabels[powers.indexOf(power).coerceAtLeast(0)],
+                    accentColor = accentColor,
+                    expanded = powerExpanded,
+                    onExpandedChange = { powerExpanded = it },
+                    descriptionText = stringResource(R.string.neuralscale_next_launch),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { menuFocusRequester ->
+                    powers.forEachIndexed { index, entry ->
+                        SelectorMenuItem(
+                            accentColor = accentColor,
+                            focusRequester = if (entry == power) menuFocusRequester else null,
+                            onClick = {
+                                powerExpanded = false
+                                power = entry
+                                persist(container, NeuralscaleSettings.EXTRA_POWER, entry)
+                            },
+                            text = {
+                                Text(
+                                    text = powerLabels[index],
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            },
+                        )
+                    }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(8.dp))
-            QuickMenuToggleRow(
-                title = stringResource(R.string.neuralscale_ultraperf),
-                enabled = ultraPerf,
-                onToggle = {
-                    ultraPerf = !ultraPerf
-                    persist(
-                        container,
-                        NeuralscaleSettings.EXTRA_ULTRAPERF,
-                        if (ultraPerf) "1" else "0",
-                    )
-                },
-                accentColor = accentColor,
-                subtitle = stringResource(R.string.neuralscale_next_launch),
-                modifier = Modifier.fillMaxWidth(),
-            )
+                Spacer(modifier = Modifier.height(8.dp))
+                QuickMenuToggleRow(
+                    title = stringResource(R.string.neuralscale_ultraperf),
+                    enabled = ultraPerf,
+                    onToggle = {
+                        ultraPerf = !ultraPerf
+                        persist(
+                            container,
+                            NeuralscaleSettings.EXTRA_ULTRAPERF,
+                            if (ultraPerf) "1" else "0",
+                        )
+                    },
+                    accentColor = accentColor,
+                    subtitle = stringResource(R.string.neuralscale_next_launch),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))

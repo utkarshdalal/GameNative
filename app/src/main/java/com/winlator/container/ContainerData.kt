@@ -82,6 +82,7 @@ data class ContainerData(
     val neuralscaleSpoof: String = NeuralscaleSettings.SPOOF_DEFAULT,
     val neuralscalePower: String = NeuralscaleSettings.POWER_DEFAULT,
     val neuralscaleUltraPerf: Boolean = false,
+    val neuralscaleGameApis: String = "",
     val videoMemorySize: String = "2048",
     val mouseWarpOverride: String = "disable",
     val shaderBackend: String = "glsl",

@@ -16,8 +16,36 @@ object NeuralscaleSettings {
     const val EXTRA_ULTRAPERF = "neuralscaleUltraPerf"
 
     const val BACKEND_OFF = "off"
-    const val BACKEND_GPU = "gpu"
-    const val BACKEND_NPU = "npu"
+    const val BACKEND_FSR3_GPU = "fsr3_gpu"
+    const val BACKEND_XESS3_GPU = "xess3_gpu"
+    const val BACKEND_FSR4_0_NPU = "fsr4_0_npu"
+    const val BACKEND_NPU_LITE = "fsr4_1_lite_npu"
+    const val BACKEND_NPU_FULL = "fsr4_1_full_npu"
+    const val BACKEND_GPU_LITE = "fsr4_1_lite_gpu"
+    const val BACKEND_GPU_FULL = "fsr4_1_full_gpu"
+
+    private val LEGACY = mapOf(
+        "gpu" to BACKEND_GPU_FULL,
+        "gpu_lite" to BACKEND_GPU_LITE,
+        "gpu_full" to BACKEND_GPU_FULL,
+        "npu" to BACKEND_NPU_LITE,
+    )
+
+    private val NPU_BACKENDS = setOf(BACKEND_FSR4_0_NPU, BACKEND_NPU_LITE, BACKEND_NPU_FULL)
+
+    private val API_FAMILIES = listOf(
+        "DLSS" to setOf("NVIDIA_DLSS", "NVIDIA_DLSS_FrameGen"),
+        "XeSS" to setOf("Intel_XeSS"),
+        "FSR" to setOf(
+            "AMD_FSR_SDK", "AMD_FSR_Upscaling", "AMD_FidelityFX_SDK",
+            "AMD_FidelityFX_FSR2", "AMD_FSR_FrameGen", "AMD_FSR_RayRegen",
+        ),
+    )
+
+    private val ALL_BACKENDS = setOf(
+        BACKEND_OFF, BACKEND_FSR3_GPU, BACKEND_XESS3_GPU, BACKEND_FSR4_0_NPU,
+        BACKEND_NPU_LITE, BACKEND_NPU_FULL, BACKEND_GPU_LITE, BACKEND_GPU_FULL,
+    )
 
     const val SYNC_ASYNC = "async"
     const val SYNC_SYNC = "sync"
@@ -31,6 +59,7 @@ object NeuralscaleSettings {
     const val POWER_LOW = "low"
 
     const val BACKEND_DEFAULT = BACKEND_OFF
+    const val GAME_APIS_NONE = "-"
     const val SYNC_DEFAULT = SYNC_ASYNC
     const val SHARPNESS_DEFAULT = 55
     const val SPOOF_DEFAULT = SPOOF_OFF
@@ -61,12 +90,42 @@ object NeuralscaleSettings {
     )
 
     @JvmStatic
-    fun backend(container: Container?): String =
-        container?.getExtra(EXTRA_BACKEND, "").orEmpty()
-            .takeIf { it == BACKEND_GPU || it == BACKEND_NPU } ?: BACKEND_DEFAULT
+    fun backend(container: Container?): String {
+        val raw = container?.getExtra(EXTRA_BACKEND, "").orEmpty()
+        LEGACY[raw]?.let { return it }
+        return raw.takeIf { it in ALL_BACKENDS } ?: BACKEND_DEFAULT
+    }
 
     @JvmStatic
     fun enabled(container: Container?): Boolean = backend(container) != BACKEND_OFF
+
+    @JvmStatic
+    fun isNpu(backend: String): Boolean = backend in NPU_BACKENDS
+
+    @JvmStatic
+    fun gameApis(container: Container?): List<String>? {
+        val root = container?.rootDir ?: return null
+        val file = File(root, "file_detection.json")
+        if (!file.isFile) return null
+        val sdks = runCatching {
+            val arr = org.json.JSONObject(file.readText()).optJSONArray("sdks") ?: return@runCatching emptySet<String>()
+            (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotEmpty() }.toSet()
+        }.getOrNull() ?: return null
+        return API_FAMILIES.filter { family -> family.second.any { it in sdks } }.map { it.first }
+    }
+
+    @JvmStatic
+    fun gameApisCsv(container: Container?): String {
+        val apis = gameApis(container) ?: return ""
+        return if (apis.isEmpty()) GAME_APIS_NONE else apis.joinToString(",")
+    }
+
+    @JvmStatic
+    fun gameCanUpscale(csv: String): Boolean? = when (csv) {
+        "" -> null
+        GAME_APIS_NONE -> false
+        else -> true
+    }
 
     @JvmStatic
     fun sync(container: Container?): Boolean =
@@ -96,11 +155,8 @@ object NeuralscaleSettings {
     @JvmStatic
     fun backendId(container: Container?): String = backendIdFor(backend(container))
 
-    private fun backendIdFor(backend: String): String = when (backend) {
-        BACKEND_NPU -> "fsr4_1_lite_npu"
-        BACKEND_GPU -> "fsr4_1_full_gpu"
-        else -> ""
-    }
+    private fun backendIdFor(backend: String): String =
+        if (backend == BACKEND_OFF) "" else backend
 
     @JvmStatic
     fun layer(filesDir: File): File? =
@@ -121,8 +177,33 @@ object NeuralscaleSettings {
     }
 
     @JvmStatic
-    fun effectiveBackend(container: Container?, filesDir: File): String =
-        if (backend(container) == BACKEND_NPU && !npuReady(filesDir)) BACKEND_GPU else backend(container)
+    fun fullNpuPackReady(filesDir: File): Boolean =
+        File(File(File(filesDir, DIR), "1080"), "performance/pass-01-npu.spv").isFile
+
+    @JvmStatic
+    fun usable(backend: String, filesDir: File): Boolean = when (backend) {
+        BACKEND_FSR4_0_NPU, BACKEND_NPU_LITE -> npuReady(filesDir)
+        BACKEND_NPU_FULL -> npuReady(filesDir) && fullNpuPackReady(filesDir)
+        else -> true
+    }
+
+    @JvmStatic
+    fun offered(backend: String, filesDir: File, gameApisCsv: String): Boolean {
+        if (backend == BACKEND_OFF) return true
+        if (gameCanUpscale(gameApisCsv) == false) return false
+        return when (backend) {
+            BACKEND_FSR3_GPU, BACKEND_XESS3_GPU, BACKEND_GPU_LITE, BACKEND_GPU_FULL -> true
+            BACKEND_NPU_FULL -> fastrpcAvailable() && fullNpuPackReady(filesDir)
+            else -> fastrpcAvailable()
+        }
+    }
+
+    @JvmStatic
+    fun effectiveBackend(container: Container?, filesDir: File): String {
+        val chosen = backend(container)
+        if (chosen != BACKEND_OFF && gameCanUpscale(gameApisCsv(container)) == false) return BACKEND_OFF
+        return if (usable(chosen, filesDir)) chosen else BACKEND_GPU_LITE
+    }
 
     @JvmStatic
     fun vramMb(container: Container?): Int {
@@ -174,6 +255,10 @@ object NeuralscaleSettings {
         if (container == null || !enabled(container)) return
         val dir = File(filesDir, DIR)
         val backend = effectiveBackend(container, filesDir)
+        if (backend == BACKEND_OFF) {
+            Log.i("NeuralscaleSettings", "no upscaler call in this game; NeuralScale stays off")
+            return
+        }
 
         val manifest = writeManifest(filesDir)
         if (manifest == null) {

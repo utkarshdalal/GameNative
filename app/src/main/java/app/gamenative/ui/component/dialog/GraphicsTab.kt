@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.gamenative.PluviaApp
 import app.gamenative.R
@@ -178,25 +179,57 @@ fun GraphicsTabContent(
                     },
                 )
             }
-            val npuUsable = NeuralscaleSettings.fastrpcAvailable()
-            val nsBackends = listOfNotNull(
+            // HDR is a launch-time Gamescope flag; hidden on the X11 display server, and
+            // on a panel with no HDR types — the switch would silently do nothing there.
+            val hdrCapable = remember { PluviaApp.getDisplayHdrCapabilities() != null }
+            if (!isX11Display && hdrCapable) {
+                SettingsSwitch(
+                    colors = settingsTileColorsAlt(),
+                    title = { Text(text = stringResource(R.string.gamescope_hdr)) },
+                    subtitle = { Text(text = stringResource(R.string.gamescope_hdr_description)) },
+                    state = config.hdrEnabled,
+                    onCheckedChange = {
+                        state.config.value = config.copy(hdrEnabled = it)
+                    },
+                )
+            }
+            val nsCtx = LocalContext.current.applicationContext
+            val nsAll = listOf(
                 NeuralscaleSettings.BACKEND_OFF,
-                NeuralscaleSettings.BACKEND_GPU,
-                NeuralscaleSettings.BACKEND_NPU.takeIf { npuUsable },
+                NeuralscaleSettings.BACKEND_FSR3_GPU,
+                NeuralscaleSettings.BACKEND_XESS3_GPU,
+                NeuralscaleSettings.BACKEND_GPU_LITE,
+                NeuralscaleSettings.BACKEND_GPU_FULL,
+                NeuralscaleSettings.BACKEND_FSR4_0_NPU,
+                NeuralscaleSettings.BACKEND_NPU_LITE,
+                NeuralscaleSettings.BACKEND_NPU_FULL,
             )
-            val nsBackendLabels = listOfNotNull(
+            val nsLabels = listOf(
                 stringResource(R.string.neuralscale_backend_off),
-                stringResource(R.string.neuralscale_backend_gpu),
-                stringResource(R.string.neuralscale_backend_npu).takeIf { npuUsable },
+                stringResource(R.string.neuralscale_backend_fsr3),
+                stringResource(R.string.neuralscale_backend_xess3),
+                stringResource(R.string.neuralscale_backend_gpu_lite),
+                stringResource(R.string.neuralscale_backend_gpu_full),
+                stringResource(R.string.neuralscale_backend_npu_40),
+                stringResource(R.string.neuralscale_backend_npu),
+                stringResource(R.string.neuralscale_backend_npu_full),
             )
+            val nsUsable = nsAll.map { NeuralscaleSettings.offered(it, nsCtx.filesDir, config.neuralscaleGameApis) }
+            val nsBackends = nsAll.filterIndexed { i, _ -> nsUsable[i] }
+            val nsBackendLabels = nsLabels.filterIndexed { i, _ -> nsUsable[i] }
             val nsSelected = config.neuralscaleBackend
-                .takeIf { it != NeuralscaleSettings.BACKEND_NPU || npuUsable }
-                ?: NeuralscaleSettings.BACKEND_GPU
+                .takeIf { it in nsBackends } ?: nsBackends.first()
+            val nsBlocked = NeuralscaleSettings.gameCanUpscale(config.neuralscaleGameApis) == false
             SettingsListDropdown(
                 colors = settingsTileColors(),
+                enabled = !nsBlocked,
                 title = { Text(text = stringResource(R.string.neuralscale_upscaler)) },
                 subtitle = {
-                    if (!npuUsable) Text(text = stringResource(R.string.neuralscale_npu_unavailable))
+                    if (nsBlocked) {
+                        Text(text = stringResource(R.string.neuralscale_no_game_api))
+                    } else if (config.neuralscaleBackend !in nsBackends) {
+                        Text(text = stringResource(R.string.neuralscale_npu_unavailable))
+                    }
                 },
                 value = nsBackends.indexOf(nsSelected).coerceAtLeast(0),
                 items = nsBackendLabels,
@@ -206,7 +239,7 @@ fun GraphicsTabContent(
                     }
                 },
             )
-            if (nsSelected == NeuralscaleSettings.BACKEND_NPU) {
+            if (NeuralscaleSettings.isNpu(nsSelected)) {
                 val nsSync = listOf(NeuralscaleSettings.SYNC_ASYNC, NeuralscaleSettings.SYNC_SYNC)
                 SettingsListDropdown(
                     colors = settingsTileColors(),
@@ -223,7 +256,7 @@ fun GraphicsTabContent(
                     },
                 )
             }
-            if (config.neuralscaleBackend != NeuralscaleSettings.BACKEND_OFF) {
+            if (nsSelected != NeuralscaleSettings.BACKEND_OFF) {
                 val nsSpoof = listOf(
                     NeuralscaleSettings.SPOOF_OFF,
                     NeuralscaleSettings.SPOOF_DLSS,
@@ -244,34 +277,36 @@ fun GraphicsTabContent(
                         }
                     },
                 )
-                val nsPower = listOf(
-                    NeuralscaleSettings.POWER_TURBO,
-                    NeuralscaleSettings.POWER_BALANCED,
-                    NeuralscaleSettings.POWER_LOW,
-                )
-                SettingsListDropdown(
-                    colors = settingsTileColors(),
-                    title = { Text(text = stringResource(R.string.neuralscale_power)) },
-                    value = nsPower.indexOf(config.neuralscalePower).coerceAtLeast(0),
-                    items = listOf(
-                        stringResource(R.string.neuralscale_power_turbo),
-                        stringResource(R.string.neuralscale_power_balanced),
-                        stringResource(R.string.neuralscale_power_low),
-                    ),
-                    onItemSelected = { idx ->
-                        if (idx >= 0 && idx < nsPower.size) {
-                            state.config.value = config.copy(neuralscalePower = nsPower[idx])
-                        }
-                    },
-                )
-                SettingsSwitch(
-                    colors = settingsTileColorsAlt(),
-                    title = { Text(text = stringResource(R.string.neuralscale_ultraperf)) },
-                    state = config.neuralscaleUltraPerf,
-                    onCheckedChange = {
-                        state.config.value = config.copy(neuralscaleUltraPerf = it)
-                    },
-                )
+                if (NeuralscaleSettings.isNpu(config.neuralscaleBackend)) {
+                    val nsPower = listOf(
+                        NeuralscaleSettings.POWER_TURBO,
+                        NeuralscaleSettings.POWER_BALANCED,
+                        NeuralscaleSettings.POWER_LOW,
+                    )
+                    SettingsListDropdown(
+                        colors = settingsTileColors(),
+                        title = { Text(text = stringResource(R.string.neuralscale_power)) },
+                        value = nsPower.indexOf(config.neuralscalePower).coerceAtLeast(0),
+                        items = listOf(
+                            stringResource(R.string.neuralscale_power_turbo),
+                            stringResource(R.string.neuralscale_power_balanced),
+                            stringResource(R.string.neuralscale_power_low),
+                        ),
+                        onItemSelected = { idx ->
+                            if (idx >= 0 && idx < nsPower.size) {
+                                state.config.value = config.copy(neuralscalePower = nsPower[idx])
+                            }
+                        },
+                    )
+                    SettingsSwitch(
+                        colors = settingsTileColorsAlt(),
+                        title = { Text(text = stringResource(R.string.neuralscale_ultraperf)) },
+                        state = config.neuralscaleUltraPerf,
+                        onCheckedChange = {
+                            state.config.value = config.copy(neuralscaleUltraPerf = it)
+                        },
+                    )
+                }
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Text(text = stringResource(R.string.neuralscale_sharpness))
                     ThemedSlider(
@@ -285,20 +320,6 @@ fun GraphicsTabContent(
                     )
                     Text(text = "${config.neuralscaleSharpness}%")
                 }
-            }
-            // HDR is a launch-time Gamescope flag; hidden on the X11 display server, and
-            // on a panel with no HDR types — the switch would silently do nothing there.
-            val hdrCapable = remember { PluviaApp.getDisplayHdrCapabilities() != null }
-            if (!isX11Display && hdrCapable) {
-                SettingsSwitch(
-                    colors = settingsTileColorsAlt(),
-                    title = { Text(text = stringResource(R.string.gamescope_hdr)) },
-                    subtitle = { Text(text = stringResource(R.string.gamescope_hdr_description)) },
-                    state = config.hdrEnabled,
-                    onCheckedChange = {
-                        state.config.value = config.copy(hdrEnabled = it)
-                    },
-                )
             }
             DxWrapperSection(state)
             // Bionic: Exposed Vulkan Extensions (same UI as Vortek)

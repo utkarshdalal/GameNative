@@ -480,6 +480,7 @@ object ContainerUtils {
                 NeuralscaleSettings.EXTRA_ULTRAPERF,
                 "0",
             ) == "1",
+            neuralscaleGameApis = NeuralscaleSettings.gameApisCsv(container),
             videoMemorySize = videoMemorySize,
             mouseWarpOverride = mouseWarpOverride,
             sharpnessEffect = container.getExtra("sharpnessEffect", "None"),
