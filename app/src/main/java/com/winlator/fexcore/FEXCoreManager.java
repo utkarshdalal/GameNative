@@ -46,6 +46,7 @@ public final class FEXCoreManager {
         {"MonoHacks", "0"},
         {"EnableCodeCachingWIP", "0"},
         {"CodeMapIndirectBranches", "0"},
+        {"CodeMapExtensions", "0"},
     };
 
     static final String APP_CONFIG_CONTENT = appConfigContent();

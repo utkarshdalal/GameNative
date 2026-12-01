@@ -2024,6 +2024,13 @@ object PrefManager {
         get() = getPref(FEX_CODE_MAP_INDIRECT_ACCEPTED, false)
         set(value) { setPref(FEX_CODE_MAP_INDIRECT_ACCEPTED, value) }
 
+    // The extension record kinds the code map server answered an upload with, as a mask (bit kind - 1):
+    // FEX writes those kinds the app also reads (FexCodeMaps). 0 until a server lists any.
+    private val FEX_CODE_MAP_EXTENSIONS = intPreferencesKey("fex_code_map_extensions")
+    var fexCodeMapExtensions: Int
+        get() = getPref(FEX_CODE_MAP_EXTENSIONS, 0)
+        set(value) { setPref(FEX_CODE_MAP_EXTENSIONS, value) }
+
     // FEX code caches: compile the recorded maps into caches on the device and load them (FexCodeCaches).
     // Needs the maps, so it is off whenever the upload is.
     private val FEX_CODE_CACHE_USE_ENABLED = booleanPreferencesKey("fex_code_cache_use_enabled")

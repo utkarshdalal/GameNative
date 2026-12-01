@@ -462,10 +462,16 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         fexConfig.remove("FEX_ENABLECODECACHINGWIP");
         envVars.remove("FEX_CODEMAPINDIRECTBRANCHES");
         fexConfig.remove("FEX_CODEMAPINDIRECTBRANCHES");
+        envVars.remove("FEX_CODEMAPEXTENSIONS");
+        fexConfig.remove("FEX_CODEMAPEXTENSIONS");
         if (FexCodeMaps.captureEnabled(context, contentsManager, container)) {
             (fexContainerConfig ? fexConfig : envVars).put("FEX_ENABLECODECACHINGWIP", "1");
             if (FexCodeMaps.indirectBranchesEnabled()) {
                 (fexContainerConfig ? fexConfig : envVars).put("FEX_CODEMAPINDIRECTBRANCHES", "1");
+            }
+            int extensions = FexCodeMaps.extensionsEnabled();
+            if (extensions != 0) {
+                (fexContainerConfig ? fexConfig : envVars).put("FEX_CODEMAPEXTENSIONS", String.valueOf(extensions));
             }
         }
 

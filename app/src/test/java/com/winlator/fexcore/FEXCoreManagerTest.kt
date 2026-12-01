@@ -40,6 +40,7 @@ class FEXCoreManagerTest {
                 "MonoHacks" to "0",
                 "EnableCodeCachingWIP" to "0",
                 "CodeMapIndirectBranches" to "0",
+                "CodeMapExtensions" to "0",
             ),
             config,
         )

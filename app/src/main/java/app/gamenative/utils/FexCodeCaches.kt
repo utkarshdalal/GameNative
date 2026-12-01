@@ -402,6 +402,8 @@ object FexCodeCaches {
      * Folds every inbox map into the cumulative map of each image it touched, adding the blocks the
      * upload ledger holds for those images (maps uploaded before this existed were deleted after
      * upload). Builtin Wine images and processes FEX runs with their own app config are left out.
+     * Only blocks and library records go into the per-image maps: indirect branch and extension
+     * records are skipped, because the offline compiler reads those maps.
      */
     private fun mergeInbox(container: Container, state: JSONObject) {
         val files = inboxDir(container).listFiles { f -> f.isFile && f.name.endsWith(".bin") }.orEmpty().sortedBy { it.name }
