@@ -1056,6 +1056,12 @@
     <string name="gamescope_guest_gl_zink">Zink</string>
     <string name="gamescope_guest_gl_kopper">Kopper</string>
     <string name="neuralscale_upscaler">In-Game Upscaler</string>
+    <string name="graphics_section_driver">Driver</string>
+    <string name="graphics_section_display">Display</string>
+    <string name="graphics_section_translation">Translation</string>
+    <string name="graphics_section_upscaling">Upscaling</string>
+    <string name="graphics_section_frame_gen">Frame Generation</string>
+    <string name="graphics_section_advanced">Advanced</string>
     <string name="neuralscale_backend_off">Off</string>
     <string name="neuralscale_backend_fsr3">FSR 3.1 (GPU)</string>
     <string name="neuralscale_backend_xess3">XeSS 3.0 (GPU)</string>
