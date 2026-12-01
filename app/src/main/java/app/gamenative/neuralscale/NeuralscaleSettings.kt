@@ -163,6 +163,9 @@ object NeuralscaleSettings {
         File(File(filesDir, DIR), "layer/$LAYER_SONAME").takeIf { it.isFile }
 
     @JvmStatic
+    fun installed(filesDir: File): Boolean = NeuralScalePayload.isReady(filesDir)
+
+    @JvmStatic
     fun fastrpcAvailable(): Boolean = FASTRPC_NODES.any { path ->
         runCatching { java.io.RandomAccessFile(path, "rw").use { true } }.getOrDefault(false)
     }

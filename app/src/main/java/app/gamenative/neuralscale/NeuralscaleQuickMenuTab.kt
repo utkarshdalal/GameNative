@@ -136,7 +136,9 @@ fun NeuralscaleQuickMenuTab(
     val backendLabels = allLabels.filterIndexed { i, _ -> usableFlags[i] }
     val gameBlocked = NeuralscaleSettings.gameCanUpscale(gameApisCsv) == false
     val shownBackend = backend
-        .takeIf { it in backends } ?: backends.first()
+        .takeIf { it in backends }
+        ?: NeuralscaleSettings.BACKEND_GPU_LITE.takeIf { it in backends }
+        ?: backends.first()
     val spoofs = listOf(
         NeuralscaleSettings.SPOOF_OFF,
         NeuralscaleSettings.SPOOF_DLSS,

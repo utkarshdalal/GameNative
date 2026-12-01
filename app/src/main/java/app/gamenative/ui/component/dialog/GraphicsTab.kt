@@ -492,7 +492,9 @@ private fun NeuralscaleRows(state: ContainerConfigState) {
     val nsBackends = nsAll.filterIndexed { i, _ -> nsUsable[i] }
     val nsBackendLabels = nsLabels.filterIndexed { i, _ -> nsUsable[i] }
     val nsSelected = config.neuralscaleBackend
-        .takeIf { it in nsBackends } ?: nsBackends.first()
+        .takeIf { it in nsBackends }
+        ?: NeuralscaleSettings.BACKEND_GPU_LITE.takeIf { it in nsBackends }
+        ?: nsBackends.first()
     val nsBlocked = NeuralscaleSettings.gameCanUpscale(config.neuralscaleGameApis) == false
     SettingsListDropdown(
         colors = settingsTileColors(),

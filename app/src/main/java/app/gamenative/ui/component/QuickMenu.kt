@@ -611,7 +611,9 @@ fun QuickMenu(
     // The effects tab drives the XServer renderer; a gamescope session applies its effects through
     // the gamescope tab instead.
     val hasEffectsTab = !isGamescopeSession && (renderer != null || glRenderer != null)
-    val hasNeuralscaleTab = !isHtml5 && NeuralscaleSettings.enabled(container)
+    val nsContext = LocalContext.current.applicationContext
+    val nsInstalled = remember(nsContext) { NeuralscaleSettings.installed(nsContext.filesDir) }
+    val hasNeuralscaleTab = !isHtml5 && nsInstalled
     var selectedTab by rememberSaveable {
         mutableIntStateOf(
             when {
