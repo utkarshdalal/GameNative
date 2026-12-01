@@ -36,6 +36,14 @@ object FexCodeMaps {
     private const val CODEMAP_DIR = ".wine/drive_c/users/xuser/AppData/Local/fex-emu/codemap/new"
     internal const val ENTRY_BYTES = 12
     internal const val MAX_MAP_BYTES = 8L * 1024 * 1024
+
+    // Kind 1 records (about 1 byte per executed block) may add this much to a map on top of
+    // MAX_MAP_BYTES, so they alone never make a map too large to read.
+    internal const val MAX_EXECUTED_BLOCK_BYTES = 8L * 1024 * 1024
+    internal const val MAX_FILE_BYTES = MAX_MAP_BYTES + MAX_EXECUTED_BLOCK_BYTES
+
+    // A delta over this size after gzip is sent without its kind 1 records.
+    private const val MAX_UPLOAD_BYTES = 8L * 1024 * 1024
     private const val MAX_FILES_PER_SESSION = 10
 
     // Reserved file id that introduces a record instead of a block, and the record kinds.
@@ -51,13 +59,21 @@ object FexCodeMaps {
     // padding. A reader skips exactly that many bytes, so it skips a kind, version or length it does not know.
     internal const val EXTENSION = -36
     internal const val EXTENSION_HEADER_BYTES = 8
+    internal const val EXTENSION_EXECUTED_BLOCKS = FexExecutedBlocks.KIND
     internal const val EXTENSION_ENTRY_FLAGS = 2
     internal const val EXTENSION_CODE_WRITE = 3
     internal const val EXTENSION_VERSION = 1
     private const val EXTENSION_PAYLOAD_BYTES = 16
 
     // Kinds the app reads, deduplicates and uploads, as FEX's CodeMapExtensions mask (bit kind - 1).
-    internal const val KNOWN_EXTENSIONS = (1 shl (EXTENSION_ENTRY_FLAGS - 1)) or (1 shl (EXTENSION_CODE_WRITE - 1))
+    internal const val EXECUTED_BLOCKS_BIT = 1 shl (EXTENSION_EXECUTED_BLOCKS - 1)
+    internal const val KNOWN_EXTENSIONS =
+        EXECUTED_BLOCKS_BIT or (1 shl (EXTENSION_ENTRY_FLAGS - 1)) or (1 shl (EXTENSION_CODE_WRITE - 1))
+
+    // The most executed blocks the sent ledger of one container holds: about 2.2 MB on disk and
+    // 4 MB (2 bytes per block) plus about 100 bytes per page in memory while an upload runs. Blocks
+    // past it are not sent.
+    internal const val MAX_SENT_EXECUTED_BLOCKS = 2 * 1024 * 1024
 
     private const val SESSIONS_DIR = ".gamenative/fex-codemap-sessions"
 
@@ -111,6 +127,13 @@ object FexCodeMaps {
     @JvmStatic
     fun extensionsEnabled(): Int = PrefManager.fexCodeMapExtensions and KNOWN_EXTENSIONS
 
+    /**
+     * Whether FEX records the blocks that ran (kind 1). This bit changes the code FEX generates, so the
+     * code caches are built with it too (see FexCodeCaches).
+     */
+    @JvmStatic
+    fun executedBlocksEnabled(): Boolean = (extensionsEnabled() and EXECUTED_BLOCKS_BIT) != 0
+
     internal fun extensionBit(kind: Int): Int = if (kind in 1..31) 1 shl (kind - 1) else 0
 
     data class MapInfo(
@@ -125,8 +148,11 @@ object FexCodeMaps {
         val codeWrites: Int = 0,
         // Extension records of a kind or version the app does not read; they are never uploaded.
         val otherExtensions: Int = 0,
+        // Kind 1 records (blocks that ran) and the blocks in them, counted once per record.
+        val executedBlockRecords: Int = 0,
+        val executedBlocks: Int = 0,
     ) {
-        val extensions: Int get() = entryFlags + codeWrites
+        val extensions: Int get() = entryFlags + codeWrites + executedBlockRecords
     }
 
     /**
@@ -137,10 +163,11 @@ object FexCodeMaps {
      * offset 0xffffffdd = indirect branch: {file id, offset} of the jump or call, then of its target,
      * offset 0xffffffdc = extension record (see [EXTENSION]). An extension record cut off at the end of
      * the file ends the map: FEX writes the file in blocks, so the last record can be incomplete.
-     * The file name is "<exe>-<fileid>.<time>.bin" (CodeMap::GetBaseFilename).
+     * The [MAX_MAP_BYTES] limit applies to the map without its kind 1 records, which can add up to
+     * [MAX_EXECUTED_BLOCK_BYTES]. The file name is "<exe>-<fileid>.<time>.bin" (CodeMap::GetBaseFilename).
      */
     fun readInfo(file: File): MapInfo? {
-        if (file.length() < 2L * ENTRY_BYTES || file.length() > MAX_MAP_BYTES) return null
+        if (file.length() < 2L * ENTRY_BYTES || file.length() > MAX_FILE_BYTES) return null
         val buf = ByteBuffer.wrap(file.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
         var blocks = 0
         var libraries = 0
@@ -148,6 +175,9 @@ object FexCodeMaps {
         var entryFlags = 0
         var codeWrites = 0
         var otherExtensions = 0
+        var executedBlockRecords = 0
+        var executedBlocks = 0
+        var executedBlockBytes = 0L
         var mainFileId: Long? = null
         var bitness = 0
         var cutOff = false
@@ -181,13 +211,19 @@ object FexCodeMaps {
                     indirectBranches++
                 }
                 EXTENSION -> {
+                    val start = buf.position() - ENTRY_BYTES
                     val ext = readExtension(buf)
                     if (ext == null) {
                         cutOff = true
                         break
                     }
+                    if (ext.kind == EXTENSION_EXECUTED_BLOCKS) executedBlockBytes += buf.position() - start
                     when {
                         !ext.known -> otherExtensions++
+                        ext.kind == EXTENSION_EXECUTED_BLOCKS -> {
+                            executedBlockRecords++
+                            executedBlocks += ext.executed!!.blocks
+                        }
                         ext.kind == EXTENSION_ENTRY_FLAGS -> entryFlags++
                         else -> codeWrites++
                     }
@@ -196,10 +232,14 @@ object FexCodeMaps {
             }
         }
         if ((buf.hasRemaining() && !cutOff) || mainFileId == null) return null
-        if (blocks == 0 && indirectBranches == 0 && entryFlags == 0 && codeWrites == 0) return null
+        if (file.length() - executedBlockBytes > MAX_MAP_BYTES || executedBlockBytes > MAX_EXECUTED_BLOCK_BYTES) return null
+        if (blocks == 0 && indirectBranches == 0 && entryFlags == 0 && codeWrites == 0 && executedBlockRecords == 0) return null
         val base = file.name.removeSuffix(".bin").substringBeforeLast('.')
         val exe = base.substringBeforeLast('-').ifEmpty { base }
-        return MapInfo(exe, "%016x".format(mainFileId), bitness, blocks, libraries, indirectBranches, entryFlags, codeWrites, otherExtensions)
+        return MapInfo(
+            exe, "%016x".format(mainFileId), bitness, blocks, libraries, indirectBranches, entryFlags, codeWrites, otherExtensions,
+            executedBlockRecords, executedBlocks,
+        )
     }
 
     /**
@@ -229,6 +269,7 @@ object FexCodeMaps {
         val sent = readSentBlocks(container)
         val sentPairs = readSentPairs(container)
         val sentExtensions = readSentExtensions(container)
+        val sentExecuted = readSentExecutedBlocks(container)
         val meta = sessionMeta(context, container, containerId, sessionLengthSec)
         val sessions = sessionsDir(container)
         // Cleared for the rest of the batch on a refusal; the saved preference is written asynchronously.
@@ -250,8 +291,8 @@ object FexCodeMaps {
                 // Only blocks this device has never sent go up; FEX re-records cached code as nothing, so
                 // with a cache in place a session's map is already just the misses.
                 delta = File.createTempFile("codemap-", ".delta", context.cacheDir)
-                val newBlocks = writeDelta(file, delta, sent, sentPairs, pairsAllowed, extensionsAllowed, sentExtensions)
-                val deltaInfo = readInfo(delta)
+                var newBlocks = writeDelta(file, delta, sent, sentPairs, pairsAllowed, extensionsAllowed, sentExtensions, sentExecuted)
+                var deltaInfo = readInfo(delta)
                 if (newBlocks == 0 && (deltaInfo?.indirectBranches ?: 0) == 0 && (deltaInfo?.extensions ?: 0) == 0) {
                     Timber.tag(TAG).i(
                         "Code map ${file.name}: ${info.entries} entries, ${info.indirectBranches} indirect branches, " +
@@ -266,7 +307,18 @@ object FexCodeMaps {
                     continue
                 }
                 gz = File.createTempFile("codemap-", ".gz", context.cacheDir)
-                val sha256 = gzipAndHash(delta, gz)
+                var sha256 = gzipAndHash(delta, gz)
+                if (gz.length() > MAX_UPLOAD_BYTES && deltaInfo.executedBlockRecords > 0) {
+                    // Too large with the blocks that ran: send the rest of the map without them.
+                    Timber.tag(TAG).w("Code map ${file.name}: ${gz.length()} B with ${deltaInfo.executedBlocks} executed blocks; sending it without them")
+                    newBlocks = writeDelta(file, delta, sent, sentPairs, pairsAllowed, extensionsAllowed and EXECUTED_BLOCKS_BIT.inv(), sentExtensions)
+                    deltaInfo = readInfo(delta)
+                    if (deltaInfo == null) {
+                        file.delete()
+                        continue
+                    }
+                    sha256 = gzipAndHash(delta, gz)
+                }
                 val fileMeta = JSONObject(meta.toString()).apply {
                     put("mainExe", deltaInfo.mainExe)
                     put("mainFileId", deltaInfo.mainFileId)
@@ -283,12 +335,14 @@ object FexCodeMaps {
                         Timber.tag(TAG).i(
                             "Uploaded code map ${file.name}: $newBlocks new of ${info.entries} entries, " +
                                 "${deltaInfo.indirectBranches} new of ${info.indirectBranches} indirect branches, " +
-                                "${deltaInfo.extensions} new of ${info.extensions} extension records -> ${result.data.key}",
+                                "${deltaInfo.extensions} new of ${info.extensions} extension records, " +
+                                "${deltaInfo.executedBlocks} new of ${info.executedBlocks} executed blocks -> ${result.data.key}",
                         )
                         file.delete()
                         appendSentBlocks(container, delta, sent)
                         appendSentPairs(container, delta, sentPairs)
                         appendSentExtensions(container, delta, sentExtensions)
+                        appendSentExecutedBlocks(container, delta, sentExecuted)
                         if (result.data.indirectBranches != null && !PrefManager.fexCodeMapIndirectAccepted) {
                             PrefManager.fexCodeMapIndirectAccepted = true
                         }
@@ -470,7 +524,7 @@ object FexCodeMaps {
         val out = ByteArrayOutputStream()
         forEachRecord(map) { fileId, blockOffset, raw ->
             if (fileId != RESERVED_FILE_ID || blockOffset != EXTENSION) return@forEachRecord
-            val ext = parseExtension(raw)?.takeIf { it.known } ?: return@forEachRecord
+            val ext = parseExtension(raw)?.takeIf { it.known && it.kind != EXTENSION_EXECUTED_BLOCKS } ?: return@forEachRecord
             out.write(
                 ByteBuffer.allocate(SENT_EXTENSION_BYTES).order(ByteOrder.LITTLE_ENDIAN)
                     .putLong(ext.fileId).putInt(ext.offset).putInt(ext.kind).putInt(ext.bits).array(),
@@ -488,6 +542,55 @@ object FexCodeMaps {
         }.onFailure { Timber.tag(TAG).w(it, "Could not update the sent extension file") }
     }
 
+    /**
+     * Every executed block (kind 1) this container has uploaded, as kind 1 records like the ones in
+     * the deltas: about 1 byte per block, at most [MAX_SENT_EXECUTED_BLOCKS] blocks.
+     */
+    internal fun sentExecutedBlocksFile(container: Container) = File(container.rootDir, ".gamenative/fex-codemap-sent-exec.bin")
+
+    private fun readSentExecutedBlocks(container: Container): FexExecutedBlocks.BlockSet {
+        val file = sentExecutedBlocksFile(container)
+        if (!file.isFile) return FexExecutedBlocks.BlockSet()
+        val bytes = runCatching { file.readBytes() }
+            .onFailure { Timber.tag(TAG).w(it, "Could not read the sent executed block file") }
+            .getOrNull() ?: return FexExecutedBlocks.BlockSet()
+        val sent = executedBlocksOf(bytes)
+        // Records of several uploads repeat page headers; rewrite the file as one run per file when that saves a quarter.
+        if (bytes.size > 64 * 1024) {
+            runCatching {
+                val compact = sent.encode()
+                if (compact.size < bytes.size * 3 / 4) {
+                    file.writeBytes(compact)
+                    Timber.tag(TAG).i("Compacted the sent executed block file: ${bytes.size} -> ${compact.size} B")
+                }
+            }.onFailure { Timber.tag(TAG).w(it, "Could not compact the sent executed block file") }
+        }
+        return sent
+    }
+
+    /** The blocks of every kind 1 record in [map], OR-ed. Records that do not decode are skipped. */
+    internal fun executedBlocksOf(map: ByteArray): FexExecutedBlocks.BlockSet {
+        val set = FexExecutedBlocks.BlockSet()
+        forEachRecord(map) { fileId, blockOffset, raw ->
+            if (fileId != RESERVED_FILE_ID || blockOffset != EXTENSION) return@forEachRecord
+            parseExtension(raw)?.executed?.let { set.add(it) }
+        }
+        return set
+    }
+
+    private fun appendSentExecutedBlocks(container: Container, delta: File, sent: FexExecutedBlocks.BlockSet) {
+        runCatching {
+            val records = ByteArrayOutputStream()
+            forEachRecord(delta.readBytes()) { fileId, blockOffset, raw ->
+                if (fileId != RESERVED_FILE_ID || blockOffset != EXTENSION) return@forEachRecord
+                val executed = parseExtension(raw)?.executed ?: return@forEachRecord
+                sent.add(executed)
+                records.write(raw)
+            }
+            if (records.size() > 0) sentExecutedBlocksFile(container).apply { parentFile?.mkdirs() }.appendBytes(records.toByteArray())
+        }.onFailure { Timber.tag(TAG).w(it, "Could not update the sent executed block file") }
+    }
+
     private fun extensionKey(kind: Int, fileId: Long, offset: Int): Long = blockKey(fileId, offset) * 7 + kind
 
     /**
@@ -495,9 +598,18 @@ object FexCodeMaps {
      * at [EXTENSION_VERSION] with a 16-byte payload); only then are [fileId], [offset] and [bits] read
      * from the payload. Kind 2 (entry flags): {file id u64, offset u32, flags u32}. Kind 3 (code write):
      * {file id u64, page offset u32, reasons u8, three 0 bytes}. Flags and reasons are bit sets; FEX
-     * writes one bit per record, so the records of one entry or page can be OR-ed.
+     * writes one bit per record, so the records of one entry or page can be OR-ed. Kind 1 (blocks
+     * that ran, see [FexExecutedBlocks]) is known only when its payload decodes; [executed] then holds it.
      */
-    internal class Extension(val kind: Int, val version: Int, val known: Boolean, val fileId: Long, val offset: Int, val bits: Int)
+    internal class Extension(
+        val kind: Int,
+        val version: Int,
+        val known: Boolean,
+        val fileId: Long,
+        val offset: Int,
+        val bits: Int,
+        val executed: FexExecutedBlocks.Record? = null,
+    )
 
     /**
      * Reads the extension record that starts after the 12-byte entry at [buf]'s position and moves
@@ -513,6 +625,18 @@ object FexCodeMaps {
         if (payloadBytes > buf.remaining()) return null
         val payload = buf.position()
         buf.position(payload + payloadBytes.toInt())
+        if (kind == EXTENSION_EXECUTED_BLOCKS) {
+            val executed = if (version == FexExecutedBlocks.VERSION) {
+                FexExecutedBlocks.decode(buf.array(), buf.arrayOffset() + payload, payloadBytes.toInt())
+            } else {
+                null
+            }
+            return if (executed == null) {
+                Extension(kind, version, false, 0L, 0, 0)
+            } else {
+                Extension(kind, version, true, executed.fileId, 0, 0, executed)
+            }
+        }
         val known = (kind == EXTENSION_ENTRY_FLAGS || kind == EXTENSION_CODE_WRITE) &&
             version == EXTENSION_VERSION && payloadBytes == EXTENSION_PAYLOAD_BYTES.toLong()
         if (!known) return Extension(kind, version, false, 0L, 0, 0)
@@ -551,8 +675,11 @@ object FexCodeMaps {
      * reads; other kinds and versions are removed. The kept ones are merged, one record per kind, file
      * id and offset: kind 2 flags and kind 3 reasons are OR-ed. A merged record is written at the end
      * when it is not in [sentExtensions] or has bits that were not sent.
+     *
+     * Kind 1 records (blocks that ran) are OR-ed per file and page; only blocks not in [sentExecuted]
+     * are written, encoded again at the end, while [sentExecuted] stays under [maxSentExecuted].
      */
-    fun writeDelta(
+    internal fun writeDelta(
         source: File,
         target: File,
         sent: Set<Long>,
@@ -560,16 +687,21 @@ object FexCodeMaps {
         keepPairs: Boolean = false,
         keepExtensions: Int = 0,
         sentExtensions: Map<Long, Int> = emptyMap(),
+        sentExecuted: FexExecutedBlocks.BlockSet = FexExecutedBlocks.BlockSet(),
+        maxSentExecuted: Int = MAX_SENT_EXECUTED_BLOCKS,
     ): Int {
         val bytes = source.readBytes()
         val out = ByteArrayOutputStream(bytes.size)
         var blocks = 0
         val extensions = LinkedHashMap<Long, PendingExtension>()
+        val executed = FexExecutedBlocks.BlockSet()
         val keepKinds = keepExtensions and KNOWN_EXTENSIONS
         forEachRecord(bytes) { fileId, blockOffset, raw ->
             if (fileId == RESERVED_FILE_ID && blockOffset == EXTENSION) {
                 val ext = parseExtension(raw)
-                if (ext != null && ext.known && (extensionBit(ext.kind) and keepKinds) != 0) {
+                if (ext?.executed != null) {
+                    if ((keepKinds and EXECUTED_BLOCKS_BIT) != 0) executed.add(ext.executed)
+                } else if (ext != null && ext.known && (extensionBit(ext.kind) and keepKinds) != 0) {
                     val pending = extensions.getOrPut(extensionKey(ext.kind, ext.fileId, ext.offset)) {
                         PendingExtension(ext.kind, ext.fileId, ext.offset, 0)
                     }
@@ -592,6 +724,7 @@ object FexCodeMaps {
             if (sentBits != null && (ext.bits and sentBits.inv()) == 0) continue
             out.write(extensionRecord(ext.kind, ext.fileId, ext.offset, ext.bits))
         }
+        if (executed.size > 0) out.write(sentExecuted.missingFrom(executed, maxSentExecuted - sentExecuted.size).encode())
         target.writeBytes(out.toByteArray())
         return blocks
     }

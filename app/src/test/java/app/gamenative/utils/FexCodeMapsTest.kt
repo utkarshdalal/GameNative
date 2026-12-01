@@ -334,8 +334,6 @@ class FexCodeMapsTest {
         FexCodeMaps.writeDelta(map, both, emptySet(), emptySet(), false, bothKinds)
         assertEquals(setOf(2, 3), extensionsIn(both).map { it.kind }.toSet())
 
-        // Kind 1 is not read by the app: a server that lists it does not make the app keep it.
-        assertEquals(0, FexCodeMaps.KNOWN_EXTENSIONS and FexCodeMaps.extensionBit(1))
     }
 
     @Test
@@ -460,6 +458,256 @@ class FexCodeMapsTest {
         FexCodeMaps.writeDelta(map, delta, emptySet(), emptySet(), false, bothKinds)
         val merged = hex(kind3Hex).also { it[32] = 9.toByte() }
         assertTrue((hex(mapHeadHex) + merged).contentEquals(delta.readBytes()))
+    }
+
+    // Kind 1 (blocks that ran) shared test vector: file id 0x1122334455667788, blocks 0x1000, 0x1005,
+    // 0x1040, 0x1ffe and 0x3010; payload 25 bytes and 3 bytes of padding.
+    private val kind1Hex = "ffffffffffffffffdcffffff010100001c000000887766554433221102000000010309002040c75f6f01000303000000"
+
+    // A second record for the same file: 0x1005 (already in kind1Hex), 0x1100 and 0x2000.
+    private val kind1LaterHex = "ffffffffffffffffdcffffff010100001c0000008877665544332211020000000101068ad30100000000000000000000"
+
+    // Both records OR-ed: 0x1000, 0x1005, 0x1040, 0x1100, 0x1ffe, 0x2000, 0x3010.
+    private val kind1MergedHex = "ffffffffffffffffdcffffff0101000028000000887766554433221103000000010409002040875f7ffd000000000000000303000000000000000000"
+
+    // Only the blocks of kind1LaterHex that kind1Hex does not have: 0x1100 and 0x2000.
+    private val kind1NewHex = "ffffffffffffffffdcffffff010100001c00000088776655443322110200000001000703000000000000000000000000"
+
+    private val vectorFileId = 0x1122334455667788L
+
+    // More shared vectors for the same file id: 0x0000, 0x1005 and 0x1100 (page 0 with K 0, page 1 with K 6),
+    // then three records that do not decode: K 13, a page count of 3 (the third entry runs past the payload)
+    // and version 2.
+    private val kind1SharedSecondHex = "ffffffffffffffffdcffffff010100001c000000887766554433221102000000000000000001068ad301000000000000"
+    private val kind1K13Hex = "ffffffffffffffffdcffffff010100001c00000088776655443322110200000001030d002040c75f6f01000303000000"
+    private val kind1Pages3Hex = "ffffffffffffffffdcffffff010100001c000000887766554433221103000000010309002040c75f6f01000303000000"
+    private val kind1V2Hex = "ffffffffffffffffdcffffff010200001c000000887766554433221102000000010309002040c75f6f01000303000000"
+
+    private fun executedIn(map: File): List<Int> =
+        FexCodeMaps.executedBlocksOf(map.readBytes()).offsetsOf(vectorFileId)
+
+    private fun blockSet(vararg offsets: Int) = FexExecutedBlocks.BlockSet().apply {
+        for (offset in offsets) add(vectorFileId, offset ushr 12, shortArrayOf((offset and 0xfff).toShort()))
+    }
+
+    @Test
+    fun `decodes the executed block test vector`() {
+        val bytes = hex(kind1Hex)
+        assertEquals(48, bytes.size)
+        val record = FexExecutedBlocks.decode(bytes, 20, 0x1c)!!
+        assertEquals(vectorFileId, record.fileId)
+        assertEquals(listOf(1, 3), record.pages.map { it.page })
+        assertEquals(5, record.blocks)
+
+        val map = tmp.newFile("game.exe-1122334455667788.30.bin").apply { writeBytes(hex(mapHeadHex + kind1Hex)) }
+        val info = FexCodeMaps.readInfo(map)!!
+        assertEquals(2, info.entries)
+        assertEquals(1, info.executedBlockRecords)
+        assertEquals(5, info.executedBlocks)
+        assertEquals(0, info.otherExtensions)
+        assertEquals(1, info.extensions)
+        assertEquals(listOf(0x1000, 0x1005, 0x1040, 0x1ffe, 0x3010), executedIn(map))
+        assertEquals(1, extensionsIn(map).single().kind)
+    }
+
+    @Test
+    fun `the encoder writes the test vectors byte for byte`() {
+        assertEquals(kind1Hex, hexOf(blockSet(0x1000, 0x1005, 0x1040, 0x1ffe, 0x3010).encode()))
+        assertEquals(kind1LaterHex, hexOf(blockSet(0x1005, 0x1100, 0x2000).encode()))
+        // The Rice parameter with the fewest bits, the smallest one on a tie (9 and 10 both take 47 bits).
+        assertEquals(9, FexExecutedBlocks.bestK(shortArrayOf(0x000, 0x005, 0x040, 0xffe)))
+        assertEquals(3, FexExecutedBlocks.bestK(shortArrayOf(0x010)))
+    }
+
+    @Test
+    fun `reads the other shared vectors`() {
+        val map = tmp.newFile("game.exe-1122334455667788.38.bin").apply {
+            writeBytes(hex(mapHeadHex + kind1Hex + kind1SharedSecondHex + kind1K13Hex + kind1Pages3Hex + kind1V2Hex))
+        }
+        val info = FexCodeMaps.readInfo(map)!!
+        assertEquals(2, info.executedBlockRecords)
+        assertEquals(8, info.executedBlocks)
+        assertEquals(3, info.otherExtensions)
+        assertEquals(listOf(0x0000, 0x1000, 0x1005, 0x1040, 0x1100, 0x1ffe, 0x3010), executedIn(map))
+        // Same Rice parameter rule, so the same bytes.
+        assertEquals(kind1SharedSecondHex, hexOf(blockSet(0x0000, 0x1005, 0x1100).encode()))
+    }
+
+    @Test
+    fun `payload limits`() {
+        // File id 0, one page, the entry bytes, then 4 zero bytes.
+        fun decodes(vararg entry: Int): Boolean {
+            val payload = ByteBuffer.allocate(12 + entry.size + 4).order(ByteOrder.LITTLE_ENDIAN).putLong(0L).putInt(1)
+                .put(ByteArray(entry.size) { entry[it].toByte() }).array()
+            return FexExecutedBlocks.decode(payload, 0, payload.size) != null
+        }
+        assertTrue(decodes(0, 0, 0)) // offset 0
+        assertFalse(decodes(0, 0x80, 0x20, 0)) // 4097 blocks
+        assertTrue(decodes(0, 0xff, 0x1f, 0, *IntArray(512))) // 4096 blocks
+        assertFalse(decodes(0, 0, 12, 0x01, 0x00)) // offset 4096
+        assertTrue(decodes(0, 0, 12, 0xfe, 0x1f)) // offset 4095
+        assertFalse(decodes(0x80, 0x80, 0x40, 0, 0)) // page 0x100000
+        assertTrue(decodes(0xfe, 0xff, 0x3f, 0, 0)) // page 0xfffff
+        assertFalse(decodes(0x80, 0x80, 0x80, 0x80, 0x80, 0x00, 0, 0)) // a 6-byte LEB128
+        assertFalse(decodes(0x80, 0x80, 0x80, 0x80, 0x10, 0, 0)) // a LEB128 over 32 bits
+    }
+
+    private fun hexOf(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
+
+    @Test
+    fun `encoded records decode to the same blocks`() {
+        val random = java.util.Random(7)
+        for (round in 0 until 20) {
+            val truth = java.util.TreeSet<Int>()
+            val span = if (round % 2 == 0) 1 shl 16 else 1 shl 26
+            repeat(random.nextInt(30_000) + 1) { truth.add(random.nextInt(span)) }
+            truth.add(0)
+            if (round == 0) for (offset in 0x7000 until 0x8000) truth.add(offset) // one page with every offset
+            val set = FexExecutedBlocks.BlockSet()
+            for ((page, offsets) in truth.groupBy { it ushr 12 }) {
+                set.add(vectorFileId, page, offsets.map { (it and 0xfff).toShort() }.toShortArray())
+            }
+            assertEquals(truth.size, set.size)
+            val bytes = set.encode()
+            val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            var pos = 0
+            while (pos < bytes.size) {
+                assertEquals(-36, buf.getInt(pos + 8))
+                assertEquals(1, bytes[pos + 12].toInt())
+                val payloadBytes = buf.getInt(pos + 16)
+                assertEquals(0, (20 + payloadBytes) % 12)
+                assertTrue(payloadBytes <= FexExecutedBlocks.MAX_PAYLOAD_BYTES + 11)
+                pos += 20 + payloadBytes
+            }
+            assertEquals(bytes.size, pos)
+            assertEquals(truth.toList(), FexCodeMaps.executedBlocksOf(bytes).offsetsOf(vectorFileId))
+        }
+    }
+
+    @Test
+    fun `records of one file are OR-ed in the delta`() {
+        val map = tmp.newFile("game.exe-1122334455667788.31.bin").apply { writeBytes(hex(mapHeadHex + kind1Hex + kind1LaterHex)) }
+        assertEquals(2, FexCodeMaps.readInfo(map)!!.executedBlockRecords)
+        assertEquals(8, FexCodeMaps.readInfo(map)!!.executedBlocks)
+        val delta = tmp.newFile("kind1-or.delta")
+        assertEquals(2, FexCodeMaps.writeDelta(map, delta, emptySet(), emptySet(), false, bothKinds))
+        assertTrue(hex(mapHeadHex + kind1MergedHex).contentEquals(delta.readBytes()))
+        assertEquals(7, FexCodeMaps.readInfo(delta)!!.executedBlocks)
+    }
+
+    @Test
+    fun `only executed blocks not sent before are uploaded`() {
+        val first = tmp.newFile("game.exe-1122334455667788.32.bin").apply { writeBytes(hex(mapHeadHex + kind1Hex)) }
+        val firstDelta = tmp.newFile("kind1-first.delta")
+        FexCodeMaps.writeDelta(first, firstDelta, emptySet(), emptySet(), false, bothKinds)
+        // What a successful upload adds to the ledger.
+        val sentBlocks = FexCodeMaps.blockKeysOf(firstDelta)
+        val sent = FexCodeMaps.executedBlocksOf(firstDelta.readBytes())
+        assertEquals(5, sent.size)
+
+        // The same blocks again: nothing new, so the delta is not worth sending.
+        val again = tmp.newFile("kind1-again.delta")
+        assertEquals(0, FexCodeMaps.writeDelta(first, again, sentBlocks, emptySet(), false, bothKinds, emptyMap(), sent))
+        assertNull(FexCodeMaps.readInfo(again))
+
+        // A later session: only 0x1100 and 0x2000 go up, as one record.
+        val next = tmp.newFile("game.exe-1122334455667788.33.bin").apply { writeBytes(hex(mapHeadHex + kind1LaterHex)) }
+        val nextDelta = tmp.newFile("kind1-next.delta")
+        assertEquals(0, FexCodeMaps.writeDelta(next, nextDelta, sentBlocks, emptySet(), false, bothKinds, emptyMap(), sent))
+        val head = hex(mapHeadHex).copyOf(60) // the main executable and library records; the two blocks were sent
+        assertTrue((head + hex(kind1NewHex)).contentEquals(nextDelta.readBytes()))
+        assertEquals(2, FexCodeMaps.readInfo(nextDelta)!!.executedBlocks)
+
+        // The ledger takes the new blocks; then the same map has nothing new.
+        sent.add(FexCodeMaps.executedBlocksOf(nextDelta.readBytes()).let { FexExecutedBlocks.Record(vectorFileId, it.pagesOf(vectorFileId)) })
+        assertEquals(7, sent.size)
+        val last = tmp.newFile("kind1-last.delta")
+        FexCodeMaps.writeDelta(next, last, sentBlocks, emptySet(), false, bothKinds, emptyMap(), sent)
+        assertNull(FexCodeMaps.readInfo(last))
+    }
+
+    @Test
+    fun `the sent ledger does not grow past its limit`() {
+        val map = tmp.newFile("game.exe-1122334455667788.34.bin").apply { writeBytes(hex(mapHeadHex + kind1Hex)) }
+        val sent = blockSet(0x9000)
+        val delta = tmp.newFile("kind1-cap.delta")
+        FexCodeMaps.writeDelta(map, delta, emptySet(), emptySet(), false, bothKinds, emptyMap(), sent, maxSentExecuted = 3)
+        assertEquals(listOf(0x1000, 0x1005), executedIn(delta))
+
+        val full = tmp.newFile("kind1-full.delta")
+        FexCodeMaps.writeDelta(map, full, emptySet(), emptySet(), false, bothKinds, emptyMap(), sent, maxSentExecuted = 1)
+        assertEquals(0, FexCodeMaps.readInfo(full)!!.executedBlockRecords)
+        assertEquals(2, FexCodeMaps.readInfo(full)!!.entries)
+    }
+
+    @Test
+    fun `a malformed executed block record is skipped and the map is kept`() {
+        fun payload(vararg body: Int) =
+            ByteBuffer.allocate(12 + body.size).order(ByteOrder.LITTLE_ENDIAN).putLong(vectorFileId).putInt(1)
+                .put(ByteArray(body.size) { body[it].toByte() }).array()
+        val bad = listOf(
+            hex(kind1Hex).also { it[34] = 13 }, // K over 12
+            hex(kind1Hex).also { it[28] = 3 }, // a third page runs past the payload
+            extension(1, 1, payload(0, 0, 12, 0x01, 0x00)), // offset 4096
+            extension(1, 1, payload(0, 0x80, 0x20, 0, 0)), // 4097 blocks in a page
+            extension(1, 1, ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN).putLong(vectorFileId).putInt(0).array()), // no pages
+            // Shorter than the payload header: a payload length of 8, not padded.
+            ByteBuffer.allocate(28).order(ByteOrder.LITTLE_ENDIAN).putLong(-1L).putInt(-36).put(1.toByte()).put(1.toByte()).putShort(0).putInt(8).array(),
+            extension(1, 2, hex(kind1Hex).copyOfRange(20, 48)), // a newer version
+        )
+        for ((i, record) in bad.withIndex()) {
+            val map = tmp.newFile("game.exe-1122334455667788.bad$i.bin").apply { writeBytes(hex(mapHeadHex) + record + hex(kind2Hex)) }
+            val info = FexCodeMaps.readInfo(map)!!
+            assertEquals("record $i", 2, info.entries)
+            assertEquals("record $i", 0, info.executedBlockRecords)
+            assertEquals("record $i", 1, info.otherExtensions)
+            assertEquals("record $i", 1, info.entryFlags) // the record after it is still read
+            val delta = tmp.newFile("bad$i.delta")
+            FexCodeMaps.writeDelta(map, delta, emptySet(), emptySet(), false, bothKinds)
+            assertTrue("record $i", hex(mapHeadHex + kind2Hex).contentEquals(delta.readBytes()))
+        }
+    }
+
+    @Test
+    fun `executed blocks are kept only when kind 1 is accepted`() {
+        assertEquals(7, FexCodeMaps.KNOWN_EXTENSIONS)
+        assertEquals(1, FexCodeMaps.EXECUTED_BLOCKS_BIT)
+        assertEquals(FexCodeMaps.EXECUTED_BLOCKS_BIT, FexCodeMaps.extensionBit(1))
+        val map = tmp.newFile("game.exe-1122334455667788.35.bin").apply { writeBytes(hex(mapHeadHex + kind1Hex + kind2Hex)) }
+
+        val without = tmp.newFile("kind1-off.delta")
+        FexCodeMaps.writeDelta(map, without, emptySet(), emptySet(), false, 6)
+        assertTrue(hex(mapHeadHex + kind2Hex).contentEquals(without.readBytes()))
+
+        val only = tmp.newFile("kind1-only.delta")
+        FexCodeMaps.writeDelta(map, only, emptySet(), emptySet(), false, 1)
+        assertTrue(hex(mapHeadHex + kind1Hex).contentEquals(only.readBytes()))
+
+        // The ledger of kinds 2 and 3 does not take kind 1 records.
+        assertEquals(20, FexCodeMaps.sentExtensionRecordsOf(hex(mapHeadHex + kind1Hex + kind2Hex)).size)
+    }
+
+    @Test
+    fun `executed block records do not count toward the map size limit`() {
+        val head = hex(mapHeadHex)
+        val records = hex(kind1Hex)
+        val blocks = ((FexCodeMaps.MAX_MAP_BYTES - head.size) / 12).toInt() // the largest map that is read today
+        fun write(name: String, blockCount: Int, executedRecords: Int) = tmp.newFile(name).apply {
+            outputStream().buffered().use { out ->
+                out.write(head)
+                val block = ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN).putLong(vectorFileId).putInt(0x1000).array()
+                repeat(blockCount) { out.write(block) }
+                repeat(executedRecords) { out.write(records) }
+            }
+        }
+        val near = write("near.exe-1122334455667788.36.bin", blocks, 1000)
+        assertTrue(near.length() > FexCodeMaps.MAX_MAP_BYTES)
+        val info = FexCodeMaps.readInfo(near)!!
+        assertEquals(1000, info.executedBlockRecords)
+        assertEquals(blocks + 2, info.entries)
+
+        // Over the limit without its kind 1 records: unreadable, as before.
+        assertNull(FexCodeMaps.readInfo(write("over.exe-1122334455667788.37.bin", blocks + 1, 1)))
     }
 
     private fun mapStartedAt(ms: Long) = tmp.newFile("game.exe-0000000000000007.${ms * 10_000 + 116444736000000000L}.bin")

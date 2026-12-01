@@ -249,7 +249,7 @@ object FexCodePages {
         val blocks = HashMap<Long, FexCodeCaches.Offsets>()
         val maps = dir.listFiles { f -> f.isFile && f.name.endsWith(".bin") }.orEmpty()
         for (map in maps) {
-            if (map.length() > FexCodeMaps.MAX_MAP_BYTES) continue
+            if (map.length() > FexCodeMaps.MAX_FILE_BYTES) continue
             val bytes = runCatching { map.readBytes() }.getOrNull() ?: continue
             FexCodeMaps.forEachRecord(bytes) { fileId, blockOffset, raw ->
                 when {
