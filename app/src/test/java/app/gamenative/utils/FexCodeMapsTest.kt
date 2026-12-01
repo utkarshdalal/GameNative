@@ -199,11 +199,12 @@ class FexCodeMapsTest {
         assertEquals(0, FexCodeMaps.readInfo(full)!!.indirectBranches)
     }
 
-    // Extension records: {all ones, 0xffffffdc}, u16 kind, u16 version, u32 payload length, payload padded to 4.
+    // Extension records as FEX writes them: {all ones, 0xffffffdc}, u8 kind, u8 version, u16 0, u32 payload
+    // length, payload; zero-padded to a multiple of 12 bytes, and the length includes the padding.
     private fun extension(kind: Int, version: Int, payload: ByteArray): ByteArray {
-        val padded = (payload.size + 3) and 3.inv()
+        val padded = (20 + payload.size + 11) / 12 * 12 - 20
         val buf = ByteBuffer.allocate(20 + padded).order(ByteOrder.LITTLE_ENDIAN)
-        buf.putLong(-1L).putInt(-36).putShort(kind.toShort()).putShort(version.toShort()).putInt(payload.size).put(payload)
+        buf.putLong(-1L).putInt(-36).put(kind.toByte()).put(version.toByte()).putShort(0).putInt(padded).put(payload)
         return buf.array()
     }
 
@@ -211,7 +212,7 @@ class FexCodeMapsTest {
         extension(2, 1, ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN).putLong(7L).putInt(offset).putInt(flags).array())
 
     private fun codeWrite(page: Int, reasons: Int) =
-        extension(3, 1, ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN).putLong(7L).putInt(page).putShort(reasons.toShort()).putShort(0).array())
+        extension(3, 1, ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN).putLong(7L).putInt(page).put(reasons.toByte()).array())
 
     private val bothKinds = FexCodeMaps.KNOWN_EXTENSIONS
 
@@ -246,7 +247,7 @@ class FexCodeMapsTest {
 
     @Test
     fun `reads entry flag and code write records and the blocks after them`() {
-        val map = tmp.newFile("game.exe-0000000000000007.11.bin").apply { writeBytes(mapWith(entryFlags(0x1000, 1), codeWrite(0x2000, 0x20))) }
+        val map = tmp.newFile("game.exe-0000000000000007.11.bin").apply { writeBytes(mapWith(entryFlags(0x1000, 1), codeWrite(0x2000, 0x10))) }
         val info = FexCodeMaps.readInfo(map)!!
         assertEquals(2, info.entries)
         assertEquals(1, info.libraries)
@@ -259,7 +260,7 @@ class FexCodeMapsTest {
         assertEquals(0x1000, records[0].offset)
         assertEquals(1, records[0].bits)
         assertEquals(0x2000, records[1].offset)
-        assertEquals(0x20, records[1].bits)
+        assertEquals(0x10, records[1].bits)
     }
 
     @Test
@@ -340,7 +341,7 @@ class FexCodeMapsTest {
     @Test
     fun `a delta has one record per entry and per page with the bits OR-ed`() {
         val map = tmp.newFile("game.exe-0000000000000007.15.bin").apply {
-            writeBytes(mapWith(entryFlags(0x1000, 1), codeWrite(0x2000, 0x1), entryFlags(0x1000, 2), codeWrite(0x2000, 0x20), codeWrite(0x3000, 0x1)))
+            writeBytes(mapWith(entryFlags(0x1000, 1), codeWrite(0x2000, 0x1), entryFlags(0x1000, 2), codeWrite(0x2000, 0x10), codeWrite(0x3000, 0x1)))
         }
         assertEquals(2, FexCodeMaps.readInfo(map)!!.entryFlags)
         assertEquals(3, FexCodeMaps.readInfo(map)!!.codeWrites)
@@ -350,7 +351,7 @@ class FexCodeMapsTest {
         val records = extensionsIn(delta)
         assertEquals(3, records.size)
         assertEquals(3, records.single { it.kind == 2 && it.offset == 0x1000 }.bits)
-        assertEquals(0x21, records.single { it.kind == 3 && it.offset == 0x2000 }.bits)
+        assertEquals(0x11, records.single { it.kind == 3 && it.offset == 0x2000 }.bits)
         assertEquals(0x1, records.single { it.kind == 3 && it.offset == 0x3000 }.bits)
         assertEquals(1, FexCodeMaps.readInfo(delta)!!.entryFlags)
         assertEquals(2, FexCodeMaps.readInfo(delta)!!.codeWrites)
@@ -382,6 +383,83 @@ class FexCodeMapsTest {
         assertEquals(1, info.entryFlags)
         assertEquals(1, info.codeWrites)
         assertEquals(0x4000, extensionsIn(nextDelta).single { it.kind == 3 }.offset)
+    }
+
+    @Test
+    fun `a known kind with another payload length is skipped as unknown`() {
+        val map = tmp.newFile("game.exe-0000000000000007.18.bin").apply {
+            writeBytes(mapWith(extension(2, 1, ByteArray(4)), extension(3, 1, ByteArray(20))))
+        }
+        val info = FexCodeMaps.readInfo(map)!!
+        assertEquals(2, info.entries)
+        assertEquals(0, info.entryFlags)
+        assertEquals(0, info.codeWrites)
+        assertEquals(2, info.otherExtensions)
+    }
+
+    @Test
+    fun `the payload length is skipped exactly, with no padding of the reader's own`() {
+        // A 6-byte payload with length 6: the next block starts right after it.
+        val record = ByteBuffer.allocate(26).order(ByteOrder.LITTLE_ENDIAN).putLong(-1L).putInt(-36).put(9.toByte()).put(1.toByte()).putShort(0).putInt(6).array()
+        val map = tmp.newFile("game.exe-0000000000000007.19.bin").apply { writeBytes(mapWith(record)) }
+        val info = FexCodeMaps.readInfo(map)!!
+        assertEquals(2, info.entries)
+        assertEquals(1, info.otherExtensions)
+    }
+
+    // Shared test vectors: the FEX writer test (GameNative/FEX, unittests/APITests/CodeMap.cpp) writes these
+    // bytes, and the code map server tests read them. File id 0x1122334455667788.
+    private val kind2Hex = "ffffffffffffffffdcffffff02010000100000008877665544332211bc1a000001000000"
+    private val kind3Hex = "ffffffffffffffffdcffffff030100001000000088776655443322110030000008000000"
+    private val kind9Hex = "ffffffffffffffffdcffffff090100001c0000000102030405060708090a0b0c0d0e0f10111213140000000000000000"
+    private val mapHeadHex = "ffffffffffffffffefffffff8877665544332211" +
+        "ffffffffffffffffffffffff8877665544332211433a5c67616d655c67616d652e65786500000000" +
+        "8877665544332211001000008877665544332211bc1a0000"
+    private val mapHex = mapHeadHex + kind2Hex + kind3Hex + kind9Hex
+
+    private fun hex(s: String) = ByteArray(s.length / 2) { s.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
+
+    @Test
+    fun `reads the shared test vectors`() {
+        assertEquals(204, hex(mapHex).size)
+        val map = tmp.newFile("game.exe-1122334455667788.20.bin").apply { writeBytes(hex(mapHex)) }
+        val info = FexCodeMaps.readInfo(map)!!
+        assertEquals("game.exe", info.mainExe)
+        assertEquals("1122334455667788", info.mainFileId)
+        assertEquals(64, info.bitness)
+        assertEquals(2, info.entries)
+        assertEquals(1, info.libraries)
+        assertEquals(1, info.entryFlags)
+        assertEquals(1, info.codeWrites)
+        assertEquals(1, info.otherExtensions)
+
+        val records = extensionsIn(map)
+        assertEquals(listOf(2, 3, 9), records.map { it.kind })
+        assertEquals(0x1abc, records[0].offset)
+        assertEquals(1, records[0].bits)
+        assertEquals(0x3000, records[1].offset)
+        assertEquals(0x08, records[1].bits)
+        assertEquals(0x1122334455667788L, records[1].fileId)
+
+        // The app writes kinds 2 and 3 with the same bytes.
+        assertTrue(hex(kind2Hex).contentEquals(FexCodeMaps.extensionRecord(2, 0x1122334455667788L, 0x1abc, 1)))
+        assertTrue(hex(kind3Hex).contentEquals(FexCodeMaps.extensionRecord(3, 0x1122334455667788L, 0x3000, 0x08)))
+
+        // The delta keeps kinds 2 and 3 byte for byte and drops kind 9.
+        val delta = tmp.newFile("vectors.delta")
+        assertEquals(2, FexCodeMaps.writeDelta(map, delta, emptySet(), emptySet(), false, bothKinds))
+        assertTrue(hex(mapHeadHex + kind2Hex + kind3Hex).contentEquals(delta.readBytes()))
+    }
+
+    @Test
+    fun `the reasons of one page are OR-ed in the delta`() {
+        val writeFault = hex(kind3Hex).also { it[32] = 1.toByte() }
+        val map = tmp.newFile("game.exe-1122334455667788.21.bin").apply { writeBytes(hex(mapHeadHex + kind3Hex) + writeFault) }
+        assertEquals(2, FexCodeMaps.readInfo(map)!!.codeWrites)
+        val delta = tmp.newFile("or.delta")
+        FexCodeMaps.writeDelta(map, delta, emptySet(), emptySet(), false, bothKinds)
+        val merged = hex(kind3Hex).also { it[32] = 9.toByte() }
+        assertTrue((hex(mapHeadHex) + merged).contentEquals(delta.readBytes()))
     }
 
     private fun mapStartedAt(ms: Long) = tmp.newFile("game.exe-0000000000000007.${ms * 10_000 + 116444736000000000L}.bin")

@@ -46,8 +46,9 @@ object FexCodeMaps {
     internal const val INDIRECT_BRANCH = -35
     internal const val PAIR_BYTES = 2 * ENTRY_BYTES
 
-    // 0xffffffdc: extension record. After the entry: u16 kind, u16 version, u32 payload length, then the
-    // payload padded to 4 bytes. A reader skips a kind or version it does not know by the length.
+    // 0xffffffdc: extension record. After the entry: u8 kind, u8 version, u16 0, u32 payload length, then
+    // the payload. FEX pads the record with zero bytes to a multiple of 12; the length includes that
+    // padding. A reader skips exactly that many bytes, so it skips a kind, version or length it does not know.
     internal const val EXTENSION = -36
     internal const val EXTENSION_HEADER_BYTES = 8
     internal const val EXTENSION_ENTRY_FLAGS = 2
@@ -490,32 +491,34 @@ object FexCodeMaps {
     private fun extensionKey(kind: Int, fileId: Long, offset: Int): Long = blockKey(fileId, offset) * 7 + kind
 
     /**
-     * One extension record. [known] is set for a kind and version the app reads (kind 2 or 3 at
-     * [EXTENSION_VERSION]); only then are [fileId], [offset] and [bits] read from the payload.
-     * Kind 2 (entry flags): {file id u64, offset u32, flags u32}. Kind 3 (code write): {file id u64,
-     * page offset u32, reasons u16, 0 u16}.
+     * One extension record. [known] is set for a kind, version and length the app reads (kind 2 or 3
+     * at [EXTENSION_VERSION] with a 16-byte payload); only then are [fileId], [offset] and [bits] read
+     * from the payload. Kind 2 (entry flags): {file id u64, offset u32, flags u32}. Kind 3 (code write):
+     * {file id u64, page offset u32, reasons u8, three 0 bytes}. Flags and reasons are bit sets; FEX
+     * writes one bit per record, so the records of one entry or page can be OR-ed.
      */
     internal class Extension(val kind: Int, val version: Int, val known: Boolean, val fileId: Long, val offset: Int, val bits: Int)
 
     /**
      * Reads the extension record that starts after the 12-byte entry at [buf]'s position and moves
-     * past its padded payload. Returns null when the record is cut off; the position is then not defined.
+     * past its payload (the length includes FEX's padding). Returns null when the record is cut off;
+     * the position is then not defined. The reserved u16 is not checked.
      */
     internal fun readExtension(buf: ByteBuffer): Extension? {
         if (buf.remaining() < EXTENSION_HEADER_BYTES) return null
-        val kind = buf.short.toInt() and 0xffff
-        val version = buf.short.toInt() and 0xffff
+        val kind = buf.get().toInt() and 0xff
+        val version = buf.get().toInt() and 0xff
+        buf.short // reserved, 0
         val payloadBytes = buf.int.toLong() and 0xffffffffL
-        val padded = (payloadBytes + 3) and 3L.inv()
-        if (padded > buf.remaining()) return null
+        if (payloadBytes > buf.remaining()) return null
         val payload = buf.position()
-        buf.position(payload + padded.toInt())
+        buf.position(payload + payloadBytes.toInt())
         val known = (kind == EXTENSION_ENTRY_FLAGS || kind == EXTENSION_CODE_WRITE) &&
-            version == EXTENSION_VERSION && payloadBytes >= EXTENSION_PAYLOAD_BYTES
+            version == EXTENSION_VERSION && payloadBytes == EXTENSION_PAYLOAD_BYTES.toLong()
         if (!known) return Extension(kind, version, false, 0L, 0, 0)
         val fileId = buf.getLong(payload)
         val offset = buf.getInt(payload + 8)
-        val bits = if (kind == EXTENSION_ENTRY_FLAGS) buf.getInt(payload + 12) else buf.getShort(payload + 12).toInt() and 0xffff
+        val bits = if (kind == EXTENSION_ENTRY_FLAGS) buf.getInt(payload + 12) else buf.get(payload + 12).toInt() and 0xff
         return Extension(kind, version, true, fileId, offset, bits)
     }
 
@@ -527,9 +530,9 @@ object FexCodeMaps {
     internal fun extensionRecord(kind: Int, fileId: Long, offset: Int, bits: Int): ByteArray {
         val buf = ByteBuffer.allocate(ENTRY_BYTES + EXTENSION_HEADER_BYTES + EXTENSION_PAYLOAD_BYTES).order(ByteOrder.LITTLE_ENDIAN)
         buf.putLong(RESERVED_FILE_ID).putInt(EXTENSION)
-        buf.putShort(kind.toShort()).putShort(EXTENSION_VERSION.toShort()).putInt(EXTENSION_PAYLOAD_BYTES)
+        buf.put(kind.toByte()).put(EXTENSION_VERSION.toByte()).putShort(0).putInt(EXTENSION_PAYLOAD_BYTES)
         buf.putLong(fileId).putInt(offset)
-        if (kind == EXTENSION_ENTRY_FLAGS) buf.putInt(bits) else buf.putShort(bits.toShort()).putShort(0)
+        if (kind == EXTENSION_ENTRY_FLAGS) buf.putInt(bits) else buf.put(bits.toByte()).put(0.toByte()).putShort(0)
         return buf.array()
     }
 
