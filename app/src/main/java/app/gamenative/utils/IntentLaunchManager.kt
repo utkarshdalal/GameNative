@@ -335,6 +335,8 @@ object IntentLaunchManager {
             showFPS = if (override.showFPS != false) override.showFPS else base.showFPS,
             launchRealSteam = if (override.launchRealSteam != false) override.launchRealSteam else base.launchRealSteam,
             launchBionicSteam = if (override.launchBionicSteam != false) override.launchBionicSteam else base.launchBionicSteam,
+            enableAnticheat = base.enableAnticheat,
+            anticheatUserSet = base.anticheatUserSet,
             cpuList = if (override.cpuList != Container.getFallbackCPUList()) override.cpuList else base.cpuList,
             cpuListWoW64 = if (override.cpuListWoW64 != Container.getFallbackCPUListWoW64()) {
                 override.cpuListWoW64
