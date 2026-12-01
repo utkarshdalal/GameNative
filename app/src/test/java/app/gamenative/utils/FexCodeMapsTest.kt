@@ -547,7 +547,7 @@ class FexCodeMapsTest {
         assertFalse(decodes(0, 0, 12, 0x01, 0x00)) // offset 4096
         assertTrue(decodes(0, 0, 12, 0xfe, 0x1f)) // offset 4095
         assertFalse(decodes(0x80, 0x80, 0x40, 0, 0)) // page 0x100000
-        assertTrue(decodes(0xfe, 0xff, 0x3f, 0, 0)) // page 0xfffff
+        assertTrue(decodes(0xff, 0xff, 0x3f, 0, 0)) // page 0xfffff
         assertFalse(decodes(0x80, 0x80, 0x80, 0x80, 0x80, 0x00, 0, 0)) // a 6-byte LEB128
         assertFalse(decodes(0x80, 0x80, 0x80, 0x80, 0x10, 0, 0)) // a LEB128 over 32 bits
     }
