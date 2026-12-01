@@ -387,24 +387,7 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         envVars.put("WINE_GST_NO_GL", "1");
         envVars.put("SteamGameId", "0");
 
-        String primaryDNS = "8.8.4.4";
-        ConnectivityManager connectivityManager = (ConnectivityManager) context.getSystemService(Service.CONNECTIVITY_SERVICE);
-        if (connectivityManager.getActiveNetwork() != null) {
-            ArrayList<InetAddress> dnsServers = new ArrayList<>(connectivityManager.getLinkProperties(connectivityManager.getActiveNetwork()).getDnsServers());
-
-            // Check if the dnsServers list is not empty before getting an item
-            if (!dnsServers.isEmpty()) {
-                InetAddress selectedDNS = dnsServers.get(0);
-                for (InetAddress dnsServer : dnsServers) {
-                    if (dnsServer instanceof Inet4Address) {
-                        selectedDNS = dnsServer;
-                        break;
-                    }
-                }
-                primaryDNS = selectedDNS.getHostAddress();
-            }
-        }
-        envVars.put("ANDROID_RESOLV_DNS", primaryDNS);
+        envVars.put("ANDROID_RESOLV_DNS", primaryDns(context));
         envVars.put("WINE_NEW_NDIS", "1");
 
         String ld_preload = "";
@@ -539,6 +522,11 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
             applyGamescopeEnv(context, envVars, rootDir);
         }
 
+        if (LinuxFexHybrid.isEnabled(container) && !applyLinuxFexHybrid(context, imageFs, envVars)) {
+            if (terminationCallback != null) terminationCallback.call(1);
+            return -1;
+        }
+
         Log.d("BionicProgramLauncherComponent", "env vars are " + EnvVarRedaction.redact(envVars));
 
         String emulator = container.getEmulator();
@@ -572,6 +560,56 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
                     terminationCallback.call(status);
             }
         });
+    }
+
+    private static String primaryDns(Context context) {
+        String primaryDNS = "8.8.4.4";
+        ConnectivityManager connectivityManager = (ConnectivityManager) context.getSystemService(Service.CONNECTIVITY_SERVICE);
+        if (connectivityManager.getActiveNetwork() != null) {
+            ArrayList<InetAddress> dnsServers = new ArrayList<>(connectivityManager.getLinkProperties(connectivityManager.getActiveNetwork()).getDnsServers());
+
+            // Check if the dnsServers list is not empty before getting an item
+            if (!dnsServers.isEmpty()) {
+                InetAddress selectedDNS = dnsServers.get(0);
+                for (InetAddress dnsServer : dnsServers) {
+                    if (dnsServer instanceof Inet4Address) {
+                        selectedDNS = dnsServer;
+                        break;
+                    }
+                }
+                primaryDNS = selectedDNS.getHostAddress();
+            }
+        }
+        return primaryDNS;
+    }
+
+    /**
+     * Adds the hybrid routing variables (see {@link LinuxFexHybrid}) to this launch's environment and
+     * starts FEXServer for the x86-64 side. Returns false when a piece is missing; the launch
+     * dependency checks the same pieces first and stops the launch with a message.
+     */
+    private boolean applyLinuxFexHybrid(Context context, ImageFs imageFs, EnvVars envVars) {
+        File protonDir = new File(imageFs.getWinePath());
+        LinuxFexHybrid.Layout layout = LinuxFexHybrid.layout(context.getFilesDir(), new File(context.getApplicationInfo().nativeLibraryDir), LinuxFexHybrid.wineCommit(protonDir));
+        List<String> missing = LinuxFexHybrid.missing(layout, protonDir, envVars.has(ContainerOverlay.ENV_UPPER));
+        if (!wineInfo.isArm64EC()) missing.add(wineInfo.identifier() + " (not an arm64ec Wine)");
+        if (!missing.isEmpty()) {
+            Log.e("BionicProgramLauncherComponent", "Linux FEX hybrid launch: missing " + missing);
+            return false;
+        }
+        LinuxFexHybrid.prepare(layout, primaryDns(context));
+
+        String x11Socket = LinuxFexHybrid.sessionX11Socket(envVars, imageFs.getRootDir().getPath());
+        List<String> skipped = new ArrayList<>();
+        EnvVars fexServerEnv = LinuxFexHybrid.applyLaunch(container, envVars, layout, context.getFilesDir(), protonDir, x11Socket, imageFs.wineprefix, skipped);
+        if (!skipped.isEmpty()) Log.w("BionicProgramLauncherComponent", "Linux FEX hybrid: not passed (';' in a value): " + skipped);
+        if (envVars.get("WINE_HYBRID_X64_EXES").isEmpty()) Log.w("BionicProgramLauncherComponent", "Linux FEX hybrid: no game directory, no process is selected");
+        Log.i("BionicProgramLauncherComponent", "Linux FEX hybrid: PROTON_EAC_RUNTIME=" + envVars.get("PROTON_EAC_RUNTIME")
+                + " PROTON_BATTLEYE_RUNTIME=" + envVars.get("PROTON_BATTLEYE_RUNTIME"));
+        Log.i("BionicProgramLauncherComponent", "Linux FEX hybrid: x86-64 for " + envVars.get("WINE_HYBRID_X64_EXES") + " via " + envVars.get("WINE_HYBRID_X64_LOADER"));
+
+        ProcessHelper.exec(layout.fexServer.getPath() + " -f -p 30", fexServerEnv.toStringArray(), layout.root, null);
+        return true;
     }
 
     // Gamescope payload paths: everything is payload-relative (build-host prefixes don't exist on device).
@@ -628,7 +666,7 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         String x11SocketDir = rootDir.getPath() + "/usr/tmp";
         new File(x11SocketDir).mkdirs();
         envVars.put("WLR_X11_SOCKET_DIR", x11SocketDir);
-        envVars.put("GAMESCOPE_X11_DISPLAY", x11SocketDir + "/.X11-unix/X0");
+        envVars.put(LinuxFexHybrid.GAMESCOPE_X11_DISPLAY, x11SocketDir + "/.X11-unix/X0");
 
         File sessionIcd = new File(context.getFilesDir(), "gamescope/share/vulkan/icd.d/adrenotools_gamescope.aarch64.json");
         envVars.put("VK_ICD_FILENAMES", sessionIcd.getAbsolutePath());
@@ -669,7 +707,7 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
     /** Mirrors XServerScreen.resolveGamescopeMode; a session override (setGamescopeModeOverride) wins to force X11 for the open-container session (the setup/pre-install session has no separate arm and follows the game arm). */
     private boolean isGamescopeMode() {
         if (gamescopeModeOverride != null) return gamescopeModeOverride;
-        if (container == null) return false;
+        if (container == null || LinuxFexHybrid.isEnabled(container)) return false;
         return Container.DISPLAY_SERVER_GAMESCOPE.equalsIgnoreCase(container.getDisplayServer());
     }
 

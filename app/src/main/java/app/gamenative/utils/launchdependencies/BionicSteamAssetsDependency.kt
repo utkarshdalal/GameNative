@@ -116,7 +116,7 @@ object BionicSteamAssetsDependency : LaunchDependency {
      * (it's set later in XServerScreen via setWinePath), so we resolve it
      * the same way XServerScreen does — through WineInfo.fromIdentifier.
      */
-    private fun wineInstallDir(context: Context, container: Container): File {
+    internal fun wineInstallDir(context: Context, container: Container): File {
         val contentsManager = ContentsManager(context).also { it.syncContents() }
         val wineInfo = WineInfo.fromIdentifier(context, contentsManager, container.wineVersion)
         val path = wineInfo.path

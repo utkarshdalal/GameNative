@@ -72,8 +72,14 @@ static void *g_realp[NHOOKS];
 
 static void resolve_reals(void)
 {
+#ifdef __ANDROID__
     real_dlsym = (void *(*)(void *, const char *))dlvsym(RTLD_NEXT, "dlsym", NULL);
     loader_dlsym = (void *(*)(void *, const char *, const void *))dlvsym(RTLD_DEFAULT, "__loader_dlsym", NULL);
+#else
+    /* glibc's dlvsym needs a version; x86-64 has dlsym at GLIBC_2.34 and, before 2.34, GLIBC_2.2.5 */
+    real_dlsym = (void *(*)(void *, const char *))dlvsym(RTLD_NEXT, "dlsym", "GLIBC_2.34");
+    if (!real_dlsym) real_dlsym = (void *(*)(void *, const char *))dlvsym(RTLD_NEXT, "dlsym", "GLIBC_2.2.5");
+#endif
     for (size_t i = 0; i < NHOOKS; i++) {
         void *p = real_dlsym ? real_dlsym(RTLD_NEXT, g_hooks[i].name) : NULL;
         if (p == g_hooks[i].hook) p = NULL;

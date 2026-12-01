@@ -123,6 +123,9 @@ public class Container {
     private boolean launchImmersiveMode = app.gamenative.BuildConfig.XR_BUILD;
     private boolean launchRealSteam;
     private boolean launchBionicSteam;
+    private static final String ANTICHEAT_ACCEPTED_EXTRA = "anticheatAccepted";
+    private boolean enableAnticheat;
+    private boolean anticheatUserSet;
     private boolean allowSteamUpdates;
     private boolean wow64Mode = true;
     private boolean needsUnpacking = true;
@@ -445,7 +448,13 @@ public class Container {
         this.launchImmersiveMode = launchImmersiveMode;
     }
 
+    /** The x86-64 mode runs with the Steam client, whatever the stored setting says. */
     public boolean isLaunchRealSteam() {
+        return launchRealSteam || isAnticheatEnabled();
+    }
+
+    /** The stored setting, without the x86-64 mode's launch-time choice. */
+    public boolean isLaunchRealSteamSetting() {
         return launchRealSteam;
     }
 
@@ -455,15 +464,54 @@ public class Container {
 
     /** Real Steam through the headless steamhost rather than the Valve GUI client. */
     public boolean isLaunchHeadlessSteam() {
-        return launchRealSteam && STEAM_TYPE_HEADLESS.equals(steamType);
+        return isLaunchRealSteam() && STEAM_TYPE_HEADLESS.equals(steamType);
     }
 
     public boolean isLaunchBionicSteam() {
+        return launchBionicSteam && !isAnticheatEnabled();
+    }
+
+    /** The stored setting, without the x86-64 mode's launch-time choice. */
+    public boolean isLaunchBionicSteamSetting() {
         return launchBionicSteam;
     }
 
     public void setLaunchBionicSteam(boolean launchBionicSteam) {
         this.launchBionicSteam = launchBionicSteam;
+    }
+
+    /**
+     * The game directory's 64-bit executables run as x86-64 Wine processes; see LinuxFexHybrid.
+     * The switch has no effect until the user accepts the launch warning for this game.
+     */
+    public boolean isAnticheatEnabled() {
+        return enableAnticheat && isAnticheatAccepted();
+    }
+
+    public boolean isAnticheatAccepted() {
+        return "1".equals(getExtra(ANTICHEAT_ACCEPTED_EXTRA));
+    }
+
+    public void setAnticheatAccepted() {
+        putExtra(ANTICHEAT_ACCEPTED_EXTRA, "1");
+    }
+
+    /** The stored switch, whoever set it. */
+    public boolean isEnableAnticheat() {
+        return enableAnticheat;
+    }
+
+    public void setEnableAnticheat(boolean enableAnticheat) {
+        this.enableAnticheat = enableAnticheat;
+    }
+
+    /** True once the user chose the switch's value; a known config then leaves it alone. */
+    public boolean isAnticheatUserSet() {
+        return anticheatUserSet;
+    }
+
+    public void setAnticheatUserSet(boolean anticheatUserSet) {
+        this.anticheatUserSet = anticheatUserSet;
     }
 
     public boolean isAllowSteamUpdates() {
@@ -844,6 +892,8 @@ public class Container {
             data.put("launchImmersiveMode", launchImmersiveMode);
             data.put("launchRealSteam", launchRealSteam);
             data.put("launchBionicSteam", launchBionicSteam);
+            data.put("enableAnticheat", enableAnticheat);
+            data.put("anticheatUserSet", anticheatUserSet);
             data.put("allowSteamUpdates", allowSteamUpdates);
             data.put("inputType", inputType);
             data.put("dinputMapperType", dinputMapperType);
@@ -1007,6 +1057,12 @@ public class Container {
                     break;
                 case "launchBionicSteam" :
                     setLaunchBionicSteam(data.getBoolean(key));
+                    break;
+                case "enableAnticheat" :
+                    setEnableAnticheat(data.getBoolean(key));
+                    break;
+                case "anticheatUserSet" :
+                    setAnticheatUserSet(data.getBoolean(key));
                     break;
                 case "allowSteamUpdates" :
                     setAllowSteamUpdates(data.getBoolean(key));

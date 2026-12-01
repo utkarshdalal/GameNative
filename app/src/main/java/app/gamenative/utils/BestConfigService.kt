@@ -1039,8 +1039,14 @@ object BestConfigService {
                 if (filteredJson.has("launchBionicSteam") && !filteredJson.isNull("launchBionicSteam")) {
                     resultMap["launchBionicSteam"] = filteredJson.optBoolean("launchBionicSteam", false)
                 }
+                if (filteredJson.has("enableAnticheat") && !filteredJson.isNull("enableAnticheat")) {
+                    resultMap["enableAnticheat"] = filteredJson.optBoolean("enableAnticheat", false)
+                }
                 if (filteredJson.has("launchRealSteam") && !filteredJson.isNull("launchRealSteam")) {
                     resultMap["launchRealSteam"] = filteredJson.optBoolean("launchRealSteam", false)
+                }
+                if (filteredJson.has("steamType") && !filteredJson.isNull("steamType")) {
+                    resultMap["steamType"] = filteredJson.optString("steamType", "")
                 }
                 if (filteredJson.has("steamOfflineMode") && !filteredJson.isNull("steamOfflineMode")) {
                     resultMap["steamOfflineMode"] = filteredJson.optBoolean("steamOfflineMode", PrefManager.steamOfflineMode)

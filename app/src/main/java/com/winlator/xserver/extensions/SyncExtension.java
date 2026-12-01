@@ -1,5 +1,6 @@
 package com.winlator.xserver.extensions;
 
+import android.util.SparseArray;
 import android.util.SparseBooleanArray;
 
 import com.winlator.xconnector.XInputStream;
@@ -16,6 +17,7 @@ import java.io.IOException;
 public class SyncExtension implements Extension {
     public static final byte MAJOR_OPCODE = -104;
     private final SparseBooleanArray fences = new SparseBooleanArray();
+    private final SparseArray<XClient> fenceOwners = new SparseArray<>();
     private byte firstEventId = 0;
     private byte firstErrorId = 0;
 
@@ -72,6 +74,18 @@ public class SyncExtension implements Extension {
             inputStream.skip(3);
 
             fences.put(id, initiallyTriggered);
+            if (client.xServer.isFreeExtensionResourcesOnClose()) fenceOwners.put(id, client);
+        }
+    }
+
+    /** Destroys the fences of a closed connection; their ids can be handed out again. */
+    public void onClientDisconnected(XClient client) {
+        synchronized (fences) {
+            for (int i = fenceOwners.size() - 1; i >= 0; i--) {
+                if (fenceOwners.valueAt(i) != client) continue;
+                fences.delete(fenceOwners.keyAt(i));
+                fenceOwners.removeAt(i);
+            }
         }
     }
 
@@ -100,6 +114,7 @@ public class SyncExtension implements Extension {
             int id = inputStream.readInt();
             if (fences.indexOfKey(id) < 0) throw new BadFence(id);
             fences.delete(id);
+            fenceOwners.delete(id);
         }
     }
 
