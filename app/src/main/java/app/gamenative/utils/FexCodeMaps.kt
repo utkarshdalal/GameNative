@@ -233,6 +233,7 @@ object FexCodeMaps {
         // Cleared for the rest of the batch on a refusal; the saved preference is written asynchronously.
         var pairsAllowed = indirectBranchesEnabled()
         var extensionsAllowed = extensionsEnabled()
+        var extensionsRefused = false
         for (file in files.take(MAX_FILES_PER_SESSION)) {
             // The user may turn the feature off while a batch runs; stop before the next request.
             if (!PrefManager.fexCodeMapUploadEnabled) return
@@ -290,9 +291,10 @@ object FexCodeMaps {
                         if (result.data.indirectBranches != null && !PrefManager.fexCodeMapIndirectAccepted) {
                             PrefManager.fexCodeMapIndirectAccepted = true
                         }
+                        // The batch's maps were written with the earlier setting, so a reply only narrows what it keeps.
                         result.data.extensions?.let { accepted ->
-                            if (accepted != PrefManager.fexCodeMapExtensions) PrefManager.fexCodeMapExtensions = accepted
-                            extensionsAllowed = accepted and KNOWN_EXTENSIONS
+                            if (!extensionsRefused && accepted != PrefManager.fexCodeMapExtensions) PrefManager.fexCodeMapExtensions = accepted
+                            extensionsAllowed = extensionsAllowed and accepted
                         }
                     }
                     is ApiResult.HttpError -> {
@@ -300,6 +302,7 @@ object FexCodeMaps {
                         if (result.code == 400 && deltaInfo.extensions > 0) {
                             // Kept: the next pass sends it without the extension records.
                             extensionsAllowed = 0
+                            extensionsRefused = true
                             PrefManager.fexCodeMapExtensions = 0
                         } else if (result.code == 400 && deltaInfo.indirectBranches > 0) {
                             // Kept: the next pass sends its blocks without the pairs.
