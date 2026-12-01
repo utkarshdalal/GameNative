@@ -1288,7 +1288,7 @@
     <string name="settings_emulation_auto_apply_known_config_title">Bilinen yapılandırmayı otomatik uygula</string>
     <string name="settings_emulation_auto_apply_known_config_subtitle">Steam oyunları ilk başlatmada önerilen ayarları otomatik uygular</string>
 	<string name="settings_emulation_fex_code_map_upload_title">FEX kod verilerini yükle</string>
-	<string name="settings_emulation_fex_code_map_upload_subtitle">Bir oyunun yürütülebilir dosyalarındaki hangi kod bloklarının çalıştığını ve FEX\'in bunlar için çevirdiği kodu gönderir, kişisel veri içermez. Ayrıca oyunun çalışırken hangi kod sayfalarını değiştirdiğini ve bir kod bölgesine nasıl girildiğini gönderir. Genellikle oyun başına 5 MB\'tan az.</string>
+	<string name="settings_emulation_fex_code_map_upload_subtitle">Bir oyunun yürütülebilir dosyalarındaki hangi kod bloklarının çalıştığını ve FEX\'in bunlar için çevirdiği kodu gönderir, kişisel veri içermez. Ayrıca oyunun çalışırken hangi kod sayfalarını değiştirdiğini, bir kod bölgesine nasıl girildiğini ve bu kodun hangi bölümlerinin çalıştığını gönderir. Genellikle oyun başına 5 MB\'tan az.</string>
 	<string name="settings_emulation_fex_code_cache_use_title">FEX kod önbelleklerini kullan (deneysel)</string>
 	<string name="settings_emulation_fex_code_cache_use_subtitle">Başlatmaları hızlandırabilir ve CPU kullanımını azaltabilir, oyun başına birkaç yüz MB yer kaplayabilir ve oyunları başlatırken ek bir adım ekler</string>
     <string name="settings_emulation_box64_presets_title">Box64 hazır ayarları</string>

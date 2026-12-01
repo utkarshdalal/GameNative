@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.winlator.contents.AdrenotoolsManager
 import com.winlator.contents.ContentProfile
 import com.winlator.contents.ContentsManager
+import com.winlator.core.DefaultVersion
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertNotNull
@@ -34,6 +35,13 @@ class ManifestIdCorrelationTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun defaultFexCoreVersionIsInTheManifest() {
+        val ids = loadLocalManifest().items[ManifestContentTypes.FEXCORE].orEmpty().map { it.id }
+        assertTrue("${DefaultVersion.FEXCORE} not in $ids", DefaultVersion.FEXCORE in ids)
+        assertTrue("2611-gn-10 not in $ids", "2611-gn-10" in ids)
     }
 
     private fun loadLocalManifest(): ManifestData {

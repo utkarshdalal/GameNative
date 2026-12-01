@@ -69,7 +69,6 @@ object FexCodeCaches {
     // A cache is rebuilt once its image recorded this many percent more blocks than it was built from.
     private const val REBUILD_GROWTH_PERCENT = 10
     private const val MAX_INBOX_FILES = 20
-    private const val MAX_MAP_BYTES = 8L * 1024 * 1024
     private const val STALE_IMAGE_MS = 60L * 24 * 60 * 60 * 1000
     private const val LOG_TAIL_LINES = 12
 
@@ -412,7 +411,7 @@ object FexCodeCaches {
         var builtins = 0
         for (file in files) {
             try {
-                val info = if (file.length() <= MAX_MAP_BYTES) FexCodeMaps.readInfo(file) else null
+                val info = FexCodeMaps.readInfo(file)
                 if (info == null) {
                     Timber.tag(TAG).w("Ignoring unreadable code map ${file.name} (${file.length()} B)")
                     continue
@@ -595,7 +594,8 @@ object FexCodeCaches {
             put("FEX_APP_CONFIG_LOCATION", "$WIN_WORK_DIR\\")
             put("WINEDEBUG", "+err")
         }
-        val unset = arrayOf("FEX_ENABLECODECACHINGWIP")
+        // The compiler takes CodeMapExtensions from Config.json, as the game does from the launch.
+        val unset = arrayOf("FEX_ENABLECODECACHINGWIP", "FEX_CODEMAPEXTENSIONS")
         val run = scope.async { launcher.execShellCommand("wine cmd /c $WIN_WORK_DIR\\compile.bat", true, env, unset) }
         var ended: String? = null
         var shown = 0
@@ -771,6 +771,9 @@ object FexCodeCaches {
         launcher.envVars?.let { env.putAll(it) }
         for (name in env) CODEGEN_OPTIONS[name.uppercase(Locale.ROOT)]?.let { config[it] = env.get(name) }
         if (FexCodeMaps.indirectBranchesEnabled()) config["CodeMapIndirectBranches"] = "1"
+        // A game launched with the executed-block bit only loads caches compiled with it. Only that
+        // bit changes generated code, so the other kinds do not change the build.
+        if (FexCodeMaps.executedBlocksEnabled()) config["CodeMapExtensions"] = FexCodeMaps.EXECUTED_BLOCKS_BIT.toString()
         val digest = MessageDigest.getInstance("SHA-256").digest(config.entries.joinToString(";").toByteArray())
         return "${container.fexCoreVersion}/${digest.take(8).joinToString("") { "%02x".format(it) }}" to config
     }

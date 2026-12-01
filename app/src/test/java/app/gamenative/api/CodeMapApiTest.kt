@@ -19,5 +19,7 @@ class CodeMapApiTest {
         assertEquals(0, CodeMapApi.extensionsOf(JSONObject("""{"key":"k","extensions":0}""")))
         assertEquals(6, CodeMapApi.extensionsOf(JSONObject("""{"key":"k","extensions":[2,3]}""")))
         assertEquals(4, CodeMapApi.extensionsOf(JSONObject("""{"key":"k","extensions":[3,0,40]}""")))
+        assertEquals(7, CodeMapApi.extensionsOf(JSONObject("""{"key":"k","extensions":7}""")))
+        assertEquals(7, CodeMapApi.extensionsOf(JSONObject("""{"key":"k","extensions":[1,2,3]}""")))
     }
 }
