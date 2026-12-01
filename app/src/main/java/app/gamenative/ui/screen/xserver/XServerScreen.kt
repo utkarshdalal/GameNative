@@ -4810,6 +4810,7 @@ private fun setupXEnvironment(
                 FossilizeManager.prepareBeforeLaunch(context, container, guestProgramLauncherComponent) { launchCancel.get() }
             }
             if (preInstallCommands.isNotEmpty()) {
+                PreInstallSteps.beforeStep(container, preInstallCommands.first().marker)
                 BootProgress.phase(BootProgress.Phase.PREREQS, "1/${preInstallCommands.size}")
             } else if (container.isLaunchHeadlessSteam && gameSource == GameSource.STEAM && !bootToContainer) {
                 PluviaApp.events.emit(AndroidEvent.SetBootingSplashText(context.getString(R.string.steam_starting)))
@@ -4960,7 +4961,9 @@ private fun setupXEnvironment(
             } catch (e: Exception) {
                 Timber.w(e, "wineserver -k between pre-install steps (non-fatal)")
             }
+            PreInstallSteps.afterStep(container, current.marker)
             val nextRemaining = remaining.drop(1)
+            nextRemaining.firstOrNull()?.let { PreInstallSteps.beforeStep(container, it.marker) }
             if (nextRemaining.isEmpty() && container.isLaunchHeadlessSteam && gameSource == GameSource.STEAM && !bootToContainer) {
                 PluviaApp.events.emit(AndroidEvent.SetBootingSplashText(context.getString(R.string.steam_starting)))
                 SteamHostStatusWatch.start(context, ImageFs.find(context), onGameLaunchError)

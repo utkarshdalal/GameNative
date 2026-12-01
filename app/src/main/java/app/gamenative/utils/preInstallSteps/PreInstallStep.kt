@@ -32,4 +32,10 @@ interface PreInstallStep {
         gameDir: File,
         gameDirPath: String,
     ): String?
+
+    /** Host-side work right before this step's session starts, while no Wine process is running. */
+    fun beforeRun(container: Container) {}
+
+    /** Host-side work after this step's session has ended and its wineserver has exited. */
+    fun afterRun(container: Container) {}
 }

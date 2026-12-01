@@ -236,7 +236,7 @@ class KnownInstallScriptStepTest {
         assertFalse(commands.single().viaShell)
         assertEquals(
             "wine explorer /desktop=shell,1280x720 " +
-                "\"A:\\SB\\Binaries\\Win64\\install_pspc_sdk_runtime.bat\" quiet",
+                "A:\\SB\\Binaries\\Win64\\install_pspc_sdk_runtime.bat quiet",
             commands.single().executable,
         )
     }

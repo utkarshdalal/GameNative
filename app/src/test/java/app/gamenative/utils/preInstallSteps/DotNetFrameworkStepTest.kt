@@ -1,0 +1,165 @@
+package app.gamenative.utils.preInstallSteps
+
+import app.gamenative.data.GameSource
+import app.gamenative.enums.Marker
+import app.gamenative.utils.DotNetFrameworkStep
+import app.gamenative.utils.MarkerUtils
+import com.winlator.container.Container
+import com.winlator.core.WineRegistryEditor
+import io.mockk.every
+import io.mockk.mockk
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+import kotlin.io.path.createTempDirectory
+
+@RunWith(RobolectricTestRunner::class)
+class DotNetFrameworkStepTest {
+    private lateinit var container: Container
+    private lateinit var root: File
+    private lateinit var gameDir: File
+    private lateinit var wine: File
+
+    /** Assetto Corsa's `_CommonRedist\DotNet\4.7\installscript.vdf`: a no-op block for Windows XP, then the real one. */
+    private val vdf = """
+        "InstallScript"
+        {
+            "Run Process"
+            {
+                "4.7.2"
+                {
+                    "HasRunKey"		"HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\.NET\\4.7.2"
+                    "process 1"		"%INSTALLDIR%\\_CommonRedist\\DotNet\\4.7\\noop.cmd"
+                    "NoCleanUp"		"1"
+                    "Requirement_OS"
+                    {
+                        "OSType"		"Windows XP"
+                    }
+                }
+                "4.7.2"
+                {
+                    "HasRunKey"		"HKEY_LOCAL_MACHINE\\Software\\Valve\\Steam\\Apps\\CommonRedist\\.NET\\4.7.2"
+                    "process 1"		"%INSTALLDIR%\\_CommonRedist\\DotNet\\4.7\\Microsoft .NET Framework 4.7.2.cmd"
+                    "NoCleanUp"		"1"
+                }
+            }
+        }
+    """.trimIndent()
+
+    @Before
+    fun setUp() {
+        root = createTempDirectory(prefix = "dotnet-step").toFile()
+        gameDir = File(root, "game").apply { mkdirs() }
+        wine = File(root, "home/.wine").apply { mkdirs() }
+        File(wine, "system.reg").writeText("WINE REGISTRY Version 2\n\n")
+        File(wine, "user.reg").writeText("WINE REGISTRY Version 2\n\n")
+        container = mockk(relaxed = true)
+        every { container.rootDir } returns wine.parentFile
+        every { container.getExtra(DotNetFrameworkStep.ENABLED_EXTRA) } returns "true"
+    }
+
+    @After
+    fun tearDown() {
+        root.deleteRecursively()
+    }
+
+    private fun shipRedist() {
+        val dir = File(gameDir, "_CommonRedist/DotNet/4.7").apply { mkdirs() }
+        File(dir, "installscript.vdf").writeText(vdf)
+        File(dir, "noop.cmd").writeText("@echo off\r\n")
+        File(dir, "Microsoft .NET Framework 4.7.2.cmd").writeText("@ECHO OFF\r\n")
+    }
+
+    private fun userValue(key: String, name: String): String? =
+        WineRegistryEditor(File(wine, "user.reg")).use { it.getStringValue(key, name) }
+
+    @Test
+    fun theStepIsTheWindowsBlockOfTheNetRedist() {
+        shipRedist()
+
+        val step = DotNetFrameworkStep.installerStep(gameDir)!!
+
+        assertEquals("A:\\_CommonRedist\\DotNet\\4.7\\Microsoft .NET Framework 4.7.2.cmd", step.path)
+        assertNull(step.command)
+    }
+
+    @Test
+    fun noNetRedistMeansNoStep() {
+        assertNull(DotNetFrameworkStep.installerStep(gameDir))
+    }
+
+    @Test
+    fun onlyAnOptedInSteamContainerWithoutTheMarkerGetsIt() {
+        assertTrue(DotNetFrameworkStep.appliesTo(container, GameSource.STEAM, gameDir.absolutePath))
+        assertFalse(DotNetFrameworkStep.appliesTo(container, GameSource.GOG, gameDir.absolutePath))
+
+        MarkerUtils.addMarker(gameDir.absolutePath, Marker.DOTNET_FRAMEWORK_RUN)
+        assertFalse(DotNetFrameworkStep.appliesTo(container, GameSource.STEAM, gameDir.absolutePath))
+
+        every { container.getExtra(DotNetFrameworkStep.ENABLED_EXTRA) } returns ""
+        MarkerUtils.removeMarker(gameDir.absolutePath, Marker.DOTNET_FRAMEWORK_RUN)
+        assertFalse(DotNetFrameworkStep.appliesTo(container, GameSource.STEAM, gameDir.absolutePath))
+    }
+
+    @Test
+    fun aFailedInstallLeavesThePrefixAsItWas() {
+        val userReg = File(wine, "user.reg").readText()
+        DotNetFrameworkStep.beforeRun(container)
+        assertEquals("win7", userValue("Software\\Wine", "Version"))
+
+        File(wine, "drive_c/windows/Microsoft.NET/Framework").mkdirs()
+        File(wine, "drive_c/windows/syswow64").mkdirs()
+        File(wine, "drive_c/windows/syswow64/mscoree.dll").writeText("MZ")
+        DotNetFrameworkStep.afterRun(container)
+
+        assertEquals(userReg, File(wine, "user.reg").readText())
+        assertFalse(File(wine, "drive_c/windows/Microsoft.NET").exists())
+        assertFalse(File(wine, "drive_c/windows/syswow64/mscoree.dll").exists())
+        assertFalse(File(wine, ".dotnet_framework_rollback").exists())
+        assertFalse(DotNetFrameworkStep.isInstalled(wine))
+    }
+
+    @Test
+    fun aVerifiedInstallSetsMscoreeNativeAndRestoresTheWindowsVersion() {
+        DotNetFrameworkStep.beforeRun(container)
+
+        WineRegistryEditor(File(wine, "system.reg")).use { editor ->
+            editor.setCreateKeyIfNotExist(true)
+            editor.setDwordValue("Software\\Microsoft\\NET Framework Setup\\NDP\\v4\\Full", "Release", 461814)
+        }
+        for (dir in listOf("system32", "syswow64")) {
+            File(wine, "drive_c/windows/$dir").mkdirs()
+            File(wine, "drive_c/windows/$dir/mscoree.dll").writeText("MZ")
+        }
+        DotNetFrameworkStep.afterRun(container)
+
+        assertTrue(DotNetFrameworkStep.isInstalled(wine))
+        assertEquals("native", userValue("Software\\Wine\\DllOverrides", "mscoree"))
+        assertNull(userValue("Software\\Wine", "Version"))
+        assertFalse(File(wine, ".dotnet_framework_rollback").exists())
+    }
+
+    @Test
+    fun wineMonoMscoreeIsNotAnInstall() {
+        DotNetFrameworkStep.beforeRun(container)
+        WineRegistryEditor(File(wine, "system.reg")).use { editor ->
+            editor.setCreateKeyIfNotExist(true)
+            editor.setDwordValue("Software\\Microsoft\\NET Framework Setup\\NDP\\v4\\Full", "Release", 461814)
+        }
+        for (dir in listOf("system32", "syswow64")) {
+            File(wine, "drive_c/windows/$dir").mkdirs()
+            File(wine, "drive_c/windows/$dir/mscoree.dll").writeText("MZ WINE_MONO_OVERRIDES")
+        }
+        DotNetFrameworkStep.afterRun(container)
+
+        assertFalse(DotNetFrameworkStep.isInstalled(wine))
+        assertNull(userValue("Software\\Wine\\DllOverrides", "mscoree"))
+    }
+}
