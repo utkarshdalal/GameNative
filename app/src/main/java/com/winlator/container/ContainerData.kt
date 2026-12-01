@@ -3,6 +3,7 @@ package com.winlator.container
 import androidx.compose.runtime.saveable.mapSaver
 import app.gamenative.PluviaApp
 import app.gamenative.display.GamescopeSettings
+import app.gamenative.neuralscale.NeuralscaleSettings
 import com.winlator.box86_64.Box86_64Preset
 import com.winlator.core.DefaultVersion
 import com.winlator.core.WineInfo
@@ -75,6 +76,12 @@ data class ContainerData(
     /** Gamescope output (`-W`/`-H`) resolution; [GamescopeSettings.OUTPUT_RESOLUTION_OFF] follows the container's General-tab screen size. */
     val gamescopeOutputResolution: String = GamescopeSettings.OUTPUT_RESOLUTION_DEFAULT,
     val gamescopeGuestGl: String = GamescopeSettings.GUEST_GL_DEFAULT,
+    val neuralscaleBackend: String = NeuralscaleSettings.BACKEND_DEFAULT,
+    val neuralscaleSync: String = NeuralscaleSettings.SYNC_DEFAULT,
+    val neuralscaleSharpness: Int = NeuralscaleSettings.SHARPNESS_DEFAULT,
+    val neuralscaleSpoof: String = NeuralscaleSettings.SPOOF_DEFAULT,
+    val neuralscalePower: String = NeuralscaleSettings.POWER_DEFAULT,
+    val neuralscaleUltraPerf: Boolean = false,
     val videoMemorySize: String = "2048",
     val mouseWarpOverride: String = "disable",
     val shaderBackend: String = "glsl",
@@ -198,6 +205,12 @@ data class ContainerData(
                     "hdrEnabled" to state.hdrEnabled,
                     "gamescopeOutputResolution" to state.gamescopeOutputResolution,
                     "gamescopeGuestGl" to state.gamescopeGuestGl,
+                    "neuralscaleBackend" to state.neuralscaleBackend,
+                    "neuralscaleSync" to state.neuralscaleSync,
+                    "neuralscaleSharpness" to state.neuralscaleSharpness,
+                    "neuralscaleSpoof" to state.neuralscaleSpoof,
+                    "neuralscalePower" to state.neuralscalePower,
+                    "neuralscaleUltraPerf" to state.neuralscaleUltraPerf,
                     "language" to state.language,
                     "forceDlc" to state.forceDlc,
                     "localSavesOnly" to state.localSavesOnly,
@@ -288,6 +301,17 @@ data class ContainerData(
                         ?: GamescopeSettings.OUTPUT_RESOLUTION_DEFAULT,
                     gamescopeGuestGl = (savedMap["gamescopeGuestGl"] as? String)
                         ?: GamescopeSettings.GUEST_GL_DEFAULT,
+                    neuralscaleBackend = (savedMap["neuralscaleBackend"] as? String)
+                        ?: NeuralscaleSettings.BACKEND_DEFAULT,
+                    neuralscaleSync = (savedMap["neuralscaleSync"] as? String)
+                        ?: NeuralscaleSettings.SYNC_DEFAULT,
+                    neuralscaleSharpness = (savedMap["neuralscaleSharpness"] as? Int)
+                        ?: NeuralscaleSettings.SHARPNESS_DEFAULT,
+                    neuralscaleSpoof = (savedMap["neuralscaleSpoof"] as? String)
+                        ?: NeuralscaleSettings.SPOOF_DEFAULT,
+                    neuralscalePower = (savedMap["neuralscalePower"] as? String)
+                        ?: NeuralscaleSettings.POWER_DEFAULT,
+                    neuralscaleUltraPerf = (savedMap["neuralscaleUltraPerf"] as? Boolean) ?: false,
                     language = (savedMap["language"] as? String) ?: "english",
                     forceDlc = (savedMap["forceDlc"] as? Boolean) ?: false,
                     localSavesOnly = (savedMap["localSavesOnly"] as? Boolean) ?: false,

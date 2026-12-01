@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Monitor
 import androidx.compose.material.icons.filled.Mouse
 import androidx.compose.material.icons.filled.PersonAdd
@@ -108,11 +109,13 @@ import app.gamenative.PrefManager
 import app.gamenative.R
 import app.gamenative.data.GyroSettings
 import app.gamenative.display.GameNativeDrm
+import app.gamenative.neuralscale.NeuralscaleSettings
 import app.gamenative.powercontrol.PowerManager
 import app.gamenative.ui.component.dialog.GyroSettingsDialog
 import app.gamenative.ui.component.dialog.OnScreenControllerSettingsDialog
 import app.gamenative.ui.component.dialog.ControlProfileLibraryDialog
 import app.gamenative.ui.component.quickMenus.GamescopeQuickMenuTab
+import app.gamenative.neuralscale.NeuralscaleQuickMenuTab
 import app.gamenative.ui.component.quickMenus.PowerControlQuickMenuTab
 import app.gamenative.ui.data.PerformanceHudConfig
 import app.gamenative.ui.data.PerformanceHudSize
@@ -167,6 +170,7 @@ private object QuickMenuTab {
     const val INVITE = 6
     const val POWER = 7
     const val GAMESCOPE = 8
+    const val NEURALSCALE = 9
 }
 
 private class GyroQuickMenuState(private val container: Container) {
@@ -607,6 +611,7 @@ fun QuickMenu(
     // The effects tab drives the XServer renderer; a gamescope session applies its effects through
     // the gamescope tab instead.
     val hasEffectsTab = !isGamescopeSession && (renderer != null || glRenderer != null)
+    val hasNeuralscaleTab = !isHtml5 && NeuralscaleSettings.enabled(container)
     var selectedTab by rememberSaveable {
         mutableIntStateOf(
             when {
@@ -618,6 +623,7 @@ fun QuickMenu(
                 PrefManager.quickMenuLastTab == QuickMenuTab.POWER -> QuickMenuTab.HUD
                 PrefManager.quickMenuLastTab == QuickMenuTab.IMMERSIVE && immersiveControls == null -> QuickMenuTab.HUD
                 PrefManager.quickMenuLastTab == QuickMenuTab.GAMESCOPE && !isGamescopeSession -> QuickMenuTab.HUD
+                PrefManager.quickMenuLastTab == QuickMenuTab.NEURALSCALE && !hasNeuralscaleTab -> QuickMenuTab.HUD
                 PrefManager.quickMenuLastTab == QuickMenuTab.EFFECTS && !hasEffectsTab -> QuickMenuTab.HUD
                 else -> PrefManager.quickMenuLastTab
             }
@@ -631,6 +637,7 @@ fun QuickMenu(
         QuickMenuTab.INVITE -> R.string.steam_invite_tab_title
         QuickMenuTab.POWER -> R.string.power_control
         QuickMenuTab.GAMESCOPE -> R.string.gamescope_tab_title
+        QuickMenuTab.NEURALSCALE -> R.string.neuralscale_tab_title
         QuickMenuTab.IMMERSIVE -> R.string.quick_menu_tab_immersive
         else -> R.string.quick_menu_tab_controller
     }
@@ -676,6 +683,9 @@ fun QuickMenu(
     val gamescopeScrollState = rememberScrollState()
     val gamescopeTabFocusRequester = remember { FocusRequester() }
     val gamescopeItemFocusRequester = remember { FocusRequester() }
+    val neuralscaleScrollState = rememberScrollState()
+    val neuralscaleTabFocusRequester = remember { FocusRequester() }
+    val neuralscaleItemFocusRequester = remember { FocusRequester() }
     val immersiveScrollState = rememberScrollState()
     val immersiveTabFocusRequester = remember { FocusRequester() }
     val exitFocusRequester = remember { FocusRequester() }
@@ -696,11 +706,12 @@ fun QuickMenu(
 
     // Only the tabs actually shown in the rail, in on-screen order — mirrors the conditions each
     // QuickMenuTabButton below is gated on (isLsfgAvailable, a renderer being available, etc).
-    val availableTabs = remember(isLsfgAvailable, hasEffectsTab, immersiveControls, inviteMenu, isGamescopeSession, isHtml5) {
+    val availableTabs = remember(isLsfgAvailable, hasEffectsTab, hasNeuralscaleTab, immersiveControls, inviteMenu, isGamescopeSession, isHtml5) {
         buildList {
             add(QuickMenuTab.HUD)
             if (!isHtml5) add(QuickMenuTab.POWER)
             if (isGamescopeSession) add(QuickMenuTab.GAMESCOPE)
+            if (hasNeuralscaleTab) add(QuickMenuTab.NEURALSCALE)
             if (!isHtml5 && isLsfgAvailable) add(QuickMenuTab.LSFG)
             if (inviteMenu != null) add(QuickMenuTab.INVITE)
             if (!isHtml5 && hasEffectsTab) add(QuickMenuTab.EFFECTS)
@@ -718,6 +729,7 @@ fun QuickMenu(
             val requester = when (selectedTab) {
                 QuickMenuTab.HUD -> hudTabFocusRequester
                 QuickMenuTab.GAMESCOPE -> gamescopeTabFocusRequester
+                QuickMenuTab.NEURALSCALE -> neuralscaleTabFocusRequester
                 QuickMenuTab.LSFG -> lsfgTabFocusRequester
                 QuickMenuTab.EFFECTS -> effectsTabFocusRequester
                 QuickMenuTab.CONTROLLER -> controllerTabFocusRequester
@@ -930,6 +942,20 @@ fun QuickMenu(
                                         },
                                         modifier = Modifier.width(56.dp),
                                         focusRequester = gamescopeTabFocusRequester,
+                                    )
+                                }
+                                if (hasNeuralscaleTab) {
+                                    QuickMenuTabButton(
+                                        icon = Icons.Default.Memory,
+                                        contentDescriptionResId = R.string.neuralscale_tab_title,
+                                        selected = selectedTab == QuickMenuTab.NEURALSCALE,
+                                        accentColor = PluviaTheme.colors.accentPurple,
+                                        onSelected = {
+                                            selectedTab = QuickMenuTab.NEURALSCALE
+                                            PrefManager.quickMenuLastTab = selectedTab
+                                        },
+                                        modifier = Modifier.width(56.dp),
+                                        focusRequester = neuralscaleTabFocusRequester,
                                     )
                                 }
                                 if (!isHtml5 && isLsfgAvailable) {
@@ -1166,6 +1192,15 @@ fun QuickMenu(
                                             container = container,
                                             scrollState = gamescopeScrollState,
                                             focusRequester = gamescopeItemFocusRequester,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
+
+                                    QuickMenuTab.NEURALSCALE -> {
+                                        NeuralscaleQuickMenuTab(
+                                            container = container,
+                                            scrollState = neuralscaleScrollState,
+                                            focusRequester = neuralscaleItemFocusRequester,
                                             modifier = Modifier.fillMaxSize(),
                                         )
                                     }

@@ -427,6 +427,52 @@ Built from the `thirdparty/dxbc` submodule inside `app/src/main/cpp/lsfg-vk-andr
 `libvulkan_renderer.so` to translate the `Lossless.dll` compute shaders to SPIR-V.
 The zlib licence text is in `LICENSE.md` of that submodule.
 
+## Winlator-NeuralScale (in-game upscaler)
+
+**Project:** Winlator-NeuralScale, commit `a0ab6b0f`
+**Author:** michaelisomer-cyber (omer)
+**Source:** https://github.com/michaelisomer-cyber/Winlator-NeuralScale
+**License:** GPL-3.0-or-later (the same license as this application)
+
+The Vulkan upscaler layer is built by `gamenative-drm` as
+`libVkLayer_gamescope_npu.so` and shipped in the gamescope payload; its Windows
+bridge DLLs (`nvngx.dll`, `nvapi64.dll`, `amd_fidelityfx_{vk,dx12}.dll`, the FSR
+2/3 upscaler stubs and the XeSS bridge) are built from the same project's
+`app/src/main/cpp/fsr4npu_win/`. Permission for the adoption was given publicly by
+the author in the project's announcement thread, on condition of credit.
+
+The whole tree ships as one archive, `neuralscale-<version>.tzst` — 63.5 MB compressed,
+198.6 MB extracted, 103 files — carried in the APK's assets and unpacked into app-private
+storage on first launch. It is what the pinned commit added under `assets/` and `jniLibs/`,
+plus the Vulkan layer this project builds from that commit's `app/src/main/cpp/fsr4npu/`.
+It carries four kinds of file:
+
+- **Windows bridge DLLs and the AMD shader/weight packs**, built from the same project's
+  `app/src/main/cpp/fsr4npu_win/` and its `assets/fsr4/`, AMD MIT for the FidelityFX
+  material. Includes `wl_xess_official.dll`, Intel's official XeSS 3.0 runtime renamed
+  so it can coexist with the `libxess.dll` façade that intercepts that name — see below.
+- **Qualcomm QNN / QAIRT runtime**, proprietary to Qualcomm:
+  `libQnnHtp.so`, `libQnnHtpPrepare.so`, `libQnnHtpNetRunExtensions.so`,
+  `libQnnSystem.so`, `libQnnHtpV79Stub.so`, `libQnnHtpV81Stub.so`.
+  Source: Qualcomm AI Engine Direct SDK (QAIRT). Supplied under Qualcomm's own terms,
+  not under this application's license; no licence text is reproduced here because the
+  SDK is distributed by Qualcomm on acceptance of their agreement.
+- **Hexagon HTP skels**, proprietary to Qualcomm:
+  `adsp/libQnnHtpV79Skel.so`, `adsp/libQnnHtpV81Skel.so`.
+- **The Vulkan layer**, `layer/libVkLayer_gamescope_npu.so`, built from the same project's
+  `app/src/main/cpp/fsr4npu/` under GPL-3.0-or-later — the same license as this
+  application — and audited through `gamenative-drm/tools/check-exports.sh`.
+
+**Intel XeSS 3.0 runtime (`dll/wl_xess_official.dll`, 77 795 704 B).** Intel's official
+XeSS SDK runtime, shipped because the `xess3` backend executes through it: our
+`libxess.dll` façade `LoadLibraryA`s it when that backend is selected. It is Intel's
+binary under Intel's own terms, renamed from `libxess.dll` so it does not collide with
+the façade carrying that name.
+
+No per-arch NPU graph binaries are shipped: that backend compiles its graphs on device
+via `libQnnHtpPrepare.so`. A payload that cannot be staged costs the upscaler for that
+launch and nothing else.
+
 ## OpenAL Soft
 
 **Library:** OpenAL Soft v1.25.1

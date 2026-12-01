@@ -8,6 +8,7 @@ import app.gamenative.MainActivity
 import app.gamenative.PrefManager
 import app.gamenative.data.GameSource
 import app.gamenative.display.GamescopeSettings
+import app.gamenative.neuralscale.NeuralscaleSettings
 import app.gamenative.enums.Marker
 import app.gamenative.html5.Html5OptInService
 import app.gamenative.html5.savesync.Html5SaveSyncService
@@ -210,6 +211,12 @@ object ContainerUtils {
             hdrEnabled = PrefManager.hdrEnabled,
             gamescopeOutputResolution = PrefManager.gamescopeOutputResolution,
             gamescopeGuestGl = PrefManager.gamescopeGuestGl,
+            neuralscaleBackend = PrefManager.neuralscaleBackend,
+            neuralscaleSync = PrefManager.neuralscaleSync,
+            neuralscaleSharpness = PrefManager.neuralscaleSharpness,
+            neuralscaleSpoof = PrefManager.neuralscaleSpoof,
+            neuralscalePower = PrefManager.neuralscalePower,
+            neuralscaleUltraPerf = PrefManager.neuralscaleUltraPerf,
             useSteamInput = PrefManager.useSteamInput,
             enableXInput = PrefManager.xinputEnabled,
 			enableDInput = PrefManager.dinputEnabled,
@@ -272,6 +279,12 @@ object ContainerUtils {
         PrefManager.hdrEnabled = containerData.hdrEnabled
         PrefManager.gamescopeOutputResolution = containerData.gamescopeOutputResolution
         PrefManager.gamescopeGuestGl = containerData.gamescopeGuestGl
+        PrefManager.neuralscaleBackend = containerData.neuralscaleBackend
+        PrefManager.neuralscaleSync = containerData.neuralscaleSync
+        PrefManager.neuralscaleSharpness = containerData.neuralscaleSharpness
+        PrefManager.neuralscaleSpoof = containerData.neuralscaleSpoof
+        PrefManager.neuralscalePower = containerData.neuralscalePower
+        PrefManager.neuralscaleUltraPerf = containerData.neuralscaleUltraPerf
         PrefManager.disableMouseInput = containerData.disableMouseInput
         PrefManager.externalDisplayInputMode = containerData.externalDisplayMode
         PrefManager.externalDisplaySwap = containerData.externalDisplaySwap
@@ -443,6 +456,30 @@ object ContainerUtils {
                 GamescopeSettings.EXTRA_GUEST_GL,
                 GamescopeSettings.GUEST_GL_DEFAULT,
             ),
+            neuralscaleBackend = container.getExtra(
+                NeuralscaleSettings.EXTRA_BACKEND,
+                NeuralscaleSettings.BACKEND_DEFAULT,
+            ),
+            neuralscaleSync = container.getExtra(
+                NeuralscaleSettings.EXTRA_SYNC,
+                NeuralscaleSettings.SYNC_DEFAULT,
+            ),
+            neuralscaleSharpness = container.getExtra(
+                NeuralscaleSettings.EXTRA_SHARPNESS,
+                NeuralscaleSettings.SHARPNESS_DEFAULT.toString(),
+            ).toIntOrNull() ?: NeuralscaleSettings.SHARPNESS_DEFAULT,
+            neuralscaleSpoof = container.getExtra(
+                NeuralscaleSettings.EXTRA_SPOOF,
+                NeuralscaleSettings.SPOOF_DEFAULT,
+            ),
+            neuralscalePower = container.getExtra(
+                NeuralscaleSettings.EXTRA_POWER,
+                NeuralscaleSettings.POWER_DEFAULT,
+            ),
+            neuralscaleUltraPerf = container.getExtra(
+                NeuralscaleSettings.EXTRA_ULTRAPERF,
+                "0",
+            ) == "1",
             videoMemorySize = videoMemorySize,
             mouseWarpOverride = mouseWarpOverride,
             sharpnessEffect = container.getExtra("sharpnessEffect", "None"),
@@ -875,6 +912,12 @@ object ContainerUtils {
         container.putExtra("sharpnessEffect", containerData.sharpnessEffect)
         container.putExtra(GamescopeSettings.EXTRA_OUTPUT_RESOLUTION, containerData.gamescopeOutputResolution)
         container.putExtra(GamescopeSettings.EXTRA_GUEST_GL, containerData.gamescopeGuestGl)
+        container.putExtra(NeuralscaleSettings.EXTRA_BACKEND, containerData.neuralscaleBackend)
+        container.putExtra(NeuralscaleSettings.EXTRA_SYNC, containerData.neuralscaleSync)
+        container.putExtra(NeuralscaleSettings.EXTRA_SHARPNESS, containerData.neuralscaleSharpness.toString())
+        container.putExtra(NeuralscaleSettings.EXTRA_SPOOF, containerData.neuralscaleSpoof)
+        container.putExtra(NeuralscaleSettings.EXTRA_POWER, containerData.neuralscalePower)
+        container.putExtra(NeuralscaleSettings.EXTRA_ULTRAPERF, if (containerData.neuralscaleUltraPerf) "1" else "0")
         container.putExtra("sharpnessLevel", containerData.sharpnessLevel.toString())
         container.putExtra("sharpnessDenoise", containerData.sharpnessDenoise.toString())
         container.putExtra("vibrationIntensity", containerData.vibrationIntensity.coerceIn(0, 100).toString())
@@ -1305,6 +1348,12 @@ object ContainerUtils {
                 hdrEnabled = PrefManager.hdrEnabled,
                 gamescopeOutputResolution = PrefManager.gamescopeOutputResolution,
                 gamescopeGuestGl = PrefManager.gamescopeGuestGl,
+                neuralscaleBackend = PrefManager.neuralscaleBackend,
+                neuralscaleSync = PrefManager.neuralscaleSync,
+                neuralscaleSharpness = PrefManager.neuralscaleSharpness,
+                neuralscaleSpoof = PrefManager.neuralscaleSpoof,
+                neuralscalePower = PrefManager.neuralscalePower,
+                neuralscaleUltraPerf = PrefManager.neuralscaleUltraPerf,
                 videoMemorySize = PrefManager.videoMemorySize,
                 mouseWarpOverride = PrefManager.mouseWarpOverride,
                 enableXInput = PrefManager.xinputEnabled,

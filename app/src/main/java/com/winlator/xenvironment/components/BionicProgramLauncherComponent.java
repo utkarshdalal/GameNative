@@ -26,6 +26,7 @@ import app.gamenative.utils.FexCodeCaches;
 import app.gamenative.utils.FexCodeMaps;
 import app.gamenative.utils.LsfgQuickMenuHelper;
 import app.gamenative.shadercache.FossilizeManager;
+import app.gamenative.neuralscale.NeuralscaleSettings;
 import app.gamenative.utils.LsfgVkManager;
 import com.winlator.box86_64.Box86_64Preset;
 import com.winlator.box86_64.Box86_64PresetManager;
@@ -528,6 +529,17 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         }
 
         FossilizeManager.applyLaunchEnv(context, container, envVars);
+        if (NeuralscaleSettings.enabled(container)) {
+            if (NeuralscaleSettings.stageAssets(context, context.getFilesDir())) {
+                NeuralscaleSettings.apply(
+                        container,
+                        context.getFilesDir(),
+                        envVars,
+                        context.getApplicationInfo().nativeLibraryDir);
+            }
+            else Log.w("BionicProgramLauncherComponent",
+                    "NeuralScale payload unavailable; launching without the upscaler");
+        }
 
         try {
             ContainerOverlay.applyBionicLaunchEnv(context, container, envVars);

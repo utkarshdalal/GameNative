@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import app.gamenative.PluviaApp
 import app.gamenative.R
 import app.gamenative.display.GamescopeSettings
+import app.gamenative.neuralscale.NeuralscaleSettings
 import app.gamenative.ui.component.ThemedSlider
 import app.gamenative.ui.component.settings.SettingsListDropdown
 import app.gamenative.ui.component.settings.SettingsListDropdownSearchable
@@ -176,6 +177,114 @@ fun GraphicsTabContent(
                         }
                     },
                 )
+            }
+            val npuUsable = NeuralscaleSettings.fastrpcAvailable()
+            val nsBackends = listOfNotNull(
+                NeuralscaleSettings.BACKEND_OFF,
+                NeuralscaleSettings.BACKEND_GPU,
+                NeuralscaleSettings.BACKEND_NPU.takeIf { npuUsable },
+            )
+            val nsBackendLabels = listOfNotNull(
+                stringResource(R.string.neuralscale_backend_off),
+                stringResource(R.string.neuralscale_backend_gpu),
+                stringResource(R.string.neuralscale_backend_npu).takeIf { npuUsable },
+            )
+            val nsSelected = config.neuralscaleBackend
+                .takeIf { it != NeuralscaleSettings.BACKEND_NPU || npuUsable }
+                ?: NeuralscaleSettings.BACKEND_GPU
+            SettingsListDropdown(
+                colors = settingsTileColors(),
+                title = { Text(text = stringResource(R.string.neuralscale_upscaler)) },
+                subtitle = {
+                    if (!npuUsable) Text(text = stringResource(R.string.neuralscale_npu_unavailable))
+                },
+                value = nsBackends.indexOf(nsSelected).coerceAtLeast(0),
+                items = nsBackendLabels,
+                onItemSelected = { idx ->
+                    if (idx >= 0 && idx < nsBackends.size) {
+                        state.config.value = config.copy(neuralscaleBackend = nsBackends[idx])
+                    }
+                },
+            )
+            if (nsSelected == NeuralscaleSettings.BACKEND_NPU) {
+                val nsSync = listOf(NeuralscaleSettings.SYNC_ASYNC, NeuralscaleSettings.SYNC_SYNC)
+                SettingsListDropdown(
+                    colors = settingsTileColors(),
+                    title = { Text(text = stringResource(R.string.neuralscale_sync)) },
+                    value = nsSync.indexOf(config.neuralscaleSync).coerceAtLeast(0),
+                    items = listOf(
+                        stringResource(R.string.neuralscale_sync_async),
+                        stringResource(R.string.neuralscale_sync_sync),
+                    ),
+                    onItemSelected = { idx ->
+                        if (idx >= 0 && idx < nsSync.size) {
+                            state.config.value = config.copy(neuralscaleSync = nsSync[idx])
+                        }
+                    },
+                )
+            }
+            if (config.neuralscaleBackend != NeuralscaleSettings.BACKEND_OFF) {
+                val nsSpoof = listOf(
+                    NeuralscaleSettings.SPOOF_OFF,
+                    NeuralscaleSettings.SPOOF_DLSS,
+                    NeuralscaleSettings.SPOOF_RDNA4,
+                )
+                SettingsListDropdown(
+                    colors = settingsTileColors(),
+                    title = { Text(text = stringResource(R.string.neuralscale_spoof)) },
+                    value = nsSpoof.indexOf(config.neuralscaleSpoof).coerceAtLeast(0),
+                    items = listOf(
+                        stringResource(R.string.neuralscale_spoof_off),
+                        stringResource(R.string.neuralscale_spoof_dlss),
+                        stringResource(R.string.neuralscale_spoof_rdna4),
+                    ),
+                    onItemSelected = { idx ->
+                        if (idx >= 0 && idx < nsSpoof.size) {
+                            state.config.value = config.copy(neuralscaleSpoof = nsSpoof[idx])
+                        }
+                    },
+                )
+                val nsPower = listOf(
+                    NeuralscaleSettings.POWER_TURBO,
+                    NeuralscaleSettings.POWER_BALANCED,
+                    NeuralscaleSettings.POWER_LOW,
+                )
+                SettingsListDropdown(
+                    colors = settingsTileColors(),
+                    title = { Text(text = stringResource(R.string.neuralscale_power)) },
+                    value = nsPower.indexOf(config.neuralscalePower).coerceAtLeast(0),
+                    items = listOf(
+                        stringResource(R.string.neuralscale_power_turbo),
+                        stringResource(R.string.neuralscale_power_balanced),
+                        stringResource(R.string.neuralscale_power_low),
+                    ),
+                    onItemSelected = { idx ->
+                        if (idx >= 0 && idx < nsPower.size) {
+                            state.config.value = config.copy(neuralscalePower = nsPower[idx])
+                        }
+                    },
+                )
+                SettingsSwitch(
+                    colors = settingsTileColorsAlt(),
+                    title = { Text(text = stringResource(R.string.neuralscale_ultraperf)) },
+                    state = config.neuralscaleUltraPerf,
+                    onCheckedChange = {
+                        state.config.value = config.copy(neuralscaleUltraPerf = it)
+                    },
+                )
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text(text = stringResource(R.string.neuralscale_sharpness))
+                    ThemedSlider(
+                        value = config.neuralscaleSharpness.toFloat(),
+                        onValueChange = { newValue ->
+                            val clamped = newValue.roundToInt().coerceIn(0, 100)
+                            state.config.value = config.copy(neuralscaleSharpness = clamped)
+                        },
+                        valueRange = 0f..100f,
+                        colors = PluviaTheme.sliderColors(),
+                    )
+                    Text(text = "${config.neuralscaleSharpness}%")
+                }
             }
             // HDR is a launch-time Gamescope flag; hidden on the X11 display server, and
             // on a panel with no HDR types — the switch would silently do nothing there.
