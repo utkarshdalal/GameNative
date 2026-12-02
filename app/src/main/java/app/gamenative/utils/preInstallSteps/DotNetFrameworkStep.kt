@@ -2,7 +2,6 @@ package app.gamenative.utils
 
 import app.gamenative.data.GameSource
 import app.gamenative.enums.Marker
-import app.gamenative.service.SteamService
 import com.winlator.container.Container
 import com.winlator.core.WineRegistryEditor
 import com.winlator.xenvironment.ImageFs
@@ -26,8 +25,8 @@ import timber.log.Timber
  * installer records come out of the registry, and `fusion` and `ngen.exe` are set builtin. Each
  * session runs under the Windows version its installer accepts. After this step's session: with
  * `NDP\v4\Full` `Release` present and Microsoft's `mscoree.dll` in place, `mscoree` is set native and
- * the Windows version, `fusion` and `ngen.exe` restored, the setup leftovers removed and the framework
- * trimmed to what the game's own .NET programs load ([trim]); otherwise the copy is put back, so the
+ * the Windows version, `fusion` and `ngen.exe` restored, and the setup leftovers and the native image
+ * and setup caches removed ([trim]); otherwise the copy is put back, so the
  * container is on Wine Mono exactly as before. The framework's marker is written after either outcome,
  * so a failed install is not retried until Verify Files or a new prefix clears it.
  */
@@ -110,13 +109,6 @@ object DotNetFrameworkStep : PreInstallStep {
     private const val NATIVE_IMAGES_PREFIX = "NativeImages_"
     /** The copy of the installer each runtime keeps for repair and uninstall. */
     private val SETUP_CACHES = listOf("Framework", "Framework64").map { "drive_c/windows/Microsoft.NET/$it/v4.0.30319/SetupCache" }
-    /** The 64-bit runtime and its assemblies, not loaded by a process that runs .NET as 32-bit. */
-    internal val RUNTIME_64_PATHS = listOf(
-        "drive_c/windows/Microsoft.NET/Framework64",
-        "drive_c/windows/Microsoft.NET/assembly/GAC_64",
-    )
-    private const val CLR_ILONLY = 0x1
-    private const val CLR_32BIT_REQUIRED = 0x2
 
     override val marker: Marker = Marker.DOTNET_FRAMEWORK_RUN
 
@@ -317,83 +309,29 @@ object DotNetFrameworkStep : PreInstallStep {
     }
 
     /**
-     * Removes what the game's own .NET programs do not load: always the native image caches and the
-     * installer copies kept for repair, and the
-     * 64-bit runtime when every .NET program the game launches runs as 32-bit ([needs64BitRuntime]).
-     * Runs only after a verified install; registry state, `mscoree.dll` and the 32-bit runtime stay.
-     * A file that cannot be removed stays and the install still counts.
+     * Removes what the runtime does not need: the native image caches and the installer copies kept
+     * for repair. Runs only after a verified install; registry state, `mscoree.dll` and both runtimes
+     * stay. A file that cannot be removed stays and the install still counts.
      */
     private fun trim(container: Container, wine: File) {
         runCatching {
-            val executables = launchExecutables(container)
-            val keep64 = needs64BitRuntime(executables.map { (_, info) -> info })
-            val paths = trimPaths(wine, keep64)
+            val paths = trimPaths(wine)
             val failed = paths.filterNot { it.deleteRecursively() }
             Timber.tag(TAG).i(
-                "trimmed %s: launch executables %s, 64-bit runtime %s, removed %s, could not remove %s",
+                "trimmed %s: removed %s, could not remove %s",
                 container.id,
-                executables.map { (file, info) -> "${file.name} (machine ${info?.machine}, CLR flags ${info?.clrFlags})" },
-                if (keep64) "kept" else "removed",
                 (paths - failed.toSet()).map { it.relativeTo(wine).path },
                 failed.map { it.relativeTo(wine).path },
             )
         }.onFailure { Timber.tag(TAG).w(it, "trim failed in %s, the framework stays as installed", container.id) }
     }
 
-    /**
-     * The paths [trim] removes: the native image caches and the runtimes' setup caches, plus the
-     * 64-bit runtime unless [keep64BitRuntime] (its setup cache goes with it).
-     */
-    internal fun trimPaths(wine: File, keep64BitRuntime: Boolean): List<File> {
+    /** The paths [trim] removes: the native image caches and the runtimes' setup caches. */
+    internal fun trimPaths(wine: File): List<File> {
         val nativeImages = File(wine, ASSEMBLY_DIR).listFiles().orEmpty()
             .filter { it.isDirectory && it.name.startsWith(NATIVE_IMAGES_PREFIX, ignoreCase = true) }
-        val runtime64 = if (keep64BitRuntime) emptyList() else RUNTIME_64_PATHS.map { File(wine, it) }.filter { it.exists() }
-        val setupCaches = SETUP_CACHES.map { File(wine, it) }
-            .filter { it.isDirectory && runtime64.none { runtime -> it.startsWith(runtime) } }
-        return nativeImages + setupCaches + runtime64
-    }
-
-    /**
-     * False only when every program read is a .NET program that runs as 32-bit: the CLR header asks
-     * for 32-bit (`32BITREQUIRED`, also set for AnyCPU "prefer 32-bit"), or the image is x86 with
-     * native code in it (no `ILONLY`). An AnyCPU or 64-bit .NET program, a program that cannot be
-     * read (null), or no .NET program at all keeps the 64-bit runtime. Native programs are left out.
-     */
-    internal fun needs64BitRuntime(executables: List<PeVersionReader.Info?>): Boolean {
-        if (executables.any { it == null }) return true
-        val managed = executables.filterNotNull().filter { it.clrFlags != null }
-        if (managed.isEmpty()) return true
-        return managed.any { !runsAs32Bit(it) }
-    }
-
-    private fun runsAs32Bit(info: PeVersionReader.Info): Boolean {
-        val flags = info.clrFlags ?: return false
-        if (info.machine != PeVersionReader.MACHINE_I386) return false
-        return (flags and CLR_32BIT_REQUIRED) != 0 || (flags and CLR_ILONLY) == 0
-    }
-
-    /**
-     * The programs the game is launched through that are on disk: the container's executable and
-     * every Windows launch entry of the game's Steam config, each read with [PeVersionReader] (null
-     * when it cannot be read). A container executable outside the game folder counts as unreadable.
-     */
-    private fun launchExecutables(container: Container): List<Pair<File, PeVersionReader.Info?>> {
-        val gameDir = PreInstallSteps.getGameDir(container) ?: return emptyList()
-        val executable = container.executablePath
-        val containerEntry = when {
-            !ContainerUtils.isAbsoluteWindowsPath(executable) -> executable
-            executable.startsWith("A:", ignoreCase = true) -> executable.substring(2)
-            else -> return listOf(File(executable) to null)
-        }
-        val steamEntries = runCatching {
-            SteamService.getWindowsLaunchInfos(ContainerUtils.extractGameIdFromContainerId(container.id)).map { it.executable }
-        }.getOrDefault(emptyList())
-        return (listOf(containerEntry) + steamEntries)
-            .filter { it.isNotBlank() }
-            .mapNotNull { FileUtils.findFileCaseInsensitive(gameDir, it.replace('\\', '/').trimStart('/')) }
-            .filter { it.isFile }
-            .distinctBy { it.absolutePath }
-            .map { it to PeVersionReader.read(it) }
+        val setupCaches = SETUP_CACHES.map { File(wine, it) }.filter { it.isDirectory }
+        return nativeImages + setupCaches
     }
 
     /** The folders the installers' self-extractors leave at the root of `C:` when they do not finish. */

@@ -4,9 +4,8 @@ import java.io.File
 import java.io.RandomAccessFile
 
 /**
- * Reads the COFF machine type, the CLR header flags of a .NET image and the RT_VERSION resource
- * (VS_FIXEDFILEINFO plus the StringFileInfo strings) of a Windows PE image without loading the
- * whole file.
+ * Reads the COFF machine type and the RT_VERSION resource (VS_FIXEDFILEINFO plus the
+ * StringFileInfo strings) of a Windows PE image without loading the whole file.
  */
 object PeVersionReader {
     const val MACHINE_I386 = 0x14c
@@ -17,8 +16,6 @@ object PeVersionReader {
         val fileVersion: Long?,
         val strings: Map<String, String>,
         val hybrid: Boolean = false,
-        /** The CLR header's `Flags` for a .NET image, null for native code. */
-        val clrFlags: Int? = null,
     ) {
         val majorVersion: Int? get() = fileVersion?.let { (it ushr 48).toInt() }
         val originalFilename: String? get() = strings["OriginalFilename"] ?: strings["InternalName"]
@@ -33,8 +30,6 @@ object PeVersionReader {
     private const val SUBDIRECTORY_FLAG = 0x80000000L
     private const val LOAD_CONFIG_DIRECTORY = 10
     private const val CHPE_METADATA_OFFSET_64 = 0xC8
-    private const val CLR_DIRECTORY = 14
-    private const val CLR_FLAGS_OFFSET = 16
 
     private interface Source {
         val size: Long
@@ -80,26 +75,9 @@ object PeVersionReader {
         val sections = source.bytes(ntOffset + 24 + optionalSize, sectionCount * 40)
             ?: return Info(machine, null, emptyMap())
         val hybrid = runCatching { isHybrid(source, optional, sections, sectionCount) }.getOrDefault(false)
-        val clrFlags = runCatching { clrFlags(source, optional, sections, sectionCount) }.getOrNull()
         val version = runCatching { versionResource(source, optional, sections, sectionCount) }.getOrNull()
-            ?: return Info(machine, null, emptyMap(), hybrid, clrFlags)
-        return parseVersionInfo(machine, version).copy(hybrid = hybrid, clrFlags = clrFlags)
-    }
-
-    private fun clrFlags(source: Source, optional: ByteArray, sections: ByteArray, sectionCount: Int): Int? {
-        if (optional.size < 2) return null
-        val (countOffset, directoryOffset) = when (u16(optional, 0)) {
-            0x10b -> 92 to 96
-            0x20b -> 108 to 112
-            else -> return null
-        }
-        val entry = directoryOffset + CLR_DIRECTORY * 8
-        if (optional.size < entry + 8 || u32(optional, countOffset) <= CLR_DIRECTORY) return null
-        val rva = u32(optional, entry)
-        if (rva == 0L) return null
-        val offset = rvaToOffset(rva, sections, sectionCount) ?: return null
-        val header = source.bytes(offset, CLR_FLAGS_OFFSET + 4) ?: return null
-        return u32(header, CLR_FLAGS_OFFSET).toInt()
+            ?: return Info(machine, null, emptyMap(), hybrid)
+        return parseVersionInfo(machine, version).copy(hybrid = hybrid)
     }
 
     private fun isHybrid(source: Source, optional: ByteArray, sections: ByteArray, sectionCount: Int): Boolean {

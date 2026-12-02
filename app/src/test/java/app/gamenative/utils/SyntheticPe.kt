@@ -12,7 +12,6 @@ internal object SyntheticPe {
         version: IntArray? = null,
         strings: Map<String, String> = emptyMap(),
         hybrid: Boolean = false,
-        clrFlags: Int? = null,
     ): ByteArray {
         val pe32Plus = machine == PeVersionReader.MACHINE_AMD64 || machine == 0xAA64
         val versionData = version?.let { versionInfo(it, strings) }
@@ -34,15 +33,6 @@ internal object SyntheticPe {
             if (hybrid) le32(0x2000).copyInto(loadConfig, 0xC8)
             section.write(loadConfig)
         }
-        var clrOffset = 0
-        if (clrFlags != null) {
-            section.write(ByteArray((4 - section.size() % 4) % 4))
-            clrOffset = section.size()
-            val clrHeader = ByteArray(CLR_HEADER_BYTES)
-            le32(CLR_HEADER_BYTES).copyInto(clrHeader, 0)
-            le32(clrFlags).copyInto(clrHeader, 16)
-            section.write(clrHeader)
-        }
         val sectionBytes = section.toByteArray()
 
         val optionalSize = if (pe32Plus) 240 else 224
@@ -57,10 +47,6 @@ internal object SyntheticPe {
         if (pe32Plus) {
             le32(SECTION_RVA + loadConfigOffset).copyInto(optional, directories + 10 * 8)
             le32(0x100).copyInto(optional, directories + 10 * 8 + 4)
-        }
-        if (clrFlags != null) {
-            le32(SECTION_RVA + clrOffset).copyInto(optional, directories + 14 * 8)
-            le32(CLR_HEADER_BYTES).copyInto(optional, directories + 14 * 8 + 4)
         }
 
         val sectionHeader = ByteArray(40)
@@ -85,7 +71,6 @@ internal object SyntheticPe {
     }
 
     private const val RT_VERSION = 16
-    private const val CLR_HEADER_BYTES = 72
     private const val SUBDIRECTORY = 0x80000000.toInt()
 
     private fun directory(id: Int, target: Int): ByteArray =

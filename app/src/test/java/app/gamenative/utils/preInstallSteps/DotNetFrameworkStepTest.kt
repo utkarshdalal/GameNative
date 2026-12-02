@@ -5,8 +5,6 @@ import app.gamenative.enums.Marker
 import app.gamenative.utils.DotNetFramework40Step
 import app.gamenative.utils.DotNetFrameworkStep
 import app.gamenative.utils.MarkerUtils
-import app.gamenative.utils.PeVersionReader
-import app.gamenative.utils.SyntheticPe
 import com.winlator.container.Container
 import com.winlator.core.WineRegistryEditor
 import io.mockk.every
@@ -244,31 +242,6 @@ class DotNetFrameworkStepTest {
         assertEquals(4, WineRegistryEditor(File(wine, "system.reg")).use { it.getDwordValue(service, "Start") })
     }
 
-    private fun pe(machine: Int, clrFlags: Int?) = PeVersionReader.Info(machine, null, emptyMap(), clrFlags = clrFlags)
-
-    @Test
-    fun aThirtyTwoBitOnlyDotNetLauncherDoesNotNeedThe64BitRuntime() {
-        val launcher = pe(PeVersionReader.MACHINE_I386, 0x3)
-        val nativeGame = pe(PeVersionReader.MACHINE_AMD64, null)
-
-        assertFalse(DotNetFrameworkStep.needs64BitRuntime(listOf(launcher)))
-        assertFalse(DotNetFrameworkStep.needs64BitRuntime(listOf(launcher, nativeGame)))
-        assertFalse(DotNetFrameworkStep.needs64BitRuntime(listOf(pe(PeVersionReader.MACHINE_I386, 0x20003))))
-        assertFalse(DotNetFrameworkStep.needs64BitRuntime(listOf(pe(PeVersionReader.MACHINE_I386, 0x0))))
-    }
-
-    @Test
-    fun anyCpuOr64BitOrUnreadableOrNativeOnlyKeepsThe64BitRuntime() {
-        val launcher = pe(PeVersionReader.MACHINE_I386, 0x3)
-
-        assertTrue(DotNetFrameworkStep.needs64BitRuntime(listOf(pe(PeVersionReader.MACHINE_I386, 0x1))))
-        assertTrue(DotNetFrameworkStep.needs64BitRuntime(listOf(pe(PeVersionReader.MACHINE_AMD64, 0x1))))
-        assertTrue(DotNetFrameworkStep.needs64BitRuntime(listOf(launcher, pe(PeVersionReader.MACHINE_I386, 0x1))))
-        assertTrue(DotNetFrameworkStep.needs64BitRuntime(listOf(launcher, null)))
-        assertTrue(DotNetFrameworkStep.needs64BitRuntime(listOf(pe(PeVersionReader.MACHINE_AMD64, null))))
-        assertTrue(DotNetFrameworkStep.needs64BitRuntime(emptyList()))
-    }
-
     private fun installedFramework() {
         for (path in listOf(
             "drive_c/windows/Microsoft.NET/Framework/v4.0.30319/mscoreei.dll",
@@ -291,23 +264,7 @@ class DotNetFrameworkStepTest {
     private fun relative(files: List<File>) = files.map { it.relativeTo(wine).path }.toSet()
 
     @Test
-    fun aThirtyTwoBitTrimRemovesNativeImagesAndThe64BitRuntimeOnly() {
-        installedFramework()
-
-        assertEquals(
-            setOf(
-                "drive_c/windows/assembly/NativeImages_v4.0.30319_32",
-                "drive_c/windows/assembly/NativeImages_v4.0.30319_64",
-                "drive_c/windows/Microsoft.NET/Framework/v4.0.30319/SetupCache",
-                "drive_c/windows/Microsoft.NET/Framework64",
-                "drive_c/windows/Microsoft.NET/assembly/GAC_64",
-            ),
-            relative(DotNetFrameworkStep.trimPaths(wine, keep64BitRuntime = false)),
-        )
-    }
-
-    @Test
-    fun keepingThe64BitRuntimeRemovesOnlyNativeImagesAndSetupCaches() {
+    fun theTrimRemovesOnlyNativeImagesAndSetupCaches() {
         installedFramework()
 
         assertEquals(
@@ -317,7 +274,7 @@ class DotNetFrameworkStepTest {
                 "drive_c/windows/Microsoft.NET/Framework/v4.0.30319/SetupCache",
                 "drive_c/windows/Microsoft.NET/Framework64/v4.0.30319/SetupCache",
             ),
-            relative(DotNetFrameworkStep.trimPaths(wine, keep64BitRuntime = true)),
+            relative(DotNetFrameworkStep.trimPaths(wine)),
         )
     }
 
@@ -325,15 +282,13 @@ class DotNetFrameworkStepTest {
     fun everyTrimmedPathIsInTheRollbackCopy() {
         installedFramework()
 
-        for (path in relative(DotNetFrameworkStep.trimPaths(wine, keep64BitRuntime = false))) {
+        for (path in relative(DotNetFrameworkStep.trimPaths(wine))) {
             assertTrue(path, DotNetFrameworkStep.ROLLBACK_PATHS.any { path == it || path.startsWith("$it/") })
         }
     }
 
     @Test
-    fun aVerifiedInstallOfA32BitLauncherKeepsOnlyThe32BitRuntime() {
-        File(gameDir, "Launcher.exe").writeBytes(SyntheticPe.build(PeVersionReader.MACHINE_I386, clrFlags = 0x3))
-        every { container.executablePath } returns "Launcher.exe"
+    fun aVerifiedInstallKeepsBothRuntimes() {
         DotNetFrameworkStep.beforeRun(container)
         WineRegistryEditor(File(wine, "system.reg")).use { editor ->
             editor.setCreateKeyIfNotExist(true)
@@ -349,8 +304,8 @@ class DotNetFrameworkStepTest {
         assertTrue(File(wine, "drive_c/windows/Microsoft.NET/assembly/GAC_MSIL").isDirectory)
         assertTrue(File(wine, "drive_c/windows/system32/mscoree.dll").isFile)
         assertTrue(File(wine, "drive_c/windows/syswow64/mscoree.dll").isFile)
-        assertFalse(File(wine, "drive_c/windows/Microsoft.NET/Framework64").exists())
-        assertFalse(File(wine, "drive_c/windows/Microsoft.NET/assembly/GAC_64").exists())
+        assertTrue(File(wine, "drive_c/windows/Microsoft.NET/Framework64/v4.0.30319/mscoreei.dll").isFile)
+        assertTrue(File(wine, "drive_c/windows/Microsoft.NET/assembly/GAC_64").isDirectory)
         assertFalse(File(wine, "drive_c/windows/assembly/NativeImages_v4.0.30319_32").exists())
         assertTrue(File(wine, "drive_c/windows/assembly/GAC_MSIL").isDirectory)
     }
