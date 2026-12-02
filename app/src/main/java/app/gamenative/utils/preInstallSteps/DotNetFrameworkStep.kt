@@ -98,6 +98,8 @@ object DotNetFrameworkStep : PreInstallStep {
         "drive_c/ProgramData/Microsoft/NetFramework",
     )
     private val SETUP_LOGS = listOf("dd_", "Microsoft .NET Framework 4", "ASPNETSetup_")
+    private val SETUP_TEMP_FILES = listOf("msi", "STO")
+    private val SETUP_HTML = Regex("HFI[0-9a-f]+\\.tmp\\.html")
     private val EXTRACTION_FOLDER = Regex("[0-9a-f]{16,}")
     private val DOTNET_4_RUN_KEY = Regex("(?i)\\\\CommonRedist\\\\\\.NET\\\\4\\.")
 
@@ -290,7 +292,11 @@ object DotNetFrameworkStep : PreInstallStep {
         val created = File(rollback, ABSENT_LIST).readLines().toSet()
         SETUP_LEFTOVERS.filter { it in created }.forEach { File(wine, it).deleteRecursively() }
         File(wine, "drive_c/users/${ImageFs.USER}/AppData/Local/Temp").listFiles().orEmpty()
-            .filter { file -> SETUP_LOGS.any { file.name.startsWith(it) } }
+            .filter { file ->
+                SETUP_LOGS.any { file.name.startsWith(it) } ||
+                    (file.name.endsWith(".tmp", ignoreCase = true) && SETUP_TEMP_FILES.any { file.name.startsWith(it) }) ||
+                    file.name.matches(SETUP_HTML)
+            }
             .forEach { it.deleteRecursively() }
     }
 
