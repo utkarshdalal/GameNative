@@ -231,6 +231,10 @@ class LinuxFexHybridTest {
         assertEquals("0", env.get("WINEFSYNC"))
         assertEquals("/i/usr/tmp/ntsync_userspace.shm", envOf(env.get("WINE_HYBRID_X64_ENV"))["NTSYNC_SHM"])
 
+        val off = launchEnv().apply { put("PROTON_NO_NTSYNC", "1") }
+        LinuxFexHybrid.apply(off, hybridLayout, proton, x11, prefix, "A:\\")
+        assertEquals("1", off.get("PROTON_NO_NTSYNC"))
+
         val named = EnvVars("TMPDIR=/i/usr/tmp NTSYNC_SHM=/i/shm/region.shm")
         assertEquals("/i/shm/region.shm", LinuxFexHybrid.x64Changes(hybridLayout, x11, prefix, named).get("NTSYNC_SHM"))
         assertFalse(LinuxFexHybrid.x64Changes(hybridLayout, x11, prefix, EnvVars("HOME=/i/home/xuser")).has("NTSYNC_SHM"))
