@@ -714,6 +714,7 @@ fun WebViewScreen(
                             .markUsed(context.applicationContext, container.id)
                     },
                     wineDriveC = fsBridgeWineDriveC,
+                    installRoot = SaveDirectoryResolver.resolveSandboxRoot(appId, container.installPath),
                 ),
                 "__gnFsBridge",
             )
