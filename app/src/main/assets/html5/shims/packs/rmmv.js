@@ -126,10 +126,15 @@
     //
     // wrapping the ORIGINAL initialize survives games reassigning `Graphics = class extends Graphics`
     // (e.g. OMORI): the subclass inherits the wrapper and `this` is the live object.
+    //
+    // measures clientWidth/Height, NOT innerWidth/Height: a canvas wider than the screen (Ark's Wonder Dungeon,
+    // 1104px vs ~833 CSS px) overflows before the first fit, the layout viewport grows to contain it, and
+    // innerWidth reports that grown width -- the fit then keeps the canvas oversized and cropped.
     function minFitRealScale() {
         var w = this._width || 0, h = this._height || 0;
-        var sw = window.innerWidth || document.documentElement.clientWidth || 0;
-        var sh = window.innerHeight || document.documentElement.clientHeight || 0;
+        var de = document.documentElement;
+        var sw = (de && de.clientWidth) || window.innerWidth || 0;
+        var sh = (de && de.clientHeight) || window.innerHeight || 0;
         this._realScale = (w > 0 && h > 0 && sw > 0 && sh > 0) ? Math.min(sw / w, sh / h) : 1;
     }
     function reassertStretchFit(G) {
