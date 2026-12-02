@@ -46,7 +46,7 @@ object FexCodeMaps {
 
     // A delta over this size after gzip is sent without its kind 1 records.
     private const val MAX_UPLOAD_BYTES = 8L * 1024 * 1024
-    private const val MAX_FILES_PER_SESSION = 10
+    private const val MAX_FILES_PER_SESSION = 32
 
     // Reserved file id that introduces a record instead of a block, and the record kinds.
     internal const val RESERVED_FILE_ID = -1L
