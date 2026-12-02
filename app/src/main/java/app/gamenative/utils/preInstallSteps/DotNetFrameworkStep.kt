@@ -4,6 +4,7 @@ import app.gamenative.data.GameSource
 import app.gamenative.enums.Marker
 import com.winlator.container.Container
 import com.winlator.core.WineRegistryEditor
+import com.winlator.xenvironment.ImageFs
 import java.io.File
 import timber.log.Timber
 
@@ -83,6 +84,7 @@ object DotNetFrameworkStep : PreInstallStep {
             "drive_c/Program Files (x86)/Microsoft.NET",
             "drive_c/ProgramData/Microsoft/NetFramework",
         )
+    private val EXTRACTION_FOLDER = Regex("[0-9a-f]{16,}")
     private val DOTNET_4_RUN_KEY = Regex("(?i)\\\\CommonRedist\\\\\\.NET\\\\4\\.")
 
     override val marker: Marker = Marker.DOTNET_FRAMEWORK_RUN
@@ -113,10 +115,14 @@ object DotNetFrameworkStep : PreInstallStep {
             }
             return null
         }
-        if (!hasFreeSpace(wine)) return null
+        if (!hasFreeSpace(wine)) {
+            abandon(container, "not enough free space")
+            return null
+        }
         // Without Microsoft's mscoree.dll the game's installer cannot finish: wait for the 4.0 installer.
         if (!MarkerUtils.hasMarker(gameDirPath, DotNetFramework40Step.marker) && !DotNetFramework40Step.installer(container).isFile) {
             Timber.tag(TAG).w("waiting: %s has not been downloaded", DotNetFramework40Step.FILE_NAME)
+            abandon(container, "the 4.0 installer is missing")
             return null
         }
         val args = step.command.orEmpty()
@@ -126,13 +132,15 @@ object DotNetFrameworkStep : PreInstallStep {
     override fun beforeRun(container: Container) = prepare(container, INSTALLER_WINDOWS_VERSION)
 
     override fun afterRun(container: Container) {
+        val stalled = InstallWatchdog.stop()
         val wine = wineDir(container)
         val rollback = File(wine, ROLLBACK_DIR)
         DotNetFramework40Step.installer(container).delete()
+        removeInstallerFolders(wine)
         if (!rollback.isDirectory) return
         val release = release(wine)
         val nativeMscoree = MSCOREE.filter { isNative(File(wine, it)) }
-        if (release != null && nativeMscoree.size == MSCOREE.size) {
+        if (!stalled && release != null && nativeMscoree.size == MSCOREE.size) {
             val (previousVersion, previousOverrides) = WineRegistryEditor(File(rollback, "user.reg")).use { saved ->
                 saved.getStringValue(WINE_KEY, "Version") to INSTALL_OVERRIDES.associateWith { saved.getStringValue(DLL_OVERRIDES_KEY, it) }
             }
@@ -145,10 +153,11 @@ object DotNetFrameworkStep : PreInstallStep {
         } else {
             restoreRollback(wine, rollback)
             Timber.tag(TAG).w(
-                "install failed in %s (Release %s, native mscoree %s), back on Wine Mono",
+                "install failed in %s (Release %s, native mscoree %s, stalled %s), back on Wine Mono",
                 container.id,
                 release,
                 nativeMscoree,
+                stalled,
             )
         }
         rollback.deleteRecursively()
@@ -200,12 +209,41 @@ object DotNetFrameworkStep : PreInstallStep {
         val rollback = File(wine, ROLLBACK_DIR)
         // An earlier run that never reached afterRun left its copy: that copy is the state to return to.
         if (!rollback.isDirectory) saveRollback(wine, rollback)
-        if (!WineMono.unregister(container, wine)) Timber.tag(TAG).i("no Wine Mono records in %s", wine)
+        removeInstallerFolders(wine)
+        val monoRemoved = WineMono.unregister(container, wine)
         editRegistry(File(wine, "user.reg")) { editor ->
             editor.setStringValue(WINE_KEY, "Version", windowsVersion)
             INSTALL_OVERRIDES.forEach { editor.setStringValue(DLL_OVERRIDES_KEY, it, "builtin") }
         }
-        Timber.tag(TAG).i("prepared %s: Wine Mono records removed, Windows version %s", container.id, windowsVersion)
+        InstallWatchdog.start(wine)
+        Timber.tag(TAG).i("prepared %s: Wine Mono records removed %s, Windows version %s", container.id, monoRemoved, windowsVersion)
+    }
+
+    /**
+     * Puts back the state before an install this container started and never finished (the player
+     * quit during it, or it cannot go on), and marks both steps done so the next launch starts the
+     * game as before. Verify Files clears the markers.
+     */
+    internal fun abandon(container: Container, why: String) {
+        val wine = wineDir(container)
+        val rollback = File(wine, ROLLBACK_DIR)
+        DotNetFramework40Step.installer(container).delete()
+        removeInstallerFolders(wine)
+        if (!rollback.isDirectory) return
+        restoreRollback(wine, rollback)
+        rollback.deleteRecursively()
+        PreInstallSteps.getGameDir(container)?.absolutePath?.let { gameDirPath ->
+            MarkerUtils.addMarker(gameDirPath, DotNetFramework40Step.marker)
+            MarkerUtils.addMarker(gameDirPath, marker)
+        }
+        Timber.tag(TAG).w("abandoned the unfinished install in %s (%s), back on Wine Mono", container.id, why)
+    }
+
+    /** The folders the installers' self-extractors leave at the root of `C:` when they do not finish. */
+    private fun removeInstallerFolders(wine: File) {
+        File(wine, "drive_c").listFiles().orEmpty()
+            .filter { it.isDirectory && EXTRACTION_FOLDER.matches(it.name) && File(it, "Setup.exe").isFile }
+            .forEach { it.deleteRecursively() }
     }
 
     internal fun nativeMscoreeInPlace(container: Container): Boolean =
@@ -307,12 +345,81 @@ object DotNetFramework40Step : PreInstallStep {
     override fun beforeRun(container: Container) = DotNetFrameworkStep.prepare(container, INSTALLER_WINDOWS_VERSION)
 
     override fun afterRun(container: Container) {
+        val stalled = InstallWatchdog.stop()
         installer(container).delete()
-        if (DotNetFrameworkStep.nativeMscoreeInPlace(container)) {
+        if (!stalled && DotNetFrameworkStep.nativeMscoreeInPlace(container)) {
             DotNetFrameworkStep.setMscoreeNative(container)
             Timber.tag(TAG).i("Microsoft's mscoree.dll in place in %s, mscoree native", container.id)
         } else {
-            Timber.tag(TAG).w("no Microsoft mscoree.dll in %s after the 4.0 installer", container.id)
+            DotNetFrameworkStep.abandon(container, if (stalled) "the 4.0 installer stalled" else "no Microsoft mscoree.dll after the 4.0 installer")
         }
+    }
+}
+
+/**
+ * Ends an install session that stops making progress: no CPU time used by any Wine process and no
+ * change in the size of the user's temp folder, where the installers write their logs, for
+ * [STALL_MS]. Ending the session's Wine processes ends the step; its afterRun then rolls back.
+ */
+internal object InstallWatchdog {
+    private const val TAG = "DotNetInstallWatchdog"
+    private const val STALL_MS = 5 * 60_000L
+    private const val POLL_MS = 30_000L
+
+    @Volatile private var thread: Thread? = null
+    @Volatile private var stalled = false
+
+    fun start(wine: File) {
+        stop()
+        val temp = File(wine, "drive_c/users/${ImageFs.USER}/AppData/Local/Temp")
+        thread = Thread({ watch(temp) }, TAG).apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    /** Stops watching; true when the watched session was ended for making no progress. */
+    fun stop(): Boolean {
+        thread?.interrupt()
+        thread = null
+        return stalled.also { stalled = false }
+    }
+
+    private fun watch(temp: File) {
+        var last = progress(temp)
+        var since = System.currentTimeMillis()
+        try {
+            while (!Thread.currentThread().isInterrupted) {
+                Thread.sleep(POLL_MS)
+                val pids = winePids()
+                if (pids.isEmpty()) return
+                val now = progress(temp)
+                if (now != last) {
+                    last = now
+                    since = System.currentTimeMillis()
+                } else if (System.currentTimeMillis() - since >= STALL_MS) {
+                    Timber.tag(TAG).w("no progress for %d s, ending the install session", STALL_MS / 1000)
+                    stalled = true
+                    pids.forEach { android.os.Process.killProcess(it) }
+                    return
+                }
+            }
+        } catch (_: InterruptedException) {
+        }
+    }
+
+    private fun progress(temp: File): Pair<Long, Long> =
+        winePids().sumOf { cpuTicks(it) } to temp.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+
+    private fun winePids(): List<Int> = File("/proc").listFiles().orEmpty().mapNotNull { dir ->
+        val pid = dir.name.toIntOrNull() ?: return@mapNotNull null
+        val cmdline = runCatching { File(dir, "cmdline").readBytes() }.getOrNull() ?: return@mapNotNull null
+        pid.takeIf { String(cmdline, Charsets.ISO_8859_1).contains("wine") }
+    }
+
+    private fun cpuTicks(pid: Int): Long {
+        val stat = runCatching { File("/proc/$pid/stat").readText() }.getOrNull() ?: return 0
+        val fields = stat.substringAfterLast(')').trim().split(' ')
+        return (fields.getOrNull(11)?.toLongOrNull() ?: 0) + (fields.getOrNull(12)?.toLongOrNull() ?: 0)
     }
 }

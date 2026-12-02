@@ -128,6 +128,10 @@ object PreInstallSteps {
         touchPrefixStamp(container)
     }
 
+    /** True when [marker] was written after the launch's steps were chosen, by an earlier step of the same launch. */
+    fun isDone(container: Container, marker: Marker): Boolean =
+        getGameDir(container)?.let { MarkerUtils.hasMarker(it.absolutePath, marker) } == true
+
     fun beforeStep(container: Container, marker: Marker) {
         runCatching { currentSteps().firstOrNull { it.marker == marker }?.beforeRun(container) }
             .onFailure { Timber.w(it, "pre-install: %s beforeRun failed", marker.name) }

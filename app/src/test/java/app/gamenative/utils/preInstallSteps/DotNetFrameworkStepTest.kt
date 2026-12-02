@@ -63,6 +63,7 @@ class DotNetFrameworkStepTest {
         File(wine, "user.reg").writeText("WINE REGISTRY Version 2\n\n")
         container = mockk(relaxed = true)
         every { container.rootDir } returns wine.parentFile
+        every { container.drives } returns "A:${gameDir.absolutePath}"
         every { container.getExtra(DotNetFrameworkStep.ENABLED_EXTRA) } returns "true"
     }
 
@@ -200,5 +201,26 @@ class DotNetFrameworkStepTest {
         assertFalse(DotNetFramework40Step.installer(container).exists())
         assertEquals("native", userValue("Software\\Wine\\DllOverrides", "mscoree"))
         assertTrue(File(wine, ".dotnet_framework_rollback").isDirectory)
+    }
+
+    @Test
+    fun anUnfinishedInstallIsRolledBackAndNotRetried() {
+        val userReg = File(wine, "user.reg").readText()
+        File(wine, "drive_c/ProgramData").mkdirs()
+        DotNetFramework40Step.installer(container).writeText("MZ")
+        DotNetFramework40Step.beforeRun(container)
+        File(wine, "drive_c/0123456789abcdef0123").mkdirs()
+        File(wine, "drive_c/0123456789abcdef0123/Setup.exe").writeText("MZ")
+        File(wine, "drive_c/windows/Microsoft.NET/Framework").mkdirs()
+
+        DotNetFrameworkStep.abandon(container, "test")
+
+        assertEquals(userReg, File(wine, "user.reg").readText())
+        assertFalse(File(wine, "drive_c/windows/Microsoft.NET").exists())
+        assertFalse(File(wine, "drive_c/0123456789abcdef0123").exists())
+        assertFalse(DotNetFramework40Step.installer(container).exists())
+        assertFalse(File(wine, ".dotnet_framework_rollback").exists())
+        assertTrue(MarkerUtils.hasMarker(gameDir.absolutePath, Marker.DOTNET_FRAMEWORK_40_RUN))
+        assertTrue(MarkerUtils.hasMarker(gameDir.absolutePath, Marker.DOTNET_FRAMEWORK_RUN))
     }
 }
