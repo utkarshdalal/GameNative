@@ -1210,7 +1210,9 @@ class MainViewModel @Inject constructor(
         // When launchRealSteam is true, let the real Steam client handle the "game is running" notification
         val shouldLaunchRealSteam = try {
             val container = ContainerUtils.getContainer(context, appId)
-            container.isLaunchRealSteam() || container.isLaunchBionicSteam()
+            // html5 never runs a Steam client; the wine flags survive a switch to html5 untouched
+            container.runtime != com.winlator.container.Container.RUNTIME_WEBVIEW &&
+                (container.isLaunchRealSteam() || container.isLaunchBionicSteam())
         } catch (e: Exception) {
             // Container might not exist, default to notifying Steam
             false
