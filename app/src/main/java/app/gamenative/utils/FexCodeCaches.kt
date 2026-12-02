@@ -771,9 +771,8 @@ object FexCodeCaches {
         launcher.envVars?.let { env.putAll(it) }
         for (name in env) CODEGEN_OPTIONS[name.uppercase(Locale.ROOT)]?.let { config[it] = env.get(name) }
         if (FexCodeMaps.indirectBranchesEnabled()) config["CodeMapIndirectBranches"] = "1"
-        // A game launched with the executed-block bit only loads caches compiled with it. Only that
-        // bit changes generated code, so the other kinds do not change the build.
-        if (FexCodeMaps.executedBlocksEnabled()) config["CodeMapExtensions"] = FexCodeMaps.EXECUTED_BLOCKS_BIT.toString()
+        // Caches are compiled without block markers: code in a cache was recorded by the session that
+        // first translated it, so only newly translated code records and cached code costs nothing.
         val digest = MessageDigest.getInstance("SHA-256").digest(config.entries.joinToString(";").toByteArray())
         return "${container.fexCoreVersion}/${digest.take(8).joinToString("") { "%02x".format(it) }}" to config
     }
