@@ -108,6 +108,8 @@ object DotNetFrameworkStep : PreInstallStep {
     private const val ASSEMBLY_DIR = "drive_c/windows/assembly"
     /** The precompiled native image caches: a speed-up the runtime does without, and nothing rebuilds them with the optimizer off. */
     private const val NATIVE_IMAGES_PREFIX = "NativeImages_"
+    /** The copy of the installer each runtime keeps for repair and uninstall. */
+    private val SETUP_CACHES = listOf("Framework", "Framework64").map { "drive_c/windows/Microsoft.NET/$it/v4.0.30319/SetupCache" }
     /** The 64-bit runtime and its assemblies, not loaded by a process that runs .NET as 32-bit. */
     internal val RUNTIME_64_PATHS = listOf(
         "drive_c/windows/Microsoft.NET/Framework64",
@@ -315,7 +317,8 @@ object DotNetFrameworkStep : PreInstallStep {
     }
 
     /**
-     * Removes what the game's own .NET programs do not load: always the native image caches, and the
+     * Removes what the game's own .NET programs do not load: always the native image caches and the
+     * installer copies kept for repair, and the
      * 64-bit runtime when every .NET program the game launches runs as 32-bit ([needs64BitRuntime]).
      * Runs only after a verified install; registry state, `mscoree.dll` and the 32-bit runtime stay.
      * A file that cannot be removed stays and the install still counts.
@@ -337,12 +340,17 @@ object DotNetFrameworkStep : PreInstallStep {
         }.onFailure { Timber.tag(TAG).w(it, "trim failed in %s, the framework stays as installed", container.id) }
     }
 
-    /** The paths [trim] removes: the native image caches, plus the 64-bit runtime unless [keep64BitRuntime]. */
+    /**
+     * The paths [trim] removes: the native image caches and the runtimes' setup caches, plus the
+     * 64-bit runtime unless [keep64BitRuntime] (its setup cache goes with it).
+     */
     internal fun trimPaths(wine: File, keep64BitRuntime: Boolean): List<File> {
         val nativeImages = File(wine, ASSEMBLY_DIR).listFiles().orEmpty()
             .filter { it.isDirectory && it.name.startsWith(NATIVE_IMAGES_PREFIX, ignoreCase = true) }
         val runtime64 = if (keep64BitRuntime) emptyList() else RUNTIME_64_PATHS.map { File(wine, it) }.filter { it.exists() }
-        return nativeImages + runtime64
+        val setupCaches = SETUP_CACHES.map { File(wine, it) }
+            .filter { it.isDirectory && runtime64.none { runtime -> it.startsWith(runtime) } }
+        return nativeImages + setupCaches + runtime64
     }
 
     /**

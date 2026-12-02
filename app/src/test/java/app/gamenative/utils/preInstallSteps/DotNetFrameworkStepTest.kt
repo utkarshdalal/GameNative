@@ -273,6 +273,8 @@ class DotNetFrameworkStepTest {
         for (path in listOf(
             "drive_c/windows/Microsoft.NET/Framework/v4.0.30319/mscoreei.dll",
             "drive_c/windows/Microsoft.NET/Framework64/v4.0.30319/mscoreei.dll",
+            "drive_c/windows/Microsoft.NET/Framework/v4.0.30319/SetupCache/v4.7.03062/Setup.exe",
+            "drive_c/windows/Microsoft.NET/Framework64/v4.0.30319/SetupCache/v4.7.03062/Setup.exe",
             "drive_c/windows/Microsoft.NET/assembly/GAC_32/mscorlib/mscorlib.dll",
             "drive_c/windows/Microsoft.NET/assembly/GAC_64/mscorlib/mscorlib.dll",
             "drive_c/windows/Microsoft.NET/assembly/GAC_MSIL/System/System.dll",
@@ -296,6 +298,7 @@ class DotNetFrameworkStepTest {
             setOf(
                 "drive_c/windows/assembly/NativeImages_v4.0.30319_32",
                 "drive_c/windows/assembly/NativeImages_v4.0.30319_64",
+                "drive_c/windows/Microsoft.NET/Framework/v4.0.30319/SetupCache",
                 "drive_c/windows/Microsoft.NET/Framework64",
                 "drive_c/windows/Microsoft.NET/assembly/GAC_64",
             ),
@@ -304,13 +307,15 @@ class DotNetFrameworkStepTest {
     }
 
     @Test
-    fun keepingThe64BitRuntimeRemovesOnlyNativeImages() {
+    fun keepingThe64BitRuntimeRemovesOnlyNativeImagesAndSetupCaches() {
         installedFramework()
 
         assertEquals(
             setOf(
                 "drive_c/windows/assembly/NativeImages_v4.0.30319_32",
                 "drive_c/windows/assembly/NativeImages_v4.0.30319_64",
+                "drive_c/windows/Microsoft.NET/Framework/v4.0.30319/SetupCache",
+                "drive_c/windows/Microsoft.NET/Framework64/v4.0.30319/SetupCache",
             ),
             relative(DotNetFrameworkStep.trimPaths(wine, keep64BitRuntime = true)),
         )
