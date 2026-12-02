@@ -33,7 +33,12 @@ object DotNetFrameworkStep : PreInstallStep {
     private const val TAG = "DotNetFrameworkStep"
 
     const val ENABLED_EXTRA = "installDotNetFramework"
-    internal const val REQUIRED_FREE_BYTES = 5L * 1024 * 1024 * 1024
+    /**
+     * Measured on device: the two installs add about 0.9 GB to the container, the self-extracting
+     * installers about 0.25 GB each while they run, the 4.0 download 48 MB; about 1.4 GB at the peak,
+     * with room for what was not sampled.
+     */
+    internal const val REQUIRED_FREE_BYTES = 2560L * 1024 * 1024
 
     private const val NDP_FULL_KEY = "Software\\Microsoft\\NET Framework Setup\\NDP\\v4\\Full"
     private const val NDP_FULL_KEY_32 = "Software\\Wow6432Node\\Microsoft\\NET Framework Setup\\NDP\\v4\\Full"
@@ -86,6 +91,13 @@ object DotNetFrameworkStep : PreInstallStep {
             "drive_c/Program Files (x86)/Microsoft.NET",
             "drive_c/ProgramData/Microsoft/NetFramework",
         )
+    private val SETUP_LEFTOVERS = listOf(
+        "drive_c/windows/Installer",
+        "drive_c/windows/Migration",
+        "drive_c/windows/dd_SetupUtility.txt",
+        "drive_c/ProgramData/Microsoft/NetFramework",
+    )
+    private val SETUP_LOGS = listOf("dd_", "Microsoft .NET Framework 4", "ASPNETSetup_")
     private val EXTRACTION_FOLDER = Regex("[0-9a-f]{16,}")
     private val DOTNET_4_RUN_KEY = Regex("(?i)\\\\CommonRedist\\\\\\.NET\\\\4\\.")
 
@@ -150,6 +162,7 @@ object DotNetFrameworkStep : PreInstallStep {
                 previousOverrides.forEach { (dll, value) -> editor.restore(DLL_OVERRIDES_KEY, dll, value) }
             }
             disableOptimizationService(wine)
+            removeSetupLeftovers(wine, rollback)
             Timber.tag(TAG).i("installed .NET Framework in %s: Release %d, mscoree native", container.id, release)
         } else {
             restoreRollback(wine, rollback)
@@ -267,6 +280,18 @@ object DotNetFrameworkStep : PreInstallStep {
             MarkerUtils.addMarker(gameDirPath, marker)
         }
         Timber.tag(TAG).w("abandoned the unfinished install in %s (%s), back on Wine Mono", container.id, why)
+    }
+
+    /**
+     * What the installers keep only for repair, uninstall or diagnosis: the MSI cache and the setup
+     * logs. Removed after a verified install, and only where the install created them.
+     */
+    private fun removeSetupLeftovers(wine: File, rollback: File) {
+        val created = File(rollback, ABSENT_LIST).readLines().toSet()
+        SETUP_LEFTOVERS.filter { it in created }.forEach { File(wine, it).deleteRecursively() }
+        File(wine, "drive_c/users/${ImageFs.USER}/AppData/Local/Temp").listFiles().orEmpty()
+            .filter { file -> SETUP_LOGS.any { file.name.startsWith(it) } }
+            .forEach { it.deleteRecursively() }
     }
 
     /** The folders the installers' self-extractors leave at the root of `C:` when they do not finish. */
