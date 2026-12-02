@@ -530,15 +530,11 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
 
         FossilizeManager.applyLaunchEnv(context, container, envVars);
         if (NeuralscaleSettings.enabled(container)) {
-            if (NeuralscaleSettings.stageAssets(context, context.getFilesDir())) {
-                NeuralscaleSettings.apply(
-                        container,
-                        context.getFilesDir(),
-                        envVars,
-                        context.getApplicationInfo().nativeLibraryDir);
-            }
-            else Log.w("BionicProgramLauncherComponent",
-                    "NeuralScale payload unavailable; launching without the upscaler");
+            NeuralscaleSettings.apply(
+                    container,
+                    context.getFilesDir(),
+                    envVars,
+                    context.getApplicationInfo().nativeLibraryDir);
         }
 
         try {

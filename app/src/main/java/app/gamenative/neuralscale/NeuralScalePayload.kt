@@ -1,12 +1,13 @@
 package app.gamenative.neuralscale
 
 import android.content.Context
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import app.gamenative.service.SteamService
 import app.gamenative.utils.AssetUtils
 import com.winlator.core.FileUtils
 import com.winlator.core.TarCompressorUtils
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.io.File
@@ -14,11 +15,14 @@ import java.io.File
 private const val MODE_0755 = 493
 
 object NeuralScalePayload {
-    const val VERSION = "20261130.1"
+    const val VERSION = "20261202.1"
     const val ARCHIVE = "neuralscale-$VERSION.tzst"
 
     private const val STAMP = ".payload.version"
     private const val DIR = "neuralscale"
+
+    private val readyState = mutableStateOf(false)
+    val ready: State<Boolean> get() = readyState
 
     fun directory(filesDir: File): File = File(filesDir, DIR)
 
@@ -28,16 +32,12 @@ object NeuralScalePayload {
             runCatching { File(dir, STAMP).readText().trim() }.getOrNull() == VERSION
     }
 
-    suspend fun ensure(context: Context, onProgress: (Float) -> Unit = {}): File =
-        withContext(Dispatchers.IO) { prepare(context, onProgress) }
-
-    @JvmStatic
-    fun installBlocking(context: Context): Boolean =
-        runCatching { prepare(context) }.isSuccess
-
-    private fun prepare(context: Context, onProgress: (Float) -> Unit = {}): File {
+    suspend fun ensure(context: Context, onProgress: (Float) -> Unit = {}): File = withContext(Dispatchers.IO) {
         val filesDir = context.filesDir
-        if (isReady(filesDir)) return directory(filesDir)
+        if (isReady(filesDir)) {
+            readyState.value = true
+            return@withContext directory(filesDir)
+        }
         val archive = File(filesDir, ARCHIVE)
         if (!archive.isFile || archive.length() == 0L) {
             archive.delete()
@@ -45,14 +45,14 @@ object NeuralScalePayload {
                 onProgress(1.0f)
             } else {
                 try {
-                    runBlocking { SteamService.fetchFileWithFallback(ARCHIVE, archive, context, onProgress) }
+                    SteamService.fetchFileWithFallback(ARCHIVE, archive, context, onProgress)
                 } catch (e: Exception) {
                     archive.delete()
                     throw e
                 }
             }
         }
-        return install(archive, filesDir)
+        install(archive, filesDir)
     }
 
     private fun copyFromAssets(context: Context, dest: File): Boolean {
@@ -92,6 +92,7 @@ object NeuralScalePayload {
         }
         archive.delete()
         Timber.i("NeuralScale payload $VERSION ready at ${target.absolutePath}")
+        readyState.value = true
         return target
     }
 }

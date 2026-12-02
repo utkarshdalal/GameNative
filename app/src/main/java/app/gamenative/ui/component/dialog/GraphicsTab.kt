@@ -504,7 +504,15 @@ private fun NeuralscaleRows(state: ContainerConfigState) {
             if (nsBlocked) {
                 Text(text = stringResource(R.string.neuralscale_no_game_api))
             } else if (config.neuralscaleBackend !in nsBackends) {
-                Text(text = stringResource(R.string.neuralscale_npu_unavailable))
+                Text(
+                    text = stringResource(
+                        if (config.neuralscaleBackend == NeuralscaleSettings.BACKEND_GPU_FULL) {
+                            R.string.neuralscale_full_gpu_withdrawn
+                        } else {
+                            R.string.neuralscale_npu_unavailable
+                        },
+                    ),
+                )
             }
         },
         value = nsBackends.indexOf(nsSelected).coerceAtLeast(0),

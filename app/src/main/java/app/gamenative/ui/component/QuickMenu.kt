@@ -110,6 +110,7 @@ import app.gamenative.R
 import app.gamenative.data.GyroSettings
 import app.gamenative.display.GameNativeDrm
 import app.gamenative.neuralscale.NeuralscaleSettings
+import app.gamenative.neuralscale.NeuralScalePayload
 import app.gamenative.powercontrol.PowerManager
 import app.gamenative.ui.component.dialog.GyroSettingsDialog
 import app.gamenative.ui.component.dialog.OnScreenControllerSettingsDialog
@@ -612,7 +613,8 @@ fun QuickMenu(
     // the gamescope tab instead.
     val hasEffectsTab = !isGamescopeSession && (renderer != null || glRenderer != null)
     val nsContext = LocalContext.current.applicationContext
-    val nsInstalled = remember(nsContext) { NeuralscaleSettings.installed(nsContext.filesDir) }
+    val nsReady by NeuralScalePayload.ready
+    val nsInstalled = nsReady || remember(nsContext) { NeuralScalePayload.isReady(nsContext.filesDir) }
     val hasNeuralscaleTab = !isHtml5 && nsInstalled
     var selectedTab by rememberSaveable {
         mutableIntStateOf(

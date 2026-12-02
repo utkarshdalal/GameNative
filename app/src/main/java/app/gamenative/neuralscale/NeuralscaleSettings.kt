@@ -163,9 +163,6 @@ object NeuralscaleSettings {
         File(File(filesDir, DIR), "layer/$LAYER_SONAME").takeIf { it.isFile }
 
     @JvmStatic
-    fun installed(filesDir: File): Boolean = NeuralScalePayload.isReady(filesDir)
-
-    @JvmStatic
     fun fastrpcAvailable(): Boolean = FASTRPC_NODES.any { path ->
         runCatching { java.io.RandomAccessFile(path, "rw").use { true } }.getOrDefault(false)
     }
@@ -185,6 +182,7 @@ object NeuralscaleSettings {
 
     @JvmStatic
     fun usable(backend: String, filesDir: File): Boolean = when (backend) {
+        BACKEND_GPU_FULL -> false
         BACKEND_FSR4_0_NPU, BACKEND_NPU_LITE -> npuReady(filesDir)
         BACKEND_NPU_FULL -> npuReady(filesDir) && fullNpuPackReady(filesDir)
         else -> true
@@ -195,7 +193,8 @@ object NeuralscaleSettings {
         if (backend == BACKEND_OFF) return true
         if (gameCanUpscale(gameApisCsv) == false) return false
         return when (backend) {
-            BACKEND_FSR3_GPU, BACKEND_XESS3_GPU, BACKEND_GPU_LITE, BACKEND_GPU_FULL -> true
+            BACKEND_GPU_FULL -> false
+            BACKEND_FSR3_GPU, BACKEND_XESS3_GPU, BACKEND_GPU_LITE -> true
             BACKEND_NPU_FULL -> fastrpcAvailable() && fullNpuPackReady(filesDir)
             else -> fastrpcAvailable()
         }
@@ -248,10 +247,6 @@ object NeuralscaleSettings {
             file
         }.getOrNull()
     }
-
-    @JvmStatic
-    fun stageAssets(context: android.content.Context, filesDir: File): Boolean =
-        NeuralScalePayload.installBlocking(context)
 
     @JvmStatic
     fun apply(container: Container?, filesDir: File, envVars: EnvVars, nativeLibDir: String?) {
