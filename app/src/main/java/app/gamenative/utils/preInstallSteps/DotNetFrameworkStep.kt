@@ -16,17 +16,23 @@ import timber.log.Timber
  * game fix opted in ([ENABLED_EXTRA]) gets the step: most games that ship the redistributable run
  * on Wine Mono.
  *
- * Before the session: a copy of what the installer may change is kept, Wine Mono's installer records
- * come out of the registry, and the Windows version is set to the one the installer accepts. After
- * it: with `NDP\v4\Full` `Release` present and Microsoft's `mscoree.dll` in place, `mscoree` is set
- * native and the Windows version restored; otherwise the copy is put back, so the container is on
- * Wine Mono exactly as before. The framework's marker is written after either outcome, so a failed
- * install is not retried until Verify Files or a new prefix clears it.
+ * A 4.5 or later installer leaves `mscoree.dll`, the loader every .NET program starts through, to
+ * Windows, so [DotNetFramework40Step] runs Microsoft's 4.0 installer first, the one that still ships
+ * it, and this step runs the game's own on top.
+ *
+ * Before the first of the two sessions: a copy of what the installers may change is kept, Wine Mono's
+ * installer records come out of the registry, and `fusion` is set builtin. Each session runs under
+ * the Windows version its installer accepts. After this step's session: with `NDP\v4\Full` `Release`
+ * present and Microsoft's `mscoree.dll` in place, `mscoree` is set native and the Windows version and
+ * `fusion` restored; otherwise the copy is put back, so the container is on Wine Mono exactly as
+ * before. The framework's marker is written after either outcome, so a failed install is not retried
+ * until Verify Files or a new prefix clears it.
  */
 object DotNetFrameworkStep : PreInstallStep {
     private const val TAG = "DotNetFrameworkStep"
 
     const val ENABLED_EXTRA = "installDotNetFramework"
+    internal const val REQUIRED_FREE_BYTES = 5L * 1024 * 1024 * 1024
 
     private const val NDP_FULL_KEY = "Software\\Microsoft\\NET Framework Setup\\NDP\\v4\\Full"
     private const val NDP_FULL_KEY_32 = "Software\\Wow6432Node\\Microsoft\\NET Framework Setup\\NDP\\v4\\Full"
@@ -35,20 +41,35 @@ object DotNetFrameworkStep : PreInstallStep {
     private const val INSTALLER_WINDOWS_VERSION = "win7"
     private const val ROLLBACK_DIR = ".dotnet_framework_rollback"
     private const val ABSENT_LIST = "absent"
-    private const val REQUIRED_FREE_BYTES = 5L * 1024 * 1024 * 1024
     private const val MONO_MSCOREE_MARK = "WINE_MONO_OVERRIDES"
     private val MSCOREE = listOf("drive_c/windows/system32/mscoree.dll", "drive_c/windows/syswow64/mscoree.dll")
-    /** Everything the installer's MSIs, its setup and its MSI cache write outside the user's temp folder. */
-    private val ROLLBACK_PATHS = listOf("system.reg", "user.reg", "userdef.reg") + MSCOREE +
+
+    /**
+     * Everything the 4.0 and 4.x installers' MSIs, their setup and the MSI cache write outside the
+     * user's temp folder, taken from the MSIs' Component and Directory tables.
+     */
+    private val ROLLBACK_PATHS = listOf("system.reg", "user.reg", "userdef.reg") +
         listOf("system32", "syswow64").flatMap { dir ->
             listOf(
+                "mscoree.dll",
+                "mscorier.dll",
+                "dfshim.dll",
+                "netfxperf.dll",
+                "PresentationHost.exe",
+                "PresentationHostProxy.dll",
+                "UIAutomationCore.dll",
+                "dxva2.dll",
+                "evr.dll",
+                "rgb9rast_2.dll",
                 "aspnet_counters.dll",
                 "msvcp110_clr0400.dll",
                 "msvcp120_clr0400.dll",
                 "msvcr100_clr0400.dll",
                 "msvcr110_clr0400.dll",
                 "msvcr120_clr0400.dll",
+                "MUI/0409/mscorees.dll",
                 "en-US/dfshim.dll.mui",
+                "en-US/UIAutomationCore.dll.mui",
             ).map { "drive_c/windows/$dir/$it" }
         } +
         listOf(
@@ -57,6 +78,7 @@ object DotNetFrameworkStep : PreInstallStep {
             "drive_c/windows/Installer",
             "drive_c/windows/Migration",
             "drive_c/windows/dd_SetupUtility.txt",
+            "drive_c/Program Files/Microsoft.NET",
             "drive_c/Program Files (x86)/Microsoft.NET",
             "drive_c/ProgramData/Microsoft/NetFramework",
         )
@@ -90,40 +112,33 @@ object DotNetFrameworkStep : PreInstallStep {
             }
             return null
         }
-        val free = wine.usableSpace
-        if (free < REQUIRED_FREE_BYTES) {
-            Timber.tag(TAG).w(
-                "skipped: %d MB free, the .NET Framework installer needs about %d MB",
-                free / (1024 * 1024),
-                REQUIRED_FREE_BYTES / (1024 * 1024),
-            )
+        if (!hasFreeSpace(wine)) return null
+        // Without Microsoft's mscoree.dll the game's installer cannot finish: wait for the 4.0 installer.
+        if (!MarkerUtils.hasMarker(gameDirPath, DotNetFramework40Step.marker) && !DotNetFramework40Step.installer(container).isFile) {
+            Timber.tag(TAG).w("waiting: %s has not been downloaded", DotNetFramework40Step.FILE_NAME)
             return null
         }
         val args = step.command.orEmpty()
         return if (args.isEmpty()) "\"${step.path}\"" else "\"${step.path}\" $args"
     }
 
-    override fun beforeRun(container: Container) {
-        val wine = wineDir(container)
-        val rollback = File(wine, ROLLBACK_DIR)
-        // An earlier run that never reached afterRun left its copy: that copy is the state to return to.
-        if (!rollback.isDirectory) saveRollback(wine, rollback)
-        if (!WineMono.unregister(container, wine)) Timber.tag(TAG).w("Wine Mono records not found in %s", wine)
-        editRegistry(File(wine, "user.reg")) { it.setStringValue(WINE_KEY, "Version", INSTALLER_WINDOWS_VERSION) }
-        Timber.tag(TAG).i("prepared %s: Wine Mono records removed, Windows version %s", container.id, INSTALLER_WINDOWS_VERSION)
-    }
+    override fun beforeRun(container: Container) = prepare(container, INSTALLER_WINDOWS_VERSION)
 
     override fun afterRun(container: Container) {
         val wine = wineDir(container)
         val rollback = File(wine, ROLLBACK_DIR)
+        DotNetFramework40Step.installer(container).delete()
         if (!rollback.isDirectory) return
         val release = release(wine)
         val nativeMscoree = MSCOREE.filter { isNative(File(wine, it)) }
         if (release != null && nativeMscoree.size == MSCOREE.size) {
-            val previousVersion = WineRegistryEditor(File(rollback, "user.reg")).use { it.getStringValue(WINE_KEY, "Version") }
+            val previous = WineRegistryEditor(File(rollback, "user.reg")).use { saved ->
+                saved.getStringValue(WINE_KEY, "Version") to saved.getStringValue(DLL_OVERRIDES_KEY, "fusion")
+            }
             editRegistry(File(wine, "user.reg")) { editor ->
                 editor.setStringValue(DLL_OVERRIDES_KEY, "mscoree", "native")
-                if (previousVersion == null) editor.removeValue(WINE_KEY, "Version") else editor.setStringValue(WINE_KEY, "Version", previousVersion)
+                editor.restore(WINE_KEY, "Version", previous.first)
+                editor.restore(DLL_OVERRIDES_KEY, "fusion", previous.second)
             }
             Timber.tag(TAG).i("installed .NET Framework in %s: Release %d, mscoree native", container.id, release)
         } else {
@@ -146,6 +161,12 @@ object DotNetFrameworkStep : PreInstallStep {
         return WineRegistryEditor(userReg).use { it.getStringValue(DLL_OVERRIDES_KEY, "mscoree") } == "native"
     }
 
+    /** True while this container is opted in and has neither .NET Framework nor a finished attempt. */
+    internal fun isPending(container: Container, gameDirPath: String): Boolean =
+        container.getExtra(ENABLED_EXTRA).toBoolean() &&
+            !MarkerUtils.hasMarker(gameDirPath, marker) &&
+            !isInstalled(wineDir(container))
+
     internal fun installerStep(gameDir: File): SteamInstallScriptRegistry.RunProcessStep? =
         SteamInstallScriptRegistry.runProcessSteps(gameDir, null).firstOrNull { step ->
             step.hasRunKey?.let { DOTNET_4_RUN_KEY.containsMatchIn(it) } == true &&
@@ -154,7 +175,45 @@ object DotNetFrameworkStep : PreInstallStep {
                 step.requirementOs.none { (key, value) -> key.equals("OSType", ignoreCase = true) && value.contains("XP", ignoreCase = true) }
         }
 
-    private fun wineDir(container: Container) = File(container.rootDir, ".wine")
+    internal fun hasFreeSpace(dir: File): Boolean {
+        val free = dir.usableSpace
+        if (free >= REQUIRED_FREE_BYTES) return true
+        Timber.tag(TAG).w(
+            "skipped: %d MB free, the .NET Framework installers need about %d MB",
+            free / (1024 * 1024),
+            REQUIRED_FREE_BYTES / (1024 * 1024),
+        )
+        return false
+    }
+
+    /**
+     * The state both installers start from: the rollback copy, no Wine Mono records, `fusion` builtin
+     * (as winetricks runs them) and [windowsVersion].
+     */
+    internal fun prepare(container: Container, windowsVersion: String) {
+        val wine = wineDir(container)
+        val rollback = File(wine, ROLLBACK_DIR)
+        // An earlier run that never reached afterRun left its copy: that copy is the state to return to.
+        if (!rollback.isDirectory) saveRollback(wine, rollback)
+        if (!WineMono.unregister(container, wine)) Timber.tag(TAG).i("no Wine Mono records in %s", wine)
+        editRegistry(File(wine, "user.reg")) { editor ->
+            editor.setStringValue(WINE_KEY, "Version", windowsVersion)
+            editor.setStringValue(DLL_OVERRIDES_KEY, "fusion", "builtin")
+        }
+        Timber.tag(TAG).i("prepared %s: Wine Mono records removed, Windows version %s", container.id, windowsVersion)
+    }
+
+    internal fun nativeMscoreeInPlace(container: Container): Boolean =
+        MSCOREE.all { isNative(File(wineDir(container), it)) }
+
+    internal fun setMscoreeNative(container: Container) =
+        editRegistry(File(wineDir(container), "user.reg")) { it.setStringValue(DLL_OVERRIDES_KEY, "mscoree", "native") }
+
+    internal fun wineDir(container: Container) = File(container.rootDir, ".wine")
+
+    private fun WineRegistryEditor.restore(key: String, name: String, value: String?) {
+        if (value == null) removeValue(key, name) else setStringValue(key, name, value)
+    }
 
     private fun release(wineDir: File): Int? {
         val systemReg = File(wineDir, "system.reg")
@@ -195,6 +254,60 @@ object DotNetFrameworkStep : PreInstallStep {
         for (path in ROLLBACK_PATHS) {
             val saved = File(rollback, path)
             if (saved.isFile) saved.copyTo(File(wine, path), overwrite = true)
+        }
+    }
+}
+
+/**
+ * Microsoft's .NET Framework 4.0 installer, run before [DotNetFrameworkStep] for the one file the
+ * game's 4.5 or later installer leaves to Windows: `mscoree.dll`. Its MSI installs that file only on
+ * Windows XP, so it runs under that version, as winetricks does. The installer is downloaded before
+ * the launch by `DotNetFramework40Dependency` into the container's `C:\windows\temp` and deleted
+ * after the session.
+ */
+object DotNetFramework40Step : PreInstallStep {
+    private const val TAG = "DotNetFramework40Step"
+
+    const val FILE_NAME = "dotNetFx40_Full_x86_x64.exe"
+    const val URL = "https://download.microsoft.com/download/9/5/A/95A9616B-7A37-4AF6-BC36-D6EA96C8DAAE/$FILE_NAME"
+    const val SHA256 = "65e064258f2e418816b304f646ff9e87af101e4c9552ab064bb74d281c38659f"
+    private const val INSTALLER_WINDOWS_VERSION = "winxp64"
+
+    override val marker: Marker = Marker.DOTNET_FRAMEWORK_40_RUN
+
+    override val viaShell: Boolean = false
+
+    fun installer(container: Container) = File(DotNetFrameworkStep.wineDir(container), "drive_c/windows/temp/$FILE_NAME")
+
+    /** True while the game's own installer still has to run and this one has not. */
+    fun isPending(container: Container, gameDirPath: String): Boolean =
+        !MarkerUtils.hasMarker(gameDirPath, marker) &&
+            DotNetFrameworkStep.isPending(container, gameDirPath) &&
+            DotNetFrameworkStep.installerStep(File(gameDirPath)) != null
+
+    override fun appliesTo(container: Container, gameSource: GameSource, gameDirPath: String): Boolean =
+        gameSource == GameSource.STEAM && isPending(container, gameDirPath)
+
+    override fun buildCommand(
+        container: Container,
+        appId: String,
+        gameSource: GameSource,
+        gameDir: File,
+        gameDirPath: String,
+    ): String? {
+        if (!installer(container).isFile || !DotNetFrameworkStep.hasFreeSpace(gameDir)) return null
+        return "C:\\windows\\temp\\$FILE_NAME /q /norestart"
+    }
+
+    override fun beforeRun(container: Container) = DotNetFrameworkStep.prepare(container, INSTALLER_WINDOWS_VERSION)
+
+    override fun afterRun(container: Container) {
+        installer(container).delete()
+        if (DotNetFrameworkStep.nativeMscoreeInPlace(container)) {
+            DotNetFrameworkStep.setMscoreeNative(container)
+            Timber.tag(TAG).i("Microsoft's mscoree.dll in place in %s, mscoree native", container.id)
+        } else {
+            Timber.tag(TAG).w("no Microsoft mscoree.dll in %s after the 4.0 installer", container.id)
         }
     }
 }

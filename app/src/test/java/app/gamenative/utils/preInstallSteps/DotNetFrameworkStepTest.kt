@@ -2,6 +2,7 @@ package app.gamenative.utils.preInstallSteps
 
 import app.gamenative.data.GameSource
 import app.gamenative.enums.Marker
+import app.gamenative.utils.DotNetFramework40Step
 import app.gamenative.utils.DotNetFrameworkStep
 import app.gamenative.utils.MarkerUtils
 import com.winlator.container.Container
@@ -143,6 +144,7 @@ class DotNetFrameworkStepTest {
         assertTrue(DotNetFrameworkStep.isInstalled(wine))
         assertEquals("native", userValue("Software\\Wine\\DllOverrides", "mscoree"))
         assertNull(userValue("Software\\Wine", "Version"))
+        assertNull(userValue("Software\\Wine\\DllOverrides", "fusion"))
         assertFalse(File(wine, ".dotnet_framework_rollback").exists())
     }
 
@@ -161,5 +163,40 @@ class DotNetFrameworkStepTest {
 
         assertFalse(DotNetFrameworkStep.isInstalled(wine))
         assertNull(userValue("Software\\Wine\\DllOverrides", "mscoree"))
+    }
+
+    @Test
+    fun theFourZeroInstallerRunsFirstAndOnlyWhileTheGameInstallerIsPending() {
+        shipRedist()
+        val path = gameDir.absolutePath
+
+        assertTrue(DotNetFramework40Step.appliesTo(container, GameSource.STEAM, path))
+
+        MarkerUtils.addMarker(path, Marker.DOTNET_FRAMEWORK_40_RUN)
+        assertFalse(DotNetFramework40Step.appliesTo(container, GameSource.STEAM, path))
+        assertTrue(DotNetFrameworkStep.appliesTo(container, GameSource.STEAM, path))
+
+        MarkerUtils.removeMarker(path, Marker.DOTNET_FRAMEWORK_40_RUN)
+        MarkerUtils.addMarker(path, Marker.DOTNET_FRAMEWORK_RUN)
+        assertFalse(DotNetFramework40Step.appliesTo(container, GameSource.STEAM, path))
+    }
+
+    @Test
+    fun theFourZeroInstallerRunsUnderWindowsXpAndLeavesMscoreeNative() {
+        File(wine, "drive_c/windows/temp").mkdirs()
+        DotNetFramework40Step.installer(container).writeText("MZ")
+        DotNetFramework40Step.beforeRun(container)
+        assertEquals("winxp64", userValue("Software\\Wine", "Version"))
+        assertEquals("builtin", userValue("Software\\Wine\\DllOverrides", "fusion"))
+
+        for (dir in listOf("system32", "syswow64")) {
+            File(wine, "drive_c/windows/$dir").mkdirs()
+            File(wine, "drive_c/windows/$dir/mscoree.dll").writeText("MZ")
+        }
+        DotNetFramework40Step.afterRun(container)
+
+        assertFalse(DotNetFramework40Step.installer(container).exists())
+        assertEquals("native", userValue("Software\\Wine\\DllOverrides", "mscoree"))
+        assertTrue(File(wine, ".dotnet_framework_rollback").isDirectory)
     }
 }

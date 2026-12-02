@@ -32,6 +32,7 @@ object PreInstallSteps {
         GogBonusInstallerStep,
         UbisoftConnectStep,
         KnownInstallScriptStep,
+        DotNetFramework40Step,
         DotNetFrameworkStep,
         StoreFirstRunStep,
     )
