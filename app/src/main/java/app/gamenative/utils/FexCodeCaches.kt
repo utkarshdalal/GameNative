@@ -99,6 +99,10 @@ object FexCodeCaches {
     @Volatile
     private var captureLauncher: BionicProgramLauncherComponent? = null
 
+    // The launcher of a session the server asked to run without code caches: nothing is built or loaded.
+    @Volatile
+    private var uncachedLauncher: BionicProgramLauncherComponent? = null
+
     private class Mode(val beforeLaunch: Boolean, val stopRequested: () -> String?, val onProgress: (done: Int, total: Int) -> Unit)
 
     private class Outcome(val images: Int, val produced: Int, val ended: String?)
@@ -112,6 +116,7 @@ object FexCodeCaches {
     private fun mapsDir(container: Container) = File(workDir(container), "maps")
     private fun stagingDir(container: Container) = File(workDir(container), "staging")
     private fun logsDir(container: Container) = File(workDir(container), "logs")
+    private fun heldDir(container: Container) = File(workDir(container), "held-caches")
 
     /**
      * Called by the launcher when it starts, before the pre-launch steps: stops a compile still
@@ -125,6 +130,7 @@ object FexCodeCaches {
             stopForLaunch("a game is starting")
             synchronized(lock) { sessionLauncher = launcher }
             captureLauncher = null
+            uncachedLauncher = null
             val container = launcher.container ?: return
             if (!FexCodeMaps.supportsCodeMaps(context, contentsManager, container)) return
             if (PrefManager.fexCodeMapUploadEnabled) {
@@ -132,6 +138,7 @@ object FexCodeCaches {
             }
             // A prerequisite installer can run with other FEX settings; only the game's own start may judge the caches.
             if (!gameStart) return
+            restoreHeldCaches(container)
             val state = readState(container)
             val changed = if (PrefManager.fexCodeCacheUseEnabled) {
                 invalidateIfBuildChanged(container, state, buildId(context, container, launcher))
@@ -139,7 +146,14 @@ object FexCodeCaches {
                 deleteCachesWhileOff(container, state)
             }
             if (changed) writeState(container, state)
-            if (PrefManager.fexCodeMapUploadEnabled) captureLauncher = launcher
+            if (PrefManager.fexCodeMapUploadEnabled) {
+                captureLauncher = launcher
+                // One launch only: the request is cleared whether or not this launch can honor it.
+                if (FexCodeMaps.takeFullCapture(container) && PrefManager.fexCodeCacheUseEnabled && FexCodeMaps.runCountsEnabled()) {
+                    holdCaches(container)
+                    uncachedLauncher = launcher
+                }
+            }
         } catch (e: Exception) {
             Timber.tag(TAG).w(e, "Code cache check before launch failed")
         }
@@ -151,6 +165,10 @@ object FexCodeCaches {
         try {
             if (launcher !== captureLauncher) return
             val container = launcher.container ?: return
+            if (launcher === uncachedLauncher) {
+                Timber.tag(TAG).i("Launch without code caches for ${container.id}: one session is recorded in full")
+                return
+            }
             val caches = cacheDir(container).listFiles { f -> f.isFile }.orEmpty()
             if (caches.isEmpty()) {
                 Timber.tag(TAG).i("Launch with no code caches for ${container.id}")
@@ -202,10 +220,13 @@ object FexCodeCaches {
     /**
      * Called once the session's environment is down, with the launcher [endSession] returned. Links this
      * session's maps into the inbox (the upload deletes the originals) and starts the background compile;
-     * returns at once. Does nothing while code caches are off.
+     * returns at once. First puts back caches held aside for a session without them. Does nothing
+     * else while code caches are off.
      */
     fun afterSession(context: Context, container: Container, launcher: BionicProgramLauncherComponent?) {
         try {
+            if (launcher != null && launcher === uncachedLauncher) uncachedLauncher = null
+            restoreHeldCaches(container)
             if (!PrefManager.fexCodeCacheUseEnabled) return
             if (!FexCodeMaps.captureEnabled(context, container)) {
                 Timber.tag(TAG).i("Skip compile for ${container.id}: FEX code map recording is off or the FEX pack has no offline compiler")
@@ -278,7 +299,7 @@ object FexCodeCaches {
      */
     @JvmStatic
     fun buildBeforeLaunch(context: Context, launcher: BionicProgramLauncherComponent, isCancelled: () -> Boolean) {
-        if (launcher !== captureLauncher || !PrefManager.fexCodeCacheUseEnabled) return
+        if (launcher !== captureLauncher || launcher === uncachedLauncher || !PrefManager.fexCodeCacheUseEnabled) return
         val container = launcher.container ?: return
         val skipped = AtomicBoolean(false)
         val started = SystemClock.elapsedRealtime()
@@ -826,6 +847,39 @@ object FexCodeCaches {
         }
         Timber.tag(TAG).i("Code caches are off: deleted $deleted caches (${mb(bytes)}) for ${container.id}")
         return marked.isNotEmpty()
+    }
+
+    /** Moves the caches out of FEX's cache folder for one session; the marks of what was built stay. */
+    private fun holdCaches(container: Container) {
+        val caches = cacheDir(container).listFiles { f -> f.isFile }.orEmpty()
+        val held = heldDir(container)
+        held.mkdirs()
+        val moved = caches.count { it.renameTo(File(held, it.name)) }
+        Timber.tag(TAG).i("Holding $moved code caches aside for one session of ${container.id}")
+    }
+
+    /** Puts held caches back; a cache already in the folder is kept over the held copy. Never throws. */
+    private fun restoreHeldCaches(container: Container) {
+        try {
+            val held = heldDir(container)
+            val files = held.listFiles { f -> f.isFile }.orEmpty()
+            if (files.isEmpty() && !held.exists()) return
+            val target = cacheDir(container)
+            target.mkdirs()
+            val restored = files.count { f ->
+                val to = File(target, f.name)
+                if (to.exists()) {
+                    f.delete()
+                    false
+                } else {
+                    f.renameTo(to)
+                }
+            }
+            held.delete()
+            if (files.isNotEmpty()) Timber.tag(TAG).i("Restored $restored held code caches for ${container.id}")
+        } catch (e: Exception) {
+            Timber.tag(TAG).w(e, "Could not restore the held code caches")
+        }
     }
 
     /** Windows paths of the images this container has cumulative maps for, by file id. */

@@ -869,4 +869,16 @@ class FexCodeMapsTest {
         assertNull(FexCodeMaps.sessionOptionsFor(sessions, map))
         assertEquals("P32", FexCodeMaps.sessionOptionsFor(sessions, mapStartedAt(t0 + 33 * 60_000L))!!.getString("preset"))
     }
+
+    @Test
+    fun `a request for a launch without code caches is cleared by the launch that takes it`() {
+        val marker = File(tmp.root, ".gamenative/fex-codemap-full-capture")
+        assertFalse(FexCodeMaps.takeFullCapture(marker))
+        FexCodeMaps.requestFullCapture(marker)
+        FexCodeMaps.requestFullCapture(marker)
+        assertTrue(marker.isFile)
+        assertTrue(FexCodeMaps.takeFullCapture(marker))
+        assertFalse(marker.exists())
+        assertFalse(FexCodeMaps.takeFullCapture(marker))
+    }
 }
