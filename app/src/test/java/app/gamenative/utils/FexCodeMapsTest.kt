@@ -864,9 +864,9 @@ class FexCodeMapsTest {
         val sessions = tmp.newFolder("pruned")
         val t0 = 1_795_692_858_000L
         val map = mapStartedAt(t0 + 1_000)
-        for (i in 0..10) FexCodeMaps.writeSessionOptions(sessions, t0 + i * 60_000L, "P$i", mapOf("TSOEnabled" to "1"))
-        assertEquals(10, sessions.listFiles()!!.size)
+        for (i in 0..32) FexCodeMaps.writeSessionOptions(sessions, t0 + i * 60_000L, "P$i", mapOf("TSOEnabled" to "1"))
+        assertEquals(32, sessions.listFiles()!!.size)
         assertNull(FexCodeMaps.sessionOptionsFor(sessions, map))
-        assertEquals("P10", FexCodeMaps.sessionOptionsFor(sessions, mapStartedAt(t0 + 11 * 60_000L))!!.getString("preset"))
+        assertEquals("P32", FexCodeMaps.sessionOptionsFor(sessions, mapStartedAt(t0 + 33 * 60_000L))!!.getString("preset"))
     }
 }
