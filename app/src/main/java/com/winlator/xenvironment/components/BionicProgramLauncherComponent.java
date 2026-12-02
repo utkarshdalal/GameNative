@@ -464,7 +464,10 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         fexConfig.remove("FEX_CODEMAPINDIRECTBRANCHES");
         envVars.remove("FEX_CODEMAPEXTENSIONS");
         fexConfig.remove("FEX_CODEMAPEXTENSIONS");
-        if (FexCodeMaps.captureEnabled(context, contentsManager, container)) {
+        envVars.remove("FEX_ENABLECODEMAP");
+        fexConfig.remove("FEX_ENABLECODEMAP");
+        boolean codeMapCapture = FexCodeMaps.captureEnabled(context, contentsManager, container);
+        if (codeMapCapture) {
             (fexContainerConfig ? fexConfig : envVars).put("FEX_ENABLECODECACHINGWIP", "1");
             if (FexCodeMaps.indirectBranchesEnabled()) {
                 (fexContainerConfig ? fexConfig : envVars).put("FEX_CODEMAPINDIRECTBRANCHES", "1");
@@ -477,6 +480,12 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
             for (java.util.Map.Entry<String, String> option : FexCodeMaps.captureOptions().entrySet()) {
                 envVars.put(option.getKey(), option.getValue());
             }
+        }
+
+        // The Steam client and launcher helpers keep code caching off but write code maps with the same options.
+        if (wineInfo.isArm64EC()) {
+            FEXCoreManager.writeAppConfigOverrides(context, codeMapCapture, FexCodeMaps.indirectBranchesEnabled(),
+                    FexCodeMaps.extensionsEnabled());
         }
 
         // Through Config.json so the per-app files of the Steam client and launcher helpers override these options.
