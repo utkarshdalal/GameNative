@@ -44,6 +44,8 @@ object DotNetFrameworkStep : PreInstallStep {
     private const val ABSENT_LIST = "absent"
     private const val MONO_MSCOREE_MARK = "WINE_MONO_OVERRIDES"
     private val INSTALL_OVERRIDES = listOf("fusion", "ngen.exe")
+    private val OPTIMIZATION_SERVICES = listOf("32", "64").map { "System\\ControlSet001\\Services\\clr_optimization_v4.0.30319_$it" }
+    private const val SERVICE_DISABLED = 4
     private val MSCOREE = listOf("drive_c/windows/system32/mscoree.dll", "drive_c/windows/syswow64/mscoree.dll")
 
     /**
@@ -91,6 +93,8 @@ object DotNetFrameworkStep : PreInstallStep {
 
     override val viaShell: Boolean = false
 
+    override val keepsBootSplash: Boolean = true
+
     override fun appliesTo(container: Container, gameSource: GameSource, gameDirPath: String): Boolean =
         gameSource == GameSource.STEAM &&
             container.getExtra(ENABLED_EXTRA).toBoolean() &&
@@ -115,14 +119,10 @@ object DotNetFrameworkStep : PreInstallStep {
             }
             return null
         }
-        if (!hasFreeSpace(wine)) {
-            abandon(container, "not enough free space")
-            return null
-        }
+        if (!hasFreeSpace(wine)) return null
         // Without Microsoft's mscoree.dll the game's installer cannot finish: wait for the 4.0 installer.
         if (!MarkerUtils.hasMarker(gameDirPath, DotNetFramework40Step.marker) && !DotNetFramework40Step.installer(container).isFile) {
             Timber.tag(TAG).w("waiting: %s has not been downloaded", DotNetFramework40Step.FILE_NAME)
-            abandon(container, "the 4.0 installer is missing")
             return null
         }
         val args = step.command.orEmpty()
@@ -149,6 +149,7 @@ object DotNetFrameworkStep : PreInstallStep {
                 editor.restore(WINE_KEY, "Version", previousVersion)
                 previousOverrides.forEach { (dll, value) -> editor.restore(DLL_OVERRIDES_KEY, dll, value) }
             }
+            disableOptimizationService(wine)
             Timber.tag(TAG).i("installed .NET Framework in %s: Release %d, mscoree native", container.id, release)
         } else {
             restoreRollback(wine, rollback)
@@ -161,6 +162,35 @@ object DotNetFrameworkStep : PreInstallStep {
             )
         }
         rollback.deleteRecursively()
+    }
+
+    /**
+     * Every launch of an opted-in container, before anything runs in it: keeps the framework's
+     * optimization service off once .NET Framework is installed, and gives up an install that was
+     * left unfinished when there is no longer the space to finish it.
+     */
+    internal fun onLaunch(container: Container) {
+        val wine = wineDir(container)
+        if (isInstalled(wine)) {
+            disableOptimizationService(wine)
+        } else if (File(wine, ROLLBACK_DIR).isDirectory && wine.usableSpace < REQUIRED_FREE_BYTES) {
+            abandon(container, "not enough free space")
+        }
+    }
+
+    /**
+     * The 4.x installer registers `mscorsvw.exe`, the service that compiles native images, to start
+     * with Windows. Under Wine it crashes and is restarted over and over while the game runs.
+     */
+    private fun disableOptimizationService(wine: File) {
+        val systemReg = File(wine, "system.reg")
+        if (!systemReg.isFile) return
+        WineRegistryEditor(systemReg).use { editor ->
+            for (key in OPTIMIZATION_SERVICES) {
+                val start = editor.getDwordValue(key, "Start") ?: continue
+                if (start != SERVICE_DISABLED) editor.setDwordValue(key, "Start", SERVICE_DISABLED)
+            }
+        }
     }
 
     /** True once the prefix has .NET Framework 4 registered and `mscoree` loads Microsoft's copy. */
@@ -320,6 +350,8 @@ object DotNetFramework40Step : PreInstallStep {
 
     override val viaShell: Boolean = false
 
+    override val keepsBootSplash: Boolean = true
+
     fun installer(container: Container) = File(DotNetFrameworkStep.wineDir(container), "drive_c/ProgramData/$FILE_NAME")
 
     /** True while the game's own installer still has to run and this one has not. */
@@ -357,14 +389,16 @@ object DotNetFramework40Step : PreInstallStep {
 }
 
 /**
- * Ends an install session that stops making progress: no CPU time used by any Wine process and no
- * change in the size of the user's temp folder, where the installers write their logs, for
- * [STALL_MS]. Ending the session's Wine processes ends the step; its afterRun then rolls back.
+ * Ends an install session that stops making progress: less than [MIN_CPU_TICKS] of CPU time used by
+ * the session's own Wine processes (not Wine's system processes) and no change in the size of the
+ * user's temp folder, where the installers write their logs, for [STALL_MS]. Ending the session's
+ * Wine processes ends the step; its afterRun then rolls back.
  */
 internal object InstallWatchdog {
     private const val TAG = "DotNetInstallWatchdog"
     private const val STALL_MS = 5 * 60_000L
     private const val POLL_MS = 30_000L
+    private const val MIN_CPU_TICKS = 200L
 
     @Volatile private var thread: Thread? = null
     @Volatile private var stalled = false
@@ -386,21 +420,24 @@ internal object InstallWatchdog {
     }
 
     private fun watch(temp: File) {
-        var last = progress(temp)
+        var baseCpu = -1L
+        var baseLogs = -1L
         var since = System.currentTimeMillis()
         try {
             while (!Thread.currentThread().isInterrupted) {
                 Thread.sleep(POLL_MS)
-                val pids = winePids()
-                if (pids.isEmpty()) return
-                val now = progress(temp)
-                if (now != last) {
-                    last = now
+                val processes = WineProcessSnapshotHelper.readFromProc()
+                if (processes.isEmpty()) return
+                val cpu = processes.filter { isInstallProcess(it.name) }.sumOf { cpuTicks(it.pid) }
+                val logs = temp.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+                if (baseCpu < 0 || cpu - baseCpu >= MIN_CPU_TICKS || logs != baseLogs) {
+                    baseCpu = cpu
+                    baseLogs = logs
                     since = System.currentTimeMillis()
                 } else if (System.currentTimeMillis() - since >= STALL_MS) {
                     Timber.tag(TAG).w("no progress for %d s, ending the install session", STALL_MS / 1000)
                     stalled = true
-                    pids.forEach { android.os.Process.killProcess(it) }
+                    processes.forEach { android.os.Process.killProcess(it.pid) }
                     return
                 }
             }
@@ -408,14 +445,8 @@ internal object InstallWatchdog {
         }
     }
 
-    private fun progress(temp: File): Pair<Long, Long> =
-        winePids().sumOf { cpuTicks(it) } to temp.walkTopDown().filter { it.isFile }.sumOf { it.length() }
-
-    private fun winePids(): List<Int> = File("/proc").listFiles().orEmpty().mapNotNull { dir ->
-        val pid = dir.name.toIntOrNull() ?: return@mapNotNull null
-        val cmdline = runCatching { File(dir, "cmdline").readBytes() }.getOrNull() ?: return@mapNotNull null
-        pid.takeIf { String(cmdline, Charsets.ISO_8859_1).contains("wine") }
-    }
+    private fun isInstallProcess(name: String): Boolean =
+        name.startsWith("msiexec", ignoreCase = true) || !WineProcessSnapshotHelper.isSystemProcessName(name)
 
     private fun cpuTicks(pid: Int): Long {
         val stat = runCatching { File("/proc/$pid/stat").readText() }.getOrNull() ?: return 0

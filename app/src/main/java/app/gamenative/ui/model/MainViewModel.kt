@@ -39,6 +39,7 @@ import app.gamenative.ui.screen.PluviaScreen
 import app.gamenative.ui.screen.support.SupportAppliedRun
 import app.gamenative.utils.BootProgress
 import app.gamenative.utils.ContainerUtils
+import app.gamenative.utils.PreInstallSteps
 import app.gamenative.utils.DebugReportUtils
 import app.gamenative.utils.DebugRunParamsHolder
 import app.gamenative.utils.IntentLaunchManager
@@ -1099,7 +1100,9 @@ class MainViewModel @Inject constructor(
                 gameWindowSeen = true
             }
             val windowClass = window.className.trim().lowercase()
-            if (bootAwaitingGameWindow && (windowClass.isEmpty() || windowClass == "explorer.exe")) {
+            if (PreInstallSteps.keepsBootSplash()) {
+                Timber.tag("BootAdTrace").i("ignoring window map during a pre-install step: %s", window.className)
+            } else if (bootAwaitingGameWindow && (windowClass.isEmpty() || windowClass == "explorer.exe")) {
                 Timber.tag("BootAdTrace").i("ignoring shell window map: %s", window.className)
             } else {
                 bootAwaitingGameWindow = false

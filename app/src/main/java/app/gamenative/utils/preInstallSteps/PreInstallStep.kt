@@ -33,6 +33,12 @@ interface PreInstallStep {
         gameDirPath: String,
     ): String?
 
+    /**
+     * True for a step whose installer shows nothing of its own: the boot splash, with its
+     * "Installing prerequisites" text, stays up over the step's windows until the step ends.
+     */
+    val keepsBootSplash: Boolean get() = false
+
     /** Host-side work right before this step's session starts, while no Wine process is running. */
     fun beforeRun(container: Container) {}
 

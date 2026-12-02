@@ -52,6 +52,7 @@ object PreInstallSteps {
         screenInfo: String,
         containerVariantChanged: Boolean,
     ): List<PreInstallCommand> {
+        running = null
         val gameDir = getGameDir(container) ?: return emptyList()
         val gameDirPath = gameDir.absolutePath
 
@@ -132,12 +133,19 @@ object PreInstallSteps {
     fun isDone(container: Container, marker: Marker): Boolean =
         getGameDir(container)?.let { MarkerUtils.hasMarker(it.absolutePath, marker) } == true
 
+    @Volatile private var running: PreInstallStep? = null
+
+    /** Whether the step running now asked to keep the boot splash up; see [PreInstallStep.keepsBootSplash]. */
+    fun keepsBootSplash(): Boolean = running?.keepsBootSplash == true
+
     fun beforeStep(container: Container, marker: Marker) {
-        runCatching { currentSteps().firstOrNull { it.marker == marker }?.beforeRun(container) }
+        running = currentSteps().firstOrNull { it.marker == marker }
+        runCatching { running?.beforeRun(container) }
             .onFailure { Timber.w(it, "pre-install: %s beforeRun failed", marker.name) }
     }
 
     fun afterStep(container: Container, marker: Marker) {
+        running = null
         runCatching { currentSteps().firstOrNull { it.marker == marker }?.afterRun(container) }
             .onFailure { Timber.w(it, "pre-install: %s afterRun failed", marker.name) }
     }

@@ -223,4 +223,22 @@ class DotNetFrameworkStepTest {
         assertTrue(MarkerUtils.hasMarker(gameDir.absolutePath, Marker.DOTNET_FRAMEWORK_40_RUN))
         assertTrue(MarkerUtils.hasMarker(gameDir.absolutePath, Marker.DOTNET_FRAMEWORK_RUN))
     }
+
+    @Test
+    fun anInstalledFrameworkKeepsItsOptimizationServiceOff() {
+        val service = "System\\ControlSet001\\Services\\clr_optimization_v4.0.30319_32"
+        WineRegistryEditor(File(wine, "system.reg")).use { editor ->
+            editor.setCreateKeyIfNotExist(true)
+            editor.setDwordValue("Software\\Microsoft\\NET Framework Setup\\NDP\\v4\\Full", "Release", 461814)
+            editor.setDwordValue(service, "Start", 2)
+        }
+        WineRegistryEditor(File(wine, "user.reg")).use { editor ->
+            editor.setCreateKeyIfNotExist(true)
+            editor.setStringValue("Software\\Wine\\DllOverrides", "mscoree", "native")
+        }
+
+        DotNetFrameworkStep.onLaunch(container)
+
+        assertEquals(4, WineRegistryEditor(File(wine, "system.reg")).use { it.getDwordValue(service, "Start") })
+    }
 }

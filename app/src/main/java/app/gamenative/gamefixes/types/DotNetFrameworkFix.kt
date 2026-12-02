@@ -15,10 +15,12 @@ class DotNetFrameworkFix : GameFix {
         installPathWindows: String,
         container: Container,
     ): Boolean {
-        if (container.getExtra(DotNetFrameworkStep.ENABLED_EXTRA).toBoolean()) return true
-        container.putExtra(DotNetFrameworkStep.ENABLED_EXTRA, true)
-        container.saveData()
-        Timber.tag("GameFixes").i("Enabled the .NET Framework install step for game $gameId")
+        if (!container.getExtra(DotNetFrameworkStep.ENABLED_EXTRA).toBoolean()) {
+            container.putExtra(DotNetFrameworkStep.ENABLED_EXTRA, true)
+            container.saveData()
+            Timber.tag("GameFixes").i("Enabled the .NET Framework install step for game $gameId")
+        }
+        DotNetFrameworkStep.onLaunch(container)
         return true
     }
 }
