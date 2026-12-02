@@ -52,6 +52,8 @@ object DotNetFrameworkStep : PreInstallStep {
     private val INSTALL_OVERRIDES = listOf("fusion", "ngen.exe")
     private val OPTIMIZATION_SERVICES = listOf("32", "64").map { "System\\ControlSet001\\Services\\clr_optimization_v4.0.30319_$it" }
     private const val SERVICE_DISABLED = 4
+    private const val WPF_GRAPHICS_KEY = "Software\\Microsoft\\Avalon.Graphics"
+    private const val WPF_DISABLE_HW_ACCELERATION = "DisableHWAcceleration"
     private val MSCOREE = listOf("drive_c/windows/system32/mscoree.dll", "drive_c/windows/syswow64/mscoree.dll")
 
     /**
@@ -167,6 +169,7 @@ object DotNetFrameworkStep : PreInstallStep {
             }
             editRegistry(File(wine, "user.reg")) { editor ->
                 editor.setStringValue(DLL_OVERRIDES_KEY, "mscoree", "native")
+                editor.setDwordValue(WPF_GRAPHICS_KEY, WPF_DISABLE_HW_ACCELERATION, 1)
                 editor.restore(WINE_KEY, "Version", previousVersion)
                 previousOverrides.forEach { (dll, value) -> editor.restore(DLL_OVERRIDES_KEY, dll, value) }
             }
@@ -188,14 +191,16 @@ object DotNetFrameworkStep : PreInstallStep {
     }
 
     /**
-     * Every launch of an opted-in container, before anything runs in it: keeps the framework's
-     * optimization service off once .NET Framework is installed, and gives up an install that was
-     * left unfinished when there is no longer the space to finish it.
+     * Every launch of an opted-in container, before anything runs in it: once .NET Framework is
+     * installed, keeps the framework's optimization service off and WPF on software rendering
+     * ([useWpfSoftwareRendering]); gives up an install that was left unfinished when there is no
+     * longer the space to finish it.
      */
     internal fun onLaunch(container: Container) {
         val wine = wineDir(container)
         if (isInstalled(wine)) {
             disableOptimizationService(wine)
+            useWpfSoftwareRendering(wine)
         } else if (File(wine, ROLLBACK_DIR).isDirectory && wine.usableSpace < REQUIRED_FREE_BYTES) {
             abandon(container, "not enough free space")
         }
@@ -212,6 +217,19 @@ object DotNetFrameworkStep : PreInstallStep {
             for (key in OPTIMIZATION_SERVICES) {
                 val start = editor.getDwordValue(key, "Start") ?: continue
                 if (start != SERVICE_DISABLED) editor.setDwordValue(key, "Start", SERVICE_DISABLED)
+            }
+        }
+    }
+
+    /**
+     * WPF's own switch for software rendering. With hardware rendering, a WPF window's presented
+     * frames were held as graphics buffers until the device ran out of memory; with this set they were
+     * not.
+     */
+    private fun useWpfSoftwareRendering(wine: File) {
+        editRegistry(File(wine, "user.reg")) { editor ->
+            if (editor.getDwordValue(WPF_GRAPHICS_KEY, WPF_DISABLE_HW_ACCELERATION) != 1) {
+                editor.setDwordValue(WPF_GRAPHICS_KEY, WPF_DISABLE_HW_ACCELERATION, 1)
             }
         }
     }

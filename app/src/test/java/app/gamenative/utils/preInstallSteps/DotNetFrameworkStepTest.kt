@@ -240,6 +240,10 @@ class DotNetFrameworkStepTest {
         DotNetFrameworkStep.onLaunch(container)
 
         assertEquals(4, WineRegistryEditor(File(wine, "system.reg")).use { it.getDwordValue(service, "Start") })
+        assertEquals(
+            1,
+            WineRegistryEditor(File(wine, "user.reg")).use { it.getDwordValue("Software\\Microsoft\\Avalon.Graphics", "DisableHWAcceleration") },
+        )
     }
 
     private fun installedFramework() {
@@ -299,6 +303,10 @@ class DotNetFrameworkStepTest {
         DotNetFrameworkStep.afterRun(container)
 
         assertTrue(DotNetFrameworkStep.isInstalled(wine))
+        assertEquals(
+            1,
+            WineRegistryEditor(File(wine, "user.reg")).use { it.getDwordValue("Software\\Microsoft\\Avalon.Graphics", "DisableHWAcceleration") },
+        )
         assertTrue(File(wine, "drive_c/windows/Microsoft.NET/Framework/v4.0.30319/mscoreei.dll").isFile)
         assertTrue(File(wine, "drive_c/windows/Microsoft.NET/assembly/GAC_32").isDirectory)
         assertTrue(File(wine, "drive_c/windows/Microsoft.NET/assembly/GAC_MSIL").isDirectory)
