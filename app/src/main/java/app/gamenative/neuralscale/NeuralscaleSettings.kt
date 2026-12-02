@@ -74,6 +74,8 @@ object NeuralscaleSettings {
     private const val QNN_SKEL_V81 = "libQnnHtpV81Skel.so"
     private const val ADSP_VENDOR = "/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp"
 
+    private val apisCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<String>>>()
+
     private val FASTRPC_NODES = listOf(
         "/dev/fastrpc-cdsp",
         "/dev/fastrpc-adsp",
@@ -99,8 +101,17 @@ object NeuralscaleSettings {
     @JvmStatic
     fun enabled(container: Container?): Boolean =
         container != null &&
-            container.containerVariant.equals(Container.BIONIC, ignoreCase = true) &&
-            backend(container) != BACKEND_OFF
+            enabledFor(
+                isBionic = container.containerVariant.equals(Container.BIONIC, ignoreCase = true),
+                backend = backend(container),
+                gameApisCsv = gameApisCsv(container),
+            )
+
+    @JvmStatic
+    fun enabledFor(isBionic: Boolean, backend: String, gameApisCsv: String): Boolean =
+        isBionic &&
+            backend != BACKEND_OFF &&
+            gameCanUpscale(gameApisCsv) != false
 
     @JvmStatic
     fun isNpu(backend: String): Boolean = backend in NPU_BACKENDS
@@ -110,11 +121,16 @@ object NeuralscaleSettings {
         val root = container?.rootDir ?: return null
         val file = File(root, "file_detection.json")
         if (!file.isFile) return null
+        val stamp = file.lastModified()
+        val key = root.absolutePath
+        apisCache[key]?.let { (cachedStamp, cached) -> if (cachedStamp == stamp) return cached }
         val sdks = runCatching {
             val arr = org.json.JSONObject(file.readText()).optJSONArray("sdks") ?: return@runCatching emptySet<String>()
             (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotEmpty() }.toSet()
         }.getOrNull() ?: return null
-        return API_FAMILIES.filter { family -> family.second.any { it in sdks } }.map { it.first }
+        val apis = API_FAMILIES.filter { family -> family.second.any { it in sdks } }.map { it.first }
+        apisCache[key] = stamp to apis
+        return apis
     }
 
     @JvmStatic

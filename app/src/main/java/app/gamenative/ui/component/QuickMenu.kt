@@ -616,7 +616,11 @@ fun QuickMenu(
     val nsReady by NeuralScalePayload.ready
     val nsInstalled = nsReady || remember(nsContext) { NeuralScalePayload.isReady(nsContext.filesDir) }
     val nsBionic = container == null || container.containerVariant.equals(Container.BIONIC, ignoreCase = true)
-    val hasNeuralscaleTab = !isHtml5 && nsInstalled && nsBionic
+    val nsBackendOn = remember(container?.id) {
+        NeuralscaleSettings.backend(container) != NeuralscaleSettings.BACKEND_OFF
+    }
+    val nsGameOk = NeuralscaleSettings.gameCanUpscale(NeuralscaleSettings.gameApisCsv(container)) != false
+    val hasNeuralscaleTab = !isHtml5 && nsInstalled && nsBionic && nsBackendOn && nsGameOk
     var selectedTab by rememberSaveable {
         mutableIntStateOf(
             when {
