@@ -21,10 +21,10 @@ import timber.log.Timber
  * it, and this step runs the game's own on top.
  *
  * Before the first of the two sessions: a copy of what the installers may change is kept, Wine Mono's
- * installer records come out of the registry, and `fusion` is set builtin. Each session runs under
- * the Windows version its installer accepts. After this step's session: with `NDP\v4\Full` `Release`
- * present and Microsoft's `mscoree.dll` in place, `mscoree` is set native and the Windows version and
- * `fusion` restored; otherwise the copy is put back, so the container is on Wine Mono exactly as
+ * installer records come out of the registry, and `fusion` and `ngen.exe` are set builtin. Each
+ * session runs under the Windows version its installer accepts. After this step's session: with
+ * `NDP\v4\Full` `Release` present and Microsoft's `mscoree.dll` in place, `mscoree` is set native and
+ * the Windows version, `fusion` and `ngen.exe` restored; otherwise the copy is put back, so the container is on Wine Mono exactly as
  * before. The framework's marker is written after either outcome, so a failed install is not retried
  * until Verify Files or a new prefix clears it.
  */
@@ -42,6 +42,7 @@ object DotNetFrameworkStep : PreInstallStep {
     private const val ROLLBACK_DIR = ".dotnet_framework_rollback"
     private const val ABSENT_LIST = "absent"
     private const val MONO_MSCOREE_MARK = "WINE_MONO_OVERRIDES"
+    private val INSTALL_OVERRIDES = listOf("fusion", "ngen.exe")
     private val MSCOREE = listOf("drive_c/windows/system32/mscoree.dll", "drive_c/windows/syswow64/mscoree.dll")
 
     /**
@@ -132,13 +133,13 @@ object DotNetFrameworkStep : PreInstallStep {
         val release = release(wine)
         val nativeMscoree = MSCOREE.filter { isNative(File(wine, it)) }
         if (release != null && nativeMscoree.size == MSCOREE.size) {
-            val previous = WineRegistryEditor(File(rollback, "user.reg")).use { saved ->
-                saved.getStringValue(WINE_KEY, "Version") to saved.getStringValue(DLL_OVERRIDES_KEY, "fusion")
+            val (previousVersion, previousOverrides) = WineRegistryEditor(File(rollback, "user.reg")).use { saved ->
+                saved.getStringValue(WINE_KEY, "Version") to INSTALL_OVERRIDES.associateWith { saved.getStringValue(DLL_OVERRIDES_KEY, it) }
             }
             editRegistry(File(wine, "user.reg")) { editor ->
                 editor.setStringValue(DLL_OVERRIDES_KEY, "mscoree", "native")
-                editor.restore(WINE_KEY, "Version", previous.first)
-                editor.restore(DLL_OVERRIDES_KEY, "fusion", previous.second)
+                editor.restore(WINE_KEY, "Version", previousVersion)
+                previousOverrides.forEach { (dll, value) -> editor.restore(DLL_OVERRIDES_KEY, dll, value) }
             }
             Timber.tag(TAG).i("installed .NET Framework in %s: Release %d, mscoree native", container.id, release)
         } else {
@@ -188,7 +189,11 @@ object DotNetFrameworkStep : PreInstallStep {
 
     /**
      * The state both installers start from: the rollback copy, no Wine Mono records, `fusion` builtin
-     * (as winetricks runs them) and [windowsVersion].
+     * (as winetricks runs them), `ngen.exe` builtin and [windowsVersion].
+     *
+     * Microsoft's `ngen.exe executeQueuedItems`, which the 4.0 installer runs, waits on its worker
+     * process forever under Wine; Wine's own `ngen.exe` returns at once. Native images are only a
+     * speed-up.
      */
     internal fun prepare(container: Container, windowsVersion: String) {
         val wine = wineDir(container)
@@ -198,7 +203,7 @@ object DotNetFrameworkStep : PreInstallStep {
         if (!WineMono.unregister(container, wine)) Timber.tag(TAG).i("no Wine Mono records in %s", wine)
         editRegistry(File(wine, "user.reg")) { editor ->
             editor.setStringValue(WINE_KEY, "Version", windowsVersion)
-            editor.setStringValue(DLL_OVERRIDES_KEY, "fusion", "builtin")
+            INSTALL_OVERRIDES.forEach { editor.setStringValue(DLL_OVERRIDES_KEY, it, "builtin") }
         }
         Timber.tag(TAG).i("prepared %s: Wine Mono records removed, Windows version %s", container.id, windowsVersion)
     }

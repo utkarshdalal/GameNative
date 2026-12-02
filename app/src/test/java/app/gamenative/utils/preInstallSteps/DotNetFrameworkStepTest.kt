@@ -145,6 +145,7 @@ class DotNetFrameworkStepTest {
         assertEquals("native", userValue("Software\\Wine\\DllOverrides", "mscoree"))
         assertNull(userValue("Software\\Wine", "Version"))
         assertNull(userValue("Software\\Wine\\DllOverrides", "fusion"))
+        assertNull(userValue("Software\\Wine\\DllOverrides", "ngen.exe"))
         assertFalse(File(wine, ".dotnet_framework_rollback").exists())
     }
 
@@ -188,6 +189,7 @@ class DotNetFrameworkStepTest {
         DotNetFramework40Step.beforeRun(container)
         assertEquals("winxp64", userValue("Software\\Wine", "Version"))
         assertEquals("builtin", userValue("Software\\Wine\\DllOverrides", "fusion"))
+        assertEquals("builtin", userValue("Software\\Wine\\DllOverrides", "ngen.exe"))
 
         for (dir in listOf("system32", "syswow64")) {
             File(wine, "drive_c/windows/$dir").mkdirs()
