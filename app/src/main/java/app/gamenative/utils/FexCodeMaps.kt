@@ -66,7 +66,7 @@ object FexCodeMaps {
     internal const val EXTENSION_CODE_WRITE = 3
     internal const val EXTENSION_VERSION = 1
     private const val EXTENSION_RUN_COUNTS = 4
-    private const val FULL_CAPTURE_FILE = ".gamenative/fex-codemap-full-capture"
+    private const val RUN_COUNTS_LAUNCH_FILE = ".gamenative/fex-codemap-run-counts-launch"
     private const val EXTENSION_PAYLOAD_BYTES = 16
 
     // Kinds the app reads, deduplicates and merges, as FEX's CodeMapExtensions mask (bit kind - 1). Other
@@ -179,23 +179,22 @@ object FexCodeMaps {
     @JvmStatic
     fun executedBlocksEnabled(): Boolean = (extensionsEnabled() and EXECUTED_BLOCKS_BIT) != 0
 
-    /** Whether FEX records run counts (kind 4), the records a session without code caches is asked for. */
+    /** Whether FEX records block run counts (kind 4): code run from a code cache records none. */
     fun runCountsEnabled(): Boolean = (extensionsEnabled() and extensionBit(EXTENSION_RUN_COUNTS)) != 0
 
-    private fun fullCaptureFile(container: Container) = File(container.rootDir, FULL_CAPTURE_FILE)
-
-    /** Marks that the server asked for this container's next game launch to run without code caches. */
-    internal fun requestFullCapture(marker: File) {
+    /**
+     * Marks the first game launch of a container that records run counts; returns whether this call
+     * set the mark. That launch runs without code caches once, so all of its code records them.
+     */
+    internal fun markFirstRunCountLaunch(marker: File): Boolean {
         marker.parentFile?.mkdirs()
-        marker.createNewFile()
+        return marker.createNewFile()
     }
 
-    /** Clears a request for a launch without code caches; returns whether there was one. */
-    internal fun takeFullCapture(marker: File): Boolean = marker.isFile && marker.delete()
-
-    fun takeFullCapture(container: Container): Boolean = runCatching { takeFullCapture(fullCaptureFile(container)) }
-        .onFailure { Timber.tag(TAG).w(it, "Could not clear the request for a launch without code caches") }
-        .getOrDefault(false)
+    fun markFirstRunCountLaunch(container: Container): Boolean =
+        runCatching { markFirstRunCountLaunch(File(container.rootDir, RUN_COUNTS_LAUNCH_FILE)) }
+            .onFailure { Timber.tag(TAG).w(it, "Could not mark the first launch with run counts") }
+            .getOrDefault(false)
 
     internal fun extensionBit(kind: Int): Int = if (kind in 1..31) 1 shl (kind - 1) else 0
 
@@ -422,10 +421,6 @@ object FexCodeMaps {
                             extensionsAllowed = extensionsAllowed and accepted
                         }
                         storeCaptureOptions(result.data.captureOptions)
-                        if (result.data.fullCapture) {
-                            runCatching { requestFullCapture(fullCaptureFile(container)) }
-                                .onFailure { Timber.tag(TAG).w(it, "Could not store the request for a launch without code caches") }
-                        }
                     }
                     is ApiResult.HttpError -> {
                         Timber.tag(TAG).w("Code map ${file.name} rejected: HTTP ${result.code} ${result.message}")

@@ -99,7 +99,7 @@ object FexCodeCaches {
     @Volatile
     private var captureLauncher: BionicProgramLauncherComponent? = null
 
-    // The launcher of a session the server asked to run without code caches: nothing is built or loaded.
+    // The launcher of a container's first session with run counts: no code cache is built or loaded.
     @Volatile
     private var uncachedLauncher: BionicProgramLauncherComponent? = null
 
@@ -148,8 +148,8 @@ object FexCodeCaches {
             if (changed) writeState(container, state)
             if (PrefManager.fexCodeMapUploadEnabled) {
                 captureLauncher = launcher
-                // One launch only: the request is cleared whether or not this launch can honor it.
-                if (FexCodeMaps.takeFullCapture(container) && PrefManager.fexCodeCacheUseEnabled && FexCodeMaps.runCountsEnabled()) {
+                // Once per container, marked as the launch starts whatever happens in the session.
+                if (FexCodeMaps.runCountsEnabled() && FexCodeMaps.markFirstRunCountLaunch(container) && PrefManager.fexCodeCacheUseEnabled) {
                     holdCaches(container)
                     uncachedLauncher = launcher
                 }
@@ -166,7 +166,7 @@ object FexCodeCaches {
             if (launcher !== captureLauncher) return
             val container = launcher.container ?: return
             if (launcher === uncachedLauncher) {
-                Timber.tag(TAG).i("Launch without code caches for ${container.id}: one session is recorded in full")
+                Timber.tag(TAG).i("Launch without code caches for ${container.id}: first session with run counts")
                 return
             }
             val caches = cacheDir(container).listFiles { f -> f.isFile }.orEmpty()

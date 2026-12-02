@@ -871,14 +871,10 @@ class FexCodeMapsTest {
     }
 
     @Test
-    fun `a request for a launch without code caches is cleared by the launch that takes it`() {
-        val marker = File(tmp.root, ".gamenative/fex-codemap-full-capture")
-        assertFalse(FexCodeMaps.takeFullCapture(marker))
-        FexCodeMaps.requestFullCapture(marker)
-        FexCodeMaps.requestFullCapture(marker)
+    fun `only the first launch with run counts is marked`() {
+        val marker = File(tmp.root, ".gamenative/fex-codemap-run-counts-launch")
+        assertTrue(FexCodeMaps.markFirstRunCountLaunch(marker))
         assertTrue(marker.isFile)
-        assertTrue(FexCodeMaps.takeFullCapture(marker))
-        assertFalse(marker.exists())
-        assertFalse(FexCodeMaps.takeFullCapture(marker))
+        assertFalse(FexCodeMaps.markFirstRunCountLaunch(marker))
     }
 }
