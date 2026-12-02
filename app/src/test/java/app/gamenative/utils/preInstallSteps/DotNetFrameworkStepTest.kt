@@ -183,7 +183,7 @@ class DotNetFrameworkStepTest {
 
     @Test
     fun theFourZeroInstallerRunsUnderWindowsXpAndLeavesMscoreeNative() {
-        File(wine, "drive_c/windows/temp").mkdirs()
+        File(wine, "drive_c/ProgramData").mkdirs()
         DotNetFramework40Step.installer(container).writeText("MZ")
         DotNetFramework40Step.beforeRun(container)
         assertEquals("winxp64", userValue("Software\\Wine", "Version"))

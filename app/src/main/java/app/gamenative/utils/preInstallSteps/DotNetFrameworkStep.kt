@@ -262,8 +262,8 @@ object DotNetFrameworkStep : PreInstallStep {
  * Microsoft's .NET Framework 4.0 installer, run before [DotNetFrameworkStep] for the one file the
  * game's 4.5 or later installer leaves to Windows: `mscoree.dll`. Its MSI installs that file only on
  * Windows XP, so it runs under that version, as winetricks does. The installer is downloaded before
- * the launch by `DotNetFramework40Dependency` into the container's `C:\windows\temp` and deleted
- * after the session.
+ * the launch by `DotNetFramework40Dependency` into the container's `C:\ProgramData` (the launch
+ * empties `C:\windows\temp`) and deleted after the session.
  */
 object DotNetFramework40Step : PreInstallStep {
     private const val TAG = "DotNetFramework40Step"
@@ -277,7 +277,7 @@ object DotNetFramework40Step : PreInstallStep {
 
     override val viaShell: Boolean = false
 
-    fun installer(container: Container) = File(DotNetFrameworkStep.wineDir(container), "drive_c/windows/temp/$FILE_NAME")
+    fun installer(container: Container) = File(DotNetFrameworkStep.wineDir(container), "drive_c/ProgramData/$FILE_NAME")
 
     /** True while the game's own installer still has to run and this one has not. */
     fun isPending(container: Container, gameDirPath: String): Boolean =
@@ -296,7 +296,7 @@ object DotNetFramework40Step : PreInstallStep {
         gameDirPath: String,
     ): String? {
         if (!installer(container).isFile || !DotNetFrameworkStep.hasFreeSpace(gameDir)) return null
-        return "C:\\windows\\temp\\$FILE_NAME /q /norestart"
+        return "C:\\ProgramData\\$FILE_NAME /q /norestart"
     }
 
     override fun beforeRun(container: Container) = DotNetFrameworkStep.prepare(container, INSTALLER_WINDOWS_VERSION)
