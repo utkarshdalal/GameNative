@@ -615,7 +615,8 @@ fun QuickMenu(
     val nsContext = LocalContext.current.applicationContext
     val nsReady by NeuralScalePayload.ready
     val nsInstalled = nsReady || remember(nsContext) { NeuralScalePayload.isReady(nsContext.filesDir) }
-    val hasNeuralscaleTab = !isHtml5 && nsInstalled
+    val nsBionic = container == null || container.containerVariant.equals(Container.BIONIC, ignoreCase = true)
+    val hasNeuralscaleTab = !isHtml5 && nsInstalled && nsBionic
     var selectedTab by rememberSaveable {
         mutableIntStateOf(
             when {

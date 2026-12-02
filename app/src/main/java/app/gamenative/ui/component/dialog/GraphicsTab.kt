@@ -65,8 +65,10 @@ fun GraphicsTabContent(
             GraphicsSection(stringResource(R.string.graphics_section_translation)) {
                 DxWrapperRows(state)
             }
-            GraphicsSection(stringResource(R.string.graphics_section_upscaling)) {
-                NeuralscaleRows(state)
+            if (isBionic) {
+                GraphicsSection(stringResource(R.string.graphics_section_upscaling)) {
+                    NeuralscaleRows(state)
+                }
             }
             if (!default && isBionic) {
                 GraphicsSection(stringResource(R.string.graphics_section_frame_gen)) {

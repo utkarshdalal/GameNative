@@ -97,7 +97,10 @@ object NeuralscaleSettings {
     }
 
     @JvmStatic
-    fun enabled(container: Container?): Boolean = backend(container) != BACKEND_OFF
+    fun enabled(container: Container?): Boolean =
+        container != null &&
+            container.containerVariant.equals(Container.BIONIC, ignoreCase = true) &&
+            backend(container) != BACKEND_OFF
 
     @JvmStatic
     fun isNpu(backend: String): Boolean = backend in NPU_BACKENDS
@@ -264,7 +267,15 @@ object NeuralscaleSettings {
             return
         }
         manifest.parent?.let { appendEnv(envVars, "VK_LAYER_PATH", it, ':') }
-        envVars.put("VK_INSTANCE_LAYERS", LAYER_NAME)
+        val layers = envVars.get("VK_INSTANCE_LAYERS")
+        envVars.put(
+            "VK_INSTANCE_LAYERS",
+            when {
+                layers.split(':').any { it == LAYER_NAME } -> layers
+                layers.isEmpty() -> LAYER_NAME
+                else -> "$LAYER_NAME:$layers"
+            },
+        )
 
         val dllDir = File(dir, "dll")
         if (dllDir.isDirectory) appendEnv(envVars, "WINEDLLPATH", dllDir.path, ':')
