@@ -22,4 +22,15 @@ class CodeMapApiTest {
         assertEquals(7, CodeMapApi.extensionsOf(JSONObject("""{"key":"k","extensions":7}""")))
         assertEquals(7, CodeMapApi.extensionsOf(JSONObject("""{"key":"k","extensions":[1,2,3]}""")))
     }
+
+    @Test
+    fun `capture options are read as strings and are null when not sent`() {
+        assertNull(CodeMapApi.captureOptionsOf(JSONObject("""{"key":"k","extensions":6}""")))
+        assertNull(CodeMapApi.captureOptionsOf(JSONObject("""{"key":"k","captureOptions":null}""")))
+        assertNull(CodeMapApi.captureOptionsOf(JSONObject("""{"key":"k","captureOptions":[1]}""")))
+        assertEquals(
+            mapOf("FEX_CODEMAPA" to "1", "FEX_CODEMAPB" to "x", "FEX_CODEMAPC" to "true"),
+            CodeMapApi.captureOptionsOf(JSONObject("""{"key":"k","captureOptions":{"FEX_CODEMAPA":1,"FEX_CODEMAPB":"x","FEX_CODEMAPC":true,"FEX_CODEMAPD":{}}}""")),
+        )
+    }
 }

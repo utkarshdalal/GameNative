@@ -264,7 +264,7 @@ class FexCodeMapsTest {
     }
 
     @Test
-    fun `an unknown kind is skipped by its length and never uploaded`() {
+    fun `an unknown kind is skipped by its length and stripped when not listed`() {
         val unknown = extension(9, 1, ByteArray(10) { 0x55 })
         val map = tmp.newFile("game.exe-0000000000000007.12.bin").apply { writeBytes(mapWith(unknown, codeWrite(0x2000, 1))) }
         val info = FexCodeMaps.readInfo(map)!!
@@ -273,13 +273,33 @@ class FexCodeMapsTest {
         assertEquals(1, info.otherExtensions)
 
         val delta = tmp.newFile("unknown.delta")
-        assertEquals(2, FexCodeMaps.writeDelta(map, delta, emptySet(), emptySet(), false, -1))
+        assertEquals(2, FexCodeMaps.writeDelta(map, delta, emptySet(), emptySet(), false, bothKinds))
         assertEquals(listOf(3), extensionsIn(delta).map { it.kind })
         assertEquals(0, FexCodeMaps.readInfo(delta)!!.otherExtensions)
     }
 
     @Test
-    fun `a newer version of a known kind is skipped and never uploaded`() {
+    fun `an unknown kind the server listed is uploaded unchanged`() {
+        val unknown = extension(9, 1, ByteArray(10) { 0x55 })
+        val map = tmp.newFile("game.exe-0000000000000007.40.bin").apply { writeBytes(mapWith(unknown, codeWrite(0x2000, 1))) }
+
+        val delta = tmp.newFile("listed.delta")
+        assertEquals(2, FexCodeMaps.writeDelta(map, delta, emptySet(), emptySet(), false, bothKinds or FexCodeMaps.extensionBit(9)))
+        // In place, byte for byte; the merged kind 3 record goes at the end.
+        assertTrue((mapWith(unknown) + codeWrite(0x2000, 1)).contentEquals(delta.readBytes()))
+        val info = FexCodeMaps.readInfo(delta)!!
+        assertEquals(1, info.otherExtensions)
+        assertEquals(2, info.extensions)
+
+        // A delta holding only opaque records is still worth sending.
+        val sentBlocks = FexCodeMaps.blockKeysOf(map)
+        val only = tmp.newFile("listed-only.delta")
+        assertEquals(0, FexCodeMaps.writeDelta(map, only, sentBlocks, emptySet(), false, FexCodeMaps.extensionBit(9)))
+        assertEquals(1, FexCodeMaps.readInfo(only)!!.extensions)
+    }
+
+    @Test
+    fun `a newer version of a known kind is uploaded unchanged only when its kind is listed`() {
         val newer = extension(2, 2, ByteArray(24))
         val map = tmp.newFile("game.exe-0000000000000007.13.bin").apply { writeBytes(mapWith(newer)) }
         val info = FexCodeMaps.readInfo(map)!!
@@ -287,9 +307,94 @@ class FexCodeMapsTest {
         assertEquals(0, info.entryFlags)
         assertEquals(1, info.otherExtensions)
 
+        val stripped = tmp.newFile("newer-off.delta")
+        FexCodeMaps.writeDelta(map, stripped, emptySet(), emptySet(), false, FexCodeMaps.extensionBit(3))
+        assertTrue(extensionsIn(stripped).isEmpty())
+
         val delta = tmp.newFile("newer.delta")
         FexCodeMaps.writeDelta(map, delta, emptySet(), emptySet(), false, bothKinds)
+        assertTrue(mapWith(newer).contentEquals(delta.readBytes()))
+    }
+
+    @Test
+    fun `a malformed record of a kind and version the app reads is not passed through`() {
+        val map = tmp.newFile("game.exe-0000000000000007.41.bin").apply { writeBytes(mapWith(extension(2, 1, ByteArray(4)))) }
+        val delta = tmp.newFile("malformed.delta")
+        FexCodeMaps.writeDelta(map, delta, emptySet(), emptySet(), false, -1)
         assertTrue(extensionsIn(delta).isEmpty())
+    }
+
+    @Test
+    fun `the FEX mask is exactly the listed kinds`() {
+        assertTrue(FexCodeMaps.isOpaque(FexCodeMaps.parseExtension(extension(9, 1, ByteArray(4)))!!))
+        assertTrue(FexCodeMaps.isOpaque(FexCodeMaps.parseExtension(extension(3, 2, ByteArray(16)))!!))
+        assertFalse(FexCodeMaps.isOpaque(FexCodeMaps.parseExtension(codeWrite(0x1000, 1))!!))
+        assertEquals(0, FexCodeMaps.extensionBit(32))
+    }
+
+    @Test
+    fun `capture options keep only short printable FEX_CODEMAP options`() {
+        val options = linkedMapOf(
+            "FEX_CODEMAPSAMPLE" to "1",
+            "FEX_CODEMAP_X2" to "a b-c.d",
+            "FEX_CODEMAP" to "1", // the prefix alone
+            "FEX_TSOENABLED" to "0", // not a code map option
+            "fex_codemapsample" to "1", // lower case
+            "FEX_CODEMAPEXTENSIONS" to "255", // set by the app
+            "FEX_CODEMAPINDIRECTBRANCHES" to "1", // set by the app
+            "FEX_CODEMAPLONG" to "x".repeat(65),
+            "FEX_CODEMAPEMPTY" to "",
+            "FEX_CODEMAPCTRL" to "1\n2",
+            "FEX_CODEMAPUNICODE" to "\u00e9",
+        )
+        assertEquals(mapOf("FEX_CODEMAPSAMPLE" to "1", "FEX_CODEMAP_X2" to "a b-c.d"), FexCodeMaps.filterCaptureOptions(options))
+        assertEquals(mapOf("FEX_CODEMAPSAMPLE" to "1"), FexCodeMaps.parseCaptureOptions(JSONObject(mapOf("FEX_CODEMAPSAMPLE" to "1", "OTHER" to "1")).toString()))
+        assertEquals(emptyMap<String, String>(), FexCodeMaps.parseCaptureOptions(""))
+        assertEquals(emptyMap<String, String>(), FexCodeMaps.parseCaptureOptions("not json"))
+        val many = (0 until 40).associate { "FEX_CODEMAPN$it" to "1" }
+        assertEquals(16, FexCodeMaps.filterCaptureOptions(many).size)
+    }
+
+    @Test
+    fun `file hashes are cached by path, size and modification time`() {
+        val cache = File(tmp.root, "hashes/cache.json")
+        val lib = tmp.newFile("game.dll").apply { writeBytes("abc".toByteArray()) }
+        val abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+
+        val first = FexFileHashes(cache)
+        assertEquals(abc, first.sha256(lib))
+        assertEquals(abc, first.sha256(lib))
+        assertEquals(1, first.hashed)
+        first.save()
+        assertTrue(cache.isFile)
+
+        // A later pass reads the cache and does not read the file again.
+        val second = FexFileHashes(cache)
+        assertEquals(abc, second.sha256(lib))
+        assertEquals(0, second.hashed)
+
+        // Changed content with a new size and time is hashed again.
+        lib.writeBytes("abcd".toByteArray())
+        lib.setLastModified(lib.lastModified() + 5_000)
+        assertEquals("88d4266fd4e6338d13b845fcf289579d209c897823b9217da3e161936f031589", second.sha256(lib))
+        assertEquals(1, second.hashed)
+        assertNull(second.sha256(File(tmp.root, "missing.dll")))
+    }
+
+    @Test
+    fun `library hashes name each library of a map once`() {
+        val lib = tmp.newFile("game.exe").apply { writeBytes("abc".toByteArray()) }
+        val map = hex(mapHeadHex) + hex(mapHeadHex).copyOfRange(20, 60) // the library record twice
+        val hashes = FexFileHashes(File(tmp.root, "lib-hashes.json"))
+        val paths = ArrayList<String>()
+        val out = FexCodeMaps.libraryHashes(map, { paths.add(it); lib }, hashes)
+        assertEquals(listOf("C:\\game\\game.exe"), paths)
+        assertEquals(1, out.length())
+        val entry = out.getJSONObject(0)
+        assertEquals("1122334455667788", entry.getString("fileId"))
+        assertEquals(3L, entry.getLong("size"))
+        assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", entry.getString("sha256"))
+        assertEquals(0, FexCodeMaps.libraryHashes(map, { null }, hashes).length())
     }
 
     @Test
@@ -653,7 +758,6 @@ class FexCodeMapsTest {
             extension(1, 1, ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN).putLong(vectorFileId).putInt(0).array()), // no pages
             // Shorter than the payload header: a payload length of 8, not padded.
             ByteBuffer.allocate(28).order(ByteOrder.LITTLE_ENDIAN).putLong(-1L).putInt(-36).put(1.toByte()).put(1.toByte()).putShort(0).putInt(8).array(),
-            extension(1, 2, hex(kind1Hex).copyOfRange(20, 48)), // a newer version
         )
         for ((i, record) in bad.withIndex()) {
             val map = tmp.newFile("game.exe-1122334455667788.bad$i.bin").apply { writeBytes(hex(mapHeadHex) + record + hex(kind2Hex)) }
@@ -666,6 +770,17 @@ class FexCodeMapsTest {
             FexCodeMaps.writeDelta(map, delta, emptySet(), emptySet(), false, bothKinds)
             assertTrue("record $i", hex(mapHeadHex + kind2Hex).contentEquals(delta.readBytes()))
         }
+
+        // A newer version of kind 1 is not decoded; with kind 1 listed it goes up unchanged.
+        val newer = extension(1, 2, hex(kind1Hex).copyOfRange(20, 48))
+        val map = tmp.newFile("game.exe-1122334455667788.newer.bin").apply { writeBytes(hex(mapHeadHex) + newer + hex(kind2Hex)) }
+        assertEquals(1, FexCodeMaps.readInfo(map)!!.otherExtensions)
+        val delta = tmp.newFile("newer-kind1.delta")
+        FexCodeMaps.writeDelta(map, delta, emptySet(), emptySet(), false, bothKinds)
+        assertTrue((hex(mapHeadHex) + newer + hex(kind2Hex)).contentEquals(delta.readBytes()))
+        val stripped = tmp.newFile("newer-kind1-off.delta")
+        FexCodeMaps.writeDelta(map, stripped, emptySet(), emptySet(), false, 6)
+        assertTrue(hex(mapHeadHex + kind2Hex).contentEquals(stripped.readBytes()))
     }
 
     @Test

@@ -595,7 +595,7 @@ object FexCodeCaches {
             put("WINEDEBUG", "+err")
         }
         // The compiler takes CodeMapExtensions from Config.json, as the game does from the launch.
-        val unset = arrayOf("FEX_ENABLECODECACHINGWIP", "FEX_CODEMAPEXTENSIONS")
+        val unset = arrayOf("FEX_ENABLECODECACHINGWIP", "FEX_CODEMAPEXTENSIONS") + FexCodeMaps.captureOptions().keys
         val run = scope.async { launcher.execShellCommand("wine cmd /c $WIN_WORK_DIR\\compile.bat", true, env, unset) }
         var ended: String? = null
         var shown = 0

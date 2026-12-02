@@ -7,10 +7,12 @@ import app.gamenative.PrefManager
 import app.gamenative.api.ApiResult
 import app.gamenative.api.CodeMapApi
 import app.gamenative.data.GameSource
+import app.gamenative.optimize.OptimizeIdentity
 import com.winlator.container.Container
 import com.winlator.contents.ContentsManager
 import com.winlator.core.GPUInformation
 import com.winlator.core.WineInfo
+import org.json.JSONArray
 import org.json.JSONObject
 import timber.log.Timber
 import java.io.ByteArrayOutputStream
@@ -35,7 +37,7 @@ object FexCodeMaps {
     private const val TAG = "FexCodeMaps"
     private const val CODEMAP_DIR = ".wine/drive_c/users/xuser/AppData/Local/fex-emu/codemap/new"
     internal const val ENTRY_BYTES = 12
-    internal const val MAX_MAP_BYTES = 8L * 1024 * 1024
+    internal const val MAX_MAP_BYTES = 32L * 1024 * 1024
 
     // Kind 1 records (about 1 byte per executed block) may add this much to a map on top of
     // MAX_MAP_BYTES, so they alone never make a map too large to read.
@@ -65,7 +67,8 @@ object FexCodeMaps {
     internal const val EXTENSION_VERSION = 1
     private const val EXTENSION_PAYLOAD_BYTES = 16
 
-    // Kinds the app reads, deduplicates and uploads, as FEX's CodeMapExtensions mask (bit kind - 1).
+    // Kinds the app reads, deduplicates and merges, as FEX's CodeMapExtensions mask (bit kind - 1). Other
+    // kinds, and these kinds at another version, go up unchanged when the server lists their kind.
     internal const val EXECUTED_BLOCKS_BIT = 1 shl (EXTENSION_EXECUTED_BLOCKS - 1)
     internal const val KNOWN_EXTENSIONS =
         EXECUTED_BLOCKS_BIT or (1 shl (EXTENSION_ENTRY_FLAGS - 1)) or (1 shl (EXTENSION_CODE_WRITE - 1))
@@ -121,11 +124,51 @@ object FexCodeMaps {
     fun indirectBranchesEnabled(): Boolean = PrefManager.fexCodeMapIndirectAccepted
 
     /**
-     * The CodeMapExtensions mask for FEX: the extension kinds the server has said it takes and the app
-     * knows (bit kind - 1). 0 when there are none: FEX then writes no extension records.
+     * The CodeMapExtensions mask for FEX: exactly the extension kinds the server has said it takes
+     * (bit kind - 1). 0 when there are none: FEX then writes no extension records.
      */
     @JvmStatic
-    fun extensionsEnabled(): Int = PrefManager.fexCodeMapExtensions and KNOWN_EXTENSIONS
+    fun extensionsEnabled(): Int = PrefManager.fexCodeMapExtensions
+
+    private const val CAPTURE_OPTION_PREFIX = "FEX_CODEMAP"
+    private const val MAX_CAPTURE_OPTIONS = 16
+    private const val MAX_CAPTURE_OPTION_NAME = 64
+    private const val MAX_CAPTURE_OPTION_VALUE = 64
+
+    // Set by the app itself from the upload replies; a capture option never overrides them.
+    private val APP_CAPTURE_OPTIONS = setOf("FEX_CODEMAPINDIRECTBRANCHES", "FEX_CODEMAPEXTENSIONS")
+
+    /**
+     * Extra FEX options for a capture launch, from the server's last upload reply: only names that
+     * start with FEX_CODEMAP (upper case, digits, underscores) with short printable ASCII values.
+     */
+    @JvmStatic
+    fun captureOptions(): Map<String, String> = parseCaptureOptions(PrefManager.fexCodeMapCaptureOptions)
+
+    internal fun parseCaptureOptions(stored: String): Map<String, String> {
+        if (stored.isEmpty()) return emptyMap()
+        val json = runCatching { JSONObject(stored) }.getOrNull() ?: return emptyMap()
+        return filterCaptureOptions(json.keys().asSequence().associateWith { json.optString(it) })
+    }
+
+    internal fun filterCaptureOptions(options: Map<String, String>): Map<String, String> =
+        options.filter { (name, value) -> isCaptureOption(name, value) }.entries.take(MAX_CAPTURE_OPTIONS)
+            .associate { it.key to it.value }
+
+    internal fun isCaptureOption(name: String, value: String): Boolean =
+        name.length in CAPTURE_OPTION_PREFIX.length + 1..MAX_CAPTURE_OPTION_NAME &&
+            name.startsWith(CAPTURE_OPTION_PREFIX) &&
+            name !in APP_CAPTURE_OPTIONS &&
+            name.all { it in 'A'..'Z' || it in '0'..'9' || it == '_' } &&
+            value.length in 1..MAX_CAPTURE_OPTION_VALUE &&
+            value.all { it.code in 0x20..0x7e }
+
+    /** Stores a reply's capture options (filtered); a reply without them clears the stored ones. */
+    private fun storeCaptureOptions(options: Map<String, String>?) {
+        val filtered = filterCaptureOptions(options.orEmpty())
+        val stored = if (filtered.isEmpty()) "" else JSONObject(filtered).toString()
+        if (stored != PrefManager.fexCodeMapCaptureOptions) PrefManager.fexCodeMapCaptureOptions = stored
+    }
 
     /**
      * Whether FEX records the blocks that ran (kind 1). This bit changes the code FEX generates, so the
@@ -146,13 +189,14 @@ object FexCodeMaps {
         // Extension records of kind 2 (entry flags) and kind 3 (code writes) at a version the app reads.
         val entryFlags: Int = 0,
         val codeWrites: Int = 0,
-        // Extension records of a kind or version the app does not read; they are never uploaded.
+        // Extension records of a kind or version the app does not read; they are uploaded unchanged only
+        // when the server lists their kind, so in a delta they are the ones passed through.
         val otherExtensions: Int = 0,
         // Kind 1 records (blocks that ran) and the blocks in them, counted once per record.
         val executedBlockRecords: Int = 0,
         val executedBlocks: Int = 0,
     ) {
-        val extensions: Int get() = entryFlags + codeWrites + executedBlockRecords
+        val extensions: Int get() = entryFlags + codeWrites + executedBlockRecords + otherExtensions
     }
 
     /**
@@ -233,7 +277,7 @@ object FexCodeMaps {
         }
         if ((buf.hasRemaining() && !cutOff) || mainFileId == null) return null
         if (file.length() - executedBlockBytes > MAX_MAP_BYTES || executedBlockBytes > MAX_EXECUTED_BLOCK_BYTES) return null
-        if (blocks == 0 && indirectBranches == 0 && entryFlags == 0 && codeWrites == 0 && executedBlockRecords == 0) return null
+        if (blocks == 0 && indirectBranches == 0 && entryFlags == 0 && codeWrites == 0 && executedBlockRecords == 0 && otherExtensions == 0) return null
         val base = file.name.removeSuffix(".bin").substringBeforeLast('.')
         val exe = base.substringBeforeLast('-').ifEmpty { base }
         return MapInfo(
@@ -272,6 +316,7 @@ object FexCodeMaps {
         val sentExecuted = readSentExecutedBlocks(container)
         val meta = sessionMeta(context, container, containerId, sessionLengthSec)
         val sessions = sessionsDir(container)
+        val fileHashes = FexFileHashes(fileHashesFile(container))
         // Cleared for the rest of the batch on a refusal; the saved preference is written asynchronously.
         var pairsAllowed = indirectBranchesEnabled()
         var extensionsAllowed = extensionsEnabled()
@@ -329,6 +374,11 @@ object FexCodeMaps {
                     put("size", delta.length())
                     put("sha256", sha256)
                     putSessionOptions(this, sessionOptionsFor(sessions, file))
+                    val hashes = runCatching {
+                        libraryHashes(delta.readBytes(), { FexCodePages.hostFile(container.rootDir, container.drives, it) }, fileHashes)
+                    }.onFailure { Timber.tag(TAG).w(it, "Could not hash the libraries of ${file.name}") }.getOrNull()
+                    fileHashes.save()
+                    if (hashes != null && hashes.length() > 0) put("libraryHashes", hashes)
                 }
                 when (val result = CodeMapApi.upload(fileMeta, gz)) {
                     is ApiResult.Success -> {
@@ -351,6 +401,7 @@ object FexCodeMaps {
                             if (!extensionsRefused && accepted != PrefManager.fexCodeMapExtensions) PrefManager.fexCodeMapExtensions = accepted
                             extensionsAllowed = extensionsAllowed and accepted
                         }
+                        storeCaptureOptions(result.data.captureOptions)
                     }
                     is ApiResult.HttpError -> {
                         Timber.tag(TAG).w("Code map ${file.name} rejected: HTTP ${result.code} ${result.message}")
@@ -382,6 +433,30 @@ object FexCodeMaps {
                 delta?.delete()
             }
         }
+    }
+
+    /** Content hashes of the files code maps name, by host path, size and modification time (see [FexFileHashes]). */
+    private fun fileHashesFile(container: Container) = File(container.rootDir, ".gamenative/fex-codemap-file-hashes.json")
+
+    private const val MAX_LIBRARY_HASHES = 512
+
+    /**
+     * {fileId, size, sha256} for each library a map's load records name, once per file id, at most
+     * [MAX_LIBRARY_HASHES]. [resolve] maps the recorded path to the host file; paths it cannot resolve
+     * and files [hashes] does not hash are left out.
+     */
+    internal fun libraryHashes(map: ByteArray, resolve: (String) -> File?, hashes: FexFileHashes): JSONArray {
+        val out = JSONArray()
+        val seen = HashSet<Long>()
+        forEachRecord(map) { fileId, blockOffset, raw ->
+            if (fileId != RESERVED_FILE_ID || blockOffset != LOAD_EXTERNAL_LIBRARY || out.length() >= MAX_LIBRARY_HASHES) return@forEachRecord
+            val libraryId = ByteBuffer.wrap(raw, ENTRY_BYTES, 8).order(ByteOrder.LITTLE_ENDIAN).long
+            if (!seen.add(libraryId)) return@forEachRecord
+            val host = resolve(FexCodeCaches.recordPath(raw)) ?: return@forEachRecord
+            val sha256 = hashes.sha256(host) ?: return@forEachRecord
+            out.put(JSONObject().put("fileId", "%016x".format(libraryId)).put("size", host.length()).put("sha256", sha256))
+        }
+        return out
     }
 
     /** Every (file id, block offset) this container has uploaded, as 12-byte records like the maps themselves. */
@@ -646,6 +721,16 @@ object FexCodeMaps {
         return Extension(kind, version, true, fileId, offset, bits)
     }
 
+    /**
+     * Whether [ext] is a kind or version the app does not read, so it is uploaded unchanged when listed:
+     * any kind but 1-3, or kind 1-3 at a version other than the one the app reads.
+     */
+    internal fun isOpaque(ext: Extension): Boolean = when (ext.kind) {
+        EXTENSION_EXECUTED_BLOCKS -> ext.version != FexExecutedBlocks.VERSION
+        EXTENSION_ENTRY_FLAGS, EXTENSION_CODE_WRITE -> ext.version != EXTENSION_VERSION
+        else -> true
+    }
+
     /** The extension record in [raw], a whole record as [forEachRecord] hands it over. */
     internal fun parseExtension(raw: ByteArray): Extension? =
         if (raw.size < ENTRY_BYTES) null else readExtension(ByteBuffer.wrap(raw, ENTRY_BYTES, raw.size - ENTRY_BYTES).order(ByteOrder.LITTLE_ENDIAN))
@@ -671,10 +756,12 @@ object FexCodeMaps {
      * Returns the number of blocks written. Library records are kept because the compiler resolves
      * file ids to paths through them.
      *
-     * Extension records are kept only for the kinds in [keepExtensions] (bit kind - 1) that the app
-     * reads; other kinds and versions are removed. The kept ones are merged, one record per kind, file
-     * id and offset: kind 2 flags and kind 3 reasons are OR-ed. A merged record is written at the end
-     * when it is not in [sentExtensions] or has bits that were not sent.
+     * Extension records are kept only for the kinds in [keepExtensions] (bit kind - 1); the others are
+     * removed. Kept records of kinds 1-3 at the version the app reads are merged, one record per kind,
+     * file id and offset: kind 2 flags and kind 3 reasons are OR-ed. A merged record is written at the
+     * end when it is not in [sentExtensions] or has bits that were not sent; one of those kinds and
+     * versions that does not parse is removed. A kept record of any other kind or version is copied
+     * unchanged, in place, as opaque bytes.
      *
      * Kind 1 records (blocks that ran) are OR-ed per file and page; only blocks not in [sentExecuted]
      * are written, encoded again at the end, while [sentExecuted] stays under [maxSentExecuted].
@@ -695,17 +782,20 @@ object FexCodeMaps {
         var blocks = 0
         val extensions = LinkedHashMap<Long, PendingExtension>()
         val executed = FexExecutedBlocks.BlockSet()
-        val keepKinds = keepExtensions and KNOWN_EXTENSIONS
+        val keepKinds = keepExtensions
         forEachRecord(bytes) { fileId, blockOffset, raw ->
             if (fileId == RESERVED_FILE_ID && blockOffset == EXTENSION) {
-                val ext = parseExtension(raw)
-                if (ext?.executed != null) {
-                    if ((keepKinds and EXECUTED_BLOCKS_BIT) != 0) executed.add(ext.executed)
-                } else if (ext != null && ext.known && (extensionBit(ext.kind) and keepKinds) != 0) {
+                val ext = parseExtension(raw) ?: return@forEachRecord
+                if ((extensionBit(ext.kind) and keepKinds) == 0) return@forEachRecord
+                if (ext.executed != null) {
+                    executed.add(ext.executed)
+                } else if (ext.known) {
                     val pending = extensions.getOrPut(extensionKey(ext.kind, ext.fileId, ext.offset)) {
                         PendingExtension(ext.kind, ext.fileId, ext.offset, 0)
                     }
                     pending.bits = pending.bits or ext.bits
+                } else if (isOpaque(ext)) {
+                    out.write(raw)
                 }
                 return@forEachRecord
             }
@@ -776,6 +866,13 @@ object FexCodeMaps {
         put("androidVersion", Build.VERSION.RELEASE)
         put("appVersion", BuildConfig.VERSION_NAME)
         put("sessionLengthSec", sessionLengthSec ?: JSONObject.NULL)
+        val source = ContainerUtils.extractGameSourceFromContainerId(containerId)
+        runCatching {
+            val install = container.drives?.let { ContainerUtils.getADrivePath(it) }?.let { File(it) }
+            OptimizeIdentity.build(source, ContainerUtils.extractGameIdFromContainerId(containerId), install)
+        }.getOrNull()?.let { put("storeBuildId", it) }
+        container.dxWrapper?.takeIf { it.isNotEmpty() }?.let { put("dxWrapper", it.take(64)) }
+        container.graphicsDriver?.takeIf { it.isNotEmpty() }?.let { put("graphicsDriver", it.take(64)) }
     }
 
     /** Puts the session's FEX preset and options into upload metadata; null for each one not known. */

@@ -2031,6 +2031,13 @@ object PrefManager {
         get() = getPref(FEX_CODE_MAP_EXTENSIONS, 0)
         set(value) { setPref(FEX_CODE_MAP_EXTENSIONS, value) }
 
+    // Extra FEX code map options from the code map server's last upload reply, as a JSON object of
+    // FEX environment variable name -> value (FexCodeMaps filters them). Empty until a server sends any.
+    private val FEX_CODE_MAP_CAPTURE_OPTIONS = stringPreferencesKey("fex_code_map_capture_options")
+    var fexCodeMapCaptureOptions: String
+        get() = getPref(FEX_CODE_MAP_CAPTURE_OPTIONS, "")
+        set(value) { setPref(FEX_CODE_MAP_CAPTURE_OPTIONS, value) }
+
     // FEX code caches: compile the recorded maps into caches on the device and load them (FexCodeCaches).
     // Needs the maps, so it is off whenever the upload is.
     private val FEX_CODE_CACHE_USE_ENABLED = booleanPreferencesKey("fex_code_cache_use_enabled")
