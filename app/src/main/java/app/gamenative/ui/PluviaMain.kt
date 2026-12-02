@@ -570,7 +570,8 @@ fun PluviaMain(
         if (SteamService.keepAlive && requestedGameId != null && ActiveGameRegistry.get()?.appId == requestedGameId) {
             Timber.i("[PluviaMain]: Game $resolvedAppId already running; bringing XServer screen forward")
             viewModel.setLoadingDialogVisible(false)
-            if (navController.currentDestination?.route != PluviaScreen.XServer.route) {
+            val currentRoute = navController.currentDestination?.route
+            if (currentRoute != PluviaScreen.XServer.route && currentRoute != PluviaScreen.WebView.route) {
                 navController.navigate(PluviaScreen.XServer.route)
             }
         } else {

@@ -589,6 +589,7 @@ class MainActivity : ComponentActivity() {
                     PluviaApp.activeWebView?.let { webView ->
                         runCatching { webView.onResume() }.onFailure { Timber.w(it, "webView.onResume failed") }
                         webView.evaluateJavascript(RESUME_MEDIA_JS, null)
+                        SteamService.onGameProcessesResumed()
                     }
                     Timber.d("Game resumed")
                 }
@@ -633,6 +634,7 @@ class MainActivity : ComponentActivity() {
                     PluviaApp.activeWebView?.let { webView ->
                         webView.evaluateJavascript(PAUSE_MEDIA_JS, null)
                         runCatching { webView.onPause() }.onFailure { Timber.w(it, "webView.onPause failed") }
+                        SteamService.onGameProcessesSuspended()
                     }
                     if (PluviaApp.isManualSuspendMode()) {
                         PluviaApp.isOverlayPaused = true
