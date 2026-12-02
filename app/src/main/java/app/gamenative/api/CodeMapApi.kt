@@ -18,12 +18,14 @@ object CodeMapApi {
     // indirectBranches is only sent by a server that accepts indirect branch records. extensions is only
     // sent by a server that accepts extension records: the kinds it takes as a mask (bit kind - 1).
     // captureOptions: extra FEX options (name -> value) for the next captures; null when not sent.
+    // resetCapture: the game's next launch with run counts runs without code caches once more.
     data class CodeMapResponse(
         val id: Long?,
         val key: String,
         val indirectBranches: Int? = null,
         val extensions: Int? = null,
         val captureOptions: Map<String, String>? = null,
+        val resetCapture: Boolean = false,
     )
 
     fun upload(meta: JSONObject, gzMap: File): ApiResult<CodeMapResponse> {
@@ -54,9 +56,13 @@ object CodeMapApi {
                 indirectBranches = if (json.has("indirectBranches") && !json.isNull("indirectBranches")) json.optInt("indirectBranches") else null,
                 extensions = extensionsOf(json),
                 captureOptions = captureOptionsOf(json),
+                resetCapture = resetCaptureOf(json),
             )
         }
     }
+
+    /** Whether the reply asks for one more launch without code caches: only a boolean true does. */
+    internal fun resetCaptureOf(json: JSONObject): Boolean = json.opt("resetCapture") == true
 
     /** The reply's captureOptions object as name -> value strings; null when not sent or not an object. */
     internal fun captureOptionsOf(json: JSONObject): Map<String, String>? {

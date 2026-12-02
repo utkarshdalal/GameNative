@@ -877,4 +877,14 @@ class FexCodeMapsTest {
         assertTrue(marker.isFile)
         assertFalse(FexCodeMaps.markFirstRunCountLaunch(marker))
     }
+
+    @Test
+    fun `a cleared mark lets the next launch with run counts be marked again`() {
+        val marker = File(tmp.root, ".gamenative/fex-codemap-run-counts-launch")
+        assertFalse(FexCodeMaps.clearFirstRunCountLaunch(marker))
+        assertTrue(FexCodeMaps.markFirstRunCountLaunch(marker))
+        assertTrue(FexCodeMaps.clearFirstRunCountLaunch(marker))
+        assertFalse(marker.exists())
+        assertTrue(FexCodeMaps.markFirstRunCountLaunch(marker))
+    }
 }

@@ -2,7 +2,9 @@ package app.gamenative.api
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CodeMapApiTest {
@@ -32,5 +34,14 @@ class CodeMapApiTest {
             mapOf("FEX_CODEMAPA" to "1", "FEX_CODEMAPB" to "x", "FEX_CODEMAPC" to "true"),
             CodeMapApi.captureOptionsOf(JSONObject("""{"key":"k","captureOptions":{"FEX_CODEMAPA":1,"FEX_CODEMAPB":"x","FEX_CODEMAPC":true,"FEX_CODEMAPD":{}}}""")),
         )
+    }
+
+    @Test
+    fun `only a boolean true resets the capture`() {
+        assertTrue(CodeMapApi.resetCaptureOf(JSONObject("""{"key":"k","resetCapture":true}""")))
+        assertFalse(CodeMapApi.resetCaptureOf(JSONObject("""{"key":"k"}""")))
+        assertFalse(CodeMapApi.resetCaptureOf(JSONObject("""{"key":"k","resetCapture":false}""")))
+        assertFalse(CodeMapApi.resetCaptureOf(JSONObject("""{"key":"k","resetCapture":null}""")))
+        assertFalse(CodeMapApi.resetCaptureOf(JSONObject("""{"key":"k","resetCapture":"true"}""")))
     }
 }

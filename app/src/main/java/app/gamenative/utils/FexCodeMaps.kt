@@ -191,6 +191,14 @@ object FexCodeMaps {
         return marker.createNewFile()
     }
 
+    /** Removes the mark, so the next launch with run counts runs without code caches once more. */
+    internal fun clearFirstRunCountLaunch(marker: File): Boolean = marker.delete()
+
+    private fun clearFirstRunCountLaunch(container: Container) {
+        runCatching { clearFirstRunCountLaunch(File(container.rootDir, RUN_COUNTS_LAUNCH_FILE)) }
+            .onFailure { Timber.tag(TAG).w(it, "Could not clear the first launch with run counts") }
+    }
+
     fun markFirstRunCountLaunch(container: Container): Boolean =
         runCatching { markFirstRunCountLaunch(File(container.rootDir, RUN_COUNTS_LAUNCH_FILE)) }
             .onFailure { Timber.tag(TAG).w(it, "Could not mark the first launch with run counts") }
@@ -421,6 +429,7 @@ object FexCodeMaps {
                             extensionsAllowed = extensionsAllowed and accepted
                         }
                         storeCaptureOptions(result.data.captureOptions)
+                        if (result.data.resetCapture && runCountsEnabled()) clearFirstRunCountLaunch(container)
                     }
                     is ApiResult.HttpError -> {
                         Timber.tag(TAG).w("Code map ${file.name} rejected: HTTP ${result.code} ${result.message}")
