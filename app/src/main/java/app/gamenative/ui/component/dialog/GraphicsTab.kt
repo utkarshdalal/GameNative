@@ -656,15 +656,6 @@ private fun AdvancedRows(state: ContainerConfigState, isBionic: Boolean, vortek:
             )
         }
     }
-    SettingsSwitch(
-        colors = settingsTileColorsAlt(),
-        title = { Text(text = stringResource(R.string.use_dri3)) },
-        subtitle = { Text(text = stringResource(R.string.use_dri3_description)) },
-        state = config.useDRI3,
-        onCheckedChange = {
-            state.config.value = config.copy(useDRI3 = it)
-        },
-    )
     if (isBionic) {
         SettingsSwitch(
             colors = settingsTileColorsAlt(),
@@ -823,6 +814,15 @@ private fun AdvancedRows(state: ContainerConfigState, isBionic: Boolean, vortek:
             )
         }
     }
+    SettingsSwitch(
+        colors = settingsTileColorsAlt(),
+        title = { Text(text = stringResource(R.string.use_dri3)) },
+        subtitle = { Text(text = stringResource(R.string.use_dri3_description)) },
+        state = config.useDRI3,
+        onCheckedChange = {
+            state.config.value = config.copy(useDRI3 = it)
+        },
+    )
 }
 
 private fun isVortekLike(state: ContainerConfigState): Boolean {
