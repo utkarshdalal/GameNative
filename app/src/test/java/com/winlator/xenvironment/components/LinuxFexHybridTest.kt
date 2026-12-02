@@ -178,6 +178,7 @@ class LinuxFexHybridTest {
         }
         assertEquals("$root/home", x64["HOME"])
         assertEquals("$root/run", x64["TMPDIR"])
+        assertEquals("/i/usr/tmp/ntsync_userspace.shm", x64["NTSYNC_SHM"])
         assertEquals("$wine/bin:/usr/bin:/bin", x64["PATH"])
         assertEquals("$root/rootfs", x64["FEX_ROOTFS"])
         assertEquals("1", x64["FEX_HIGHVAWINDOW"])
@@ -210,6 +211,29 @@ class LinuxFexHybridTest {
         assertEquals("/i/usr/share/vulkan/icd.d/wrapper_icd.aarch64.json", native["VK_ICD_FILENAMES"])
         assertEquals("/i/usr/share/vulkan/implicit_layer.d", native["VK_LAYER_PATH"])
         assertEquals("", native["WINE_HYBRID_DESKTOP"])
+        assertEquals("", native["NTSYNC_SHM"])
+    }
+
+    @Test
+    fun `in-process sync stays on when the x86-64 wine can join the server's region`() {
+        val hybridLayout = LinuxFexHybrid.layout(tmp.newFolder("files"), File(nativeDir), commit)
+        val ntdll = LinuxFexHybrid.x64Ntdll(hybridLayout)
+        ntdll.parentFile!!.mkdirs()
+        ntdll.writeBytes(ByteArray(70000))
+        val old = launchEnv()
+        LinuxFexHybrid.apply(old, hybridLayout, proton, x11, prefix, "A:\\")
+        assertEquals("1", old.get("PROTON_NO_NTSYNC"))
+
+        ntdll.writeBytes(ByteArray(70000) + "in-process sync: userspace ntsync region attached (%s)".toByteArray())
+        val env = launchEnv()
+        LinuxFexHybrid.apply(env, hybridLayout, proton, x11, prefix, "A:\\")
+        assertFalse(env.has("PROTON_NO_NTSYNC"))
+        assertEquals("0", env.get("WINEFSYNC"))
+        assertEquals("/i/usr/tmp/ntsync_userspace.shm", envOf(env.get("WINE_HYBRID_X64_ENV"))["NTSYNC_SHM"])
+
+        val named = EnvVars("TMPDIR=/i/usr/tmp NTSYNC_SHM=/i/shm/region.shm")
+        assertEquals("/i/shm/region.shm", LinuxFexHybrid.x64Changes(hybridLayout, x11, prefix, named).get("NTSYNC_SHM"))
+        assertFalse(LinuxFexHybrid.x64Changes(hybridLayout, x11, prefix, EnvVars("HOME=/i/home/xuser")).has("NTSYNC_SHM"))
     }
 
     @Test

@@ -59,6 +59,8 @@ public final class LinuxFexHybrid {
     public static final String NATIVE_EXES = "explorer.exe;services.exe;winedevice.exe;plugplay.exe;rpcss.exe;svchost.exe;wineboot.exe;conhost.exe;steam.exe;steamerrorreporter64.exe";
     /** Present in an ntdll.so that routes processes; a Wine without it ignores the variables. */
     public static final String NTDLL_MARKER = "WINE_HYBRID_X64_LOADER";
+    /** Present in an x86-64 ntdll.so that joins the wineserver's userspace ntsync region; an older one cannot. */
+    public static final String X64_NTSYNC_MARKER = "userspace ntsync region attached";
     public static final String GAMESCOPE_X11_DISPLAY = "GAMESCOPE_X11_DISPLAY";
     public static final String GAMESCOPE_WAYLAND_DISPLAY = "gamescope-0";
     public static final String STEAM_COMMON_DIR = "C:\\Program Files (x86)\\Steam\\steamapps\\common\\";
@@ -175,6 +177,19 @@ public final class LinuxFexHybrid {
 
     public static File x64Wine(Layout layout) {
         return new File(layout.wine, "lib/wine/x86_64-unix/wine64");
+    }
+
+    public static File x64Ntdll(Layout layout) {
+        return new File(layout.wine, "lib/wine/x86_64-unix/ntdll.so");
+    }
+
+    /**
+     * The wineserver's userspace ntsync region as the library names it: {@code NTSYNC_SHM}, else
+     * {@code $TMPDIR/ntsync_userspace.shm} of the launch environment. Empty when neither is set.
+     */
+    static String ntsyncShm(EnvVars env) {
+        if (!env.get("NTSYNC_SHM").isEmpty()) return env.get("NTSYNC_SHM");
+        return env.get("TMPDIR").isEmpty() ? "" : new File(env.get("TMPDIR"), "ntsync_userspace.shm").getPath();
     }
 
     public static File nativeNtdll(File protonDir) {
@@ -303,6 +318,9 @@ public final class LinuxFexHybrid {
         changes.put("HOME", layout.home.getPath());
         changes.put("XDG_RUNTIME_DIR", layout.run.getPath());
         changes.put("TMPDIR", layout.run.getPath());
+        // the region file follows TMPDIR, which differs here: name the server's file
+        String ntsyncShm = ntsyncShm(env);
+        if (!ntsyncShm.isEmpty()) changes.put("NTSYNC_SHM", ntsyncShm);
         changes.put("XDG_DATA_HOME", layout.home.getPath());
         changes.put("XDG_CONFIG_HOME", layout.home.getPath());
         changes.put("PATH", new File(layout.wine, "bin").getPath() + ":/usr/bin:/bin");
@@ -381,7 +399,8 @@ public final class LinuxFexHybrid {
 
     /**
      * Adds the hybrid variables to the launch environment {@code env}; everything already in it stays
-     * as the container's own Wine needs it. Returns the names that could not be passed (see {@link #encodeEnv}).
+     * as the container's own Wine needs it. In-process sync stays on when the x86-64 Wine can join the
+     * server's userspace ntsync region. Returns the names that could not be passed (see {@link #encodeEnv}).
      */
     public static List<String> apply(EnvVars env, Layout layout, File protonDir, String x11Socket, String defaultPrefix, String exes) {
         List<String> skipped = new ArrayList<>();
@@ -391,7 +410,7 @@ public final class LinuxFexHybrid {
         String[] encoded = encodeEnv(x64Changes(layout, x11Socket, defaultPrefix, env), env, skipped, nativeKeeps);
         env.put("WINEESYNC", "0");
         env.put("WINEFSYNC", "0");
-        env.put("PROTON_NO_NTSYNC", "1");
+        if (!fileContains(x64Ntdll(layout), X64_NTSYNC_MARKER)) env.put("PROTON_NO_NTSYNC", "1");
         env.put("WINE_HYBRID_X64_EXES", exes);
         env.put("WINE_HYBRID_X64_LOADER", x64Loader(layout));
         env.put("WINE_HYBRID_X64_ENV", encoded[0]);
