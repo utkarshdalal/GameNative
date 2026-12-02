@@ -78,6 +78,22 @@ class PeVersionReaderTest {
     }
 
     @Test
+    fun readsTheClrFlagsOfADotNetImage() {
+        val withVersion = SyntheticPe.build(PeVersionReader.MACHINE_I386, intArrayOf(1, 0, 0, 0), mapOf("OriginalFilename" to "Launcher.exe"), clrFlags = 0x3)
+        val withoutVersion = SyntheticPe.build(PeVersionReader.MACHINE_AMD64, clrFlags = 0x1)
+
+        assertEquals(0x3, PeVersionReader.read(withVersion)?.clrFlags)
+        assertEquals("Launcher.exe", PeVersionReader.read(withVersion)?.originalFilename)
+        assertEquals(0x1, PeVersionReader.read(withoutVersion)?.clrFlags)
+    }
+
+    @Test
+    fun nativeImageHasNoClrFlags() {
+        assertNull(PeVersionReader.read(SyntheticPe.build(PeVersionReader.MACHINE_AMD64, intArrayOf(1, 0, 0, 0)))?.clrFlags)
+        assertNull(PeVersionReader.read(SyntheticPe.build(PeVersionReader.MACHINE_I386))?.clrFlags)
+    }
+
+    @Test
     fun rejectsNonPeData() {
         assertNull(PeVersionReader.read("MSCF and other bytes that are not an image".toByteArray()))
         assertNull(PeVersionReader.read(byteArrayOf('M'.code.toByte(), 'Z'.code.toByte())))
