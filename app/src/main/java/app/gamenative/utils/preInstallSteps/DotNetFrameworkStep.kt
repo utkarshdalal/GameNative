@@ -38,8 +38,28 @@ object DotNetFrameworkStep : PreInstallStep {
     private const val REQUIRED_FREE_BYTES = 5L * 1024 * 1024 * 1024
     private const val MONO_MSCOREE_MARK = "WINE_MONO_OVERRIDES"
     private val MSCOREE = listOf("drive_c/windows/system32/mscoree.dll", "drive_c/windows/syswow64/mscoree.dll")
+    /** Everything the installer's MSIs, its setup and its MSI cache write outside the user's temp folder. */
     private val ROLLBACK_PATHS = listOf("system.reg", "user.reg", "userdef.reg") + MSCOREE +
-        listOf("drive_c/windows/Microsoft.NET", "drive_c/windows/assembly")
+        listOf("system32", "syswow64").flatMap { dir ->
+            listOf(
+                "aspnet_counters.dll",
+                "msvcp110_clr0400.dll",
+                "msvcp120_clr0400.dll",
+                "msvcr100_clr0400.dll",
+                "msvcr110_clr0400.dll",
+                "msvcr120_clr0400.dll",
+                "en-US/dfshim.dll.mui",
+            ).map { "drive_c/windows/$dir/$it" }
+        } +
+        listOf(
+            "drive_c/windows/Microsoft.NET",
+            "drive_c/windows/assembly",
+            "drive_c/windows/Installer",
+            "drive_c/windows/Migration",
+            "drive_c/windows/dd_SetupUtility.txt",
+            "drive_c/Program Files (x86)/Microsoft.NET",
+            "drive_c/ProgramData/Microsoft/NetFramework",
+        )
     private val DOTNET_4_RUN_KEY = Regex("(?i)\\\\CommonRedist\\\\\\.NET\\\\4\\.")
 
     override val marker: Marker = Marker.DOTNET_FRAMEWORK_RUN
