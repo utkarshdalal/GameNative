@@ -76,7 +76,8 @@ object NeuralScalePayload {
         val tempDir = File(target.parentFile, "${target.name}.tmp")
         AssetUtils.deleteTree(tempDir)
         tempDir.mkdirs()
-        if (!TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, archive, tempDir)) {
+        val extracted = TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, archive, tempDir)
+        if (!extracted || !File(tempDir, "dll").isDirectory) {
             AssetUtils.deleteTree(tempDir)
             archive.delete()
             error("Failed to extract $ARCHIVE")
