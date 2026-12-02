@@ -304,6 +304,10 @@ class MainViewModel @Inject constructor(
         announceGamescopeGameToSteam()
     }
 
+    private val onWebViewGameContent: (AndroidEvent.WebViewGameContent) -> Unit = {
+        announceWebViewGameToSteam()
+    }
+
     private val onClearBootingSplash: (AndroidEvent.ClearBootingSplash) -> Unit = {
         bootAwaitingGameWindow = false
         bootingSplashTimeoutJob?.cancel()
@@ -359,6 +363,7 @@ class MainViewModel @Inject constructor(
         PluviaApp.events.on<AndroidEvent.SetBootingSplashText, Unit>(onSetBootingSplashText)
         PluviaApp.events.on<AndroidEvent.ClearBootingSplash, Unit>(onClearBootingSplash)
         PluviaApp.events.on<AndroidEvent.GamescopeGameContent, Unit>(onGamescopeGameContent)
+        PluviaApp.events.on<AndroidEvent.WebViewGameContent, Unit>(onWebViewGameContent)
         PluviaApp.events.on<SteamEvent.Connected, Unit>(onSteamConnected)
         PluviaApp.events.on<SteamEvent.Disconnected, Unit>(onSteamDisconnected)
         PluviaApp.events.on<SteamEvent.RemotelyDisconnected, Unit>(onRemotelyDisconnected)
@@ -387,6 +392,7 @@ class MainViewModel @Inject constructor(
         PluviaApp.events.off<AndroidEvent.SetBootingSplashText, Unit>(onSetBootingSplashText)
         PluviaApp.events.off<AndroidEvent.ClearBootingSplash, Unit>(onClearBootingSplash)
         PluviaApp.events.off<AndroidEvent.GamescopeGameContent, Unit>(onGamescopeGameContent)
+        PluviaApp.events.off<AndroidEvent.WebViewGameContent, Unit>(onWebViewGameContent)
         PluviaApp.events.off<SteamEvent.Connected, Unit>(onSteamConnected)
         PluviaApp.events.off<SteamEvent.Disconnected, Unit>(onSteamDisconnected)
         PluviaApp.events.off<SteamEvent.RemotelyDisconnected, Unit>(onRemotelyDisconnected)
@@ -1165,21 +1171,39 @@ class MainViewModel @Inject constructor(
      */
     private fun announceGamescopeGameToSteam() {
         viewModelScope.launch {
-            val appId = _state.value.launchedAppId
-            if (appId.isEmpty() || ContainerUtils.extractGameSourceFromContainerId(appId) != GameSource.STEAM) {
-                return@launch
+            announceWindowlessGameToSteam { steamProcessId ->
+                withContext(Dispatchers.IO) { WineProcessSnapshotHelper.readFromProc() }
+                    .filterNot { WineProcessSnapshotHelper.isSystemProcessName(it.name) }
+                    .take(1)
+                    .map { AppProcessInfo(it.pid, steamProcessId, true) }
             }
-            val gameId = ContainerUtils.extractGameIdFromContainerId(appId)
-            if (SteamService.getAppInfoOf(gameId) == null || ActiveGameRegistry.get()?.appId == gameId) {
-                return@launch
-            }
-            val steamProcessId = Process.myPid()
-            val processes = withContext(Dispatchers.IO) { WineProcessSnapshotHelper.readFromProc() }
-                .filterNot { WineProcessSnapshotHelper.isSystemProcessName(it.name) }
-                .take(1)
-                .map { AppProcessInfo(it.pid, steamProcessId, true) }
-            announceSteamGame(appContext, appId, gameId, processes)
         }
+    }
+
+    /**
+     * The WebView counterpart of [onWindowMapped]'s Steam report: an HTML5 game runs in this app's own
+     * process, which stands in for the game's.
+     */
+    private fun announceWebViewGameToSteam() {
+        viewModelScope.launch {
+            announceWindowlessGameToSteam { pid -> listOf(AppProcessInfo(pid, pid, true)) }
+            // A pause before the first paint found no active game, so its countdown never started
+            if (!PluviaApp.isNeverSuspendMode() && (PluviaApp.isOverlayPaused || !PluviaApp.isActivityInForeground)) {
+                SteamService.onGameProcessesSuspended()
+            }
+        }
+    }
+
+    private suspend fun announceWindowlessGameToSteam(processes: suspend (steamProcessId: Int) -> List<AppProcessInfo>) {
+        val appId = _state.value.launchedAppId
+        if (appId.isEmpty() || ContainerUtils.extractGameSourceFromContainerId(appId) != GameSource.STEAM) {
+            return
+        }
+        val gameId = ContainerUtils.extractGameIdFromContainerId(appId)
+        if (SteamService.getAppInfoOf(gameId) == null || ActiveGameRegistry.get()?.appId == gameId) {
+            return
+        }
+        announceSteamGame(appContext, appId, gameId, processes(Process.myPid()))
     }
 
     private suspend fun announceSteamGame(context: Context, appId: String, gameId: Int, processes: List<AppProcessInfo>) {
@@ -1189,7 +1213,11 @@ class MainViewModel @Inject constructor(
         // When launchRealSteam is true, let the real Steam client handle the "game is running" notification
         val shouldLaunchRealSteam = try {
             val container = ContainerUtils.getContainer(context, appId)
-            container.isLaunchRealSteam() || container.isLaunchBionicSteam()
+            // an html5 session never runs a Steam client; the wine flags survive a switch to html5 untouched.
+            // Open Container boots wine even for html5, so it keeps the wine rule.
+            val html5Session = container.runtime == com.winlator.container.Container.RUNTIME_WEBVIEW &&
+                !_state.value.bootToContainer
+            !html5Session && (container.isLaunchRealSteam() || container.isLaunchBionicSteam())
         } catch (e: Exception) {
             // Container might not exist, default to notifying Steam
             false

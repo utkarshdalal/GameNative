@@ -31,6 +31,8 @@ interface AndroidEvent<T> : Event<T> {
     data object ClearBootingSplash : AndroidEvent<Unit>
     /** A gamescope session has published enough distinct frames to count as game content (see GameNativeDrm). */
     data object GamescopeGameContent : AndroidEvent<Unit>
+    /** An HTML5 game's page has painted its first content in the WebView. */
+    data object WebViewGameContent : AndroidEvent<Unit>
     data class DownloadPausedDueToConnectivity(val appId: Int) : AndroidEvent<Unit>
     data class DownloadStatusChanged(val appId: Int, val isDownloading: Boolean) : AndroidEvent<Unit>
     data class PostInstallSyncStatusChanged(val appId: Int, val isSyncing: Boolean) : AndroidEvent<Unit>

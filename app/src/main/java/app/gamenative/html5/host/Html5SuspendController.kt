@@ -48,6 +48,9 @@ internal fun rememberHtml5SuspendController(
         onDispose {
             PluviaApp.activeWebView = null
             PluviaApp.clearActiveSuspendState()
+            // wine clears this in shutdownEnvironment, which html5 never runs; a pending countdown would
+            // otherwise carry over to the next game.
+            SteamService.clearSuspendedGameState()
             SteamService.keepAlive = false
         }
     }
@@ -58,6 +61,7 @@ internal fun rememberHtml5SuspendController(
         PluviaApp.isOverlayPaused = false
         runCatching { webView.onResume() }
             .onFailure { Timber.tag("WebViewScreen").w(it, "webView.onResume failed") }
+        SteamService.onGameProcessesResumed()
         // the real 'focus' from QuickMenu-close was swallowed to keep focus-driven engines muted, so
         // synthesize one now or they never unmute.
         webView.evaluateJavascript(
@@ -86,6 +90,7 @@ internal fun rememberHtml5SuspendController(
                 runCatching { webView.onPause() }
                     .onFailure { Timber.tag("WebViewScreen").w(it, "webView.onPause failed") }
                 PluviaApp.isOverlayPaused = true
+                SteamService.onGameProcessesSuspended()
             }
         } else if (!neverSuspend && !manualResumeMode) {
             PluviaApp.isOverlayPaused = false
@@ -94,6 +99,7 @@ internal fun rememberHtml5SuspendController(
             // after onResume, mirroring the pause order.
             webView.evaluateJavascript(RESUME_MEDIA_JS, null)
             webView.post { webView.requestFocusFromTouch() }
+            SteamService.onGameProcessesResumed()
         }
         prevAnyMenuOpen = anyMenuUiOpen
     }
