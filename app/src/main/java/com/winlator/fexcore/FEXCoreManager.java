@@ -27,6 +27,7 @@ import timber.log.Timber;
 public final class FEXCoreManager {
 
     private static final String[] APP_CONFIG_EXE_NAMES = {
+        "AssettoCorsa.exe",
         "RockstarService.exe",
         "RockstarSteamHelper.exe",
         "SocialClubHelper.exe",

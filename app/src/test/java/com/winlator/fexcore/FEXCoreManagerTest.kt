@@ -3,6 +3,7 @@ package com.winlator.fexcore
 import com.winlator.core.envvars.EnvVars
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -78,5 +79,12 @@ class FEXCoreManagerTest {
             assertTrue(preset, fromFile.keys.none { env.has(it) })
             assertEquals(preset, original, envOf(env) + fromFile)
         }
+    }
+
+    @Test
+    fun `assetto corsa launcher runs with the app config`() {
+        assertEquals("AssettoCorsa.exe", FEXCoreManager.findAppConfigExeName("wine A:\\assettocorsa.exe"))
+        assertEquals("steamwebhelper.exe", FEXCoreManager.findAppConfigExeName("C:\\Program Files (x86)\\Steam\\bin\\cef\\steamwebhelper.exe"))
+        assertNull(FEXCoreManager.findAppConfigExeName("A:\\acs.exe"))
     }
 }
