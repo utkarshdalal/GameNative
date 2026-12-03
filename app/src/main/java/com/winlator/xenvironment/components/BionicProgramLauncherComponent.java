@@ -27,6 +27,7 @@ import app.gamenative.utils.FexCodeMaps;
 import app.gamenative.utils.LsfgQuickMenuHelper;
 import app.gamenative.shadercache.FossilizeManager;
 import app.gamenative.utils.LsfgVkManager;
+import app.gamenative.utils.RuntimeCapture;
 import com.winlator.box86_64.Box86_64Preset;
 import com.winlator.box86_64.Box86_64PresetManager;
 import com.winlator.container.Container;
@@ -479,6 +480,11 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
             // Extra options from the code map server; not Config.json options the app knows, so environment only.
             for (java.util.Map.Entry<String, String> option : FexCodeMaps.captureOptions().entrySet()) {
                 envVars.put(option.getKey(), option.getValue());
+            }
+            if (gameStart && container != null) {
+                for (java.util.Map.Entry<String, String> option : RuntimeCapture.prepareLaunch(context, container).entrySet()) {
+                    envVars.put(option.getKey(), option.getValue());
+                }
             }
         }
 

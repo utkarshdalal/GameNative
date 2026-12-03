@@ -5807,6 +5807,8 @@ private fun exit(
                 .onFailure { Timber.w(it, "Code map upload failed") }
             runCatching { FexCodePages.uploadAfterSession(appContext, container, appId, codePages) }
                 .onFailure { Timber.w(it, "Code page upload failed") }
+            runCatching { app.gamenative.utils.RuntimeCapture.afterSession(appContext, container, appId, sessionLengthSec) }
+                .onFailure { Timber.w(it, "Runtime capture upload failed") }
         }
     }
     // A step judged a crash comes off now that Wine is down, not at the next launch.
