@@ -926,4 +926,40 @@ class FexCodeMapsTest {
         FexCodeMaps.writeDelta(grown, again, emptySet(), emptySet(), false, kinds, sent)
         assertEquals(30, extensionsIn(again).single().bits)
     }
+
+    @Test
+    fun `a recorder file goes up once, inside its executable's map`() {
+        val kinds = FexCodeMaps.extensionBit(FexCodeMaps.EXTENSION_MANAGED_METHOD_COUNTS)
+        val dir = tmp.newFolder("codemap")
+        val mapBytes = hex(managedMapHex.substring(0, 40) + "0700000000000000" + "00500000")
+        val recorderBytes = hex(managedMapHex.substring(40))
+        fun session(time: Long): File {
+            val map = File(dir, "Game.exe-0123456789abcdef.$time.bin").apply { writeBytes(mapBytes) }
+            File(dir, "Game.exe.$time.gnm").writeBytes(recorderBytes)
+            File(dir, "Other.exe.$time.gnm").writeBytes(recorderBytes)
+            FexCodeMaps.attachRecorderFiles(dir, listOf(map))
+            // One map to upload; the recorder's records wait in its sidecar.
+            assertEquals(listOf(map.name), dir.listFiles { f -> f.name.endsWith(".bin") }!!.map { it.name })
+            assertEquals(listOf("${map.name}.gnm"), dir.listFiles { f -> f.name.endsWith(".gnm") }!!.map { it.name })
+            return map
+        }
+
+        val first = session(134085312000000000)
+        val delta = tmp.newFile("first.delta")
+        FexCodeMaps.writeDelta(FexCodeMaps.withRecorderRecords(first, tmp.newFile("first.merged")), delta, emptySet(), emptySet(), false, kinds)
+        val info = FexCodeMaps.readInfo(delta)!!
+        assertEquals(1, info.entries)
+        assertEquals(1, info.libraries)
+        assertEquals(1, info.managedMethods)
+        val sentBlocks = FexCodeMaps.blockKeysOf(delta)
+        val sentExtensions = HashMap<Long, Int>().also { FexCodeMaps.addSentExtensions(it, FexCodeMaps.sentExtensionRecordsOf(delta.readBytes())) }
+        first.delete()
+
+        val second = session(134085312000000001)
+        val again = tmp.newFile("second.delta")
+        FexCodeMaps.writeDelta(
+            FexCodeMaps.withRecorderRecords(second, tmp.newFile("second.merged")), again, sentBlocks, emptySet(), false, kinds, sentExtensions,
+        )
+        assertNull("a repeat session sends nothing", FexCodeMaps.readInfo(again))
+    }
 }

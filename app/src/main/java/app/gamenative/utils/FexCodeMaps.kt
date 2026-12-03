@@ -318,12 +318,68 @@ object FexCodeMaps {
         if ((buf.hasRemaining() && !cutOff) || mainFileId == null) return null
         if (file.length() - executedBlockBytes > MAX_MAP_BYTES || executedBlockBytes > MAX_EXECUTED_BLOCK_BYTES) return null
         if (blocks == 0 && indirectBranches == 0 && entryFlags == 0 && codeWrites == 0 && executedBlockRecords == 0 && otherExtensions == 0 && managedMethods == 0) return null
-        val base = file.name.removeSuffix(".bin").substringBeforeLast('.')
-        val exe = base.substringBeforeLast('-').ifEmpty { base }
         return MapInfo(
-            exe, "%016x".format(mainFileId), bitness, blocks, libraries, indirectBranches, entryFlags, codeWrites, otherExtensions,
+            mapExe(file), "%016x".format(mainFileId), bitness, blocks, libraries, indirectBranches, entryFlags, codeWrites, otherExtensions,
             executedBlockRecords, executedBlocks, managedMethods,
         )
+    }
+
+    /** The executable a map was written for, from its name "<exe>-<fileid>.<time>.bin". */
+    internal fun mapExe(map: File): String {
+        val base = map.name.removeSuffix(".bin").substringBeforeLast('.')
+        return base.substringBeforeLast('-').ifEmpty { base }
+    }
+
+    internal const val RECORDER_SUFFIX = ".gnm"
+
+    /** The records of a managed runtime's recorder that go up with [map]: "<map name>.gnm" next to it. */
+    internal fun recorderSidecar(map: File) = File(map.parentFile, map.name + RECORDER_SUFFIX)
+
+    /**
+     * Attaches each recorder file ("<exe>.<time>.gnm": library load and kind 8 records) to the newest of
+     * [maps] for the same executable as that map's sidecar, so its records go up inside the map's delta.
+     * Recorder files are never uploaded or compiled on their own: one without such a map is dropped, and
+     * so is a sidecar whose map is gone.
+     */
+    internal fun attachRecorderFiles(dir: File, maps: List<File>) {
+        for (f in dir.listFiles { f -> f.isFile && f.name.endsWith(RECORDER_SUFFIX) }.orEmpty()) {
+            if (f.name.endsWith(".bin$RECORDER_SUFFIX")) {
+                if (!File(dir, f.name.removeSuffix(RECORDER_SUFFIX)).isFile) f.delete()
+                continue
+            }
+            val exe = f.name.removeSuffix(RECORDER_SUFFIX).substringBeforeLast('.')
+            val map = maps.filter { mapExe(it).equals(exe, ignoreCase = true) }.maxByOrNull { mapStartMs(it) ?: 0L }
+            runCatching { if (map != null) recorderSidecar(map).appendBytes(recorderRecords(f.readBytes())) }
+                .onFailure { Timber.tag(TAG).w(it, "Could not attach recorder file ${f.name}") }
+            f.delete()
+        }
+    }
+
+    /** The library load and kind 8 records of a recorder file, up to the first record that does not parse. */
+    internal fun recorderRecords(bytes: ByteArray): ByteArray {
+        val out = ByteArrayOutputStream()
+        forEachRecord(bytes) { fileId, blockOffset, raw ->
+            if (fileId == RESERVED_FILE_ID && (blockOffset == LOAD_EXTERNAL_LIBRARY ||
+                    (blockOffset == EXTENSION && parseExtension(raw)?.kind == EXTENSION_MANAGED_METHOD_COUNTS))
+            ) {
+                out.write(raw)
+            }
+        }
+        return out.toByteArray()
+    }
+
+    /**
+     * [map] with its sidecar's records appended, written to [tmp]; [map] itself when it has none. Every
+     * record ends on a 4-byte boundary, so the appended load records keep their alignment.
+     */
+    internal fun withRecorderRecords(map: File, tmp: File): File {
+        val sidecar = recorderSidecar(map)
+        if (!sidecar.isFile) return map
+        val out = ByteArrayOutputStream()
+        forEachRecord(map.readBytes()) { _, _, raw -> out.write(raw) }
+        out.write(sidecar.readBytes())
+        tmp.writeBytes(out.toByteArray())
+        return tmp
     }
 
     /**
@@ -336,6 +392,7 @@ object FexCodeMaps {
         val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".bin") }
             ?.sortedByDescending { it.lastModified() }
             ?: return
+        attachRecorderFiles(dir, files)
         if (files.isEmpty()) return
 
         // A custom game's maps only feed its own code caches, which have their copies by now.
@@ -366,8 +423,11 @@ object FexCodeMaps {
             if (!PrefManager.fexCodeMapUploadEnabled) return
             var delta: File? = null
             var gz: File? = null
+            var merged: File? = null
             try {
-                val info = readInfo(file)
+                merged = File.createTempFile("codemap-", ".merged", context.cacheDir)
+                val source = withRecorderRecords(file, merged)
+                val info = readInfo(source)
                 if (info == null) {
                     Timber.tag(TAG).w("Dropping unreadable code map ${file.name} (${file.length()} B)")
                     file.delete()
@@ -376,7 +436,7 @@ object FexCodeMaps {
                 // Only blocks this device has never sent go up; FEX re-records cached code as nothing, so
                 // with a cache in place a session's map is already just the misses.
                 delta = File.createTempFile("codemap-", ".delta", context.cacheDir)
-                var newBlocks = writeDelta(file, delta, sent, sentPairs, pairsAllowed, extensionsAllowed, sentExtensions, sentExecuted)
+                var newBlocks = writeDelta(source, delta, sent, sentPairs, pairsAllowed, extensionsAllowed, sentExtensions, sentExecuted)
                 var deltaInfo = readInfo(delta)
                 if (newBlocks == 0 && (deltaInfo?.indirectBranches ?: 0) == 0 && (deltaInfo?.extensions ?: 0) == 0) {
                     Timber.tag(TAG).i(
@@ -396,7 +456,7 @@ object FexCodeMaps {
                 if (gz.length() > MAX_UPLOAD_BYTES && deltaInfo.executedBlockRecords > 0) {
                     // Too large with the blocks that ran: send the rest of the map without them.
                     Timber.tag(TAG).w("Code map ${file.name}: ${gz.length()} B with ${deltaInfo.executedBlocks} executed blocks; sending it without them")
-                    newBlocks = writeDelta(file, delta, sent, sentPairs, pairsAllowed, extensionsAllowed and EXECUTED_BLOCKS_BIT.inv(), sentExtensions)
+                    newBlocks = writeDelta(source, delta, sent, sentPairs, pairsAllowed, extensionsAllowed and EXECUTED_BLOCKS_BIT.inv(), sentExtensions)
                     deltaInfo = readInfo(delta)
                     if (deltaInfo == null) {
                         file.delete()
@@ -472,6 +532,7 @@ object FexCodeMaps {
             } finally {
                 gz?.delete()
                 delta?.delete()
+                merged?.delete()
             }
         }
     }

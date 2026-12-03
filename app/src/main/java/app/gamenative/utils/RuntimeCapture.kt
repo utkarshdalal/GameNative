@@ -22,8 +22,9 @@ import java.util.Collections
  * Managed method capture: improves precompiled code coverage for games that generate code at run
  * time. On a game start with code map capture on, and when the code map server takes managed method
  * counts (extension kind 8), a Mono or .NET game runs with a recorder that writes the methods its
- * runtime compiled, each with a hotness score, as a code map in [FexCodeMaps.codeMapDir]. That map is uploaded
- * with the other code maps, so only records this device has not sent go up.
+ * runtime compiled, each with a hotness score, as a recorder file in [FexCodeMaps.codeMapDir]. Its records go up
+ * inside the delta of the session's map for the same executable, so only records this device has not
+ * sent go up. Games launched with anti-cheat on are not recorded.
  *
  * Recorders are downloaded from [RECORDER_BASE_URL] and checked against a sibling .sha256 file. A
  * recorder that is not cached yet is fetched in the background and used from the next launch.
@@ -70,17 +71,6 @@ object RuntimeCapture {
             f.isFile && (f.name.equals(MONO_RUNTIME, true) || f.name.equals(DOTNET_RUNTIME, true))
         }
 
-    /** Whether the game uses anti-cheat: from the game file scan, or from the usual marker files when it has not run. */
-    internal fun usesAnticheat(container: Container, installDir: File): Boolean =
-        app.gamenative.optimize.OptimizeFiles.anticheat(container)?.isNotEmpty() ?: hasAnticheatMarkers(installDir)
-
-    internal fun hasAnticheatMarkers(installDir: File): Boolean =
-        installDir.walkTopDown().maxDepth(2).any { f ->
-            val name = f.name.lowercase()
-            (f.isDirectory && (name == "easyanticheat" || name == "battleye")) ||
-                (f.isFile && (name.endsWith("_be.exe") || name == "start_protected_game.exe"))
-        }
-
     /** The directory of the game's executable, or for a Unity runtime the folder that holds MonoBleedingEdge. */
     internal fun exeDir(installDir: File, executablePath: String?, runtime: File): File? {
         executablePath?.takeIf { it.isNotBlank() }?.let { rel ->
@@ -110,11 +100,10 @@ object RuntimeCapture {
     fun prepareLaunch(context: Context, container: Container): Map<String, String> {
         return runCatching {
             removePlaced(container)
-            if (!FexCodeMaps.managedMethodCountsEnabled()) return emptyMap()
+            if (!FexCodeMaps.managedMethodCountsEnabled() || container.isAnticheatEnabled) return emptyMap()
             if (ContainerUtils.extractGameSourceFromContainerId(container.id) == GameSource.CUSTOM_GAME) return emptyMap()
             val installDir = container.drives?.let { ContainerUtils.getADrivePath(it) }?.let { File(it) }?.takeIf { it.isDirectory }
                 ?: return emptyMap()
-            if (usesAnticheat(container, installDir)) return emptyMap()
             val runtime = findRuntime(installDir) ?: return emptyMap()
             val mono = runtime.name.equals(MONO_RUNTIME, true)
             val target: File

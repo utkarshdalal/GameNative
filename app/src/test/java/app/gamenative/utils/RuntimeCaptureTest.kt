@@ -4,7 +4,6 @@ import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -69,21 +68,5 @@ class RuntimeCaptureTest {
             assertEquals("C:/users/xuser/AppData/Local/gamenative/runtime-capture/gn-clr-recorder.dll", RuntimeCapture.DOTNET_ENV["${prefix}PROFILER_PATH_64"])
         }
         assertFalse((RuntimeCapture.MONO_ENV + RuntimeCapture.DOTNET_ENV).values.any { it.contains('\\') })
-    }
-
-    @Test
-    fun `anti-cheat markers are found in the install directory`() {
-        val game = tmp.newFolder("Plain")
-        File(game, "Game.exe").writeText("x")
-        assertFalse(RuntimeCapture.hasAnticheatMarkers(game))
-        File(game, "EasyAntiCheat").mkdirs()
-        assertTrue(RuntimeCapture.hasAnticheatMarkers(game))
-        val be = tmp.newFolder("Be")
-        File(be, "Bin").mkdirs()
-        File(be, "Bin/Game_BE.exe").writeText("x")
-        assertTrue(RuntimeCapture.hasAnticheatMarkers(be))
-        val guarded = tmp.newFolder("Protected")
-        File(guarded, "start_protected_game.exe").writeText("x")
-        assertTrue(RuntimeCapture.hasAnticheatMarkers(guarded))
     }
 }
