@@ -15,7 +15,7 @@ import java.io.File
 private const val MODE_0755 = 493
 
 object NeuralScalePayload {
-    const val VERSION = "20261202.1"
+    const val VERSION = "20261203.1"
     const val ARCHIVE = "neuralscale-$VERSION.tzst"
 
     private const val STAMP = ".payload.version"
