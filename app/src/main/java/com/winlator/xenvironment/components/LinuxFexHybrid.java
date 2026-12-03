@@ -413,6 +413,8 @@ public final class LinuxFexHybrid {
         String[] encoded = encodeEnv(x64Changes(layout, x11Socket, defaultPrefix, env), env, skipped, nativeKeeps);
         env.put("WINEESYNC", "0");
         env.put("WINEFSYNC", "0");
+        // the x86-64 processes join the userspace region; a kernel /dev/ntsync is not used in this mode
+        env.put("PROTON_NO_KERNEL_NTSYNC", "1");
         env.put("WINE_HYBRID_X64_EXES", exes);
         env.put("WINE_HYBRID_X64_LOADER", x64Loader(layout));
         env.put("WINE_HYBRID_X64_ENV", encoded[0]);

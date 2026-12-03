@@ -71,6 +71,7 @@ class LinuxFexHybridLaunchTest {
         assertEquals("0", env.get("WINEESYNC"))
         assertEquals("0", env.get("WINEFSYNC"))
         assertFalse(env.has("PROTON_NO_NTSYNC"))
+        assertEquals("1", env.get("PROTON_NO_KERNEL_NTSYNC"))
 
         assertTrue(container.isLaunchRealSteam)
         assertFalse(container.isLaunchBionicSteam)
