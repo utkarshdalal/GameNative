@@ -49,6 +49,8 @@ class LinuxFexHybridTest {
         assertNull(LinuxFexHybrid.wineCommit(dir))
         file.writeText("not-a-commit\n")
         assertNull(LinuxFexHybrid.wineCommit(dir))
+        file.writeText("efbb3f12cc36bda3e9ba652b0f9ffafae2aff066\n")
+        assertEquals("4e69a3f34c", LinuxFexHybrid.wineCommit(dir))
         assertEquals("x64-guest-wine-$commit.tzst", LinuxFexHybrid.wineArchive(commit))
         assertEquals("$root/wine-$commit", LinuxFexHybrid.wineDir(files, commit).path)
         assertEquals("$root/.runtime-x64-guest-runtime-20261201.tzst", LinuxFexHybrid.runtimeMarker(files).path)
@@ -165,7 +167,7 @@ class LinuxFexHybridTest {
 
         assertEquals("/i/usr/lib/libandroid-sysvshm.so:$nativeDir/libevshim.so", env.get("LD_PRELOAD"))
         assertEquals(":0", env.get("DISPLAY"))
-        assertEquals("1", env.get("PROTON_NO_NTSYNC"))
+        assertFalse(env.has("PROTON_NO_NTSYNC"))
         assertEquals("0", env.get("WINEESYNC"))
         assertEquals("0", env.get("WINEFSYNC"))
         assertEquals("A:\\", env.get("WINE_HYBRID_X64_EXES"))
@@ -178,6 +180,7 @@ class LinuxFexHybridTest {
         }
         assertEquals("$root/home", x64["HOME"])
         assertEquals("$root/run", x64["TMPDIR"])
+        assertEquals("/i/usr/tmp/ntsync_userspace.shm", x64["NTSYNC_SHM"])
         assertEquals("$wine/bin:/usr/bin:/bin", x64["PATH"])
         assertEquals("$root/rootfs", x64["FEX_ROOTFS"])
         assertEquals("1", x64["FEX_HIGHVAWINDOW"])
@@ -210,6 +213,24 @@ class LinuxFexHybridTest {
         assertEquals("/i/usr/share/vulkan/icd.d/wrapper_icd.aarch64.json", native["VK_ICD_FILENAMES"])
         assertEquals("/i/usr/share/vulkan/implicit_layer.d", native["VK_LAYER_PATH"])
         assertEquals("", native["WINE_HYBRID_DESKTOP"])
+        assertEquals("", native["NTSYNC_SHM"])
+    }
+
+    @Test
+    fun `in-process sync stays as the container has it and x86-64 processes get the server's region file`() {
+        val env = launchEnv()
+        LinuxFexHybrid.apply(env, layout, proton, x11, prefix, "A:\\")
+        assertFalse(env.has("PROTON_NO_NTSYNC"))
+        assertEquals("0", env.get("WINEFSYNC"))
+        assertEquals("/i/usr/tmp/ntsync_userspace.shm", envOf(env.get("WINE_HYBRID_X64_ENV"))["NTSYNC_SHM"])
+
+        val off = launchEnv().apply { put("PROTON_NO_NTSYNC", "1") }
+        LinuxFexHybrid.apply(off, layout, proton, x11, prefix, "A:\\")
+        assertEquals("1", off.get("PROTON_NO_NTSYNC"))
+
+        val named = EnvVars("TMPDIR=/i/usr/tmp NTSYNC_SHM=/i/shm/region.shm")
+        assertEquals("/i/shm/region.shm", LinuxFexHybrid.x64Changes(layout, x11, prefix, named).get("NTSYNC_SHM"))
+        assertFalse(LinuxFexHybrid.x64Changes(layout, x11, prefix, EnvVars("HOME=/i/home/xuser")).has("NTSYNC_SHM"))
     }
 
     @Test

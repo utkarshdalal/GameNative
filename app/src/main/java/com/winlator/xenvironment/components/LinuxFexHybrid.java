@@ -80,6 +80,13 @@ public final class LinuxFexHybrid {
     /** Commit the Proton tree was built from; its first {@link #WINE_COMMIT_LENGTH} characters name the matching x86-64 Wine. */
     public static final String WINE_COMMIT_FILE = "share/wine/build-commit";
     public static final int WINE_COMMIT_LENGTH = 10;
+    /**
+     * Proton builds that run with an x86-64 Wine of a later commit: {Proton build commit, x86-64 Wine commit}.
+     * Only for a later commit that changed nothing on the Proton side.
+     */
+    static final String[][] X64_WINE_FOR_PROTON = {
+        {"efbb3f12cc", "4e69a3f34c"}, // proton-11.0-3-arm64ec-1
+    };
     /** Written into an x86-64 Wine directory once its archive is extracted. */
     public static final String WINE_COMPLETE = ".complete";
 
@@ -97,7 +104,9 @@ public final class LinuxFexHybrid {
         String commit = line.trim().toLowerCase(Locale.ROOT);
         if (commit.length() < WINE_COMMIT_LENGTH) return null;
         commit = commit.substring(0, WINE_COMMIT_LENGTH);
-        return commit.matches("[0-9a-f]+") ? commit : null;
+        if (!commit.matches("[0-9a-f]+")) return null;
+        for (String[] entry : X64_WINE_FOR_PROTON) if (entry[0].equals(commit)) return entry[1];
+        return commit;
     }
 
     public static String wineArchive(String wineCommit) {
@@ -175,6 +184,15 @@ public final class LinuxFexHybrid {
 
     public static File x64Wine(Layout layout) {
         return new File(layout.wine, "lib/wine/x86_64-unix/wine64");
+    }
+
+    /**
+     * The wineserver's userspace ntsync region as the library names it: {@code NTSYNC_SHM}, else
+     * {@code $TMPDIR/ntsync_userspace.shm} of the launch environment. Empty when neither is set.
+     */
+    static String ntsyncShm(EnvVars env) {
+        if (!env.get("NTSYNC_SHM").isEmpty()) return env.get("NTSYNC_SHM");
+        return env.get("TMPDIR").isEmpty() ? "" : new File(env.get("TMPDIR"), "ntsync_userspace.shm").getPath();
     }
 
     public static File nativeNtdll(File protonDir) {
@@ -303,6 +321,9 @@ public final class LinuxFexHybrid {
         changes.put("HOME", layout.home.getPath());
         changes.put("XDG_RUNTIME_DIR", layout.run.getPath());
         changes.put("TMPDIR", layout.run.getPath());
+        // the region file follows TMPDIR, which differs here: name the server's file
+        String ntsyncShm = ntsyncShm(env);
+        if (!ntsyncShm.isEmpty()) changes.put("NTSYNC_SHM", ntsyncShm);
         changes.put("XDG_DATA_HOME", layout.home.getPath());
         changes.put("XDG_CONFIG_HOME", layout.home.getPath());
         changes.put("PATH", new File(layout.wine, "bin").getPath() + ":/usr/bin:/bin");
@@ -381,7 +402,8 @@ public final class LinuxFexHybrid {
 
     /**
      * Adds the hybrid variables to the launch environment {@code env}; everything already in it stays
-     * as the container's own Wine needs it. Returns the names that could not be passed (see {@link #encodeEnv}).
+     * as the container's own Wine needs it. In-process sync stays as the container has it: the x86-64
+     * Wine joins the server's userspace ntsync region. Returns the names that could not be passed (see {@link #encodeEnv}).
      */
     public static List<String> apply(EnvVars env, Layout layout, File protonDir, String x11Socket, String defaultPrefix, String exes) {
         List<String> skipped = new ArrayList<>();
@@ -391,7 +413,6 @@ public final class LinuxFexHybrid {
         String[] encoded = encodeEnv(x64Changes(layout, x11Socket, defaultPrefix, env), env, skipped, nativeKeeps);
         env.put("WINEESYNC", "0");
         env.put("WINEFSYNC", "0");
-        env.put("PROTON_NO_NTSYNC", "1");
         env.put("WINE_HYBRID_X64_EXES", exes);
         env.put("WINE_HYBRID_X64_LOADER", x64Loader(layout));
         env.put("WINE_HYBRID_X64_ENV", encoded[0]);
