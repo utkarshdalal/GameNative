@@ -134,8 +134,10 @@ fun NeuralscaleQuickMenuTab(
     )
     val gameApisCsv = NeuralscaleSettings.gameApisCsv(container)
     val screenSize = container?.screenSize
-    val usableFlags = allBackends.map {
-        NeuralscaleSettings.offered(it, nsCtx.filesDir, gameApisCsv, screenSize)
+    val usableFlags = remember(gameApisCsv, screenSize) {
+        allBackends.map {
+            NeuralscaleSettings.offered(it, nsCtx.filesDir, gameApisCsv, screenSize)
+        }
     }
     val backends = allBackends.filterIndexed { i, _ -> usableFlags[i] }
     val backendLabels = allLabels.filterIndexed { i, _ -> usableFlags[i] }

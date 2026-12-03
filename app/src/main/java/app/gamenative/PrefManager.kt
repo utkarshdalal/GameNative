@@ -520,7 +520,7 @@ object PrefManager {
     var quickMenuLastTab: Int
         get() = getPref(QUICK_MENU_LAST_TAB, 0)
         set(value) {
-            setPref(QUICK_MENU_LAST_TAB, value.coerceIn(0, 8))
+            setPref(QUICK_MENU_LAST_TAB, value.coerceIn(0, 9))
         }
 
     private val SHOW_FPS = booleanPreferencesKey("show_fps")

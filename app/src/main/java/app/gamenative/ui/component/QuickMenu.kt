@@ -852,6 +852,7 @@ fun QuickMenu(
                 // Gamescope is narrower than PowerControl but wide enough for the
                 // Scaling Filter's six tick labels to sit unclipped under their stops.
                 QuickMenuTab.GAMESCOPE -> adaptivePanelWidth(500.dp, 0.9f)
+                QuickMenuTab.NEURALSCALE -> adaptivePanelWidth(500.dp, 0.9f)
                 else -> adaptivePanelWidth(400.dp)
             }
 
@@ -1413,6 +1414,7 @@ fun QuickMenu(
                         QuickMenuTab.EFFECTS -> effectsItemFocusRequester.requestFocus()
                         QuickMenuTab.POWER -> powerItemFocusRequester.requestFocus()
                         QuickMenuTab.GAMESCOPE -> gamescopeItemFocusRequester.requestFocus()
+                        QuickMenuTab.NEURALSCALE -> neuralscaleItemFocusRequester.requestFocus()
                         QuickMenuTab.TOOLS -> toolsItemFocusRequester.requestFocus()
                         QuickMenuTab.IMMERSIVE -> immersiveItemFocusRequester.requestFocus()
                         else -> controllerItemFocusRequester.requestFocus()

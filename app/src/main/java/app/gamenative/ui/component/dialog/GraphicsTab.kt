@@ -336,16 +336,18 @@ private fun DisplayRows(state: ContainerConfigState, isBionic: Boolean, isX11Dis
                 },
             )
         }
-        SettingsListDropdown(
-            colors = settingsTileColors(),
-            title = { Text(text = stringResource(R.string.renderer_present_modes)) },
-            value = state.rendererPresentModeIndex.value.coerceIn(0, state.rendererPresentModes.lastIndex.coerceAtLeast(0)),
-            items = state.rendererPresentModes,
-            onItemSelected = { idx ->
-                state.rendererPresentModeIndex.value = idx
-                state.config.value = config.copy(rendererPresentMode = state.rendererPresentModes[idx])
-            },
-        )
+        if (isBionic) {
+            SettingsListDropdown(
+                colors = settingsTileColors(),
+                title = { Text(text = stringResource(R.string.renderer_present_modes)) },
+                value = state.rendererPresentModeIndex.value.coerceIn(0, state.rendererPresentModes.lastIndex.coerceAtLeast(0)),
+                items = state.rendererPresentModes,
+                onItemSelected = { idx ->
+                    state.rendererPresentModeIndex.value = idx
+                    state.config.value = config.copy(rendererPresentMode = state.rendererPresentModes[idx])
+                },
+            )
+        }
     }
 }
 
@@ -492,8 +494,10 @@ private fun NeuralscaleRows(state: ContainerConfigState) {
         stringResource(R.string.neuralscale_backend_npu),
         stringResource(R.string.neuralscale_backend_npu_full),
     )
-    val nsUsable = nsAll.map {
-        NeuralscaleSettings.offered(it, nsCtx.filesDir, config.neuralscaleGameApis, config.screenSize)
+    val nsUsable = remember(config.neuralscaleGameApis, config.screenSize) {
+        nsAll.map {
+            NeuralscaleSettings.offered(it, nsCtx.filesDir, config.neuralscaleGameApis, config.screenSize)
+        }
     }
     val nsBackends = nsAll.filterIndexed { i, _ -> nsUsable[i] }
     val nsBackendLabels = nsLabels.filterIndexed { i, _ -> nsUsable[i] }
@@ -575,7 +579,7 @@ private fun NeuralscaleRows(state: ContainerConfigState) {
                 }
             },
         )
-        if (NeuralscaleSettings.isNpu(config.neuralscaleBackend)) {
+        if (NeuralscaleSettings.isNpu(nsSelected)) {
             val nsPower = listOf(
                 NeuralscaleSettings.POWER_TURBO,
                 NeuralscaleSettings.POWER_BALANCED,
@@ -790,7 +794,7 @@ private fun AdvancedRows(state: ContainerConfigState, isBionic: Boolean, vortek:
             },
         )
     }
-    if (app.gamenative.BuildConfig.XR_BUILD && !default) {
+    if (isBionic && app.gamenative.BuildConfig.XR_BUILD && !default) {
         val xrRates = listOf(72, 90, 120)
         SettingsListDropdown(
             colors = settingsTileColors(),
