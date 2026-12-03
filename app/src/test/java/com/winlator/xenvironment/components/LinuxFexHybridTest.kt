@@ -168,6 +168,7 @@ class LinuxFexHybridTest {
         assertEquals("/i/usr/lib/libandroid-sysvshm.so:$nativeDir/libevshim.so", env.get("LD_PRELOAD"))
         assertEquals(":0", env.get("DISPLAY"))
         assertFalse(env.has("PROTON_NO_NTSYNC"))
+        assertEquals("1", env.get("PROTON_NO_KERNEL_NTSYNC"))
         assertEquals("0", env.get("WINEESYNC"))
         assertEquals("0", env.get("WINEFSYNC"))
         assertEquals("A:\\", env.get("WINE_HYBRID_X64_EXES"))
