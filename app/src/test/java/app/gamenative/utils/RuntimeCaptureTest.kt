@@ -4,6 +4,7 @@ import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -69,5 +70,12 @@ class RuntimeCaptureTest {
             assertEquals("C:/users/xuser/AppData/Local/gamenative/runtime-capture/gn-clr-recorder.dll", RuntimeCapture.DOTNET_ENV["${prefix}PROFILER_PATH_64"])
         }
         assertFalse((RuntimeCapture.MONO_ENV + RuntimeCapture.DOTNET_ENV).values.any { it.contains('\\') })
+    }
+
+    @Test
+    fun `recorder libraries are recognized by name`() {
+        assertTrue(RuntimeCapture.isRecorder("C:\\Games\\G\\Mono-Profiler-GNMethods.dll"))
+        assertTrue(RuntimeCapture.isRecorder("C:/users/xuser/AppData/Local/gamenative/runtime-capture/gn-clr-recorder.dll"))
+        assertFalse(RuntimeCapture.isRecorder("C:\\Games\\G\\mono-2.0-bdwgc.dll"))
     }
 }

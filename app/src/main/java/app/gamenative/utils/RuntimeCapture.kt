@@ -4,9 +4,6 @@ import android.content.Context
 import app.gamenative.api.GameNativeApi
 import app.gamenative.data.GameSource
 import com.winlator.container.Container
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -16,11 +13,11 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.nio.file.Files
 import java.security.MessageDigest
-import java.util.Collections
+import java.util.concurrent.TimeUnit
 
 /**
  * Starts a managed runtime's recorder for a game launch and removes it afterwards. Recorders are
- * downloaded once, checked against a sibling .sha256 file, and used from the next launch.
+ * downloaded at launch, checked against a sibling .sha256 file, and cached.
  */
 object RuntimeCapture {
 
@@ -51,8 +48,7 @@ object RuntimeCapture {
     private const val MAX_SEARCH_DEPTH = 4
     private const val DAY_MS = 24L * 60 * 60 * 1000
     private const val MAX_RECORDER_BYTES = 16L * 1024 * 1024
-
-    private val fetching = Collections.synchronizedSet(HashSet<String>())
+    private const val FETCH_TIMEOUT_MS = 5_000L
 
     internal fun recorderUrl(mono: Boolean): String =
         if (mono) "$RECORDER_BASE_URL/mono/$MONO_RECORDER" else "$RECORDER_BASE_URL/dotnet/$DOTNET_RECORDER"
@@ -127,9 +123,15 @@ object RuntimeCapture {
         file.delete()
     }
 
+    /** Whether [path] names one of the recorder libraries. */
+    internal fun isRecorder(path: String): Boolean {
+        val name = path.substringAfterLast('\\').substringAfterLast('/')
+        return name.equals(MONO_RECORDER, true) || name.equals(DOTNET_RECORDER, true)
+    }
+
     /**
-     * The cached recorder, or null while a background fetch runs. A 404 is remembered for a day; a
-     * cached recorder is checked for updates daily.
+     * The recorder, downloaded now when it is not cached or its daily check is due; null when there is
+     * none. A 404 is remembered for a day; on any other failure a cached copy is used as it is.
      */
     private fun cachedRecorder(context: Context, mono: Boolean): File? {
         val key = if (mono) "mono" else "dotnet"
@@ -137,25 +139,18 @@ object RuntimeCapture {
         val dll = File(dir, "$key.dll")
         val miss = File(dir, "$key.miss")
         val fresh = { f: File -> System.currentTimeMillis() - f.lastModified() in 0 until DAY_MS }
-        val usable = dll.takeIf { it.isFile }
-        if ((usable != null && fresh(usable)) || (miss.isFile && fresh(miss))) return usable
-        if (fetching.add(key)) {
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    fetchRecorder(recorderUrl(mono), dll, miss)
-                } finally {
-                    fetching.remove(key)
-                }
-            }
-        }
-        return usable
+        if ((dll.isFile && fresh(dll)) || (miss.isFile && fresh(miss))) return dll.takeIf { it.isFile }
+        fetchRecorder(recorderUrl(mono), dll, miss)
+        return dll.takeIf { it.isFile }
     }
 
     private fun fetchRecorder(url: String, dll: File, miss: File) {
         val tmp = File(dll.parentFile, "${dll.name}.tmp")
         try {
-            val client = GameNativeApi.httpClient
-            val expected = client.newCall(Request.Builder().url("$url.sha256").build()).execute().use { r ->
+            val deadline = System.currentTimeMillis() + FETCH_TIMEOUT_MS
+            fun client() = GameNativeApi.httpClient.newBuilder()
+                .callTimeout((deadline - System.currentTimeMillis()).coerceAtLeast(1), TimeUnit.MILLISECONDS).build()
+            val expected = client().newCall(Request.Builder().url("$url.sha256").build()).execute().use { r ->
                 if (r.code == 404) miss.writeText("")
                 if (!r.isSuccessful) return
                 parseSha256File(r.body?.string().orEmpty())
@@ -165,7 +160,7 @@ object RuntimeCapture {
                 dll.setLastModified(System.currentTimeMillis())
                 return
             }
-            client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            client().newCall(Request.Builder().url(url).build()).execute().use { r ->
                 val body = r.body
                 if (!r.isSuccessful || body == null || body.contentLength() > MAX_RECORDER_BYTES) return
                 body.byteStream().use { input -> FileOutputStream(tmp).use { input.copyTo(it) } }
