@@ -887,4 +887,79 @@ class FexCodeMapsTest {
         assertFalse(marker.exists())
         assertTrue(FexCodeMaps.markFirstRunCountLaunch(marker))
     }
+
+    // Main executable, one library load, one kind 8 record (token 0x06000001, count 3).
+    private val managedMapHex =
+        "ffffffffffffffffefffffff" + "efcdab8967452301" +
+            "ffffffffffffffffffffffff" + "8877665544332211" + "433a5c475c412e646c6c0000" +
+            "ffffffffffffffffdcffffff" + "0801000010000000" + "8877665544332211" + "01000006" + "03000000"
+
+    private fun managedCount(count: Int) = FexCodeMaps.extensionRecord(8, 0x1122334455667788L, 0x06000001, count)
+
+    @Test
+    fun `kind 8 records are read and sent again only at ten times the sent count`() {
+        val kinds = FexCodeMaps.extensionBit(FexCodeMaps.EXTENSION_MANAGED_METHODS)
+        assertTrue(hex(managedMapHex.substring(104)).contentEquals(managedCount(3)))
+        val map = tmp.newFile("Game.exe-0123456789abcdef.134085312000000000.bin").apply { writeBytes(hex(managedMapHex)) }
+        val info = FexCodeMaps.readInfo(map)!!
+        assertEquals("Game.exe", info.mainExe)
+        assertEquals("0123456789abcdef", info.mainFileId)
+        assertEquals(1, info.libraries)
+        assertEquals(1, info.managedMethods)
+
+        val first = tmp.newFile("managed-first.delta")
+        FexCodeMaps.writeDelta(map, first, emptySet(), emptySet(), false, kinds)
+        assertEquals(1, FexCodeMaps.readInfo(first)!!.managedMethods)
+        assertNull(FexCodeMaps.readInfo(tmp.newFile("managed-off.delta").also { FexCodeMaps.writeDelta(map, it, emptySet(), emptySet(), false, 0) }))
+
+        val sent = HashMap<Long, Int>()
+        FexCodeMaps.addSentExtensions(sent, FexCodeMaps.sentExtensionRecordsOf(first.readBytes()))
+        val again = tmp.newFile("managed-again.delta")
+        FexCodeMaps.writeDelta(map, again, emptySet(), emptySet(), false, kinds, sent)
+        assertNull("an identical session has none new", FexCodeMaps.readInfo(again))
+
+        val grown = tmp.newFile("Game.exe-0123456789abcdef.134085312000000001.bin")
+            .apply { writeBytes(hex(managedMapHex.substring(0, 104)) + managedCount(29) + managedCount(12)) }
+        FexCodeMaps.writeDelta(grown, again, emptySet(), emptySet(), false, kinds, sent)
+        assertNull(FexCodeMaps.readInfo(again))
+        grown.writeBytes(hex(managedMapHex.substring(0, 104)) + managedCount(30))
+        FexCodeMaps.writeDelta(grown, again, emptySet(), emptySet(), false, kinds, sent)
+        assertEquals(30, extensionsIn(again).single().bits)
+    }
+
+    @Test
+    fun `a recorder file is attached to its executable's map and sent once`() {
+        val kinds = FexCodeMaps.extensionBit(FexCodeMaps.EXTENSION_MANAGED_METHODS)
+        val dir = tmp.newFolder("codemap")
+        val mapBytes = hex(managedMapHex.substring(0, 40) + "0700000000000000" + "00500000")
+        val recorderBytes = hex(managedMapHex.substring(40))
+        fun session(time: Long): File {
+            val map = File(dir, "Game.exe-0123456789abcdef.$time.bin").apply { writeBytes(mapBytes) }
+            File(dir, "Game.exe.$time.gnm").writeBytes(recorderBytes)
+            File(dir, "Other.exe.$time.gnm").writeBytes(recorderBytes)
+            FexCodeMaps.attachRecorderFiles(dir, listOf(map))
+            // One map to upload; the recorder's records wait in its sidecar.
+            assertEquals(listOf(map.name), dir.listFiles { f -> f.name.endsWith(".bin") }!!.map { it.name })
+            assertEquals(listOf("${map.name}.gnm"), dir.listFiles { f -> f.name.endsWith(".gnm") }!!.map { it.name })
+            return map
+        }
+
+        val first = session(134085312000000000)
+        val delta = tmp.newFile("first.delta")
+        FexCodeMaps.writeDelta(FexCodeMaps.withRecorderRecords(first, tmp.newFile("first.merged")), delta, emptySet(), emptySet(), false, kinds)
+        val info = FexCodeMaps.readInfo(delta)!!
+        assertEquals(1, info.entries)
+        assertEquals(1, info.libraries)
+        assertEquals(1, info.managedMethods)
+        val sentBlocks = FexCodeMaps.blockKeysOf(delta)
+        val sentExtensions = HashMap<Long, Int>().also { FexCodeMaps.addSentExtensions(it, FexCodeMaps.sentExtensionRecordsOf(delta.readBytes())) }
+        first.delete()
+
+        val second = session(134085312000000001)
+        val again = tmp.newFile("second.delta")
+        FexCodeMaps.writeDelta(
+            FexCodeMaps.withRecorderRecords(second, tmp.newFile("second.merged")), again, sentBlocks, emptySet(), false, kinds, sentExtensions,
+        )
+        assertNull("a repeat session sends nothing", FexCodeMaps.readInfo(again))
+    }
 }

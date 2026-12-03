@@ -5814,6 +5814,7 @@ private fun exit(
                 .onFailure { Timber.w(it, "Code cache compile could not start") }
             // Read before the map upload deletes the maps it sent.
             val codePages = runCatching { FexCodePages.collect(appContext, container) }.getOrNull()
+            app.gamenative.utils.RuntimeCapture.removePlaced(container)
             runCatching { FexCodeMaps.uploadAfterSession(appContext, container, appId, sessionLengthSec) }
                 .onFailure { Timber.w(it, "Code map upload failed") }
             runCatching { FexCodePages.uploadAfterSession(appContext, container, appId, codePages) }

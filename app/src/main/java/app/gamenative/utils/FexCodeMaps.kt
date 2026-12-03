@@ -66,6 +66,11 @@ object FexCodeMaps {
     internal const val EXTENSION_CODE_WRITE = 3
     internal const val EXTENSION_VERSION = 1
     private const val EXTENSION_RUN_COUNTS = 4
+
+    // Kind 8: managed method records, {assembly id u64, method token u32, count u32}.
+    internal const val EXTENSION_MANAGED_METHODS = 8
+
+    private const val MANAGED_COUNT_RESEND_FACTOR = 10L
     private const val RUN_COUNTS_LAUNCH_FILE = ".gamenative/fex-codemap-run-counts-launch"
     private const val EXTENSION_PAYLOAD_BYTES = 16
 
@@ -182,6 +187,9 @@ object FexCodeMaps {
     /** Whether FEX records block run counts (kind 4): code run from a code cache records none. */
     fun runCountsEnabled(): Boolean = (extensionsEnabled() and extensionBit(EXTENSION_RUN_COUNTS)) != 0
 
+    /** Whether the server takes managed method records (kind 8). */
+    fun managedMethodsEnabled(): Boolean = (extensionsEnabled() and extensionBit(EXTENSION_MANAGED_METHODS)) != 0
+
     /**
      * Marks the first game launch of a container that records run counts; returns whether this call
      * set the mark. That launch runs without code caches once, so all of its code records them.
@@ -222,8 +230,9 @@ object FexCodeMaps {
         // Kind 1 records (blocks that ran) and the blocks in them, counted once per record.
         val executedBlockRecords: Int = 0,
         val executedBlocks: Int = 0,
+        val managedMethods: Int = 0,
     ) {
-        val extensions: Int get() = entryFlags + codeWrites + executedBlockRecords + otherExtensions
+        val extensions: Int get() = entryFlags + codeWrites + executedBlockRecords + otherExtensions + managedMethods
     }
 
     /**
@@ -249,6 +258,7 @@ object FexCodeMaps {
         var executedBlockRecords = 0
         var executedBlocks = 0
         var executedBlockBytes = 0L
+        var managedMethods = 0
         var mainFileId: Long? = null
         var bitness = 0
         var cutOff = false
@@ -296,6 +306,7 @@ object FexCodeMaps {
                             executedBlocks += ext.executed!!.blocks
                         }
                         ext.kind == EXTENSION_ENTRY_FLAGS -> entryFlags++
+                        ext.kind == EXTENSION_MANAGED_METHODS -> managedMethods++
                         else -> codeWrites++
                     }
                 }
@@ -304,13 +315,64 @@ object FexCodeMaps {
         }
         if ((buf.hasRemaining() && !cutOff) || mainFileId == null) return null
         if (file.length() - executedBlockBytes > MAX_MAP_BYTES || executedBlockBytes > MAX_EXECUTED_BLOCK_BYTES) return null
-        if (blocks == 0 && indirectBranches == 0 && entryFlags == 0 && codeWrites == 0 && executedBlockRecords == 0 && otherExtensions == 0) return null
-        val base = file.name.removeSuffix(".bin").substringBeforeLast('.')
-        val exe = base.substringBeforeLast('-').ifEmpty { base }
+        if (blocks == 0 && indirectBranches == 0 && entryFlags == 0 && codeWrites == 0 && executedBlockRecords == 0 && otherExtensions == 0 && managedMethods == 0) return null
         return MapInfo(
-            exe, "%016x".format(mainFileId), bitness, blocks, libraries, indirectBranches, entryFlags, codeWrites, otherExtensions,
-            executedBlockRecords, executedBlocks,
+            mapExe(file), "%016x".format(mainFileId), bitness, blocks, libraries, indirectBranches, entryFlags, codeWrites, otherExtensions,
+            executedBlockRecords, executedBlocks, managedMethods,
         )
+    }
+
+    /** The executable a map was written for, from its name "<exe>-<fileid>.<time>.bin". */
+    internal fun mapExe(map: File): String {
+        val base = map.name.removeSuffix(".bin").substringBeforeLast('.')
+        return base.substringBeforeLast('-').ifEmpty { base }
+    }
+
+    internal const val RECORDER_SUFFIX = ".gnm"
+
+    /** Recorder records attached to [map]: "<map name>.gnm" next to it. */
+    internal fun recorderSidecar(map: File) = File(map.parentFile, map.name + RECORDER_SUFFIX)
+
+    /**
+     * Appends each recorder file ("<exe>.<time>.gnm") to the sidecar of the newest of [maps] with the same
+     * executable, then deletes it. Unmatched recorder files and sidecars without a map are deleted.
+     */
+    internal fun attachRecorderFiles(dir: File, maps: List<File>) {
+        for (f in dir.listFiles { f -> f.isFile && f.name.endsWith(RECORDER_SUFFIX) }.orEmpty()) {
+            if (f.name.endsWith(".bin$RECORDER_SUFFIX")) {
+                if (!File(dir, f.name.removeSuffix(RECORDER_SUFFIX)).isFile) f.delete()
+                continue
+            }
+            val exe = f.name.removeSuffix(RECORDER_SUFFIX).substringBeforeLast('.')
+            val map = maps.filter { mapExe(it).equals(exe, ignoreCase = true) }.maxByOrNull { mapStartMs(it) ?: 0L }
+            runCatching { if (map != null) recorderSidecar(map).appendBytes(recorderRecords(f.readBytes())) }
+                .onFailure { Timber.tag(TAG).w(it, "Could not attach recorder file ${f.name}") }
+            f.delete()
+        }
+    }
+
+    /** The library load and kind 8 records of a recorder file, up to the first record that does not parse. */
+    internal fun recorderRecords(bytes: ByteArray): ByteArray {
+        val out = ByteArrayOutputStream()
+        forEachRecord(bytes) { fileId, blockOffset, raw ->
+            if (fileId == RESERVED_FILE_ID && (blockOffset == LOAD_EXTERNAL_LIBRARY ||
+                    (blockOffset == EXTENSION && parseExtension(raw)?.kind == EXTENSION_MANAGED_METHODS))
+            ) {
+                out.write(raw)
+            }
+        }
+        return out.toByteArray()
+    }
+
+    /** [map] with its sidecar's records appended, written to [tmp]; [map] itself when it has none. */
+    internal fun withRecorderRecords(map: File, tmp: File): File {
+        val sidecar = recorderSidecar(map)
+        if (!sidecar.isFile) return map
+        val out = ByteArrayOutputStream()
+        forEachRecord(map.readBytes()) { _, _, raw -> out.write(raw) }
+        out.write(sidecar.readBytes())
+        tmp.writeBytes(out.toByteArray())
+        return tmp
     }
 
     /**
@@ -323,6 +385,7 @@ object FexCodeMaps {
         val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".bin") }
             ?.sortedByDescending { it.lastModified() }
             ?: return
+        attachRecorderFiles(dir, files)
         if (files.isEmpty()) return
 
         // A custom game's maps only feed its own code caches, which have their copies by now.
@@ -353,8 +416,11 @@ object FexCodeMaps {
             if (!PrefManager.fexCodeMapUploadEnabled) return
             var delta: File? = null
             var gz: File? = null
+            var merged: File? = null
             try {
-                val info = readInfo(file)
+                merged = File.createTempFile("codemap-", ".merged", context.cacheDir)
+                val source = withRecorderRecords(file, merged)
+                val info = readInfo(source)
                 if (info == null) {
                     Timber.tag(TAG).w("Dropping unreadable code map ${file.name} (${file.length()} B)")
                     file.delete()
@@ -363,7 +429,7 @@ object FexCodeMaps {
                 // Only blocks this device has never sent go up; FEX re-records cached code as nothing, so
                 // with a cache in place a session's map is already just the misses.
                 delta = File.createTempFile("codemap-", ".delta", context.cacheDir)
-                var newBlocks = writeDelta(file, delta, sent, sentPairs, pairsAllowed, extensionsAllowed, sentExtensions, sentExecuted)
+                var newBlocks = writeDelta(source, delta, sent, sentPairs, pairsAllowed, extensionsAllowed, sentExtensions, sentExecuted)
                 var deltaInfo = readInfo(delta)
                 if (newBlocks == 0 && (deltaInfo?.indirectBranches ?: 0) == 0 && (deltaInfo?.extensions ?: 0) == 0) {
                     Timber.tag(TAG).i(
@@ -383,7 +449,7 @@ object FexCodeMaps {
                 if (gz.length() > MAX_UPLOAD_BYTES && deltaInfo.executedBlockRecords > 0) {
                     // Too large with the blocks that ran: send the rest of the map without them.
                     Timber.tag(TAG).w("Code map ${file.name}: ${gz.length()} B with ${deltaInfo.executedBlocks} executed blocks; sending it without them")
-                    newBlocks = writeDelta(file, delta, sent, sentPairs, pairsAllowed, extensionsAllowed and EXECUTED_BLOCKS_BIT.inv(), sentExtensions)
+                    newBlocks = writeDelta(source, delta, sent, sentPairs, pairsAllowed, extensionsAllowed and EXECUTED_BLOCKS_BIT.inv(), sentExtensions)
                     deltaInfo = readInfo(delta)
                     if (deltaInfo == null) {
                         file.delete()
@@ -459,6 +525,7 @@ object FexCodeMaps {
             } finally {
                 gz?.delete()
                 delta?.delete()
+                merged?.delete()
             }
         }
     }
@@ -618,7 +685,7 @@ object FexCodeMaps {
             val kind = buf.int
             val bits = buf.int
             val key = extensionKey(kind, fileId, offset)
-            sent[key] = (sent[key] ?: 0) or bits
+            sent[key] = mergeExtensionBits(kind, sent[key] ?: 0, bits)
         }
     }
 
@@ -694,6 +761,17 @@ object FexCodeMaps {
         }.onFailure { Timber.tag(TAG).w(it, "Could not update the sent executed block file") }
     }
 
+    /** Flags and reasons are OR-ed; kind 8 counts (unsigned) keep the largest. */
+    internal fun mergeExtensionBits(kind: Int, a: Int, b: Int): Int =
+        if (kind == EXTENSION_MANAGED_METHODS) maxOf(a.toUInt(), b.toUInt()).toInt() else a or b
+
+    /** Whether a merged record differs from what was sent: new bits, or a kind 8 count [MANAGED_COUNT_RESEND_FACTOR] times the sent one. */
+    internal fun extensionIsNew(kind: Int, bits: Int, sentBits: Int?): Boolean = when {
+        sentBits == null -> true
+        kind == EXTENSION_MANAGED_METHODS -> bits.toUInt().toLong() >= sentBits.toUInt().toLong() * MANAGED_COUNT_RESEND_FACTOR
+        else -> (bits and sentBits.inv()) != 0
+    }
+
     private fun extensionKey(kind: Int, fileId: Long, offset: Int): Long = blockKey(fileId, offset) * 7 + kind
 
     /**
@@ -740,12 +818,12 @@ object FexCodeMaps {
                 Extension(kind, version, true, executed.fileId, 0, 0, executed)
             }
         }
-        val known = (kind == EXTENSION_ENTRY_FLAGS || kind == EXTENSION_CODE_WRITE) &&
+        val known = (kind == EXTENSION_ENTRY_FLAGS || kind == EXTENSION_CODE_WRITE || kind == EXTENSION_MANAGED_METHODS) &&
             version == EXTENSION_VERSION && payloadBytes == EXTENSION_PAYLOAD_BYTES.toLong()
         if (!known) return Extension(kind, version, false, 0L, 0, 0)
         val fileId = buf.getLong(payload)
         val offset = buf.getInt(payload + 8)
-        val bits = if (kind == EXTENSION_ENTRY_FLAGS) buf.getInt(payload + 12) else buf.get(payload + 12).toInt() and 0xff
+        val bits = if (kind != EXTENSION_CODE_WRITE) buf.getInt(payload + 12) else buf.get(payload + 12).toInt() and 0xff
         return Extension(kind, version, true, fileId, offset, bits)
     }
 
@@ -755,7 +833,7 @@ object FexCodeMaps {
      */
     internal fun isOpaque(ext: Extension): Boolean = when (ext.kind) {
         EXTENSION_EXECUTED_BLOCKS -> ext.version != FexExecutedBlocks.VERSION
-        EXTENSION_ENTRY_FLAGS, EXTENSION_CODE_WRITE -> ext.version != EXTENSION_VERSION
+        EXTENSION_ENTRY_FLAGS, EXTENSION_CODE_WRITE, EXTENSION_MANAGED_METHODS -> ext.version != EXTENSION_VERSION
         else -> true
     }
 
@@ -769,7 +847,7 @@ object FexCodeMaps {
         buf.putLong(RESERVED_FILE_ID).putInt(EXTENSION)
         buf.put(kind.toByte()).put(EXTENSION_VERSION.toByte()).putShort(0).putInt(EXTENSION_PAYLOAD_BYTES)
         buf.putLong(fileId).putInt(offset)
-        if (kind == EXTENSION_ENTRY_FLAGS) buf.putInt(bits) else buf.put(bits.toByte()).put(0.toByte()).putShort(0)
+        if (kind != EXTENSION_CODE_WRITE) buf.putInt(bits) else buf.put(bits.toByte()).put(0.toByte()).putShort(0)
         return buf.array()
     }
 
@@ -821,7 +899,7 @@ object FexCodeMaps {
                     val pending = extensions.getOrPut(extensionKey(ext.kind, ext.fileId, ext.offset)) {
                         PendingExtension(ext.kind, ext.fileId, ext.offset, 0)
                     }
-                    pending.bits = pending.bits or ext.bits
+                    pending.bits = mergeExtensionBits(ext.kind, pending.bits, ext.bits)
                 } else if (isOpaque(ext)) {
                     out.write(raw)
                 }
@@ -838,8 +916,7 @@ object FexCodeMaps {
             }
         }
         for ((key, ext) in extensions) {
-            val sentBits = sentExtensions[key]
-            if (sentBits != null && (ext.bits and sentBits.inv()) == 0) continue
+            if (!extensionIsNew(ext.kind, ext.bits, sentExtensions[key])) continue
             out.write(extensionRecord(ext.kind, ext.fileId, ext.offset, ext.bits))
         }
         if (executed.size > 0) out.write(sentExecuted.missingFrom(executed, maxSentExecuted - sentExecuted.size).encode())

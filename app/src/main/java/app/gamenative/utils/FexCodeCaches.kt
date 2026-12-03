@@ -454,6 +454,7 @@ object FexCodeCaches {
                 for ((fileId, record) in libraries) {
                     val offsets = blocks[fileId] ?: continue
                     val path = recordPath(record)
+                    if (RuntimeCapture.isRecorder(path)) continue
                     if (isWineBuiltin(path)) {
                         builtins++
                         continue
