@@ -21,7 +21,7 @@ import java.util.Collections
 /**
  * Managed method capture: improves precompiled code coverage for games that generate code at run
  * time. On a game start with code map capture on, and when the code map server takes managed method
- * counts (extension kind 5), a Mono or .NET game runs with a recorder that writes the methods its
+ * counts (extension kind 8), a Mono or .NET game runs with a recorder that writes the methods its
  * runtime compiled, with counts, as a code map in [FexCodeMaps.codeMapDir]. That map is uploaded
  * with the other code maps, so only records this device has not sent go up.
  *

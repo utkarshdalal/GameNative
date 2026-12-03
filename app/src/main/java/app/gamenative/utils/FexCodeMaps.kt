@@ -67,8 +67,8 @@ object FexCodeMaps {
     internal const val EXTENSION_VERSION = 1
     private const val EXTENSION_RUN_COUNTS = 4
 
-    // Kind 5: {assembly id u64, method metadata token u32, count u32} from a managed runtime's recorder.
-    internal const val EXTENSION_MANAGED_METHOD_COUNTS = 5
+    // Kind 8: {assembly id u64, method metadata token u32, count u32} from a managed runtime's recorder.
+    internal const val EXTENSION_MANAGED_METHOD_COUNTS = 8
 
     // A method count goes up again only once it reaches this many times the largest count sent.
     private const val MANAGED_COUNT_RESEND_FACTOR = 10L
@@ -188,7 +188,7 @@ object FexCodeMaps {
     /** Whether FEX records block run counts (kind 4): code run from a code cache records none. */
     fun runCountsEnabled(): Boolean = (extensionsEnabled() and extensionBit(EXTENSION_RUN_COUNTS)) != 0
 
-    /** Whether managed method counts (kind 5) are taken, so a managed runtime's recorder is worth running. */
+    /** Whether managed method counts (kind 8) are taken, so a managed runtime's recorder is worth running. */
     fun managedMethodCountsEnabled(): Boolean = (extensionsEnabled() and extensionBit(EXTENSION_MANAGED_METHOD_COUNTS)) != 0
 
     /**

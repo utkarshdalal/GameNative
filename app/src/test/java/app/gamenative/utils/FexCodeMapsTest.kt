@@ -888,13 +888,13 @@ class FexCodeMapsTest {
         assertTrue(FexCodeMaps.markFirstRunCountLaunch(marker))
     }
 
-    // A managed runtime recorder's map: main executable, one assembly load, one kind 5 record (token 0x06000001, count 3).
+    // A managed runtime recorder's map: main executable, one assembly load, one kind 8 record (token 0x06000001, count 3).
     private val managedMapHex =
         "ffffffffffffffffefffffff" + "efcdab8967452301" +
             "ffffffffffffffffffffffff" + "8877665544332211" + "433a5c475c412e646c6c0000" +
-            "ffffffffffffffffdcffffff" + "0501000010000000" + "8877665544332211" + "01000006" + "03000000"
+            "ffffffffffffffffdcffffff" + "0801000010000000" + "8877665544332211" + "01000006" + "03000000"
 
-    private fun managedCount(count: Int) = FexCodeMaps.extensionRecord(5, 0x1122334455667788L, 0x06000001, count)
+    private fun managedCount(count: Int) = FexCodeMaps.extensionRecord(8, 0x1122334455667788L, 0x06000001, count)
 
     @Test
     fun `a managed method count map is read and sent once until its count grows tenfold`() {
