@@ -67,10 +67,11 @@ object FexCodeMaps {
     internal const val EXTENSION_VERSION = 1
     private const val EXTENSION_RUN_COUNTS = 4
 
-    // Kind 8: {assembly id u64, method metadata token u32, count u32} from a managed runtime's recorder.
+    // Kind 8: {assembly id u64, method metadata token u32, count u32} from a managed runtime's recorder; the
+    // count is the recorder's hotness score for the method (samples or compile tier).
     internal const val EXTENSION_MANAGED_METHOD_COUNTS = 8
 
-    // A method count goes up again only once it reaches this many times the largest count sent.
+    // A method's count goes up again only once it reaches this many times the largest count sent.
     private const val MANAGED_COUNT_RESEND_FACTOR = 10L
     private const val RUN_COUNTS_LAUNCH_FILE = ".gamenative/fex-codemap-run-counts-launch"
     private const val EXTENSION_PAYLOAD_BYTES = 16
