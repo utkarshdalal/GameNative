@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -65,6 +66,7 @@ internal fun QuickMenuTickSlider(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
+    enabled: Boolean = true,
 ) {
     if (labels.isEmpty()) return
     val interactionSource = remember { MutableInteractionSource() }
@@ -85,12 +87,12 @@ internal fun QuickMenuTickSlider(
 
     // Mirrors QuickMenuAdjustmentRow: the row only reports (and only consumes LEFT/RIGHT) while A has
     // engaged it, in every mode — a focused row alone must not be steppable by the dpad.
-    LaunchedEffect(isFocused, isAdjustmentLocked, selected, lastIndex) {
+    LaunchedEffect(isFocused, isAdjustmentLocked, selected, lastIndex, enabled) {
         val decrease: () -> Unit = { onSelect((selected - 1).coerceAtLeast(0)) }
         val increase: () -> Unit = { onSelect((selected + 1).coerceAtMost(lastIndex)) }
         inputBypass.reportAdjustment(
             interactionSource,
-            if (isFocused && isAdjustmentLocked) decrease to increase else null,
+            if (enabled && isFocused && isAdjustmentLocked) decrease to increase else null,
         )
     }
     DisposableEffect(interactionSource) {
@@ -100,6 +102,7 @@ internal fun QuickMenuTickSlider(
     Column(
         modifier = modifier
             .padding(horizontal = 8.dp, vertical = 2.dp)
+            .alpha(if (enabled) 1f else 0.38f)
             .clip(shape)
             .background(
                 if (isFocused && rowFocus == null) {
@@ -141,7 +144,7 @@ internal fun QuickMenuTickSlider(
             .focusable(interactionSource = interactionSource)
             .onPreviewKeyEvent { keyEvent ->
                 val keyCode = keyEvent.nativeKeyEvent.keyCode
-                if (keyEvent.nativeKeyEvent.action != KeyEvent.ACTION_DOWN || !isFocused) {
+                if (!enabled || keyEvent.nativeKeyEvent.action != KeyEvent.ACTION_DOWN || !isFocused) {
                     false
                 } else {
                     when {
@@ -194,14 +197,16 @@ internal fun QuickMenuTickSlider(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .pointerInput(labels.size) {
+                .pointerInput(labels.size, enabled) {
                     detectTapGestures { offset ->
+                        if (!enabled) return@detectTapGestures
                         val cell = size.width.toFloat() / labels.size
                         onSelect((offset.x / cell).toInt().coerceIn(0, lastIndex))
                     }
                 }
-                .pointerInput(labels.size) {
+                .pointerInput(labels.size, enabled) {
                     detectHorizontalDragGestures { change, _ ->
+                        if (!enabled) return@detectHorizontalDragGestures
                         val cell = size.width.toFloat() / labels.size
                         onSelect((change.position.x / cell).toInt().coerceIn(0, lastIndex))
                     }

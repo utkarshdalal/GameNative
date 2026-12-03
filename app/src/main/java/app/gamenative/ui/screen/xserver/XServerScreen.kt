@@ -99,6 +99,8 @@ import app.gamenative.PluviaApp
 import app.gamenative.PrefManager
 import app.gamenative.display.GamescopeInputSink
 import app.gamenative.display.GamescopePayload
+import app.gamenative.neuralscale.NeuralScalePayload
+import app.gamenative.neuralscale.NeuralscaleSettings
 import app.gamenative.SteamBootstrap
 import app.gamenative.data.GameSource
 import app.gamenative.data.GyroSettings
@@ -2611,6 +2613,15 @@ fun XServerScreen(
                                         }
                                     }
                                 }
+                            }
+                            if (NeuralscaleSettings.enabled(container)) {
+                                runCatching { runBlocking { NeuralScalePayload.ensure(context) } }
+                                    .onFailure {
+                                        Timber.w(
+                                            it,
+                                            "NeuralScale payload unavailable; launching without the upscaler",
+                                        )
+                                    }
                             }
                             if (xServerState.value.audioDriver == Container.AUDIO_DRIVER_GNAUDIO) {
                                 GameNativeAudio.install(context, container, xServerState.value.wineInfo)

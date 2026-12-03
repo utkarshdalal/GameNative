@@ -205,18 +205,20 @@ fun SettingsListDropdownSearchable(
             }
         }
         Row {
-            Icon(
-                modifier = Modifier.align(Alignment.CenterVertically),
-                imageVector = if (isDropdownExpanded) {
-                    Icons.Filled.ArrowDropUp
-                } else {
-                    Icons.Filled.ArrowDropDown
-                },
-                contentDescription = "Dropdown arrow",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (enabled) {
+                Icon(
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                    imageVector = if (isDropdownExpanded) {
+                        Icons.Filled.ArrowDropUp
+                    } else {
+                        Icons.Filled.ArrowDropDown
+                    },
+                    contentDescription = "Dropdown arrow",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (action != null) {
-                Spacer(modifier.width(16.dp))
+                if (enabled) Spacer(modifier.width(16.dp))
                 action()
             }
         }
