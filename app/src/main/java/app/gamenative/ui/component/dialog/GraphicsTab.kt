@@ -474,6 +474,7 @@ private fun NeuralscaleRows(state: ContainerConfigState) {
         NeuralscaleSettings.BACKEND_OFF,
         NeuralscaleSettings.BACKEND_FSR3_GPU,
         NeuralscaleSettings.BACKEND_XESS3_GPU,
+        NeuralscaleSettings.BACKEND_SGSR2_GPU,
         NeuralscaleSettings.BACKEND_GPU_LITE,
         NeuralscaleSettings.BACKEND_GPU_FULL,
         NeuralscaleSettings.BACKEND_FSR4_0_NPU,
@@ -484,13 +485,16 @@ private fun NeuralscaleRows(state: ContainerConfigState) {
         stringResource(R.string.neuralscale_backend_off),
         stringResource(R.string.neuralscale_backend_fsr3),
         stringResource(R.string.neuralscale_backend_xess3),
+        stringResource(R.string.neuralscale_backend_sgsr2),
         stringResource(R.string.neuralscale_backend_gpu_lite),
         stringResource(R.string.neuralscale_backend_gpu_full),
         stringResource(R.string.neuralscale_backend_npu_40),
         stringResource(R.string.neuralscale_backend_npu),
         stringResource(R.string.neuralscale_backend_npu_full),
     )
-    val nsUsable = nsAll.map { NeuralscaleSettings.offered(it, nsCtx.filesDir, config.neuralscaleGameApis) }
+    val nsUsable = nsAll.map {
+        NeuralscaleSettings.offered(it, nsCtx.filesDir, config.neuralscaleGameApis, config.screenSize)
+    }
     val nsBackends = nsAll.filterIndexed { i, _ -> nsUsable[i] }
     val nsBackendLabels = nsLabels.filterIndexed { i, _ -> nsUsable[i] }
     val nsSelected = config.neuralscaleBackend
@@ -501,7 +505,7 @@ private fun NeuralscaleRows(state: ContainerConfigState) {
     val nsResolutionOk = NeuralscaleSettings.resolutionOk(config.screenSize)
     SettingsListDropdown(
         colors = settingsTileColors(),
-        enabled = !nsBlocked && nsResolutionOk,
+        enabled = !nsBlocked,
         title = { Text(text = stringResource(R.string.neuralscale_upscaler)) },
         subtitle = {
             if (nsBlocked) {

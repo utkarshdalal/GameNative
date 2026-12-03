@@ -1,5 +1,6 @@
 package app.gamenative.neuralscale
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -7,12 +8,12 @@ import org.junit.Test
 /**
  * Whether NeuralScale runs at all for a container, and therefore whether every side effect it has
  * -- the layer environment, the payload extraction, the QuickMenu tab, the Graphics row -- should
- * happen.
+ * happen, and which backend actually serves the frame.
  *
- * Four inputs decide it. A container that is not bionic, one whose stored backend is Off, one whose
- * game makes no upscaler call, and one whose screen size is not 1920x1080 all have to answer false:
- * the first two would export an environment nothing consumes, the third would extract a 66 MB
- * payload for a game that cannot use it, and the fourth asks for an output the layer cannot serve.
+ * Three facts decide whether it runs: the container is bionic, its stored backend is not Off, and
+ * the game makes an upscaler call. A fourth decides which backend runs: the screen size. Every
+ * FSR 4 path renders into a fixed 1920x1080 target, so a container of any other size is served by
+ * SGSR 2 instead, and only Off leaves nothing running.
  */
 class NeuralscaleEnabledTest {
 
@@ -21,6 +22,7 @@ class NeuralscaleEnabledTest {
         assertTrue(runs(NeuralscaleSettings.BACKEND_GPU_LITE, "DLSS"))
         assertTrue(runs(NeuralscaleSettings.BACKEND_FSR3_GPU, "FSR"))
         assertTrue(runs(NeuralscaleSettings.BACKEND_NPU_LITE, "XeSS"))
+        assertTrue(runs(NeuralscaleSettings.BACKEND_SGSR2_GPU, "FSR"))
     }
 
     @Test
@@ -35,14 +37,14 @@ class NeuralscaleEnabledTest {
 
     @Test
     fun aGlibcContainerNeverRuns() {
-        assertFalse(enabledFor(false, NeuralscaleSettings.BACKEND_GPU_LITE, "DLSS", true))
-        assertFalse(enabledFor(false, NeuralscaleSettings.BACKEND_GPU_LITE, "", true))
+        assertFalse(enabledFor(false, NeuralscaleSettings.BACKEND_GPU_LITE, "DLSS", FULL_HD))
+        assertFalse(enabledFor(false, NeuralscaleSettings.BACKEND_GPU_LITE, "", FULL_HD))
     }
 
     @Test
     fun aGameWithNoUpscalerCallNeverRuns() {
         assertFalse(
-            enabledFor(true, NeuralscaleSettings.BACKEND_GPU_LITE, NeuralscaleSettings.GAME_APIS_NONE, true),
+            enabledFor(true, NeuralscaleSettings.BACKEND_GPU_LITE, NeuralscaleSettings.GAME_APIS_NONE, FULL_HD),
         )
     }
 
@@ -52,7 +54,7 @@ class NeuralscaleEnabledTest {
      */
     @Test
     fun anUnscannedGameKeepsTheFeatureOn() {
-        assertTrue(enabledFor(true, NeuralscaleSettings.BACKEND_GPU_LITE, "", true))
+        assertTrue(enabledFor(true, NeuralscaleSettings.BACKEND_GPU_LITE, "", FULL_HD))
     }
 
     @Test
@@ -60,6 +62,7 @@ class NeuralscaleEnabledTest {
         val backends = listOf(
             NeuralscaleSettings.BACKEND_FSR3_GPU,
             NeuralscaleSettings.BACKEND_XESS3_GPU,
+            NeuralscaleSettings.BACKEND_SGSR2_GPU,
             NeuralscaleSettings.BACKEND_GPU_LITE,
             NeuralscaleSettings.BACKEND_NPU_LITE,
             NeuralscaleSettings.BACKEND_NPU_FULL,
@@ -73,42 +76,96 @@ class NeuralscaleEnabledTest {
         }
     }
 
+    /** FSR 4 is the fixed-1920x1080 family; every other size is somebody else's job. */
     @Test
-    fun anythingOtherThanTheFixedOutputSizeNeverRuns() {
-        val others = listOf(
-            "1280x720", "2560x1440", "3840x2160", "1920x1200", "1080x1920",
-            "1600x900", "1920x1081", "1919x1080", "640x360",
+    fun fsr4BackendsNeedExactlyFullHd() {
+        val fsr4 = listOf(
+            NeuralscaleSettings.BACKEND_GPU_LITE,
+            NeuralscaleSettings.BACKEND_GPU_FULL,
+            NeuralscaleSettings.BACKEND_NPU_LITE,
+            NeuralscaleSettings.BACKEND_NPU_FULL,
+            NeuralscaleSettings.BACKEND_FSR4_0_NPU,
         )
-        others.forEach { size ->
-            assertFalse(
-                "$size must not run: the layer only serves ${NeuralscaleSettings.OUT_W}x${NeuralscaleSettings.OUT_H}",
-                NeuralscaleSettings.resolutionOk(size),
-            )
+        val others = listOf<String?>("1280x720", "2560x1440", "3840x2160", "1920x1200", null, "")
+        fsr4.forEach { backend ->
+            assertTrue("$backend at $FULL_HD", NeuralscaleSettings.backendFits(backend, FULL_HD))
+            others.forEach { size ->
+                assertFalse(
+                    "$backend must not run at $size",
+                    NeuralscaleSettings.backendFits(backend, size),
+                )
+            }
         }
     }
 
     @Test
+    fun sizeAgnosticBackendsFitAnySize() {
+        val agnostic = listOf(
+            NeuralscaleSettings.BACKEND_FSR3_GPU,
+            NeuralscaleSettings.BACKEND_SGSR2_GPU,
+        )
+        val sizes = listOf<String?>(FULL_HD, "1280x720", "2560x1440", "3840x2160", "1920x1200", "640x360", "")
+        agnostic.forEach { backend ->
+            sizes.forEach { size ->
+                assertTrue("$backend must fit $size", NeuralscaleSettings.backendFits(backend, size))
+            }
+        }
+    }
+
+    /** A container the stored backend cannot serve falls to SGSR 2, not to nothing. */
+    @Test
+    fun aSizeFsr4CannotServeFallsToSgsr2() {
+        assertEquals(
+            NeuralscaleSettings.BACKEND_SGSR2_GPU,
+            NeuralscaleSettings.serveBackendFor(NeuralscaleSettings.BACKEND_GPU_LITE, "1280x720"),
+        )
+        assertEquals(
+            NeuralscaleSettings.BACKEND_SGSR2_GPU,
+            NeuralscaleSettings.serveBackendFor(NeuralscaleSettings.BACKEND_NPU_LITE, "2560x1440"),
+        )
+        assertTrue(
+            "a 720p container with FSR 4 stored still runs, on SGSR 2",
+            enabledFor(true, NeuralscaleSettings.BACKEND_GPU_LITE, "DLSS", "1280x720"),
+        )
+    }
+
+    @Test
+    fun aSizeTheStoredBackendCanServeKeepsIt() {
+        assertEquals(
+            NeuralscaleSettings.BACKEND_GPU_LITE,
+            NeuralscaleSettings.serveBackendFor(NeuralscaleSettings.BACKEND_GPU_LITE, FULL_HD),
+        )
+        assertEquals(
+            NeuralscaleSettings.BACKEND_FSR3_GPU,
+            NeuralscaleSettings.serveBackendFor(NeuralscaleSettings.BACKEND_FSR3_GPU, "1280x720"),
+        )
+        assertEquals(
+            NeuralscaleSettings.BACKEND_OFF,
+            NeuralscaleSettings.serveBackendFor(NeuralscaleSettings.BACKEND_OFF, "1280x720"),
+        )
+    }
+
+    @Test
     fun theFixedOutputSizeRuns() {
-        assertTrue(NeuralscaleSettings.resolutionOk("1920x1080"))
+        assertTrue(NeuralscaleSettings.resolutionOk(FULL_HD))
         assertTrue(NeuralscaleSettings.resolutionOk("1920X1080"))
         assertTrue(NeuralscaleSettings.resolutionOk(" 1920 x 1080 "))
     }
 
     @Test
-    fun anUnreadableScreenSizeNeverRuns() {
+    fun anUnreadableScreenSizeIsNotFullHd() {
         listOf(null, "", "default", "1920", "x1080", "0x0", "-1920x1080").forEach { size ->
             assertFalse("'$size' is not a screen size", NeuralscaleSettings.resolutionOk(size))
         }
     }
 
-    @Test
-    fun aWrongResolutionBlocksAnOtherwiseValidContainer() {
-        assertFalse(enabledFor(true, NeuralscaleSettings.BACKEND_GPU_LITE, "DLSS,FSR", false))
-    }
-
     private fun runs(backend: String, apis: String): Boolean =
-        enabledFor(true, backend, apis, true)
+        enabledFor(true, backend, apis, FULL_HD)
 
-    private fun enabledFor(isBionic: Boolean, backend: String, apis: String, resolutionOk: Boolean): Boolean =
-        NeuralscaleSettings.enabledFor(isBionic, backend, apis, resolutionOk)
+    private fun enabledFor(isBionic: Boolean, backend: String, apis: String, screenSize: String?): Boolean =
+        NeuralscaleSettings.enabledFor(isBionic, backend, apis, screenSize)
+
+    private companion object {
+        const val FULL_HD = "1920x1080"
+    }
 }

@@ -3491,6 +3491,7 @@
     <string name="neuralscale_backend_off">Aus</string>
     <string name="neuralscale_backend_fsr3">FSR 3.1 (GPU)</string>
     <string name="neuralscale_backend_xess3">XeSS 3.0 (GPU)</string>
+    <string name="neuralscale_backend_sgsr2">Snapdragon GSR 2 (GPU)</string>
     <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
     <string name="neuralscale_backend_gpu_full">FSR 4.1 Full (GPU)</string>
     <string name="neuralscale_backend_npu_40">FSR 4.0 (NPU)</string>
@@ -3499,7 +3500,7 @@
     <string name="neuralscale_npu_unavailable">Dieses Gerät erreicht keinen Hexagon-Compute-Knoten, daher werden die NPU-Optionen ausgeblendet.</string>
     <string name="neuralscale_full_gpu_withdrawn">FSR 4.1 Full ist auf diesem Gerät zurückgezogen, daher wird stattdessen FSR 4.1 Lite verwendet.</string>
     <string name="neuralscale_no_game_api">Kein DLSS-, XeSS- oder FSR-Aufruf gefunden, daher ist der native Upscaler für dieses Spiel nicht nutzbar.</string>
-    <string name="neuralscale_no_resolution">Der native Upscaler rendert bei %1$s, daher muss die Bildschirmgröße auf %1$s gesetzt sein.</string>
+    <string name="neuralscale_no_resolution">FSR 4 rendert mit festen %1$s und wird deshalb bei dieser Bildschirmgröße nicht angeboten.</string>
     <string name="neuralscale_sync">NPU-Synchronisierung</string>
     <string name="neuralscale_sync_async">Asynchron</string>
     <string name="neuralscale_sync_sync">Synchron</string>

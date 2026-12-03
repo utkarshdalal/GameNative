@@ -3549,6 +3549,7 @@
     <string name="neuralscale_backend_off">Desactivado</string>
     <string name="neuralscale_backend_fsr3">FSR 3.1 (GPU)</string>
     <string name="neuralscale_backend_xess3">XeSS 3.0 (GPU)</string>
+    <string name="neuralscale_backend_sgsr2">Snapdragon GSR 2 (GPU)</string>
     <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
     <string name="neuralscale_backend_gpu_full">FSR 4.1 Full (GPU)</string>
     <string name="neuralscale_backend_npu_40">FSR 4.0 (NPU)</string>
@@ -3557,7 +3558,7 @@
     <string name="neuralscale_npu_unavailable">Este dispositivo no puede alcanzar un nodo de cómputo Hexagon, por lo que las opciones de NPU están ocultas.</string>
     <string name="neuralscale_full_gpu_withdrawn">FSR 4.1 Full se ha retirado en este dispositivo, por lo que se usa FSR 4.1 Lite en su lugar.</string>
     <string name="neuralscale_no_game_api">No se encontró ninguna llamada a DLSS, XeSS o FSR, así que el escalador nativo no se puede usar en este juego.</string>
-    <string name="neuralscale_no_resolution">El escalador nativo renderiza a %1$s, así que el tamaño de pantalla debe ser %1$s para poder usarlo.</string>
+    <string name="neuralscale_no_resolution">FSR 4 renderiza a un %1$s fijo, así que no aparece en esta resolución de pantalla.</string>
     <string name="neuralscale_sync">Sincronización de NPU</string>
     <string name="neuralscale_sync_async">Asíncrono</string>
     <string name="neuralscale_sync_sync">Síncrono</string>

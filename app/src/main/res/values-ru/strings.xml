@@ -3520,6 +3520,7 @@ https://gamenative.app
     <string name="neuralscale_backend_off">Выкл.</string>
     <string name="neuralscale_backend_fsr3">FSR 3.1 (GPU)</string>
     <string name="neuralscale_backend_xess3">XeSS 3.0 (GPU)</string>
+    <string name="neuralscale_backend_sgsr2">Snapdragon GSR 2 (GPU)</string>
     <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
     <string name="neuralscale_backend_gpu_full">FSR 4.1 Full (GPU)</string>
     <string name="neuralscale_backend_npu_40">FSR 4.0 (NPU)</string>
@@ -3528,7 +3529,7 @@ https://gamenative.app
     <string name="neuralscale_npu_unavailable">Это устройство не может подключиться к вычислительному узлу Hexagon, поэтому параметры NPU скрыты.</string>
     <string name="neuralscale_full_gpu_withdrawn">FSR 4.1 Full отозван на этом устройстве, поэтому вместо него используется FSR 4.1 Lite.</string>
     <string name="neuralscale_no_game_api">Вызов DLSS, XeSS или FSR не найден, поэтому встроенный апскейлер недоступен в этой игре.</string>
-    <string name="neuralscale_no_resolution">Встроенный апскейлер работает в %1$s, поэтому для его использования размер экрана должен быть %1$s.</string>
+    <string name="neuralscale_no_resolution">FSR 4 работает в фиксированном %1$s, поэтому при этом размере экрана он не предлагается.</string>
     <string name="neuralscale_sync">Синхронизация NPU</string>
     <string name="neuralscale_sync_async">Асинхронно</string>
     <string name="neuralscale_sync_sync">Синхронно</string>

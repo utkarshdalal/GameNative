@@ -3581,6 +3581,7 @@
     <string name="neuralscale_backend_off">Oprit</string>
     <string name="neuralscale_backend_fsr3">FSR 3.1 (GPU)</string>
     <string name="neuralscale_backend_xess3">XeSS 3.0 (GPU)</string>
+    <string name="neuralscale_backend_sgsr2">Snapdragon GSR 2 (GPU)</string>
     <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
     <string name="neuralscale_backend_gpu_full">FSR 4.1 Full (GPU)</string>
     <string name="neuralscale_backend_npu_40">FSR 4.0 (NPU)</string>
@@ -3589,7 +3590,7 @@
     <string name="neuralscale_npu_unavailable">Acest dispozitiv nu poate accesa un nod de calcul Hexagon, așa că opțiunile NPU sunt ascunse.</string>
     <string name="neuralscale_full_gpu_withdrawn">FSR 4.1 Full a fost retras pe acest dispozitiv, așa că se folosește FSR 4.1 Lite.</string>
     <string name="neuralscale_no_game_api">Nu s-a găsit niciun apel DLSS, XeSS sau FSR, deci upscalerul nativ nu poate fi folosit în acest joc.</string>
-    <string name="neuralscale_no_resolution">Upscalerul nativ randează la %1$s, așa că dimensiunea ecranului trebuie să fie %1$s pentru a-l folosi.</string>
+    <string name="neuralscale_no_resolution">FSR 4 randează la un %1$s fix, așa că nu apare la această dimensiune a ecranului.</string>
     <string name="neuralscale_sync">Sincronizare NPU</string>
     <string name="neuralscale_sync_async">Asincron</string>
     <string name="neuralscale_sync_sync">Sincron</string>

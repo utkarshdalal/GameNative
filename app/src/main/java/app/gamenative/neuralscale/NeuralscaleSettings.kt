@@ -24,6 +24,7 @@ object NeuralscaleSettings {
     const val BACKEND_NPU_FULL = "fsr4_1_full_npu"
     const val BACKEND_GPU_LITE = "fsr4_1_lite_gpu"
     const val BACKEND_GPU_FULL = "fsr4_1_full_gpu"
+    const val BACKEND_SGSR2_GPU = "sgsr2_gpu"
 
     private val LEGACY = mapOf(
         "gpu" to BACKEND_GPU_FULL,
@@ -46,6 +47,12 @@ object NeuralscaleSettings {
     private val ALL_BACKENDS = setOf(
         BACKEND_OFF, BACKEND_FSR3_GPU, BACKEND_XESS3_GPU, BACKEND_FSR4_0_NPU,
         BACKEND_NPU_LITE, BACKEND_NPU_FULL, BACKEND_GPU_LITE, BACKEND_GPU_FULL,
+        BACKEND_SGSR2_GPU,
+    )
+
+    private val FSR4_BACKENDS = setOf(
+        BACKEND_FSR4_0_NPU, BACKEND_NPU_LITE, BACKEND_NPU_FULL,
+        BACKEND_GPU_LITE, BACKEND_GPU_FULL,
     )
 
     const val SYNC_ASYNC = "async"
@@ -78,6 +85,10 @@ object NeuralscaleSettings {
     private const val QNN_SKEL_V81 = "libQnnHtpV81Skel.so"
     private const val ADSP_VENDOR = "/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp"
 
+    private val SGSR2_SHADERS = listOf(
+        "sgsr2_convert.spv", "sgsr2_activate.spv", "sgsr2_upscale.spv",
+    )
+
     private val apisCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<String>>>()
 
     private val FASTRPC_NODES = listOf(
@@ -109,7 +120,7 @@ object NeuralscaleSettings {
                 isBionic = container.containerVariant.equals(Container.BIONIC, ignoreCase = true),
                 backend = backend(container),
                 gameApisCsv = gameApisCsv(container),
-                resolutionOk = resolutionOk(container.screenSize),
+                screenSize = container.screenSize,
             )
 
     @JvmStatic
@@ -117,12 +128,23 @@ object NeuralscaleSettings {
         isBionic: Boolean,
         backend: String,
         gameApisCsv: String,
-        resolutionOk: Boolean,
+        screenSize: String?,
     ): Boolean =
         isBionic &&
             backend != BACKEND_OFF &&
             gameCanUpscale(gameApisCsv) != false &&
-            resolutionOk
+            serveBackendFor(backend, screenSize) != BACKEND_OFF
+
+    @JvmStatic
+    fun serveBackendFor(backend: String, screenSize: String?): String = when {
+        backend == BACKEND_OFF -> BACKEND_OFF
+        backendFits(backend, screenSize) -> backend
+        else -> BACKEND_SGSR2_GPU
+    }
+
+    @JvmStatic
+    fun backendFits(backend: String, screenSize: String?): Boolean =
+        backend !in FSR4_BACKENDS || resolutionOk(screenSize)
 
     @JvmStatic
     fun resolutionOk(container: Container?): Boolean = resolutionOk(container?.screenSize)
@@ -222,18 +244,25 @@ object NeuralscaleSettings {
     @JvmStatic
     fun usable(backend: String, filesDir: File): Boolean = when (backend) {
         BACKEND_GPU_FULL -> false
+        BACKEND_SGSR2_GPU -> sgsr2Ready(filesDir)
         BACKEND_FSR4_0_NPU, BACKEND_NPU_LITE -> npuReady(filesDir)
         BACKEND_NPU_FULL -> npuReady(filesDir) && fullNpuPackReady(filesDir)
         else -> true
     }
 
+    private fun sgsr2Ready(filesDir: File): Boolean {
+        val dir = File(filesDir, DIR)
+        return SGSR2_SHADERS.all { File(dir, it).isFile }
+    }
+
     @JvmStatic
-    fun offered(backend: String, filesDir: File, gameApisCsv: String): Boolean {
+    fun offered(backend: String, filesDir: File, gameApisCsv: String, screenSize: String?): Boolean {
         if (backend == BACKEND_OFF) return true
         if (gameCanUpscale(gameApisCsv) == false) return false
+        if (!backendFits(backend, screenSize)) return false
         return when (backend) {
             BACKEND_GPU_FULL -> false
-            BACKEND_FSR3_GPU, BACKEND_XESS3_GPU, BACKEND_GPU_LITE -> true
+            BACKEND_FSR3_GPU, BACKEND_XESS3_GPU, BACKEND_GPU_LITE, BACKEND_SGSR2_GPU -> true
             BACKEND_NPU_FULL -> fastrpcAvailable() && fullNpuPackReady(filesDir)
             else -> fastrpcAvailable()
         }
@@ -243,8 +272,9 @@ object NeuralscaleSettings {
     fun effectiveBackend(container: Container?, filesDir: File): String {
         val chosen = backend(container)
         if (chosen != BACKEND_OFF && gameCanUpscale(gameApisCsv(container)) == false) return BACKEND_OFF
-        if (chosen != BACKEND_OFF && !resolutionOk(container)) return BACKEND_OFF
-        return if (usable(chosen, filesDir)) chosen else BACKEND_GPU_LITE
+        if (chosen == BACKEND_OFF) return BACKEND_OFF
+        val served = serveBackendFor(chosen, container?.screenSize)
+        return if (usable(served, filesDir)) served else BACKEND_GPU_LITE
     }
 
     @JvmStatic

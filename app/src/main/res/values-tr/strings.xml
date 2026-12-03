@@ -3410,6 +3410,7 @@
     <string name="neuralscale_backend_off">Kapalı</string>
     <string name="neuralscale_backend_fsr3">FSR 3.1 (GPU)</string>
     <string name="neuralscale_backend_xess3">XeSS 3.0 (GPU)</string>
+    <string name="neuralscale_backend_sgsr2">Snapdragon GSR 2 (GPU)</string>
     <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
     <string name="neuralscale_backend_gpu_full">FSR 4.1 Full (GPU)</string>
     <string name="neuralscale_backend_npu_40">FSR 4.0 (NPU)</string>
@@ -3418,7 +3419,7 @@
     <string name="neuralscale_npu_unavailable">Bu cihaz bir Hexagon hesaplama düğümüne ulaşamıyor, bu yüzden NPU seçenekleri gizleniyor.</string>
     <string name="neuralscale_full_gpu_withdrawn">FSR 4.1 Full bu cihazda geri çekildi, bu yüzden yerine FSR 4.1 Lite kullanılıyor.</string>
     <string name="neuralscale_no_game_api">DLSS, XeSS veya FSR çağrısı bulunamadı, bu yüzden yerleşik ölçekleyici bu oyunda kullanılamıyor.</string>
-    <string name="neuralscale_no_resolution">Yerleşik ölçekleyici %1$s değerinde işliyor, bu yüzden kullanmak için ekran boyutu %1$s olmalı.</string>
+    <string name="neuralscale_no_resolution">FSR 4 sabit %1$s değerinde işlediği için bu ekran boyutunda listelenmez.</string>
     <string name="neuralscale_sync">NPU Eşitleme</string>
     <string name="neuralscale_sync_async">Eşzamansız</string>
     <string name="neuralscale_sync_sync">Eşzamanlı</string>

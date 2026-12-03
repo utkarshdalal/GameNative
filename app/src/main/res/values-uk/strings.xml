@@ -3605,6 +3605,7 @@
     <string name="neuralscale_backend_off">Вимк.</string>
     <string name="neuralscale_backend_fsr3">FSR 3.1 (GPU)</string>
     <string name="neuralscale_backend_xess3">XeSS 3.0 (GPU)</string>
+    <string name="neuralscale_backend_sgsr2">Snapdragon GSR 2 (GPU)</string>
     <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
     <string name="neuralscale_backend_gpu_full">FSR 4.1 Full (GPU)</string>
     <string name="neuralscale_backend_npu_40">FSR 4.0 (NPU)</string>
@@ -3613,7 +3614,7 @@
     <string name="neuralscale_npu_unavailable">Цей пристрій не може підключитися до обчислювального вузла Hexagon, тому параметри NPU приховано.</string>
     <string name="neuralscale_full_gpu_withdrawn">FSR 4.1 Full відкликано на цьому пристрої, тому натомість використовується FSR 4.1 Lite.</string>
     <string name="neuralscale_no_game_api">Виклику DLSS, XeSS або FSR не знайдено, тому вбудований апскейлер недоступний у цій грі.</string>
-    <string name="neuralscale_no_resolution">Вбудований апскейлер працює в %1$s, тому для його використання розмір екрана має бути %1$s.</string>
+    <string name="neuralscale_no_resolution">FSR 4 працює у фіксованому %1$s, тому за цього розміру екрана він не показується.</string>
     <string name="neuralscale_sync">Синхронізація NPU</string>
     <string name="neuralscale_sync_async">Асинхронно</string>
     <string name="neuralscale_sync_sync">Синхронно</string>

@@ -3520,6 +3520,7 @@
     <string name="neuralscale_backend_off">끔</string>
     <string name="neuralscale_backend_fsr3">FSR 3.1 (GPU)</string>
     <string name="neuralscale_backend_xess3">XeSS 3.0 (GPU)</string>
+    <string name="neuralscale_backend_sgsr2">Snapdragon GSR 2 (GPU)</string>
     <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
     <string name="neuralscale_backend_gpu_full">FSR 4.1 Full (GPU)</string>
     <string name="neuralscale_backend_npu_40">FSR 4.0 (NPU)</string>
@@ -3528,7 +3529,7 @@
     <string name="neuralscale_npu_unavailable">이 기기는 Hexagon 컴퓨트 노드에 접근할 수 없어 NPU 옵션이 숨겨집니다.</string>
     <string name="neuralscale_full_gpu_withdrawn">이 기기에서는 FSR 4.1 Full이 철회되어 대신 FSR 4.1 Lite를 사용합니다.</string>
     <string name="neuralscale_no_game_api">DLSS, XeSS 또는 FSR 호출을 찾을 수 없어 이 게임에서는 네이티브 업스케일러를 사용할 수 없습니다.</string>
-    <string name="neuralscale_no_resolution">네이티브 업스케일러는 %1$s에서 렌더링하므로 사용하려면 화면 크기를 %1$s로 설정해야 합니다.</string>
+    <string name="neuralscale_no_resolution">FSR 4는 %1$s 고정으로 렌더링하므로 이 화면 크기에서는 목록에 표시되지 않습니다.</string>
     <string name="neuralscale_sync">NPU 동기화</string>
     <string name="neuralscale_sync_async">비동기</string>
     <string name="neuralscale_sync_sync">동기</string>

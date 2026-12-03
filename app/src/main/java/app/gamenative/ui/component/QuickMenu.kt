@@ -620,8 +620,7 @@ fun QuickMenu(
         NeuralscaleSettings.backend(container) != NeuralscaleSettings.BACKEND_OFF
     }
     val nsGameOk = NeuralscaleSettings.gameCanUpscale(NeuralscaleSettings.gameApisCsv(container)) != false
-    val nsResolutionOk = NeuralscaleSettings.resolutionOk(container)
-    val hasNeuralscaleTab = !isHtml5 && nsInstalled && nsBionic && nsBackendOn && nsGameOk && nsResolutionOk
+    val hasNeuralscaleTab = !isHtml5 && nsInstalled && nsBionic && nsBackendOn && nsGameOk
     var selectedTab by rememberSaveable {
         mutableIntStateOf(
             when {
