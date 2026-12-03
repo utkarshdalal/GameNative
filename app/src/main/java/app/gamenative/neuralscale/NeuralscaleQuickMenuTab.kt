@@ -142,7 +142,7 @@ fun NeuralscaleQuickMenuTab(
     val backends = allBackends.filterIndexed { i, _ -> usableFlags[i] }
     val backendLabels = allLabels.filterIndexed { i, _ -> usableFlags[i] }
     val gameBlocked = NeuralscaleSettings.gameCanUpscale(gameApisCsv) == false
-    val shownBackend = backend
+    val shownBackend = NeuralscaleSettings.serveBackendFor(backend, screenSize)
         .takeIf { it in backends }
         ?: NeuralscaleSettings.BACKEND_GPU_LITE.takeIf { it in backends }
         ?: backends.first()

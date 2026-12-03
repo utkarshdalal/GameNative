@@ -501,7 +501,7 @@ private fun NeuralscaleRows(state: ContainerConfigState) {
     }
     val nsBackends = nsAll.filterIndexed { i, _ -> nsUsable[i] }
     val nsBackendLabels = nsLabels.filterIndexed { i, _ -> nsUsable[i] }
-    val nsSelected = config.neuralscaleBackend
+    val nsSelected = NeuralscaleSettings.serveBackendFor(config.neuralscaleBackend, config.screenSize)
         .takeIf { it in nsBackends }
         ?: NeuralscaleSettings.BACKEND_GPU_LITE.takeIf { it in nsBackends }
         ?: nsBackends.first()
