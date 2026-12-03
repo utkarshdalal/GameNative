@@ -887,4 +887,43 @@ class FexCodeMapsTest {
         assertFalse(marker.exists())
         assertTrue(FexCodeMaps.markFirstRunCountLaunch(marker))
     }
+
+    // A managed runtime recorder's map: main executable, one assembly load, one kind 5 record (token 0x06000001, count 3).
+    private val managedMapHex =
+        "ffffffffffffffffefffffff" + "efcdab8967452301" +
+            "ffffffffffffffffffffffff" + "8877665544332211" + "433a5c475c412e646c6c0000" +
+            "ffffffffffffffffdcffffff" + "0501000010000000" + "8877665544332211" + "01000006" + "03000000"
+
+    private fun managedCount(count: Int) = FexCodeMaps.extensionRecord(5, 0x1122334455667788L, 0x06000001, count)
+
+    @Test
+    fun `a managed method count map is read and sent once until its count grows tenfold`() {
+        val kinds = FexCodeMaps.extensionBit(FexCodeMaps.EXTENSION_MANAGED_METHOD_COUNTS)
+        assertTrue(hex(managedMapHex.substring(104)).contentEquals(managedCount(3)))
+        val map = tmp.newFile("Game.exe-0123456789abcdef.134085312000000000.bin").apply { writeBytes(hex(managedMapHex)) }
+        val info = FexCodeMaps.readInfo(map)!!
+        assertEquals("Game.exe", info.mainExe)
+        assertEquals("0123456789abcdef", info.mainFileId)
+        assertEquals(1, info.libraries)
+        assertEquals(1, info.managedMethods)
+
+        val first = tmp.newFile("managed-first.delta")
+        FexCodeMaps.writeDelta(map, first, emptySet(), emptySet(), false, kinds)
+        assertEquals(1, FexCodeMaps.readInfo(first)!!.managedMethods)
+        assertNull(FexCodeMaps.readInfo(tmp.newFile("managed-off.delta").also { FexCodeMaps.writeDelta(map, it, emptySet(), emptySet(), false, 0) }))
+
+        val sent = HashMap<Long, Int>()
+        FexCodeMaps.addSentExtensions(sent, FexCodeMaps.sentExtensionRecordsOf(first.readBytes()))
+        val again = tmp.newFile("managed-again.delta")
+        FexCodeMaps.writeDelta(map, again, emptySet(), emptySet(), false, kinds, sent)
+        assertNull("an identical session has none new", FexCodeMaps.readInfo(again))
+
+        val grown = tmp.newFile("Game.exe-0123456789abcdef.134085312000000001.bin")
+            .apply { writeBytes(hex(managedMapHex.substring(0, 104)) + managedCount(29) + managedCount(12)) }
+        FexCodeMaps.writeDelta(grown, again, emptySet(), emptySet(), false, kinds, sent)
+        assertNull(FexCodeMaps.readInfo(again))
+        grown.writeBytes(hex(managedMapHex.substring(0, 104)) + managedCount(30))
+        FexCodeMaps.writeDelta(grown, again, emptySet(), emptySet(), false, kinds, sent)
+        assertEquals(30, extensionsIn(again).single().bits)
+    }
 }

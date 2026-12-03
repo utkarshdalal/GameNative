@@ -2,8 +2,8 @@ package app.gamenative.utils
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -16,17 +16,15 @@ class RuntimeCaptureTest {
     private val sha = "0123456789abcdef".repeat(4)
 
     @Test
-    fun `recorder url is fixed per runtime hash`() {
-        assertEquals(
-            "https://downloads.gamenative.app/runtime-recorders/$sha/mono-profiler-aot.dll",
-            RuntimeCapture.recorderUrl(sha),
-        )
+    fun `recorder urls are fixed`() {
+        assertEquals("https://downloads.gamenative.app/runtime-recorders/$sha/mono-profiler-gnmethods.dll", RuntimeCapture.recorderUrl(sha))
+        assertEquals("https://downloads.gamenative.app/runtime-recorders/dotnet/gn-clr-recorder.dll", RuntimeCapture.recorderUrl(null))
     }
 
     @Test
     fun `reads sha256 files`() {
         assertEquals(sha, RuntimeCapture.parseSha256File("$sha\n"))
-        assertEquals(sha, RuntimeCapture.parseSha256File("${sha.uppercase()}  mono-profiler-aot.dll"))
+        assertEquals(sha, RuntimeCapture.parseSha256File("${sha.uppercase()}  gn-clr-recorder.dll"))
         assertNull(RuntimeCapture.parseSha256File(""))
         assertNull(RuntimeCapture.parseSha256File("not a hash"))
     }
@@ -34,8 +32,8 @@ class RuntimeCaptureTest {
     @Test
     fun `never overwrites an existing file`() {
         val dir = tmp.newFolder("game")
-        assertEquals(File(dir, "mono-profiler-aot.dll"), RuntimeCapture.recorderTarget(dir))
-        File(dir, "Mono-Profiler-AOT.DLL").writeText("game file")
+        assertEquals(File(dir, "mono-profiler-gnmethods.dll"), RuntimeCapture.recorderTarget(dir))
+        File(dir, "Mono-Profiler-GNMethods.DLL").writeText("game file")
         assertNull(RuntimeCapture.recorderTarget(dir))
     }
 
@@ -60,12 +58,15 @@ class RuntimeCaptureTest {
     }
 
     @Test
-    fun `switches write to the fixed output files in the prefix`() {
-        val windowsDir = "C:\\users\\xuser\\AppData\\Local\\gamenative\\runtime-capture"
-        assertEquals("aot:output=$windowsDir\\mono.aotprofile", RuntimeCapture.MONO_ENV["MONO_PROFILE"])
-        assertEquals("$windowsDir\\dotnet.nettrace", RuntimeCapture.DOTNET_ENV["DOTNET_EventPipeOutputPath"])
-        assertEquals("1", RuntimeCapture.DOTNET_ENV["DOTNET_EnableEventPipe"])
-        assertEquals(".wine/drive_c/users/xuser/AppData/Local/gamenative/runtime-capture", RuntimeCapture.OUTPUT_DIR)
-        assertTrue((RuntimeCapture.MONO_ENV + RuntimeCapture.DOTNET_ENV).values.all { v -> v.all { it.code in 0x20..0x7e } })
+    fun `recorders write into the code map directory with forward slashes`() {
+        val dir = "C:/users/xuser/AppData/Local/fex-emu/codemap/new"
+        assertEquals("gnmethods:$dir", RuntimeCapture.MONO_ENV["MONO_PROFILE"])
+        assertEquals(dir, RuntimeCapture.DOTNET_ENV["GN_RUNTIME_CAPTURE_OUTPUT"])
+        for (prefix in listOf("CORECLR_", "DOTNET_")) {
+            assertEquals("1", RuntimeCapture.DOTNET_ENV["${prefix}ENABLE_PROFILING"])
+            assertEquals("{6E1D5A9C-3B7F-4C2E-9A41-7D0B8F52C3E6}", RuntimeCapture.DOTNET_ENV["${prefix}PROFILER"])
+            assertEquals("C:/users/xuser/AppData/Local/gamenative/runtime-capture/gn-clr-recorder.dll", RuntimeCapture.DOTNET_ENV["${prefix}PROFILER_PATH_64"])
+        }
+        assertFalse((RuntimeCapture.MONO_ENV + RuntimeCapture.DOTNET_ENV).values.any { it.contains('\\') })
     }
 }
