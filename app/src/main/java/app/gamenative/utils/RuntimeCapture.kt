@@ -19,15 +19,8 @@ import java.security.MessageDigest
 import java.util.Collections
 
 /**
- * Managed method capture: improves precompiled code coverage for games that generate code at run
- * time. On a game start with code map capture on, and when the code map server takes managed method
- * counts (extension kind 8), a Mono or .NET game runs with a recorder that writes the methods its
- * runtime compiled, each with a hotness score, as a recorder file in [FexCodeMaps.codeMapDir]. Its records go up
- * inside the delta of the session's map for the same executable, so only records this device has not
- * sent go up. Games launched with anti-cheat on are not recorded.
- *
- * Recorders are downloaded from [RECORDER_BASE_URL] and checked against a sibling .sha256 file. A
- * recorder that is not cached yet is fetched in the background and used from the next launch.
+ * Starts a managed runtime's recorder for a game launch and removes it afterwards. Recorders are
+ * downloaded once, checked against a sibling .sha256 file, and used from the next launch.
  */
 object RuntimeCapture {
 
@@ -61,7 +54,7 @@ object RuntimeCapture {
 
     private val fetching = Collections.synchronizedSet(HashSet<String>())
 
-    /** Download path of a recorder: per runtime build for Mono, one library for every CoreCLR. */
+    /** Download path of a recorder: per runtime file for Mono, one for .NET. */
     internal fun recorderUrl(monoRuntimeSha256: String?): String =
         if (monoRuntimeSha256 != null) "$RECORDER_BASE_URL/$monoRuntimeSha256/$MONO_RECORDER" else "$RECORDER_BASE_URL/dotnet/$DOTNET_RECORDER"
 
@@ -93,14 +86,14 @@ object RuntimeCapture {
 
     /**
      * Called on a game start with code map capture on. Removes the recorder an earlier launch placed,
-     * then returns the environment that turns a recorder on for this launch (empty when there is
-     * nothing to record). Never waits on the network and never throws.
+     * then returns the environment for this launch's recorder, or an empty map. Never waits on the
+     * network and never throws.
      */
     @JvmStatic
     fun prepareLaunch(context: Context, container: Container): Map<String, String> {
         return runCatching {
             removePlaced(container)
-            if (!FexCodeMaps.managedMethodCountsEnabled() || container.isAnticheatEnabled) return emptyMap()
+            if (!FexCodeMaps.managedMethodsEnabled() || container.isAnticheatEnabled) return emptyMap()
             if (ContainerUtils.extractGameSourceFromContainerId(container.id) == GameSource.CUSTOM_GAME) return emptyMap()
             val installDir = container.drives?.let { ContainerUtils.getADrivePath(it) }?.let { File(it) }?.takeIf { it.isDirectory }
                 ?: return emptyMap()

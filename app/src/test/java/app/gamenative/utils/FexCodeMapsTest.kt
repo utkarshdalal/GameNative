@@ -888,7 +888,7 @@ class FexCodeMapsTest {
         assertTrue(FexCodeMaps.markFirstRunCountLaunch(marker))
     }
 
-    // A managed runtime recorder's map: main executable, one assembly load, one kind 8 record (token 0x06000001, count 3).
+    // Main executable, one library load, one kind 8 record (token 0x06000001, count 3).
     private val managedMapHex =
         "ffffffffffffffffefffffff" + "efcdab8967452301" +
             "ffffffffffffffffffffffff" + "8877665544332211" + "433a5c475c412e646c6c0000" +
@@ -897,8 +897,8 @@ class FexCodeMapsTest {
     private fun managedCount(count: Int) = FexCodeMaps.extensionRecord(8, 0x1122334455667788L, 0x06000001, count)
 
     @Test
-    fun `a managed method count map is read and sent once until its count grows tenfold`() {
-        val kinds = FexCodeMaps.extensionBit(FexCodeMaps.EXTENSION_MANAGED_METHOD_COUNTS)
+    fun `kind 8 records are read and sent again only at ten times the sent count`() {
+        val kinds = FexCodeMaps.extensionBit(FexCodeMaps.EXTENSION_MANAGED_METHODS)
         assertTrue(hex(managedMapHex.substring(104)).contentEquals(managedCount(3)))
         val map = tmp.newFile("Game.exe-0123456789abcdef.134085312000000000.bin").apply { writeBytes(hex(managedMapHex)) }
         val info = FexCodeMaps.readInfo(map)!!
@@ -928,8 +928,8 @@ class FexCodeMapsTest {
     }
 
     @Test
-    fun `a recorder file goes up once, inside its executable's map`() {
-        val kinds = FexCodeMaps.extensionBit(FexCodeMaps.EXTENSION_MANAGED_METHOD_COUNTS)
+    fun `a recorder file is attached to its executable's map and sent once`() {
+        val kinds = FexCodeMaps.extensionBit(FexCodeMaps.EXTENSION_MANAGED_METHODS)
         val dir = tmp.newFolder("codemap")
         val mapBytes = hex(managedMapHex.substring(0, 40) + "0700000000000000" + "00500000")
         val recorderBytes = hex(managedMapHex.substring(40))
