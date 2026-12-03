@@ -17,14 +17,15 @@ class RuntimeCaptureTest {
 
     @Test
     fun `recorder urls are fixed`() {
-        assertEquals("https://downloads.gamenative.app/runtime-recorders/$sha/mono-profiler-gnmethods.dll", RuntimeCapture.recorderUrl(sha))
-        assertEquals("https://downloads.gamenative.app/runtime-recorders/dotnet/gn-clr-recorder.dll", RuntimeCapture.recorderUrl(null))
+        assertEquals("https://downloads.gamenative.app/runtime-recorders/mono/mono-profiler-gnmethods.dll", RuntimeCapture.recorderUrl(true))
+        assertEquals("https://downloads.gamenative.app/runtime-recorders/dotnet/gn-clr-recorder.dll", RuntimeCapture.recorderUrl(false))
     }
 
     @Test
     fun `reads sha256 files`() {
         assertEquals(sha, RuntimeCapture.parseSha256File("$sha\n"))
         assertEquals(sha, RuntimeCapture.parseSha256File("${sha.uppercase()}  gn-clr-recorder.dll"))
+        assertEquals(sha, RuntimeCapture.parseSha256File("$sha  mono-profiler-gnmethods.dll\n"))
         assertNull(RuntimeCapture.parseSha256File(""))
         assertNull(RuntimeCapture.parseSha256File("not a hash"))
     }

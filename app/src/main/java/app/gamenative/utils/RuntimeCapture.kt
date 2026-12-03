@@ -54,9 +54,8 @@ object RuntimeCapture {
 
     private val fetching = Collections.synchronizedSet(HashSet<String>())
 
-    /** Download path of a recorder: per runtime file for Mono, one for .NET. */
-    internal fun recorderUrl(monoRuntimeSha256: String?): String =
-        if (monoRuntimeSha256 != null) "$RECORDER_BASE_URL/$monoRuntimeSha256/$MONO_RECORDER" else "$RECORDER_BASE_URL/dotnet/$DOTNET_RECORDER"
+    internal fun recorderUrl(mono: Boolean): String =
+        if (mono) "$RECORDER_BASE_URL/mono/$MONO_RECORDER" else "$RECORDER_BASE_URL/dotnet/$DOTNET_RECORDER"
 
     /** The first known runtime file under [installDir], case-insensitive, at most [MAX_SEARCH_DEPTH] levels down. */
     internal fun findRuntime(installDir: File): File? =
@@ -99,17 +98,12 @@ object RuntimeCapture {
                 ?: return emptyMap()
             val runtime = findRuntime(installDir) ?: return emptyMap()
             val mono = runtime.name.equals(MONO_RUNTIME, true)
-            val target: File
-            val sha256: String?
-            if (mono) {
-                val hashes = FexFileHashes(File(container.rootDir, ".gamenative/runtime-capture-file-hashes.json"))
-                sha256 = hashes.sha256(runtime).also { hashes.save() } ?: return emptyMap()
-                target = recorderTarget(exeDir(installDir, container.executablePath, runtime) ?: runtime.parentFile) ?: return emptyMap()
+            val target = if (mono) {
+                recorderTarget(exeDir(installDir, container.executablePath, runtime) ?: runtime.parentFile) ?: return emptyMap()
             } else {
-                sha256 = null
-                target = File(container.rootDir, "$DOTNET_RECORDER_DIR/$DOTNET_RECORDER")
+                File(container.rootDir, "$DOTNET_RECORDER_DIR/$DOTNET_RECORDER")
             }
-            val recorder = cachedRecorder(context, sha256) ?: return emptyMap()
+            val recorder = cachedRecorder(context, mono) ?: return emptyMap()
             // Recorded before the copy, so an interrupted launch is still undone next time.
             File(container.rootDir, PLACED_FILE).apply { parentFile?.mkdirs() }
                 .writeText(JSONObject().put("placed", JSONArray().put(target.absolutePath)).toString())
@@ -134,21 +128,21 @@ object RuntimeCapture {
     }
 
     /**
-     * The cached recorder (null [monoRuntimeSha256] = the .NET one), or null after starting a
-     * background fetch. A 404 is remembered for a day; the .NET recorder is checked for updates daily.
+     * The cached recorder, or null while a background fetch runs. A 404 is remembered for a day; a
+     * cached recorder is checked for updates daily.
      */
-    private fun cachedRecorder(context: Context, monoRuntimeSha256: String?): File? {
-        val key = monoRuntimeSha256 ?: "dotnet"
+    private fun cachedRecorder(context: Context, mono: Boolean): File? {
+        val key = if (mono) "mono" else "dotnet"
         val dir = File(context.cacheDir, "runtime-recorders").apply { mkdirs() }
         val dll = File(dir, "$key.dll")
         val miss = File(dir, "$key.miss")
         val fresh = { f: File -> System.currentTimeMillis() - f.lastModified() in 0 until DAY_MS }
         val usable = dll.takeIf { it.isFile }
-        if ((usable != null && (monoRuntimeSha256 != null || fresh(usable))) || (miss.isFile && fresh(miss))) return usable
+        if ((usable != null && fresh(usable)) || (miss.isFile && fresh(miss))) return usable
         if (fetching.add(key)) {
             CoroutineScope(Dispatchers.IO).launch {
                 try {
-                    fetchRecorder(recorderUrl(monoRuntimeSha256), dll, miss)
+                    fetchRecorder(recorderUrl(mono), dll, miss)
                 } finally {
                     fetching.remove(key)
                 }
