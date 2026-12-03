@@ -2,6 +2,7 @@ package app.gamenative.neuralscale
 
 import android.util.Log
 import com.winlator.container.Container
+import com.winlator.core.AppUtils
 import com.winlator.core.KeyValueSet
 import com.winlator.core.envvars.EnvVars
 import java.io.File
@@ -58,6 +59,9 @@ object NeuralscaleSettings {
     const val POWER_BALANCED = "balanced"
     const val POWER_LOW = "low"
 
+    const val OUT_W = 1920
+    const val OUT_H = 1080
+
     const val BACKEND_DEFAULT = BACKEND_OFF
     const val GAME_APIS_NONE = "-"
     const val SYNC_DEFAULT = SYNC_ASYNC
@@ -105,13 +109,29 @@ object NeuralscaleSettings {
                 isBionic = container.containerVariant.equals(Container.BIONIC, ignoreCase = true),
                 backend = backend(container),
                 gameApisCsv = gameApisCsv(container),
+                resolutionOk = resolutionOk(container.screenSize),
             )
 
     @JvmStatic
-    fun enabledFor(isBionic: Boolean, backend: String, gameApisCsv: String): Boolean =
+    fun enabledFor(
+        isBionic: Boolean,
+        backend: String,
+        gameApisCsv: String,
+        resolutionOk: Boolean,
+    ): Boolean =
         isBionic &&
             backend != BACKEND_OFF &&
-            gameCanUpscale(gameApisCsv) != false
+            gameCanUpscale(gameApisCsv) != false &&
+            resolutionOk
+
+    @JvmStatic
+    fun resolutionOk(container: Container?): Boolean = resolutionOk(container?.screenSize)
+
+    @JvmStatic
+    fun resolutionOk(screenSize: String?): Boolean {
+        val size = AppUtils.parseScreenSize(screenSize) ?: return false
+        return size[0] == OUT_W && size[1] == OUT_H
+    }
 
     @JvmStatic
     fun isNpu(backend: String): Boolean = backend in NPU_BACKENDS
@@ -223,6 +243,7 @@ object NeuralscaleSettings {
     fun effectiveBackend(container: Container?, filesDir: File): String {
         val chosen = backend(container)
         if (chosen != BACKEND_OFF && gameCanUpscale(gameApisCsv(container)) == false) return BACKEND_OFF
+        if (chosen != BACKEND_OFF && !resolutionOk(container)) return BACKEND_OFF
         return if (usable(chosen, filesDir)) chosen else BACKEND_GPU_LITE
     }
 

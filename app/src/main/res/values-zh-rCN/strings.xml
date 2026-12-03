@@ -3548,6 +3548,7 @@
     <string name="neuralscale_npu_unavailable">此设备无法访问 Hexagon 计算节点，因此 NPU 选项已隐藏。</string>
     <string name="neuralscale_full_gpu_withdrawn">此设备已撤下 FSR 4.1 Full，因此改用 FSR 4.1 Lite。</string>
     <string name="neuralscale_no_game_api">未检测到 DLSS、XeSS 或 FSR 调用，因此此游戏无法使用原生超分辨率。</string>
+    <string name="neuralscale_no_resolution">原生超分辨率以 %1$s 渲染，因此需将屏幕尺寸设为 %1$s 才能使用。</string>
     <string name="neuralscale_sync">NPU 同步</string>
     <string name="neuralscale_sync_async">异步</string>
     <string name="neuralscale_sync_sync">同步</string>

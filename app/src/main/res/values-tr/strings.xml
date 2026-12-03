@@ -3418,6 +3418,7 @@
     <string name="neuralscale_npu_unavailable">Bu cihaz bir Hexagon hesaplama düğümüne ulaşamıyor, bu yüzden NPU seçenekleri gizleniyor.</string>
     <string name="neuralscale_full_gpu_withdrawn">FSR 4.1 Full bu cihazda geri çekildi, bu yüzden yerine FSR 4.1 Lite kullanılıyor.</string>
     <string name="neuralscale_no_game_api">DLSS, XeSS veya FSR çağrısı bulunamadı, bu yüzden yerleşik ölçekleyici bu oyunda kullanılamıyor.</string>
+    <string name="neuralscale_no_resolution">Yerleşik ölçekleyici %1$s değerinde işliyor, bu yüzden kullanmak için ekran boyutu %1$s olmalı.</string>
     <string name="neuralscale_sync">NPU Eşitleme</string>
     <string name="neuralscale_sync_async">Eşzamansız</string>
     <string name="neuralscale_sync_sync">Eşzamanlı</string>

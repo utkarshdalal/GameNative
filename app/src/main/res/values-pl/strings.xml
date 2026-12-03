@@ -3615,6 +3615,7 @@
     <string name="neuralscale_npu_unavailable">To urządzenie nie może połączyć się z węzłem obliczeniowym Hexagon, więc opcje NPU są ukryte.</string>
     <string name="neuralscale_full_gpu_withdrawn">FSR 4.1 Full został wycofany na tym urządzeniu, więc używany jest FSR 4.1 Lite.</string>
     <string name="neuralscale_no_game_api">Nie znaleziono wywołania DLSS, XeSS ani FSR, więc natywny skaler nie jest dostępny w tej grze.</string>
+    <string name="neuralscale_no_resolution">Natywny skaler renderuje w %1$s, więc aby go użyć, rozmiar ekranu musi wynosić %1$s.</string>
     <string name="neuralscale_sync">Synchronizacja NPU</string>
     <string name="neuralscale_sync_async">Asynchroniczna</string>
     <string name="neuralscale_sync_sync">Synchroniczna</string>

@@ -3429,6 +3429,7 @@
     <string name="neuralscale_npu_unavailable">Denne enhed kan ikke nå en Hexagon-beregningsnode, så NPU-mulighederne er skjult.</string>
     <string name="neuralscale_full_gpu_withdrawn">FSR 4.1 Full er trukket tilbage på denne enhed, så FSR 4.1 Lite bruges i stedet.</string>
     <string name="neuralscale_no_game_api">Der blev ikke fundet noget DLSS-, XeSS- eller FSR-kald, så den indbyggede upscaler kan ikke bruges til dette spil.</string>
+    <string name="neuralscale_no_resolution">Den indbyggede upscaler renderer ved %1$s, så skærmstørrelsen skal være %1$s for at bruge den.</string>
     <string name="neuralscale_sync">NPU-synkronisering</string>
     <string name="neuralscale_sync_async">Asynkron</string>
     <string name="neuralscale_sync_sync">Synkron</string>

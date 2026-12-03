@@ -1073,6 +1073,7 @@
     <string name="neuralscale_npu_unavailable">This device cannot reach a Hexagon compute node, so the NPU options are hidden.</string>
     <string name="neuralscale_full_gpu_withdrawn">FSR 4.1 Full is withdrawn on this device, so FSR 4.1 Lite is used instead.</string>
     <string name="neuralscale_no_game_api">No DLSS, XeSS or FSR call found, so the native upscaler is not usable on this game.</string>
+    <string name="neuralscale_no_resolution">The native upscaler renders at %1$s, so set the screen size to %1$s to use it.</string>
     <string name="neuralscale_sync">NPU Sync</string>
     <string name="neuralscale_sync_async">Async</string>
     <string name="neuralscale_sync_sync">Sync</string>

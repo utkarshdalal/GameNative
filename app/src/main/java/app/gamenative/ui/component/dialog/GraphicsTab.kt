@@ -498,13 +498,21 @@ private fun NeuralscaleRows(state: ContainerConfigState) {
         ?: NeuralscaleSettings.BACKEND_GPU_LITE.takeIf { it in nsBackends }
         ?: nsBackends.first()
     val nsBlocked = NeuralscaleSettings.gameCanUpscale(config.neuralscaleGameApis) == false
+    val nsResolutionOk = NeuralscaleSettings.resolutionOk(config.screenSize)
     SettingsListDropdown(
         colors = settingsTileColors(),
-        enabled = !nsBlocked,
+        enabled = !nsBlocked && nsResolutionOk,
         title = { Text(text = stringResource(R.string.neuralscale_upscaler)) },
         subtitle = {
             if (nsBlocked) {
                 Text(text = stringResource(R.string.neuralscale_no_game_api))
+            } else if (!nsResolutionOk) {
+                Text(
+                    text = stringResource(
+                        R.string.neuralscale_no_resolution,
+                        "${NeuralscaleSettings.OUT_W}x${NeuralscaleSettings.OUT_H}",
+                    ),
+                )
             } else if (config.neuralscaleBackend !in nsBackends) {
                 Text(
                     text = stringResource(
