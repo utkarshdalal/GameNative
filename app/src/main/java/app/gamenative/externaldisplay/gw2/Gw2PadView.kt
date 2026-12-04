@@ -4,7 +4,10 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.text.format.DateFormat
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -15,21 +18,28 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import app.gamenative.externaldisplay.ExternalOnScreenKeyboardView
 import com.winlator.xserver.XServer
 import java.io.File
+import java.time.Duration
+import java.time.Instant
+import java.util.Date
 
 /**
- * Bottom-screen Guild Wars 2 button pad: Main, Skills, Map and World tabs plus a
- * settings panel. Every button sends the key combo from the loaded GW2 binds file.
+ * Bottom-screen Guild Wars 2 pad, styled after the game's dark stone and bronze UI.
+ * Every button sends the key combo from the loaded GW2 binds file.
  */
 @SuppressLint("ViewConstructor")
 class Gw2PadView(
     context: Context,
-    xServer: XServer,
+    private val xServer: XServer,
     containerRootProvider: () -> File?,
 ) : FrameLayout(context) {
 
-    private enum class Tab(val title: String) { MAIN("Main"), SKILLS("Skills"), MAP("Map"), WORLD("World") }
+    private enum class Tab(val title: String) {
+        MAIN("Main"), SKILLS("Skills"), MAP("Map"), WORLD("World"),
+        MOUNTS("Mounts"), BOSSES("Bosses"), CHAT("Chat"),
+    }
 
     private val store = Gw2BindingStore(context, containerRootProvider)
     private val sender = Gw2KeySender(xServer)
@@ -39,9 +49,10 @@ class Gw2PadView(
     private val status = TextView(context)
     private val overlay = FrameLayout(context)
     private var currentTab = Tab.MAIN
+    private var bossTicker: Runnable? = null
 
     init {
-        setBackgroundColor(COLOR_BG)
+        setBackgroundColor(STONE_DARK)
 
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -53,23 +64,24 @@ class Gw2PadView(
             val view = TextView(context).apply {
                 text = tab.title
                 gravity = Gravity.CENTER
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                typeface = Typeface.DEFAULT_BOLD
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = SERIF_BOLD
+                maxLines = 1
                 setOnClickListener { showTab(tab) }
             }
             tabViews[tab] = view
-            tabBar.addView(view, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) })
+            tabBar.addView(view, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(5) })
         }
         val gear = TextView(context).apply {
             text = "⚙"
             gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-            setTextColor(COLOR_GOLD_TEXT)
-            background = rounded(COLOR_TAB, COLOR_TAB_BORDER)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
+            setTextColor(GOLD_TEXT)
+            background = panelFrame(STONE, BRONZE_DIM)
             contentDescription = "Pad settings"
             setOnClickListener { showSettings() }
         }
-        tabBar.addView(gear, LinearLayout.LayoutParams(dp(52), dp(42)))
+        tabBar.addView(gear, LinearLayout.LayoutParams(dp(46), dp(40)))
 
         column.addView(tabBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(8) })
@@ -77,7 +89,8 @@ class Gw2PadView(
         status.apply {
             gravity = Gravity.CENTER
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setTextColor(COLOR_MUTED)
+            setTextColor(MUTED)
+            typeface = Typeface.SERIF
             maxLines = 1
             text = "Binds: ${store.sourceLabel}"
         }
@@ -97,34 +110,55 @@ class Gw2PadView(
 
     private fun showTab(tab: Tab) {
         currentTab = tab
+        stopBossTicker()
         tabViews.forEach { (t, v) ->
             val on = t == tab
-            v.background = rounded(if (on) COLOR_TAB_ON else COLOR_TAB, if (on) COLOR_GOLD else COLOR_TAB_BORDER)
-            v.setTextColor(if (on) COLOR_GOLD_TEXT else COLOR_MUTED)
+            v.background = if (on) tabOnFrame() else panelFrame(STONE, BRONZE_DIM)
+            v.setTextColor(if (on) GOLD_TEXT else MUTED)
         }
         content.removeAllViews()
         val view = when (tab) {
             Tab.MAIN -> buildMain()
             Tab.SKILLS -> buildSkills()
-            Tab.MAP -> buildMapTab()
+            Tab.MAP -> mapPlaceholder(compact = false)
             Tab.WORLD -> buildWorld()
+            Tab.MOUNTS -> buildMounts()
+            Tab.BOSSES -> buildBosses()
+            Tab.CHAT -> buildChat()
         }
         content.addView(view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
+    /** Dodge | weapon 1-5 | divider | heal, utilities, elite | swap, like the in-game bar. */
+    private fun skillBar(): View = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        val items: List<Gw2PadButton?> = listOf<Gw2PadButton?>(Gw2PadLayouts.dodge) + Gw2PadLayouts.weapon + listOf<Gw2PadButton?>(null) +
+            listOf(Gw2PadLayouts.heal) + Gw2PadLayouts.utilities + listOf(Gw2PadLayouts.elite, Gw2PadLayouts.swap)
+        items.forEachIndexed { i, button ->
+            if (button == null) {
+                addView(divider(), LinearLayout.LayoutParams(dp(10), ViewGroup.LayoutParams.MATCH_PARENT))
+            } else {
+                addView(
+                    PadKey(context, button),
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                        if (i > 0) marginStart = dp(4)
+                    },
+                )
+            }
+        }
+    }
+
     private fun buildMain(): View = rows(
-        1.0f to row(Gw2PadLayouts.profession),
-        1.3f to row(Gw2PadLayouts.weapon),
-        1.15f to row(
-            listOf(Gw2PadLayouts.heal) + Gw2PadLayouts.utilities +
-                listOf(Gw2PadLayouts.elite, Gw2PadLayouts.dodge, Gw2PadLayouts.swap),
-        ),
-        2.6f to mapPlaceholder(compact = true),
+        0.25f to sectionLabel("PROFESSION"),
+        0.85f to row(Gw2PadLayouts.profession),
+        0.25f to sectionLabel("SKILLS"),
+        1.25f to skillBar(),
+        2.7f to mapPlaceholder(compact = true),
     )
 
     private fun buildSkills(): View = rows(
-        1f to row(Gw2PadLayouts.profession),
-        1.2f to row(Gw2PadLayouts.weapon),
+        0.9f to row(Gw2PadLayouts.profession),
+        1.1f to row(Gw2PadLayouts.weapon),
         1.1f to row(listOf(Gw2PadLayouts.heal) + Gw2PadLayouts.utilities + listOf(Gw2PadLayouts.elite)),
         1f to row(
             listOf(
@@ -132,30 +166,166 @@ class Gw2PadView(
                 Gw2PadLayouts.nearestEnemy, Gw2PadLayouts.nearestAlly, Gw2PadLayouts.aboutFace,
             ),
         ),
+        1f to row(Gw2PadLayouts.skillsExtra),
     )
 
-    private fun buildMapTab(): View = mapPlaceholder(compact = false)
+    private fun buildWorld(): View = rows(
+        *(
+            Gw2PadLayouts.world.map { 1f to row(it) } +
+                listOf(0.3f to sectionLabel("SQUAD MARKERS"), 0.8f to row(Gw2PadLayouts.squadMarkers))
+            ).toTypedArray(),
+    )
 
-    private fun buildWorld(): View = rows(*Gw2PadLayouts.world.map { 1f to row(it) }.toTypedArray())
+    private fun buildMounts(): View = rows(
+        *(Gw2PadLayouts.mounts.map { 1f to row(it) } + listOf(0.6f to row(listOf(Gw2PadLayouts.autorun)))).toTypedArray(),
+    )
 
-    /** Stand-in until the live map lands in the next build. */
-    private fun mapPlaceholder(compact: Boolean): View {
-        val box = FrameLayout(context).apply {
-            background = rounded(COLOR_MAP, COLOR_TAB_BORDER, radiusDp = 12)
+    private fun buildChat(): View = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(
+            TextView(context).apply {
+                text = "Enter opens chat in GW2. Type your message, then Enter to send."
+                setTextColor(MUTED)
+                typeface = Typeface.SERIF
+                gravity = Gravity.CENTER
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
+        )
+        addView(
+            ExternalOnScreenKeyboardView(context, xServer),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+        )
+    }
+
+    private fun buildBosses(): View {
+        val list = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(2), dp(4), dp(2))
         }
+        val scroll = ScrollView(context).apply {
+            background = panelFrame(STONE, BRONZE_DIM)
+            addView(list)
+        }
+        val tick = object : Runnable {
+            override fun run() {
+                fillBossList(list)
+                postDelayed(this, 1000)
+            }
+        }
+        bossTicker = tick
+        tick.run()
+        return scroll
+    }
+
+    private fun fillBossList(list: LinearLayout) {
+        list.removeAllViews()
+        val now = Instant.now()
+        val timeFormat = DateFormat.getTimeFormat(context)
+        Gw2BossSchedule.upcoming(now, limit = 12).forEach { occ ->
+            val until = Duration.between(now, occ.start)
+            val upNow = until.isNegative
+            val rowView = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+            }
+            val clock = TextView(context).apply {
+                text = timeFormat.format(Date(occ.start.toEpochMilli()))
+                setTextColor(MUTED)
+                typeface = Typeface.SERIF
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            }
+            val name = TextView(context).apply {
+                text = if (occ.boss.hardcore) "${occ.boss.name}  ★" else occ.boss.name
+                setTextColor(if (occ.boss.hardcore) GOLD_TEXT else PARCHMENT)
+                typeface = SERIF_BOLD
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            }
+            val zone = TextView(context).apply {
+                text = occ.boss.zone
+                setTextColor(MUTED)
+                typeface = Typeface.SERIF
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            }
+            val nameCol = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(name)
+                addView(zone)
+            }
+            val countdown = TextView(context).apply {
+                text = if (upNow) "Up now" else formatCountdown(until)
+                setTextColor(if (upNow) TEAL_TEXT else GOLD_TEXT)
+                typeface = SERIF_BOLD
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                gravity = Gravity.END
+            }
+            rowView.addView(clock, LinearLayout.LayoutParams(dp(78), ViewGroup.LayoutParams.WRAP_CONTENT))
+            rowView.addView(nameCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            rowView.addView(countdown, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            list.addView(rowView)
+            list.addView(View(context).apply { setBackgroundColor(BRONZE_DIM) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1))
+        }
+    }
+
+    private fun formatCountdown(d: Duration): String {
+        val total = d.seconds
+        val h = total / 3600
+        val m = (total % 3600) / 60
+        val s = total % 60
+        return if (h > 0) "${h}h ${m}m" else "${m}m ${s.toString().padStart(2, '0')}s"
+    }
+
+    private fun stopBossTicker() {
+        bossTicker?.let { removeCallbacks(it) }
+        bossTicker = null
+    }
+
+    /** Stand-in until the live map lands in a later build. */
+    private fun mapPlaceholder(compact: Boolean): View {
+        val box = FrameLayout(context).apply { background = mapFrame() }
         val label = TextView(context).apply {
-            text = if (compact) "Live map coming in the next build" else "Live map coming in the next build\nYour position will show here"
+            text = if (compact) "Live map coming in a later build" else "Live map coming in a later build\nYour position will show here"
             gravity = Gravity.CENTER
-            setTextColor(COLOR_MUTED)
+            setTextColor(Color.rgb(90, 68, 36))
+            typeface = Typeface.SERIF
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         }
         box.addView(label, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        val mapButton = PadKey(context, Gw2PadLayouts.fullMap)
+        val corner = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            listOf(Gw2PadLayouts.autorun, Gw2PadLayouts.mount, Gw2PadLayouts.fullMap).forEachIndexed { i, b ->
+                addView(PadKey(context, b), LinearLayout.LayoutParams(dp(104), dp(44)).apply { if (i > 0) marginStart = dp(6) })
+            }
+        }
         box.addView(
-            mapButton,
-            LayoutParams(dp(120), dp(46), Gravity.BOTTOM or Gravity.END).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) },
+            corner,
+            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply {
+                setMargins(dp(8), dp(8), dp(8), dp(8))
+            },
         )
         return box
+    }
+
+    private fun sectionLabel(textValue: String): View = TextView(context).apply {
+        text = textValue
+        setTextColor(MUTED)
+        typeface = Typeface.SERIF
+        letterSpacing = 0.12f
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        gravity = Gravity.BOTTOM or Gravity.START
+        setPadding(dp(2), 0, 0, 0)
+    }
+
+    /** Thin gold line between the weapon skills and the heal/utility skills. */
+    private fun divider(): View = FrameLayout(context).apply {
+        val line = View(context).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(STONE_DARK, GOLD, STONE_DARK),
+            )
+        }
+        addView(line, LayoutParams(dp(2), LayoutParams.MATCH_PARENT, Gravity.CENTER))
     }
 
     private fun rows(vararg weighted: Pair<Float, View>): View = LinearLayout(context).apply {
@@ -164,7 +334,7 @@ class Gw2PadView(
             addView(
                 view,
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, weight).apply {
-                    if (i > 0) topMargin = dp(7)
+                    if (i > 0) topMargin = dp(5)
                 },
             )
         }
@@ -176,7 +346,7 @@ class Gw2PadView(
             addView(
                 PadKey(context, button),
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                    if (i > 0) marginStart = dp(6)
+                    if (i > 0) marginStart = dp(5)
                 },
             )
         }
@@ -190,18 +360,19 @@ class Gw2PadView(
 
         init {
             gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            typeface = Typeface.DEFAULT_BOLD
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = SERIF_BOLD
             maxLines = 2
+            setPadding(dp(2), dp(2), dp(2), dp(2))
             refreshLook()
             setOnTouchListener { _, event -> handleTouch(event) }
         }
 
         fun refreshLook() {
-            val (fill, border, textColor) = colorsFor(button.style)
+            val (border, labelColor) = colorsFor(button.style)
             val bound = store.comboFor(button) != null
-            background = rounded(fill, if (store.editMode) COLOR_EDIT else border, strokeDp = if (store.editMode) 2 else 1)
-            setTextColor(textColor)
+            background = slotFrame(if (store.editMode) EDIT_BLUE else border)
+            setTextColor(labelColor)
             alpha = if (bound) 1f else 0.45f
             text = if (store.isOverridden(button)) "${button.label} *" else button.label
         }
@@ -214,7 +385,7 @@ class Gw2PadView(
                     if (store.editMode) return true
                     val combo = store.comboFor(button)
                     if (combo == null) {
-                        status.text = "${button.label}: no key bound for \"${store.actionFor(button)}\""
+                        status.text = "${button.label} isn't bound yet. See the gear menu."
                     } else {
                         sender.press(combo)
                         pressedCombo = combo
@@ -235,8 +406,8 @@ class Gw2PadView(
 
         override fun setPressed(pressed: Boolean) {
             super.setPressed(pressed)
-            scaleX = if (pressed) 0.94f else 1f
-            scaleY = if (pressed) 0.94f else 1f
+            scaleX = if (pressed) 0.93f else 1f
+            scaleY = if (pressed) 0.93f else 1f
         }
     }
 
@@ -275,7 +446,13 @@ class Gw2PadView(
                 hideOverlay()
             },
         )
-        panel.addView(info("To use updated binds: in GW2 open Options > Control Options, save your binds, then press \"Load newest binds\"."))
+        panel.addView(
+            info(
+                "Dimmed buttons have no key yet (mounts, zoom, markers and so on). Bind them in GW2 under " +
+                    "Options > Control Options, save your binds, then press \"Load newest binds\". If a button " +
+                    "still stays dim, turn on edit mode, tap it and pick the matching action.",
+            ),
+        )
         panel.addView(actionButton("Close") { hideOverlay() })
         showOverlay(panel)
     }
@@ -311,9 +488,9 @@ class Gw2PadView(
         addView(
             TextView(context).apply {
                 text = title
-                setTextColor(COLOR_GOLD_TEXT)
+                setTextColor(GOLD_TEXT)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-                typeface = Typeface.DEFAULT_BOLD
+                typeface = SERIF_BOLD
             },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) },
         )
@@ -321,19 +498,21 @@ class Gw2PadView(
 
     private fun info(textValue: String): View = TextView(context).apply {
         text = textValue
-        setTextColor(COLOR_MUTED)
+        setTextColor(MUTED)
+        typeface = Typeface.SERIF
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         setPadding(0, dp(4), 0, dp(8))
     }
 
     private fun actionButton(label: String, onClick: () -> Unit): View = TextView(context).apply {
         text = label
-        setTextColor(COLOR_TEXT)
+        setTextColor(PARCHMENT)
+        typeface = Typeface.SERIF
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(14), 0, dp(14), 0)
         minHeight = dp(48)
-        background = rounded(COLOR_TAB, COLOR_TAB_BORDER)
+        background = panelFrame(STONE, BRONZE_DIM)
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(6)
         }
@@ -343,7 +522,7 @@ class Gw2PadView(
     private fun showOverlay(panel: LinearLayout) {
         overlay.removeAllViews()
         val scroll = ScrollView(context).apply {
-            background = rounded(COLOR_PANEL, COLOR_GOLD, radiusDp = 14)
+            background = panelFrame(STONE_DARK, GOLD, radiusDp = 6, strokeDp = 2)
             addView(panel)
         }
         overlay.addView(
@@ -361,20 +540,65 @@ class Gw2PadView(
     private fun refreshAll() = showTab(currentTab)
 
     override fun onDetachedFromWindow() {
+        stopBossTicker()
         sender.releaseAll()
         super.onDetachedFromWindow()
     }
 
     // ---------- styling ----------
 
-    private fun colorsFor(style: Gw2PadStyle): Triple<Int, Int, Int> = when (style) {
-        Gw2PadStyle.GOLD -> Triple(Color.rgb(42, 33, 18), Color.rgb(186, 117, 23), COLOR_GOLD_TEXT)
-        Gw2PadStyle.TEAL -> Triple(Color.rgb(15, 42, 35), Color.rgb(29, 158, 117), Color.rgb(159, 225, 203))
-        Gw2PadStyle.GRAY -> Triple(Color.rgb(38, 38, 44), Color.rgb(68, 68, 65), Color.rgb(211, 209, 199))
-        Gw2PadStyle.ELITE -> Triple(Color.rgb(42, 33, 18), COLOR_GOLD_TEXT, COLOR_GOLD_TEXT)
+    private fun colorsFor(style: Gw2PadStyle): Pair<Int, Int> = when (style) {
+        Gw2PadStyle.GOLD -> BRONZE to PARCHMENT
+        Gw2PadStyle.TEAL -> Color.rgb(47, 107, 92) to TEAL_TEXT
+        Gw2PadStyle.GRAY -> Color.rgb(84, 74, 60) to Color.rgb(214, 198, 160)
+        Gw2PadStyle.ELITE -> GOLD to GOLD_TEXT
+        Gw2PadStyle.HEAL -> Color.rgb(138, 58, 46) to Color.rgb(232, 160, 140)
     }
 
-    private fun rounded(fill: Int, stroke: Int, radiusDp: Int = 10, strokeDp: Int = 1) = GradientDrawable().apply {
+    /** Square skill-slot look: colored outer border, dark gap, thin inner bronze bevel. */
+    private fun slotFrame(border: Int): Drawable {
+        val outer = GradientDrawable().apply {
+            cornerRadius = dp(3).toFloat()
+            setColor(SLOT_FILL)
+            setStroke(dp(1).coerceAtLeast(1), border)
+        }
+        val inner = GradientDrawable().apply {
+            cornerRadius = dp(2).toFloat()
+            setColor(Color.TRANSPARENT)
+            setStroke(dp(1).coerceAtLeast(1), BRONZE_DIM)
+        }
+        return LayerDrawable(arrayOf<Drawable>(outer, inner)).apply {
+            val inset = dp(3)
+            setLayerInset(1, inset, inset, inset, inset)
+        }
+    }
+
+    /** Selected tab: warm panel with a gold rim and a gold underline. */
+    private fun tabOnFrame(): Drawable {
+        val base = panelFrame(Color.rgb(44, 34, 21), GOLD)
+        val underline = GradientDrawable().apply { setColor(GOLD) }
+        return LayerDrawable(arrayOf<Drawable>(base, underline)).apply {
+            setLayerInset(1, dp(6), dp(36), dp(6), dp(2))
+        }
+    }
+
+    private fun mapFrame(): Drawable {
+        val parchment = GradientDrawable().apply {
+            cornerRadius = dp(4).toFloat()
+            setColor(Color.rgb(205, 185, 140))
+            setStroke(dp(2), BRONZE)
+        }
+        val inner = GradientDrawable().apply {
+            cornerRadius = dp(3).toFloat()
+            setColor(Color.TRANSPARENT)
+            setStroke(dp(2), STONE_DARK)
+        }
+        return LayerDrawable(arrayOf<Drawable>(parchment, inner)).apply {
+            setLayerInset(1, dp(2), dp(2), dp(2), dp(2))
+        }
+    }
+
+    private fun panelFrame(fill: Int, stroke: Int, radiusDp: Int = 4, strokeDp: Int = 1) = GradientDrawable().apply {
         cornerRadius = dp(radiusDp).toFloat()
         setColor(fill)
         setStroke(dp(strokeDp).coerceAtLeast(1), stroke)
@@ -383,16 +607,17 @@ class Gw2PadView(
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     companion object {
-        private val COLOR_BG = Color.rgb(22, 22, 26)
-        private val COLOR_TAB = Color.rgb(36, 36, 42)
-        private val COLOR_TAB_ON = Color.rgb(65, 36, 2)
-        private val COLOR_TAB_BORDER = Color.rgb(51, 51, 51)
-        private val COLOR_GOLD = Color.rgb(239, 159, 39)
-        private val COLOR_GOLD_TEXT = Color.rgb(250, 199, 117)
-        private val COLOR_TEXT = Color.rgb(241, 239, 232)
-        private val COLOR_MUTED = Color.rgb(180, 178, 169)
-        private val COLOR_PANEL = Color.rgb(28, 28, 33)
-        private val COLOR_MAP = Color.rgb(46, 56, 40)
-        private val COLOR_EDIT = Color.rgb(133, 183, 235)
+        private val SERIF_BOLD: Typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        private val STONE_DARK = Color.rgb(20, 17, 13)
+        private val STONE = Color.rgb(31, 26, 19)
+        private val SLOT_FILL = Color.rgb(33, 27, 19)
+        private val BRONZE = Color.rgb(107, 82, 48)
+        private val BRONZE_DIM = Color.rgb(61, 47, 27)
+        private val GOLD = Color.rgb(201, 154, 62)
+        private val GOLD_TEXT = Color.rgb(244, 213, 138)
+        private val PARCHMENT = Color.rgb(232, 220, 192)
+        private val MUTED = Color.rgb(140, 122, 88)
+        private val TEAL_TEXT = Color.rgb(143, 209, 189)
+        private val EDIT_BLUE = Color.rgb(133, 183, 235)
     }
 }

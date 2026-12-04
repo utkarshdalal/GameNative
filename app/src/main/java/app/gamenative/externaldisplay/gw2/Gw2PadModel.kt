@@ -6,7 +6,7 @@ import com.winlator.xserver.XServer
 import timber.log.Timber
 import java.io.File
 
-enum class Gw2PadStyle { GOLD, TEAL, GRAY, ELITE }
+enum class Gw2PadStyle { GOLD, TEAL, GRAY, ELITE, HEAL }
 
 /** A button on the pad. [action] is the GW2 action name exactly as it appears in the binds file. */
 data class Gw2PadButton(
@@ -23,7 +23,7 @@ object Gw2PadLayouts {
     val profession = (1..5).map { b("prof$it", "F$it", "Profession Skill $it", Gw2PadStyle.TEAL) }
     val weapon = (1..5).map { b("weapon$it", "Skill $it", "Weapon Skill $it", Gw2PadStyle.GOLD) }
 
-    val heal = b("heal", "Heal", "Healing Skill", Gw2PadStyle.TEAL)
+    val heal = b("heal", "Heal", "Healing Skill", Gw2PadStyle.HEAL)
     val utilities = (1..3).map { b("utility$it", "Utility $it", "Utility Skill $it", Gw2PadStyle.GOLD) }
     val elite = b("elite", "Elite", "Elite Skill", Gw2PadStyle.ELITE)
 
@@ -34,6 +34,29 @@ object Gw2PadLayouts {
     val nearestAlly = b("ally", "Ally", "Nearest Ally", Gw2PadStyle.GRAY)
     val aboutFace = b("aboutface", "About face", "About Face", Gw2PadStyle.GRAY)
     val fullMap = b("fullmap", "Full map", "Map", Gw2PadStyle.GOLD)
+    val autorun = b("autorun", "Autorun", "Autorun", Gw2PadStyle.GRAY)
+    val mount = b("mainmount", "Mount", "Mount/Dismount", Gw2PadStyle.TEAL)
+
+    /** Extra combat and camera controls on the Skills tab. */
+    val skillsExtra = listOf(
+        b("nextenemy", "Next enemy", "Next Enemy", Gw2PadStyle.GRAY),
+        b("prevenemy", "Prev enemy", "Previous Enemy", Gw2PadStyle.GRAY),
+        b("zoomin", "Zoom in", "Zoom In", Gw2PadStyle.GRAY),
+        b("zoomout", "Zoom out", "Zoom Out", Gw2PadStyle.GRAY),
+        b("hideui", "Hide UI", "Toggle UI", Gw2PadStyle.GRAY),
+        b("screenshot", "Screenshot", "Screenshot", Gw2PadStyle.GRAY),
+    )
+
+    val mounts: List<List<Gw2PadButton>> = listOf(
+        listOf("Raptor", "Springer", "Skimmer", "Jackal", "Griffon")
+            .map { b("mount_${it.lowercase()}", it, "Mount: $it", Gw2PadStyle.TEAL) },
+        listOf("Roller Beetle", "Warclaw", "Skyscale", "Siege Turtle")
+            .map { b("mount_${it.lowercase().replace(' ', '_')}", it, "Mount: $it", Gw2PadStyle.TEAL) } +
+            listOf(b("mount_toggle", "Mount / dismount", "Mount/Dismount", Gw2PadStyle.GOLD)),
+    )
+
+    val squadMarkers: List<Gw2PadButton> = listOf("Arrow", "Circle", "Heart", "Square", "Star", "Spiral", "Triangle", "X")
+        .map { b("marker_${it.lowercase()}", it, "Location Marker: $it", Gw2PadStyle.GRAY) }
 
     val world: List<List<Gw2PadButton>> = listOf(
         listOf(
@@ -83,6 +106,10 @@ object Gw2PadLayouts {
         put("Inventory Dialog", Gw2KeyCombo(XKeycode.KEY_I))
         put("Hero Dialog", Gw2KeyCombo(XKeycode.KEY_H))
         put("Mount/Dismount", Gw2KeyCombo(XKeycode.KEY_X))
+        put("Autorun", Gw2KeyCombo(XKeycode.KEY_R))
+        put("Next Enemy", Gw2KeyCombo(XKeycode.KEY_TAB))
+        put("Toggle UI", Gw2KeyCombo(XKeycode.KEY_H, shift = true, ctrl = true))
+        put("Screenshot", Gw2KeyCombo(XKeycode.KEY_PRTSCN))
     }
 
     private fun digit(n: Int): XKeycode = when (n) {
@@ -207,6 +234,9 @@ class Gw2BindingStore(
 
     fun allActionNames(): List<String> =
         (binds.keys + Gw2PadLayouts.fallbacks.keys).distinct().sortedBy { it.lowercase() }
+
+    /** True when the action comes from GW2's defaults rather than the loaded binds file. */
+    fun isFallback(button: Gw2PadButton): Boolean = !binds.containsKey(actionFor(button))
 
     companion object {
         private const val BUILT_IN_ASSET = "gw2/default_keybinds.xml"
