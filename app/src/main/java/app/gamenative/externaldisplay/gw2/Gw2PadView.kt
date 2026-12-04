@@ -52,7 +52,7 @@ class Gw2PadView(
     private var bossTicker: Runnable? = null
 
     init {
-        setBackgroundColor(STONE_DARK)
+        background = Gw2Texture.drawable(resources)
 
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -522,7 +522,7 @@ class Gw2PadView(
     private fun showOverlay(panel: LinearLayout) {
         overlay.removeAllViews()
         val scroll = ScrollView(context).apply {
-            background = panelFrame(STONE_DARK, GOLD, radiusDp = 6, strokeDp = 2)
+            background = panelFrame(Color.rgb(24, 21, 16), GOLD, radiusDp = 6, strokeDp = 2)
             addView(panel)
         }
         overlay.addView(
@@ -575,7 +575,7 @@ class Gw2PadView(
 
     /** Selected tab: warm panel with a gold rim and a gold underline. */
     private fun tabOnFrame(): Drawable {
-        val base = panelFrame(Color.rgb(44, 34, 21), GOLD)
+        val base = panelFrame(Color.argb(220, 44, 34, 21), GOLD)
         val underline = GradientDrawable().apply { setColor(GOLD) }
         return LayerDrawable(arrayOf<Drawable>(base, underline)).apply {
             setLayerInset(1, dp(6), dp(36), dp(6), dp(2))
@@ -609,8 +609,9 @@ class Gw2PadView(
     companion object {
         private val SERIF_BOLD: Typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
         private val STONE_DARK = Color.rgb(20, 17, 13)
-        private val STONE = Color.rgb(31, 26, 19)
-        private val SLOT_FILL = Color.rgb(33, 27, 19)
+        // Tabs, panels and slots are partly see-through so the stone texture shows behind them.
+        private val STONE = Color.argb(150, 20, 18, 14)
+        private val SLOT_FILL = Color.argb(185, 18, 16, 12)
         private val BRONZE = Color.rgb(107, 82, 48)
         private val BRONZE_DIM = Color.rgb(61, 47, 27)
         private val GOLD = Color.rgb(201, 154, 62)
