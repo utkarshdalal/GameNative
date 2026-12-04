@@ -3594,7 +3594,6 @@
     <string name="neuralscale_backend_sgsr2">SGSR 2 (GPU)</string>
     <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
     <string name="neuralscale_backend_gpu_full">FSR 4.1 Full (GPU)</string>
-    <string name="neuralscale_backend_npu_40">FSR 4.0 (NPU)</string>
     <string name="neuralscale_backend_npu">FSR 4.1 Lite (NPU)</string>
     <string name="neuralscale_backend_npu_full">FSR 4.1 Full (NPU)</string>
     <string name="neuralscale_npu_unavailable">このデバイスは Hexagon の計算ノードに到達できないため、NPU オプションは非表示です。</string>
@@ -3614,6 +3613,7 @@
     <string name="neuralscale_power_turbo">ターボ</string>
     <string name="neuralscale_power_balanced">バランス</string>
     <string name="neuralscale_power_low">低</string>
+    <string name="neuralscale_power_burst">バースト（ベンチマーク）</string>
     <string name="neuralscale_ultraperf">ウルトラパフォーマンス（3x）</string>
     <string name="neuralscale_anti_throttle">高温時に冷却</string>
     <string name="neuralscale_anti_throttle_description">自動モードかつ FPS 上限設定時のみ：デバイスがスロットリングする前にアップスケーラーを下げ、冷えたら戻します。</string>

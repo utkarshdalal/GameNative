@@ -67,9 +67,12 @@ object NeuralscaleSettings {
     const val SPOOF_DLSS = "rtx"
     const val SPOOF_RDNA4 = "rdna4"
 
+    const val SPOOF_ENABLED = false
+
     const val POWER_TURBO = "turbo"
     const val POWER_BALANCED = "balanced"
     const val POWER_LOW = "low"
+    const val POWER_BURST = "burst"
 
     const val OUT_W = 1920
     const val OUT_H = 1080
@@ -222,14 +225,17 @@ object NeuralscaleSettings {
             ?.coerceIn(0, 100) ?: SHARPNESS_DEFAULT
 
     @JvmStatic
-    fun spoof(container: Container?): String =
-        container?.getExtra(EXTRA_SPOOF, "").orEmpty()
+    fun spoof(container: Container?): String {
+        if (!SPOOF_ENABLED) return SPOOF_DEFAULT
+        return container?.getExtra(EXTRA_SPOOF, "").orEmpty()
             .takeIf { it == SPOOF_DLSS || it == SPOOF_RDNA4 } ?: SPOOF_DEFAULT
+    }
 
     @JvmStatic
     fun power(container: Container?): String = when (container?.getExtra(EXTRA_POWER, "").orEmpty()) {
         POWER_BALANCED -> POWER_BALANCED
         POWER_LOW -> POWER_LOW
+        POWER_BURST -> POWER_BURST
         else -> POWER_DEFAULT
     }
 

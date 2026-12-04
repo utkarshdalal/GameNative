@@ -3584,7 +3584,6 @@
     <string name="neuralscale_backend_sgsr2">SGSR 2 (GPU)</string>
     <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
     <string name="neuralscale_backend_gpu_full">FSR 4.1 Full (GPU)</string>
-    <string name="neuralscale_backend_npu_40">FSR 4.0 (NPU)</string>
     <string name="neuralscale_backend_npu">FSR 4.1 Lite (NPU)</string>
     <string name="neuralscale_backend_npu_full">FSR 4.1 Full (NPU)</string>
     <string name="neuralscale_npu_unavailable">Acest dispozitiv nu poate accesa un nod de calcul Hexagon, așa că opțiunile NPU sunt ascunse.</string>
@@ -3604,6 +3603,7 @@
     <string name="neuralscale_power_turbo">Turbo</string>
     <string name="neuralscale_power_balanced">Echilibrat</string>
     <string name="neuralscale_power_low">Scăzut</string>
+    <string name="neuralscale_power_burst">Burst (benchmark)</string>
     <string name="neuralscale_ultraperf">Performanță ultra (3x)</string>
     <string name="neuralscale_anti_throttle">Răcire când e cald</string>
     <string name="neuralscale_anti_throttle_description">Doar în Automat și cu un plafon de FPS: coboară upscalerul înainte ca dispozitivul să limiteze și urcă la loc după ce se răcește.</string>

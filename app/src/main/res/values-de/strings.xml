@@ -3494,7 +3494,6 @@
     <string name="neuralscale_backend_sgsr2">SGSR 2 (GPU)</string>
     <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
     <string name="neuralscale_backend_gpu_full">FSR 4.1 Full (GPU)</string>
-    <string name="neuralscale_backend_npu_40">FSR 4.0 (NPU)</string>
     <string name="neuralscale_backend_npu">FSR 4.1 Lite (NPU)</string>
     <string name="neuralscale_backend_npu_full">FSR 4.1 Full (NPU)</string>
     <string name="neuralscale_npu_unavailable">Dieses Gerät erreicht keinen Hexagon-Compute-Knoten, daher werden die NPU-Optionen ausgeblendet.</string>
@@ -3514,6 +3513,7 @@
     <string name="neuralscale_power_turbo">Turbo</string>
     <string name="neuralscale_power_balanced">Ausgeglichen</string>
     <string name="neuralscale_power_low">Niedrig</string>
+    <string name="neuralscale_power_burst">Burst (Benchmark)</string>
     <string name="neuralscale_ultraperf">Ultra-Performance (3x)</string>
     <string name="neuralscale_anti_throttle">Kühlen bei Hitze</string>
     <string name="neuralscale_anti_throttle_description">Nur im Automatikmodus und mit FPS-Limit: senkt den Upscaler, bevor das Gerät drosselt, und steigt nach dem Abkühlen wieder auf.</string>

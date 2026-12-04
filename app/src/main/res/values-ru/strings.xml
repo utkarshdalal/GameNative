@@ -3523,7 +3523,6 @@ https://gamenative.app
     <string name="neuralscale_backend_sgsr2">SGSR 2 (GPU)</string>
     <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
     <string name="neuralscale_backend_gpu_full">FSR 4.1 Full (GPU)</string>
-    <string name="neuralscale_backend_npu_40">FSR 4.0 (NPU)</string>
     <string name="neuralscale_backend_npu">FSR 4.1 Lite (NPU)</string>
     <string name="neuralscale_backend_npu_full">FSR 4.1 Full (NPU)</string>
     <string name="neuralscale_npu_unavailable">Это устройство не может подключиться к вычислительному узлу Hexagon, поэтому параметры NPU скрыты.</string>
@@ -3543,6 +3542,7 @@ https://gamenative.app
     <string name="neuralscale_power_turbo">Турбо</string>
     <string name="neuralscale_power_balanced">Сбалансированный</string>
     <string name="neuralscale_power_low">Низкий</string>
+    <string name="neuralscale_power_burst">Burst (тест)</string>
     <string name="neuralscale_ultraperf">Ультрапроизводительность (3x)</string>
     <string name="neuralscale_anti_throttle">Охлаждать при нагреве</string>
     <string name="neuralscale_anti_throttle_description">Только в автоматическом режиме и при ограничении FPS: снижает апскейлер до того, как устройство начнёт троттлить, и возвращает после остывания.</string>
