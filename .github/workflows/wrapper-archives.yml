@@ -1,0 +1,64 @@
+name: Wrapper graphics driver archives
+
+# Builds the container copies of libadrenotools.so and libhook_impl.so and repacks the five
+# wrapper*.tzst archives with tools/build-adrenotools-libs.sh. The archives in
+# app/src/legacy/assets/graphics_driver and on the download server come from this job's artifact.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Archive version, for example 20261204"
+        required: true
+  pull_request:
+    paths:
+      - "app/src/main/cpp/extras/container/**"
+      - "app/src/main/cpp/extras/adrenotools-patches/**"
+      - "app/src/main/cpp/extras/adrenotools-patched.cmake"
+      - "tools/build-adrenotools-libs.sh"
+      - "tools/check-container-libs.sh"
+      - "app/src/legacy/assets/graphics_driver/**"
+      - "app/src/main/assets/graphics_driver_download.json"
+      - ".github/workflows/wrapper-archives.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  # Fails when a shipped archive has a library that needs libandroid.so, or when the manifest
+  # names a wrapper archive that is not on the download server or differs from the legacy asset.
+  check-shipped:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y zstd binutils
+      - run: tools/check-container-libs.sh
+
+  build:
+    runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: "27.3.13750724"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out the adrenotools and lsfg submodules
+        run: git submodule update --init --recursive app/src/main/cpp/extras/adrenotools app/src/main/cpp/lsfg-vk-android
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build glslang-tools zstd
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION"
+      - name: Build the libraries and repack the archives
+        run: |
+          version="${{ inputs.version }}"
+          if [ -z "$version" ]; then version="$(date -u +%Y%m%d)"; fi
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
+          export ADRENOTOOLS_LIBS_BUILD_DIR="$RUNNER_TEMP/adrenotools-libs"
+          tools/build-adrenotools-libs.sh --wrappers "$version"
+          cd "$ADRENOTOOLS_LIBS_BUILD_DIR/wrappers-$version"
+          sha256sum *.tzst | tee SHA256SUMS
+          echo "WRAPPERS_DIR=$PWD" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wrapper-archives
+          path: ${{ env.WRAPPERS_DIR }}
+          if-no-files-found: error
