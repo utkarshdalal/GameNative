@@ -1,0 +1,272 @@
+package app.gamenative.externaldisplay.gw2
+
+import android.content.Context
+import com.winlator.xserver.XKeycode
+import com.winlator.xserver.XServer
+import timber.log.Timber
+import java.io.File
+
+enum class Gw2PadStyle { GOLD, TEAL, GRAY, ELITE }
+
+/** A button on the pad. [action] is the GW2 action name exactly as it appears in the binds file. */
+data class Gw2PadButton(
+    val id: String,
+    val label: String,
+    val action: String,
+    val style: Gw2PadStyle,
+)
+
+object Gw2PadLayouts {
+    private fun b(id: String, label: String, action: String, style: Gw2PadStyle) =
+        Gw2PadButton(id, label, action, style)
+
+    val profession = (1..5).map { b("prof$it", "F$it", "Profession Skill $it", Gw2PadStyle.TEAL) }
+    val weapon = (1..5).map { b("weapon$it", "Skill $it", "Weapon Skill $it", Gw2PadStyle.GOLD) }
+
+    val heal = b("heal", "Heal", "Healing Skill", Gw2PadStyle.TEAL)
+    val utilities = (1..3).map { b("utility$it", "Utility $it", "Utility Skill $it", Gw2PadStyle.GOLD) }
+    val elite = b("elite", "Elite", "Elite Skill", Gw2PadStyle.ELITE)
+
+    val dodge = b("dodge", "Dodge", "Dodge", Gw2PadStyle.GRAY)
+    val swap = b("swap", "Swap", "Swap Weapons", Gw2PadStyle.GRAY)
+    val special = b("special", "Special", "Special Action", Gw2PadStyle.GRAY)
+    val nearestEnemy = b("enemy", "Enemy", "Nearest Enemy", Gw2PadStyle.GRAY)
+    val nearestAlly = b("ally", "Ally", "Nearest Ally", Gw2PadStyle.GRAY)
+    val aboutFace = b("aboutface", "About face", "About Face", Gw2PadStyle.GRAY)
+    val fullMap = b("fullmap", "Full map", "Map", Gw2PadStyle.GOLD)
+
+    val world: List<List<Gw2PadButton>> = listOf(
+        listOf(
+            b("mount", "Mount", "Mount/Dismount", Gw2PadStyle.TEAL),
+            b("skyscale", "Skyscale leap", "Skyscale Leap", Gw2PadStyle.TEAL),
+            b("doorway", "Doorway", "Conjured Doorway", Gw2PadStyle.TEAL),
+            b("interact", "Interact", "Interact", Gw2PadStyle.GRAY),
+            b("jump", "Jump", "Jump", Gw2PadStyle.GRAY),
+        ),
+        listOf(
+            b("fishing", "Fishing", "Start Fishing", Gw2PadStyle.TEAL),
+            b("skiff", "Skiff", "Summon Skiff", Gw2PadStyle.TEAL),
+            b("jadebot", "Jade bot", "Set Jade Bot Waypoint", Gw2PadStyle.TEAL),
+            b("rift", "Scan rift", "Scan for Rift", Gw2PadStyle.TEAL),
+            b("walk", "Walk", "Walk", Gw2PadStyle.GRAY),
+        ),
+        listOf(
+            b("inventory", "Inventory", "Inventory Dialog", Gw2PadStyle.GOLD),
+            b("hero", "Hero", "Hero Dialog", Gw2PadStyle.GOLD),
+            b("mail", "Mail", "Mail Dialog", Gw2PadStyle.GOLD),
+            b("worldmap", "Full map", "Map", Gw2PadStyle.GOLD),
+            b("actioncam", "Action cam", "Toggle Action Camera", Gw2PadStyle.GRAY),
+        ),
+    )
+
+    /**
+     * Guild Wars 2 default keys, used only when the loaded binds file has no entry
+     * for an action. Kept to defaults we are confident about.
+     */
+    val fallbacks: Map<String, Gw2KeyCombo> = buildMap {
+        (1..5).forEach { put("Weapon Skill $it", Gw2KeyCombo(digit(it))) }
+        put("Healing Skill", Gw2KeyCombo(XKeycode.KEY_6))
+        put("Utility Skill 1", Gw2KeyCombo(XKeycode.KEY_7))
+        put("Utility Skill 2", Gw2KeyCombo(XKeycode.KEY_8))
+        put("Utility Skill 3", Gw2KeyCombo(XKeycode.KEY_9))
+        put("Elite Skill", Gw2KeyCombo(XKeycode.KEY_0))
+        put("Profession Skill 1", Gw2KeyCombo(XKeycode.KEY_F1))
+        put("Profession Skill 2", Gw2KeyCombo(XKeycode.KEY_F2))
+        put("Profession Skill 3", Gw2KeyCombo(XKeycode.KEY_F3))
+        put("Profession Skill 4", Gw2KeyCombo(XKeycode.KEY_F4))
+        put("Profession Skill 5", Gw2KeyCombo(XKeycode.KEY_F5))
+        put("Dodge", Gw2KeyCombo(XKeycode.KEY_V))
+        put("Swap Weapons", Gw2KeyCombo(XKeycode.KEY_GRAVE))
+        put("Interact", Gw2KeyCombo(XKeycode.KEY_F))
+        put("Jump", Gw2KeyCombo(XKeycode.KEY_SPACE))
+        put("Map", Gw2KeyCombo(XKeycode.KEY_M))
+        put("Inventory Dialog", Gw2KeyCombo(XKeycode.KEY_I))
+        put("Hero Dialog", Gw2KeyCombo(XKeycode.KEY_H))
+        put("Mount/Dismount", Gw2KeyCombo(XKeycode.KEY_X))
+    }
+
+    private fun digit(n: Int): XKeycode = when (n) {
+        1 -> XKeycode.KEY_1
+        2 -> XKeycode.KEY_2
+        3 -> XKeycode.KEY_3
+        4 -> XKeycode.KEY_4
+        else -> XKeycode.KEY_5
+    }
+}
+
+/** Holds the loaded keybinds and the user's per-button changes. */
+class Gw2BindingStore(
+    context: Context,
+    private val containerRootProvider: () -> File?,
+) {
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences("gw2_pad", Context.MODE_PRIVATE)
+
+    var binds: Map<String, Gw2KeyCombo> = emptyMap()
+        private set
+    var sourceLabel: String = ""
+        private set
+
+    var editMode: Boolean = false
+
+    init {
+        load()
+    }
+
+    private fun load() {
+        val savedPath = prefs.getString(KEY_SOURCE_PATH, null)
+        if (savedPath != null) {
+            val file = File(savedPath)
+            if (file.isFile && loadFile(file)) return
+        }
+        loadBuiltIn()
+    }
+
+    private fun loadFile(file: File): Boolean = try {
+        val parsed = file.inputStream().use { Gw2Keybinds.parse(it) }
+        if (parsed.isEmpty()) {
+            false
+        } else {
+            binds = parsed
+            sourceLabel = file.name
+            true
+        }
+    } catch (e: Exception) {
+        Timber.w(e, "GW2 pad: could not read binds file %s", file)
+        false
+    }
+
+    private fun loadBuiltIn() {
+        binds = try {
+            appContext.assets.open(BUILT_IN_ASSET).use { Gw2Keybinds.parse(it) }
+        } catch (e: Exception) {
+            Timber.w(e, "GW2 pad: could not read built-in binds")
+            emptyMap()
+        }
+        sourceLabel = "Built-in (your v4 controller binds)"
+    }
+
+    fun useBuiltIn(): String {
+        prefs.edit().remove(KEY_SOURCE_PATH).apply()
+        loadBuiltIn()
+        return "Using built-in binds: ${binds.size} actions"
+    }
+
+    /** Finds the newest .xml in the game's Documents/Guild Wars 2/InputBinds folder. */
+    fun loadNewestFromGame(): String {
+        val files = findInputBindsFiles()
+        if (files.isEmpty()) {
+            return "No saved binds found. In GW2, open Options > Control Options and save your binds first."
+        }
+        for (file in files) {
+            if (loadFile(file)) {
+                prefs.edit().putString(KEY_SOURCE_PATH, file.absolutePath).apply()
+                return "Loaded ${binds.size} actions from ${file.name}"
+            }
+        }
+        return "Found binds files but could not read them. Still using: $sourceLabel"
+    }
+
+    private fun findInputBindsFiles(): List<File> {
+        val root = containerRootProvider() ?: return emptyList()
+        val users = File(root, ".wine/drive_c/users").listFiles() ?: return emptyList()
+        return users.flatMap { user ->
+            File(user, "Documents/Guild Wars 2/InputBinds")
+                .listFiles { f -> f.isFile && f.name.endsWith(".xml", ignoreCase = true) }
+                ?.toList()
+                .orEmpty()
+        }.sortedByDescending { it.lastModified() }
+    }
+
+    fun actionFor(button: Gw2PadButton): String =
+        prefs.getString(KEY_OVERRIDE_PREFIX + button.id, null) ?: button.action
+
+    fun isOverridden(button: Gw2PadButton): Boolean =
+        prefs.contains(KEY_OVERRIDE_PREFIX + button.id)
+
+    fun setOverride(button: Gw2PadButton, action: String?) {
+        prefs.edit().apply {
+            if (action == null || action == button.action) {
+                remove(KEY_OVERRIDE_PREFIX + button.id)
+            } else {
+                putString(KEY_OVERRIDE_PREFIX + button.id, action)
+            }
+        }.apply()
+    }
+
+    fun clearOverrides() {
+        val editor = prefs.edit()
+        prefs.all.keys.filter { it.startsWith(KEY_OVERRIDE_PREFIX) }.forEach { editor.remove(it) }
+        editor.apply()
+    }
+
+    fun comboFor(button: Gw2PadButton): Gw2KeyCombo? {
+        val action = actionFor(button)
+        return binds[action] ?: Gw2PadLayouts.fallbacks[action]
+    }
+
+    fun allActionNames(): List<String> =
+        (binds.keys + Gw2PadLayouts.fallbacks.keys).distinct().sortedBy { it.lowercase() }
+
+    companion object {
+        private const val BUILT_IN_ASSET = "gw2/default_keybinds.xml"
+        private const val KEY_SOURCE_PATH = "binds_source_path"
+        private const val KEY_OVERRIDE_PREFIX = "override_"
+    }
+}
+
+/**
+ * Sends key combos into Wine. Modifiers are reference counted so two buttons held
+ * at once don't release each other's Shift/Ctrl/Alt early.
+ */
+class Gw2KeySender(private val xServer: XServer) {
+    private val modifierCounts = HashMap<XKeycode, Int>()
+    private val heldKeys = HashMap<XKeycode, Int>()
+
+    fun press(combo: Gw2KeyCombo) {
+        modifiersOf(combo).forEach { holdModifier(it) }
+        val count = heldKeys[combo.key] ?: 0
+        if (count == 0) xServer.injectKeyPress(combo.key)
+        heldKeys[combo.key] = count + 1
+    }
+
+    fun release(combo: Gw2KeyCombo) {
+        val count = heldKeys[combo.key] ?: 0
+        if (count <= 1) {
+            heldKeys.remove(combo.key)
+            if (count == 1) xServer.injectKeyRelease(combo.key)
+        } else {
+            heldKeys[combo.key] = count - 1
+        }
+        modifiersOf(combo).forEach { releaseModifier(it) }
+    }
+
+    fun releaseAll() {
+        heldKeys.keys.toList().forEach { xServer.injectKeyRelease(it) }
+        heldKeys.clear()
+        modifierCounts.keys.toList().forEach { xServer.injectKeyRelease(it) }
+        modifierCounts.clear()
+    }
+
+    private fun modifiersOf(combo: Gw2KeyCombo): List<XKeycode> = buildList {
+        if (combo.ctrl) add(XKeycode.KEY_CTRL_L)
+        if (combo.shift) add(XKeycode.KEY_SHIFT_L)
+        if (combo.alt) add(XKeycode.KEY_ALT_L)
+    }
+
+    private fun holdModifier(key: XKeycode) {
+        val count = modifierCounts[key] ?: 0
+        if (count == 0) xServer.injectKeyPress(key)
+        modifierCounts[key] = count + 1
+    }
+
+    private fun releaseModifier(key: XKeycode) {
+        val count = modifierCounts[key] ?: return
+        if (count <= 1) {
+            modifierCounts.remove(key)
+            xServer.injectKeyRelease(key)
+        } else {
+            modifierCounts[key] = count - 1
+        }
+    }
+}

@@ -16,23 +16,27 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import androidx.core.content.ContextCompat
 import app.gamenative.R
+import app.gamenative.externaldisplay.gw2.Gw2PadView
 import com.winlator.container.Container
 import com.winlator.widget.TouchpadView
 import com.winlator.xserver.XServer
+import java.io.File
 
 
 class ExternalDisplayInputController(
     private val context: Context,
     private val xServer: XServer,
     private val touchpadViewProvider: () -> TouchpadView?,
+    private val containerRootProvider: () -> File? = { null },
 ) {
-    enum class Mode { OFF, TOUCHPAD, KEYBOARD, HYBRID }
+    enum class Mode { OFF, TOUCHPAD, KEYBOARD, HYBRID, GW2_PAD }
 
     companion object {
         fun fromConfig(value: String?): Mode = when (value?.lowercase()) {
             Container.EXTERNAL_DISPLAY_MODE_TOUCHPAD -> Mode.TOUCHPAD
             Container.EXTERNAL_DISPLAY_MODE_KEYBOARD -> Mode.KEYBOARD
             Container.EXTERNAL_DISPLAY_MODE_HYBRID -> Mode.HYBRID
+            Container.EXTERNAL_DISPLAY_MODE_GW2_PAD -> Mode.GW2_PAD
             else -> Mode.OFF
         }
     }
@@ -98,6 +102,7 @@ class ExternalDisplayInputController(
                 mode = mode,
                 xServer = xServer,
                 touchpadViewProvider = touchpadViewProvider,
+                containerRootProvider = containerRootProvider,
             )
             presentation?.show()
         } else {
@@ -127,6 +132,7 @@ private class ExternalInputPresentation(
     private var mode: ExternalDisplayInputController.Mode,
     private val xServer: XServer,
     private val touchpadViewProvider: () -> TouchpadView?,
+    private val containerRootProvider: () -> File?,
 ) : Presentation(context, display) {
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
@@ -200,6 +206,15 @@ private class ExternalInputPresentation(
                     touchpadViewProvider = touchpadViewProvider,
                 )
                 setContentView(hybrid)
+            }
+            ExternalDisplayInputController.Mode.GW2_PAD -> {
+                setContentView(
+                    Gw2PadView(
+                        context = context,
+                        xServer = xServer,
+                        containerRootProvider = containerRootProvider,
+                    ),
+                )
             }
             else -> {
                 setContentView(FrameLayout(context))
