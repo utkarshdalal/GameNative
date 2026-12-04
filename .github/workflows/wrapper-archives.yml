@@ -16,12 +16,24 @@ on:
       - "app/src/main/cpp/extras/adrenotools-patches/**"
       - "app/src/main/cpp/extras/adrenotools-patched.cmake"
       - "tools/build-adrenotools-libs.sh"
+      - "tools/check-container-libs.sh"
+      - "app/src/legacy/assets/graphics_driver/**"
+      - "app/src/main/assets/graphics_driver_download.json"
       - ".github/workflows/wrapper-archives.yml"
 
 permissions:
   contents: read
 
 jobs:
+  # Fails when a shipped archive has a library that needs libandroid.so, or when the manifest
+  # names a wrapper archive that is not on the download server or differs from the legacy asset.
+  check-shipped:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y zstd binutils
+      - run: tools/check-container-libs.sh
+
   build:
     runs-on: ubuntu-latest
     env:
