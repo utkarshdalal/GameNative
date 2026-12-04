@@ -265,6 +265,10 @@ public class WinHandler {
     }
 
     static {
+        try {
+            android.system.Os.setenv("EVSHIM_BASE_PATH", "/data/data/" + app.gamenative.BuildConfig.APPLICATION_ID + "/files", true);
+        } catch (Exception ignored) {
+        }
         System.loadLibrary("evshim");
     }
 

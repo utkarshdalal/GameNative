@@ -46,7 +46,7 @@ public abstract class WineUtils {
                 missingDrives += "D:" + android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS);
             }
             if (!currentDrives.contains("E:")) {
-                missingDrives += "E:/data/data/app.gamenative/storage";
+                missingDrives += "E:" + com.winlator.container.Container.APP_DATA_DIR + "/storage";
             }
             String updatedDrives = missingDrives + currentDrives;
             container.setDrives(updatedDrives);
@@ -54,11 +54,19 @@ public abstract class WineUtils {
             Log.d("WineUtils", "Updated container drives to: " + updatedDrives);
         }
 
+        // GW2 pad fork: point an E: drive saved with the official app's path at this app's own storage.
+        String officialStorage = "/data/data/app.gamenative/storage";
+        String ownStorage = com.winlator.container.Container.APP_DATA_DIR + "/storage";
+        if (!officialStorage.equals(ownStorage) && container.getDrives().contains("E:" + officialStorage)) {
+            container.setDrives(container.getDrives().replace("E:" + officialStorage, "E:" + ownStorage));
+            container.saveData();
+        }
+
         String gameDirectoryPath = null;
         for (String[] drive : container.drivesIterator()) {
             File linkTarget = new File(drive[1]);
             String path = linkTarget.getAbsolutePath();
-            if (!linkTarget.isDirectory() && path.endsWith("/app.gamenative/storage")) {
+            if (!linkTarget.isDirectory() && path.endsWith("/" + app.gamenative.BuildConfig.APPLICATION_ID + "/storage")) {
                 linkTarget.mkdirs();
                 FileUtils.chmod(linkTarget, 0771);
             }
