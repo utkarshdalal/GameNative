@@ -138,12 +138,14 @@ android {
             targetSdk = 28
             ndk.abiFilters += listOf("arm64-v8a", "armeabi-v7a")
             buildConfigField("boolean", "MODERN_ANDROID", "false")
+            buildConfigField("String", "PRELOAD_BIONIC_SO", "\"libredirect-bionic.so\"")
         }
         create("legacyXr") {
             dimension = "androidApi"
             targetSdk = 28
             ndk.abiFilters += listOf("arm64-v8a", "armeabi-v7a")
             buildConfigField("boolean", "MODERN_ANDROID", "false")
+            buildConfigField("String", "PRELOAD_BIONIC_SO", "\"libredirect-bionic.so\"")
             buildConfigField("boolean", "XR_BUILD", "true")
             manifestPlaceholders["screenOrientation"] = "landscape"
         }
@@ -153,6 +155,7 @@ android {
             targetSdk = 36
             ndk.abiFilters += listOf("arm64-v8a")
             buildConfigField("boolean", "MODERN_ANDROID", "true")
+            buildConfigField("String", "PRELOAD_BIONIC_SO", "\"libredirect-bionic-wx.so\"")
         }
         create("modernXr") {
             dimension = "androidApi"
@@ -160,6 +163,7 @@ android {
             targetSdk = 36
             ndk.abiFilters += listOf("arm64-v8a")
             buildConfigField("boolean", "MODERN_ANDROID", "true")
+            buildConfigField("String", "PRELOAD_BIONIC_SO", "\"libredirect-bionic-wx.so\"")
             buildConfigField("boolean", "XR_BUILD", "true")
             buildConfigField("boolean", "MODERN_XR", "true")
             buildConfigField("String", "META_APP_ID", "\"$metaAppId\"")

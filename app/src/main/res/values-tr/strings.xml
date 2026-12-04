@@ -250,6 +250,8 @@
     <string name="processor_affinity">İşlemci yakınlığı</string>
     <string name="faster_external_loading_title">Harici depolamadan daha hızlı yükleme</string>
     <string name="faster_external_loading_subtitle">Oyunun harici depolamadan açılışını belirgin şekilde hızlandırabilir, ancak bazı oyunlarda sorun çıkarabilir</string>
+    <string name="disable_libredirect_title">libredirect’i kapat</string>
+    <string name="disable_libredirect_subtitle">Performansı artırabilir ancak beklenmedik sorunlara da yol açabilir</string>
     <string name="disable_epic_overlay_title">Epic yer paylaşımını kapat</string>
     <string name="disable_epic_overlay_subtitle">Bazı oyunlardaki bellek tükenmesi çökmelerini önlemek için EOS yer paylaşımını ve CEF oluşturucusunu kapatır</string>
     <string name="bring_to_front">Öne getir</string>

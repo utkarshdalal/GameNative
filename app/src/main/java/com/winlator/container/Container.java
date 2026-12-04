@@ -158,6 +158,7 @@ public class Container {
     private String executablePath = ""; // Executable path for container
     private boolean sdlControllerAPI;
     private boolean fasterExternalLoading;
+    private boolean disableLibredirect;
     private boolean disableEpicOverlay;
 
     // Preferred game language for Goldberg force_language.txt
@@ -536,6 +537,14 @@ public class Container {
 
     public void setFasterExternalLoading(boolean fasterExternalLoading) {
         this.fasterExternalLoading = fasterExternalLoading;
+    }
+
+    public boolean isDisableLibredirect() {
+        return disableLibredirect;
+    }
+
+    public void setDisableLibredirect(boolean disableLibredirect) {
+        this.disableLibredirect = disableLibredirect;
     }
 
     public boolean isDisableEpicOverlay() {
@@ -918,6 +927,7 @@ public class Container {
             data.put("needsUnpacking", needsUnpacking);
             data.put("sdlControllerAPI", sdlControllerAPI);
             data.put("fasterExternalLoading", fasterExternalLoading);
+            data.put("disableLibredirect", disableLibredirect);
             data.put("disableEpicOverlay", disableEpicOverlay);
             // Disable mouse input flag
             data.put("disableMouseInput", disableMouseInput);
@@ -1171,6 +1181,9 @@ public class Container {
                     break;
                 case "fasterExternalLoading" :
                     setFasterExternalLoading(data.getBoolean(key));
+                    break;
+                case "disableLibredirect" :
+                    setDisableLibredirect(data.getBoolean(key));
                     break;
                 case "disableEpicOverlay" :
                     setDisableEpicOverlay(data.getBoolean(key));
