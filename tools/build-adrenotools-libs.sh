@@ -28,7 +28,8 @@
 # The modern libextras.so and libhook_impl.so it replaced were API 29 builds of the same sources
 # (the same check passes at API 29); they are now API 26 so both flavors share one file.
 #
-# Nothing in Gradle or CI runs this script or checks the patches. After a submodule update the
+# Gradle does not run this script. The Wrapper graphics driver archives workflow runs it with
+# --wrappers; the jniLibs files are committed from a local run. After a submodule update the
 # old binaries keep shipping until this script is run and its output committed.
 set -euo pipefail
 
@@ -80,6 +81,18 @@ if [ -n "$WRAPPERS_VERSION" ]; then
     CONTAINER_ADRENOTOOLS="$BUILD/container/libadrenotools.so"
     CONTAINER_HOOK_IMPL="$BUILD/container/adrenotools-build/src/hook/libhook_impl.so"
     "$STRIP" --strip-unneeded "$CONTAINER_ADRENOTOOLS" "$CONTAINER_HOOK_IMPL"
+
+    # Game processes load these two with the container's library path. A system library outside
+    # this list can pull in dependencies that bind to container libraries and fail to link.
+    READELF="$(dirname "$STRIP")/llvm-readelf"
+    for lib in "$CONTAINER_ADRENOTOOLS" "$CONTAINER_HOOK_IMPL"; do
+        for needed in $("$READELF" -d "$lib" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
+            case "$needed" in
+                libc.so|libdl.so|liblog.so|libm.so) ;;
+                *) echo "$(basename "$lib") needs $needed, which game processes must not load" >&2; exit 1 ;;
+            esac
+        done
+    done
 
     ASSETS="$REPO/app/src/legacy/assets/graphics_driver"
     UPLOAD="$BUILD/wrappers-$WRAPPERS_VERSION"
