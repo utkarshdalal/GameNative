@@ -3518,6 +3518,7 @@
     <string name="graphics_section_frame_gen">프레임 생성</string>
     <string name="graphics_section_advanced">고급</string>
     <string name="neuralscale_backend_off">끔</string>
+    <string name="neuralscale_backend_auto">자동</string>
     <string name="neuralscale_backend_fsr3">FSR 3.1 (GPU)</string>
     <string name="neuralscale_backend_sgsr2">SGSR 2 (GPU)</string>
     <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
@@ -3543,6 +3544,8 @@
     <string name="neuralscale_power_balanced">균형</string>
     <string name="neuralscale_power_low">낮음</string>
     <string name="neuralscale_ultraperf">울트라 성능 (3x)</string>
+    <string name="neuralscale_anti_throttle">뜼거우면 냉각</string>
+    <string name="neuralscale_anti_throttle_description">자동 모드이며 FPS 제한이 있을 때만: 기기가 스로틀링하기 전에 업스케일러를 낮추고, 식으면 다시 올립니다.</string>
     <string name="neuralscale_tab_title">업스케일러</string>
     <string name="neuralscale_next_launch">다음 실행 시 적용</string>
     <string name="neuralscale_status">상태</string>

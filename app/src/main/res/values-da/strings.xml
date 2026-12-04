@@ -3419,6 +3419,7 @@
     <string name="graphics_section_frame_gen">Billedgenerering</string>
     <string name="graphics_section_advanced">Avanceret</string>
     <string name="neuralscale_backend_off">Fra</string>
+    <string name="neuralscale_backend_auto">Automatisk</string>
     <string name="neuralscale_backend_fsr3">FSR 3.1 (GPU)</string>
     <string name="neuralscale_backend_sgsr2">SGSR 2 (GPU)</string>
     <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
@@ -3444,6 +3445,8 @@
     <string name="neuralscale_power_balanced">Balanceret</string>
     <string name="neuralscale_power_low">Lav</string>
     <string name="neuralscale_ultraperf">Ultra-ydeevne (3x)</string>
+    <string name="neuralscale_anti_throttle">Køl når varmt</string>
+    <string name="neuralscale_anti_throttle_description">Kun i Automatisk og med en FPS-grænse: sænker upscaler\'en før enheden throttler, og hæver den igen når den er kølet af.</string>
     <string name="neuralscale_tab_title">Upscaler</string>
     <string name="neuralscale_next_launch">Anvendes ved næste start</string>
     <string name="neuralscale_status">Status</string>

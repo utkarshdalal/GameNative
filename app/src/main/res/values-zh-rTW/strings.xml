@@ -3529,6 +3529,7 @@
     <string name="graphics_section_frame_gen">影格生成</string>
     <string name="graphics_section_advanced">進階</string>
     <string name="neuralscale_backend_off">關閉</string>
+    <string name="neuralscale_backend_auto">自動</string>
     <string name="neuralscale_backend_fsr3">FSR 3.1 (GPU)</string>
     <string name="neuralscale_backend_sgsr2">SGSR 2 (GPU)</string>
     <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
@@ -3554,6 +3555,8 @@
     <string name="neuralscale_power_balanced">平衡</string>
     <string name="neuralscale_power_low">低</string>
     <string name="neuralscale_ultraperf">極致效能（3x）</string>
+    <string name="neuralscale_anti_throttle">過熱時降級</string>
+    <string name="neuralscale_anti_throttle_description">僅限自動模式且已設定 FPS 上限：在裝置降頻前先降低放大等級，降溫後再升回。</string>
     <string name="neuralscale_tab_title">超解析度</string>
     <string name="neuralscale_next_launch">下次啟動時生效</string>
     <string name="neuralscale_status">狀態</string>

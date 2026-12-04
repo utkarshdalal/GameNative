@@ -52,7 +52,8 @@ fun NeuralscaleQuickMenuTab(
     modifier: Modifier = Modifier,
 ) {
     val accentColor = PluviaTheme.colors.accentPurple
-    val filesDir = LocalContext.current.filesDir
+    val appCtx = LocalContext.current.applicationContext
+    val filesDir = appCtx.filesDir
 
     var backend by remember(container?.id) {
         mutableStateOf(NeuralscaleSettings.backend(container))
@@ -72,6 +73,9 @@ fun NeuralscaleQuickMenuTab(
     var ultraPerf by remember(container?.id) {
         mutableStateOf(NeuralscaleSettings.ultraPerf(container))
     }
+    var antiThrottle by remember(container?.id) {
+        mutableStateOf(NeuralscaleSettings.antiThrottle(container))
+    }
     var spoofExpanded by remember { mutableStateOf(false) }
     var powerExpanded by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<NeuralscaleSettings.Status?>(null) }
@@ -84,7 +88,7 @@ fun NeuralscaleQuickMenuTab(
     }
 
     fun applyLive() {
-        NeuralscaleSettings.applyLive(container, filesDir)
+        NeuralscaleSettings.applyLive(container, filesDir, appCtx)
     }
 
     fun setBackend(value: String) {
@@ -109,19 +113,20 @@ fun NeuralscaleQuickMenuTab(
         applyLive()
     }
 
-    val nsCtx = LocalContext.current.applicationContext
+    val nsCtx = appCtx
     val allBackends = listOf(
         NeuralscaleSettings.BACKEND_OFF,
+        NeuralscaleSettings.BACKEND_AUTO,
         NeuralscaleSettings.BACKEND_FSR3_GPU,
         NeuralscaleSettings.BACKEND_SGSR2_GPU,
         NeuralscaleSettings.BACKEND_GPU_LITE,
         NeuralscaleSettings.BACKEND_GPU_FULL,
-        NeuralscaleSettings.BACKEND_FSR4_0_NPU,
         NeuralscaleSettings.BACKEND_NPU_LITE,
         NeuralscaleSettings.BACKEND_NPU_FULL,
     )
     val allLabels = listOf(
         stringResource(R.string.neuralscale_backend_off),
+        stringResource(R.string.neuralscale_backend_auto),
         stringResource(R.string.neuralscale_backend_fsr3),
         stringResource(R.string.neuralscale_backend_sgsr2),
         stringResource(R.string.neuralscale_backend_gpu_lite),
@@ -289,6 +294,25 @@ fun NeuralscaleQuickMenuTab(
                     subtitle = stringResource(R.string.neuralscale_next_launch),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (backend == NeuralscaleSettings.BACKEND_AUTO) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    QuickMenuToggleRow(
+                        title = stringResource(R.string.neuralscale_anti_throttle),
+                        enabled = antiThrottle,
+                        onToggle = {
+                            antiThrottle = !antiThrottle
+                            persist(
+                                container,
+                                NeuralscaleSettings.EXTRA_ANTI_THROTTLE,
+                                if (antiThrottle) "1" else "0",
+                            )
+                            applyLive()
+                        },
+                        accentColor = accentColor,
+                        subtitle = stringResource(R.string.neuralscale_anti_throttle_description),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
 

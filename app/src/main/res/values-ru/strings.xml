@@ -3518,6 +3518,7 @@ https://gamenative.app
     <string name="graphics_section_frame_gen">Генерация кадров</string>
     <string name="graphics_section_advanced">Дополнительно</string>
     <string name="neuralscale_backend_off">Выкл.</string>
+    <string name="neuralscale_backend_auto">Автоматически</string>
     <string name="neuralscale_backend_fsr3">FSR 3.1 (GPU)</string>
     <string name="neuralscale_backend_sgsr2">SGSR 2 (GPU)</string>
     <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
@@ -3543,6 +3544,8 @@ https://gamenative.app
     <string name="neuralscale_power_balanced">Сбалансированный</string>
     <string name="neuralscale_power_low">Низкий</string>
     <string name="neuralscale_ultraperf">Ультрапроизводительность (3x)</string>
+    <string name="neuralscale_anti_throttle">Охлаждать при нагреве</string>
+    <string name="neuralscale_anti_throttle_description">Только в автоматическом режиме и при ограничении FPS: снижает апскейлер до того, как устройство начнёт троттлить, и возвращает после остывания.</string>
     <string name="neuralscale_tab_title">Апскейлер</string>
     <string name="neuralscale_next_launch">Применяется при следующем запуске</string>
     <string name="neuralscale_status">Статус</string>

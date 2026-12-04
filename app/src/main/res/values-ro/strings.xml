@@ -3579,6 +3579,7 @@
     <string name="graphics_section_frame_gen">Generare de cadre</string>
     <string name="graphics_section_advanced">Avansat</string>
     <string name="neuralscale_backend_off">Oprit</string>
+    <string name="neuralscale_backend_auto">Automat</string>
     <string name="neuralscale_backend_fsr3">FSR 3.1 (GPU)</string>
     <string name="neuralscale_backend_sgsr2">SGSR 2 (GPU)</string>
     <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
@@ -3604,6 +3605,8 @@
     <string name="neuralscale_power_balanced">Echilibrat</string>
     <string name="neuralscale_power_low">Scăzut</string>
     <string name="neuralscale_ultraperf">Performanță ultra (3x)</string>
+    <string name="neuralscale_anti_throttle">Răcire când e cald</string>
+    <string name="neuralscale_anti_throttle_description">Doar în Automat și cu un plafon de FPS: coboară upscalerul înainte ca dispozitivul să limiteze și urcă la loc după ce se răcește.</string>
     <string name="neuralscale_tab_title">Upscaler</string>
     <string name="neuralscale_next_launch">Se aplică la următoarea pornire</string>
     <string name="neuralscale_status">Stare</string>

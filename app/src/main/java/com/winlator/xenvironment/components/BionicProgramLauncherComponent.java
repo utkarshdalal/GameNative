@@ -539,7 +539,8 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
                 container,
                 context.getFilesDir(),
                 envVars,
-                context.getApplicationInfo().nativeLibraryDir);
+                context.getApplicationInfo().nativeLibraryDir,
+                context);
 
         try {
             ContainerOverlay.applyBionicLaunchEnv(context, container, envVars);

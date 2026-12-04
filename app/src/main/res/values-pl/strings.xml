@@ -3605,6 +3605,7 @@
     <string name="graphics_section_frame_gen">Generowanie klatek</string>
     <string name="graphics_section_advanced">Zaawansowane</string>
     <string name="neuralscale_backend_off">Wyłączone</string>
+    <string name="neuralscale_backend_auto">Automatycznie</string>
     <string name="neuralscale_backend_fsr3">FSR 3.1 (GPU)</string>
     <string name="neuralscale_backend_sgsr2">SGSR 2 (GPU)</string>
     <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
@@ -3630,6 +3631,8 @@
     <string name="neuralscale_power_balanced">Zbalansowany</string>
     <string name="neuralscale_power_low">Niski</string>
     <string name="neuralscale_ultraperf">Ultra wydajność (3x)</string>
+    <string name="neuralscale_anti_throttle">Chłodzenie gdy gorąco</string>
+    <string name="neuralscale_anti_throttle_description">Tylko w trybie Automatycznym i przy ustawionym limicie FPS: obniża upscaler, zanim urządzenie zacznie dławić, i wraca po ostygnięciu.</string>
     <string name="neuralscale_tab_title">Skaler</string>
     <string name="neuralscale_next_launch">Zastosowane przy następnym uruchomieniu</string>
     <string name="neuralscale_status">Stan</string>

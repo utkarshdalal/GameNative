@@ -15,8 +15,13 @@ object NeuralscaleSettings {
     const val EXTRA_SPOOF = "neuralscaleSpoof"
     const val EXTRA_POWER = "neuralscalePower"
     const val EXTRA_ULTRAPERF = "neuralscaleUltraPerf"
+    const val EXTRA_ANTI_THROTTLE = "neuralscaleAntiThrottle"
+
+    private const val FPS_LIMITER_ENABLED = "fpsLimiterEnabled"
+    private const val FPS_LIMITER_TARGET = "fpsLimiterTarget"
 
     const val BACKEND_OFF = "off"
+    const val BACKEND_AUTO = "auto"
     const val BACKEND_FSR3_GPU = "fsr3_gpu"
     const val BACKEND_FSR4_0_NPU = "fsr4_0_npu"
     const val BACKEND_NPU_LITE = "fsr4_1_lite_npu"
@@ -45,7 +50,7 @@ object NeuralscaleSettings {
     )
 
     private val ALL_BACKENDS = setOf(
-        BACKEND_OFF, BACKEND_FSR3_GPU, BACKEND_FSR4_0_NPU,
+        BACKEND_OFF, BACKEND_AUTO, BACKEND_FSR3_GPU, BACKEND_FSR4_0_NPU,
         BACKEND_NPU_LITE, BACKEND_NPU_FULL, BACKEND_GPU_LITE, BACKEND_GPU_FULL,
         BACKEND_SGSR2_GPU,
     )
@@ -99,13 +104,6 @@ object NeuralscaleSettings {
     private const val NGX_SERVICE_DISABLED = 4
 
     private val apisCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<String>>>()
-
-    private val FASTRPC_NODES = listOf(
-        "/dev/fastrpc-cdsp",
-        "/dev/fastrpc-adsp",
-        "/dev/fastrpc-cdsp-secure",
-        "/dev/fastrpc-adsp-secure",
-    )
 
     private val XESS_FSR_BRIDGES = listOf(
         "amd_fidelityfx_vk", "amd_fidelityfx_dx12",
@@ -240,6 +238,17 @@ object NeuralscaleSettings {
         container?.getExtra(EXTRA_ULTRAPERF, "").orEmpty() == "1"
 
     @JvmStatic
+    fun antiThrottle(container: Container?): Boolean =
+        container?.getExtra(EXTRA_ANTI_THROTTLE, "").orEmpty() == "1"
+
+    @JvmStatic
+    fun fpsLimit(container: Container?): Int {
+        if (container == null) return 0
+        if (container.getExtra(FPS_LIMITER_ENABLED, "").orEmpty() == "0") return 0
+        return container.getExtra(FPS_LIMITER_TARGET, "").trim().toIntOrNull()?.takeIf { it > 0 } ?: 0
+    }
+
+    @JvmStatic
     fun backendId(container: Container?): String = backendIdFor(backend(container))
 
     private fun backendIdFor(backend: String): String =
@@ -250,17 +259,11 @@ object NeuralscaleSettings {
         File(File(filesDir, DIR), "layer/$LAYER_SONAME").takeIf { it.isFile }
 
     @JvmStatic
-    fun fastrpcAvailable(): Boolean = FASTRPC_NODES.any { path ->
-        runCatching { java.io.RandomAccessFile(path, "rw").use { true } }.getOrDefault(false)
-    }
-
-    @JvmStatic
     fun npuReady(filesDir: File): Boolean {
         val dir = File(filesDir, DIR)
         if (!File(dir, QNN_RUNTIME).isFile) return false
         val adsp = File(dir, "adsp")
-        if (!File(adsp, QNN_SKEL_V79).isFile && !File(adsp, QNN_SKEL_V81).isFile) return false
-        return fastrpcAvailable()
+        return File(adsp, QNN_SKEL_V79).isFile || File(adsp, QNN_SKEL_V81).isFile
     }
 
     @JvmStatic
@@ -269,6 +272,7 @@ object NeuralscaleSettings {
 
     @JvmStatic
     fun usable(backend: String, filesDir: File): Boolean = when (backend) {
+        BACKEND_AUTO -> true
         BACKEND_GPU_FULL -> false
         BACKEND_SGSR2_GPU -> sgsr2Ready(filesDir)
         BACKEND_FSR4_0_NPU, BACKEND_NPU_LITE -> npuReady(filesDir)
@@ -287,10 +291,12 @@ object NeuralscaleSettings {
         if (gameCanUpscale(gameApisCsv) == false) return false
         if (!backendFits(backend, screenSize)) return false
         return when (backend) {
+            BACKEND_AUTO -> true
             BACKEND_GPU_FULL -> false
+            BACKEND_FSR4_0_NPU -> false
             BACKEND_FSR3_GPU, BACKEND_GPU_LITE, BACKEND_SGSR2_GPU -> true
-            BACKEND_NPU_FULL -> fastrpcAvailable() && fullNpuPackReady(filesDir)
-            else -> fastrpcAvailable()
+            BACKEND_NPU_FULL -> fullNpuPackReady(filesDir)
+            else -> npuReady(filesDir)
         }
     }
 
@@ -298,7 +304,7 @@ object NeuralscaleSettings {
     fun effectiveBackend(container: Container?, filesDir: File): String {
         val chosen = backend(container)
         if (chosen != BACKEND_OFF && gameCanUpscale(gameApisCsv(container)) == false) return BACKEND_OFF
-        if (chosen == BACKEND_OFF) return BACKEND_OFF
+        if (chosen == BACKEND_OFF || chosen == BACKEND_AUTO) return chosen
         val served = serveBackendFor(chosen, container?.screenSize)
         return if (usable(served, filesDir)) served else BACKEND_GPU_LITE
     }
@@ -344,7 +350,8 @@ object NeuralscaleSettings {
     }
 
     @JvmStatic
-    fun apply(container: Container?, filesDir: File, envVars: EnvVars, nativeLibDir: String?) {
+    fun apply(container: Container?, filesDir: File, envVars: EnvVars, nativeLibDir: String?,
+              context: android.content.Context? = null) {
         if (container == null) return
         reconcileNgx(container, filesDir)
         if (!enabled(container)) return
@@ -388,6 +395,8 @@ object NeuralscaleSettings {
         envVars.put("GN_FSR4_SHARPNESS", String.format(Locale.ENGLISH, "%.2f", sharpness(container) / 100f))
         envVars.put("GN_FSR4_POWER", power(container))
         envVars.put("GN_FSR4_PRESET", if (ultraPerf(container)) "ultraperf" else "auto")
+        envVars.put("GN_FSR4_FPS_LIMIT", fpsLimit(container).toString())
+        envVars.put("GN_FSR4_ANTI_THROTTLE", if (antiThrottle(container)) "1" else "0")
         envVars.put("GN_FSR4_CTRL_FILE", File(dir, "ctrl").path)
         envVars.put("GN_FSR4_STATUS_FILE", File(dir, "status").path)
         if (npuReady(filesDir)) {
@@ -398,7 +407,7 @@ object NeuralscaleSettings {
 
         applyVram(container, envVars)
         applySpoof(container, envVars)
-        writeControl(container, filesDir)
+        writeControl(container, filesDir, context)
     }
 
     private fun reconcileNgx(container: Container, filesDir: File) {
@@ -593,18 +602,35 @@ object NeuralscaleSettings {
     }
 
     @JvmStatic
-    fun writeControl(container: Container?, filesDir: File): Boolean {
+    fun writeControl(container: Container?, filesDir: File, context: android.content.Context? = null): Boolean {
         if (container == null) return false
         val file = File(File(filesDir, DIR), "ctrl")
         val text = "enabled=${if (enabled(container)) 1 else 0}\n" +
             "backend=${backendIdFor(effectiveBackend(container, filesDir))}\n" +
             "npu_sync=${if (sync(container)) 1 else 0}\n" +
-            "sharpness=${sharpness(container) / 100f}\n"
+            "sharpness=${sharpness(container) / 100f}\n" +
+            "fps_limit=${fpsLimit(container)}\n" +
+            "anti_throttle=${if (antiThrottle(container)) 1 else 0}\n" +
+            thermalLines(context)
         return runCatching {
             file.parentFile?.mkdirs()
             file.writeText(text)
             true
         }.getOrDefault(false)
+    }
+
+    private fun thermalLines(context: android.content.Context?): String {
+        if (context == null) return "thermal_headroom=-1.0\nbatt_temp_c=0.0\n"
+        val headroom = runCatching { app.gamenative.powercontrol.metrics.ThermalHeadroom.read(context) }
+            .getOrNull() ?: Float.NaN
+        val head = if (headroom.isFinite() && headroom > 0f) headroom else -1f
+        val batt = runCatching {
+            context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+                ?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0)
+                ?.takeIf { it > 0 }
+                ?.let { it / 10f }
+        }.getOrNull() ?: 0f
+        return "thermal_headroom=$head\nbatt_temp_c=$batt\n"
     }
 
     data class Status(
@@ -654,7 +680,8 @@ object NeuralscaleSettings {
     }
 
     @JvmStatic
-    fun applyLive(container: Container?, filesDir: File): Boolean = writeControl(container, filesDir)
+    fun applyLive(container: Container?, filesDir: File, context: android.content.Context? = null): Boolean =
+        writeControl(container, filesDir, context)
 
     private fun appendEnv(envVars: EnvVars, key: String, value: String, separator: Char) {
         val current = envVars.get(key)
