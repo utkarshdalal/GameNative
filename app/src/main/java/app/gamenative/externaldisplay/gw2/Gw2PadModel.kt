@@ -238,7 +238,44 @@ class Gw2BindingStore(
     /** True when the action comes from GW2's defaults rather than the loaded binds file. */
     fun isFallback(button: Gw2PadButton): Boolean = !binds.containsKey(actionFor(button))
 
+    // ---------- live HUD ----------
+
+    /** Area of the top screen that holds GW2's skill bar and health orb, as fractions (0..1) of the game view. */
+    data class HudArea(val left: Float, val top: Float, val right: Float, val bottom: Float)
+
+    var liveHudEnabled: Boolean
+        get() = prefs.getBoolean("hud_enabled", true)
+        set(v) = prefs.edit().putBoolean("hud_enabled", v).apply()
+
+    var coverHudOnTop: Boolean
+        get() = prefs.getBoolean("hud_cover", true)
+        set(v) = prefs.edit().putBoolean("hud_cover", v).apply()
+
+    var hudArea: HudArea
+        get() = HudArea(
+            prefs.getFloat("hud_left", DEFAULT_HUD.left),
+            prefs.getFloat("hud_top", DEFAULT_HUD.top),
+            prefs.getFloat("hud_right", DEFAULT_HUD.right),
+            prefs.getFloat("hud_bottom", DEFAULT_HUD.bottom),
+        )
+        set(v) = prefs.edit()
+            .putFloat("hud_left", v.left).putFloat("hud_top", v.top)
+            .putFloat("hud_right", v.right).putFloat("hud_bottom", v.bottom)
+            .apply()
+
+    /** Width of the health orb's gap in the middle of the skill bar, as a fraction of the HUD area's width. */
+    var hudOrbGap: Float
+        get() = prefs.getFloat("hud_orb_gap", 0.14f)
+        set(v) = prefs.edit().putFloat("hud_orb_gap", v).apply()
+
+    fun resetHudArea() {
+        hudArea = DEFAULT_HUD
+        hudOrbGap = 0.14f
+    }
+
     companion object {
+        /** Starting guess for GW2's "Normal" interface size; adjusted on the device in pad settings. */
+        val DEFAULT_HUD = HudArea(left = 0.315f, top = 0.80f, right = 0.685f, bottom = 0.995f)
         private const val BUILT_IN_ASSET = "gw2/default_keybinds.xml"
         private const val KEY_SOURCE_PATH = "binds_source_path"
         private const val KEY_OVERRIDE_PREFIX = "override_"

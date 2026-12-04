@@ -28,6 +28,7 @@ class ExternalDisplayInputController(
     private val xServer: XServer,
     private val touchpadViewProvider: () -> TouchpadView?,
     private val containerRootProvider: () -> File? = { null },
+    private val hudSourceProvider: () -> View? = { null },
 ) {
     enum class Mode { OFF, TOUCHPAD, KEYBOARD, HYBRID, GW2_PAD }
 
@@ -103,6 +104,7 @@ class ExternalDisplayInputController(
                 xServer = xServer,
                 touchpadViewProvider = touchpadViewProvider,
                 containerRootProvider = containerRootProvider,
+                hudSourceProvider = hudSourceProvider,
             )
             presentation?.show()
         } else {
@@ -133,6 +135,7 @@ private class ExternalInputPresentation(
     private val xServer: XServer,
     private val touchpadViewProvider: () -> TouchpadView?,
     private val containerRootProvider: () -> File?,
+    private val hudSourceProvider: () -> View?,
 ) : Presentation(context, display) {
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
@@ -213,6 +216,7 @@ private class ExternalInputPresentation(
                         context = context,
                         xServer = xServer,
                         containerRootProvider = containerRootProvider,
+                        hudSourceProvider = hudSourceProvider,
                     ),
                 )
             }

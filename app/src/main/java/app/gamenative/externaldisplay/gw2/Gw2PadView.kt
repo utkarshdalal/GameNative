@@ -34,6 +34,7 @@ class Gw2PadView(
     context: Context,
     private val xServer: XServer,
     containerRootProvider: () -> File?,
+    hudSourceProvider: () -> View?,
 ) : FrameLayout(context) {
 
     private enum class Tab(val title: String) {
@@ -50,6 +51,19 @@ class Gw2PadView(
     private val overlay = FrameLayout(context)
     private var currentTab = Tab.MAIN
     private var bossTicker: Runnable? = null
+
+    // Live HUD: every view currently showing the copied HUD (Main tab and the calibration preview).
+    private val liveHudViews = mutableListOf<Gw2LiveHudView>()
+    private var lastHudProblem: String? = "Starting live HUD…"
+    private val hudCapture = Gw2HudCapture(
+        sourceProvider = hudSourceProvider,
+        store = store,
+        onFrame = { bitmap -> liveHudViews.forEach { it.showFrame(bitmap) } },
+        onProblem = { problem ->
+            lastHudProblem = problem
+            liveHudViews.forEach { it.showMessage(problem) }
+        },
+    )
 
     init {
         background = Gw2Texture.drawable(resources)
@@ -117,6 +131,7 @@ class Gw2PadView(
             v.setTextColor(if (on) GOLD_TEXT else MUTED)
         }
         content.removeAllViews()
+        liveHudViews.clear()
         val view = when (tab) {
             Tab.MAIN -> buildMain()
             Tab.SKILLS -> buildSkills()
@@ -127,6 +142,42 @@ class Gw2PadView(
             Tab.CHAT -> buildChat()
         }
         content.addView(view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        updateHudCapture()
+    }
+
+    /**
+     * The HUD is copied (and covered on the top screen) only while the Main tab shows it.
+     * On other tabs GW2's own HUD is visible on the top screen again.
+     */
+    private fun updateHudCapture() {
+        if (liveHudViews.isNotEmpty() && store.liveHudEnabled) hudCapture.start() else hudCapture.stop()
+    }
+
+    private fun newLiveHudView(): Gw2LiveHudView = Gw2LiveHudView(
+        context = context,
+        store = store,
+        onSkillDown = { button -> pressButton(button) },
+        onSkillUp = { button -> releaseButton(button) },
+    ).also {
+        it.showMessage(lastHudProblem)
+        liveHudViews += it
+    }
+
+    private val heldFromHud = HashMap<Gw2PadButton, Gw2KeyCombo>()
+
+    private fun pressButton(button: Gw2PadButton) {
+        val combo = store.comboFor(button)
+        if (combo == null) {
+            status.text = "${button.label} isn't bound yet. See the gear menu."
+            return
+        }
+        sender.press(combo)
+        heldFromHud[button] = combo
+        status.text = button.label
+    }
+
+    private fun releaseButton(button: Gw2PadButton) {
+        heldFromHud.remove(button)?.let { sender.release(it) }
     }
 
     /** Dodge | weapon 1-5 | divider | heal, utilities, elite | swap, like the in-game bar. */
@@ -148,7 +199,17 @@ class Gw2PadView(
         }
     }
 
-    private fun buildMain(): View = rows(
+    private fun buildMain(): View = if (store.liveHudEnabled) buildMainLive() else buildMainClassic()
+
+    /** Live HUD copied from the game, then profession skills with dodge and swap, then the map. */
+    private fun buildMainLive(): View = rows(
+        0.22f to sectionLabel("LIVE FROM GAME  \u00b7  TAP A SKILL"),
+        1.7f to newLiveHudView(),
+        0.85f to row(Gw2PadLayouts.profession + listOf(Gw2PadLayouts.dodge, Gw2PadLayouts.swap)),
+        2.1f to mapPlaceholder(compact = true),
+    )
+
+    private fun buildMainClassic(): View = rows(
         0.25f to sectionLabel("PROFESSION"),
         0.85f to row(Gw2PadLayouts.profession),
         0.25f to sectionLabel("SKILLS"),
@@ -439,6 +500,20 @@ class Gw2PadView(
             },
         )
         panel.addView(
+            actionButton(if (store.liveHudEnabled) "Live HUD on Main tab: ON" else "Live HUD on Main tab: OFF") {
+                store.liveHudEnabled = !store.liveHudEnabled
+                refreshAll()
+                showSettings()
+            },
+        )
+        panel.addView(
+            actionButton(if (store.coverHudOnTop) "Hide HUD on top screen: ON" else "Hide HUD on top screen: OFF") {
+                store.coverHudOnTop = !store.coverHudOnTop
+                showSettings()
+            },
+        )
+        panel.addView(actionButton("Adjust live HUD area") { showHudCalibration() })
+        panel.addView(
             actionButton("Reset all button changes") {
                 store.clearOverrides()
                 status.text = "Button changes reset"
@@ -455,6 +530,98 @@ class Gw2PadView(
         )
         panel.addView(actionButton("Close") { hideOverlay() })
         showOverlay(panel)
+    }
+
+    /** Nudge the four edges of the copied area (and the orb gap) until the skill bar fits exactly. */
+    private fun showHudCalibration() {
+        store.liveHudEnabled = true
+        showTab(Tab.MAIN)
+        val panel = panel("Adjust live HUD area")
+        panel.addView(
+            info(
+                "Move the edges until the copy starts at the left edge of skill 1 and ends at the right edge " +
+                    "of the elite skill, with the health orb in the middle. Then set the orb gap so the " +
+                    "highlight lines up with each skill when you tap it.",
+            ),
+        )
+        val preview = newLiveHudView()
+        panel.addView(preview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(130)).apply { bottomMargin = dp(8) })
+        val readout = info("")
+        fun refreshReadout() {
+            val a = store.hudArea
+            readout.let { (it as TextView).text = "Left ${pct(a.left)}  \u00b7  Right ${pct(a.right)}  \u00b7  Top ${pct(a.top)}  \u00b7  Bottom ${pct(a.bottom)}  \u00b7  Orb gap ${pct(store.hudOrbGap)}" }
+        }
+        fun nudge(change: (Gw2BindingStore.HudArea) -> Gw2BindingStore.HudArea) {
+            val next = change(store.hudArea)
+            if (next.right - next.left >= 0.05f && next.bottom - next.top >= 0.03f &&
+                next.left >= 0f && next.top >= 0f && next.right <= 1f && next.bottom <= 1f
+            ) {
+                store.hudArea = next
+            }
+            refreshReadout()
+        }
+        val step = 0.004f
+        panel.addView(nudgeRow("Left edge", { nudge { it.copy(left = it.left - step) } }, { nudge { it.copy(left = it.left + step) } }))
+        panel.addView(nudgeRow("Right edge", { nudge { it.copy(right = it.right - step) } }, { nudge { it.copy(right = it.right + step) } }))
+        panel.addView(nudgeRow("Top edge", { nudge { it.copy(top = it.top - step) } }, { nudge { it.copy(top = it.top + step) } }))
+        panel.addView(nudgeRow("Bottom edge", { nudge { it.copy(bottom = it.bottom - step) } }, { nudge { it.copy(bottom = it.bottom + step) } }))
+        panel.addView(
+            nudgeRow(
+                "Orb gap",
+                { store.hudOrbGap = (store.hudOrbGap - 0.005f).coerceAtLeast(0f); refreshReadout() },
+                { store.hudOrbGap = (store.hudOrbGap + 0.005f).coerceAtMost(0.5f); refreshReadout() },
+            ),
+        )
+        panel.addView(readout)
+        refreshReadout()
+        panel.addView(
+            actionButton("Reset to default area") {
+                store.resetHudArea()
+                refreshReadout()
+            },
+        )
+        panel.addView(
+            actionButton("Done") {
+                liveHudViews.remove(preview)
+                hideOverlay()
+                updateHudCapture()
+            },
+        )
+        showOverlay(panel)
+        updateHudCapture()
+    }
+
+    private fun pct(v: Float): String = "${(v * 1000).toInt() / 10f}%"
+
+    private fun nudgeRow(label: String, onLess: () -> Unit, onMore: () -> Unit): View = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(
+            TextView(context).apply {
+                text = label
+                setTextColor(PARCHMENT)
+                typeface = Typeface.SERIF
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        listOf("\u2212" to onLess, "+" to onMore).forEach { (symbol, action) ->
+            addView(
+                TextView(context).apply {
+                    text = symbol
+                    gravity = Gravity.CENTER
+                    setTextColor(GOLD_TEXT)
+                    typeface = SERIF_BOLD
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+                    background = panelFrame(STONE, BRONZE_DIM)
+                    setOnClickListener { action() }
+                },
+                LinearLayout.LayoutParams(dp(64), dp(44)).apply { marginStart = dp(6) },
+            )
+        }
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(6)
+        }
     }
 
     private fun showActionPicker(button: Gw2PadButton) {
@@ -540,6 +707,9 @@ class Gw2PadView(
     private fun refreshAll() = showTab(currentTab)
 
     override fun onDetachedFromWindow() {
+        hudCapture.stop()
+        heldFromHud.values.forEach { sender.release(it) }
+        heldFromHud.clear()
         stopBossTicker()
         sender.releaseAll()
         super.onDetachedFromWindow()

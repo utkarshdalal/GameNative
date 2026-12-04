@@ -3046,6 +3046,7 @@ fun XServerScreen(
                         xServer = xServerView.getxServer(),
                         touchpadViewProvider = { PluviaApp.touchpadView },
                         containerRootProvider = { container.rootDir },
+                        hudSourceProvider = { PluviaApp.xServerView as? View },
                     ).apply {
                         setMode(configuredExternalMode)
                         start()
