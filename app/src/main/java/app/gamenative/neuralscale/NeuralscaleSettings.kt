@@ -18,7 +18,6 @@ object NeuralscaleSettings {
 
     const val BACKEND_OFF = "off"
     const val BACKEND_FSR3_GPU = "fsr3_gpu"
-    const val BACKEND_XESS3_GPU = "xess3_gpu"
     const val BACKEND_FSR4_0_NPU = "fsr4_0_npu"
     const val BACKEND_NPU_LITE = "fsr4_1_lite_npu"
     const val BACKEND_NPU_FULL = "fsr4_1_full_npu"
@@ -31,6 +30,7 @@ object NeuralscaleSettings {
         "gpu_lite" to BACKEND_GPU_LITE,
         "gpu_full" to BACKEND_GPU_FULL,
         "npu" to BACKEND_NPU_LITE,
+        "xess3_gpu" to BACKEND_GPU_LITE,
     )
 
     private val NPU_BACKENDS = setOf(BACKEND_FSR4_0_NPU, BACKEND_NPU_LITE, BACKEND_NPU_FULL)
@@ -45,7 +45,7 @@ object NeuralscaleSettings {
     )
 
     private val ALL_BACKENDS = setOf(
-        BACKEND_OFF, BACKEND_FSR3_GPU, BACKEND_XESS3_GPU, BACKEND_FSR4_0_NPU,
+        BACKEND_OFF, BACKEND_FSR3_GPU, BACKEND_FSR4_0_NPU,
         BACKEND_NPU_LITE, BACKEND_NPU_FULL, BACKEND_GPU_LITE, BACKEND_GPU_FULL,
         BACKEND_SGSR2_GPU,
     )
@@ -262,7 +262,7 @@ object NeuralscaleSettings {
         if (!backendFits(backend, screenSize)) return false
         return when (backend) {
             BACKEND_GPU_FULL -> false
-            BACKEND_FSR3_GPU, BACKEND_XESS3_GPU, BACKEND_GPU_LITE, BACKEND_SGSR2_GPU -> true
+            BACKEND_FSR3_GPU, BACKEND_GPU_LITE, BACKEND_SGSR2_GPU -> true
             BACKEND_NPU_FULL -> fastrpcAvailable() && fullNpuPackReady(filesDir)
             else -> fastrpcAvailable()
         }

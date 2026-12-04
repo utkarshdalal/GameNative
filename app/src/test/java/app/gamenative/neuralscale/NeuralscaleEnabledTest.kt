@@ -61,7 +61,6 @@ class NeuralscaleEnabledTest {
     fun everyOfferedBackendRunsWhenTheGameCanUpscale() {
         val backends = listOf(
             NeuralscaleSettings.BACKEND_FSR3_GPU,
-            NeuralscaleSettings.BACKEND_XESS3_GPU,
             NeuralscaleSettings.BACKEND_SGSR2_GPU,
             NeuralscaleSettings.BACKEND_GPU_LITE,
             NeuralscaleSettings.BACKEND_NPU_LITE,
