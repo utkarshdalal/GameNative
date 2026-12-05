@@ -1156,7 +1156,7 @@
     <string name="gamenative_account_managed_kofi">Planınız Ko-fi’den geliyor. Ko-fi’de yönetin.</string>
     <string name="gamenative_account_managed_play">Planınız Google Play’den geliyor. Play Store’da yönetin.</string>
     <string name="membership_ends_on">Planınız %1$s tarihinde sona eriyor</string>
-    <string name="membership_ends_body">Optimizasyon ve diğer üye özellikleriniz o tarihte durur.</string>
+    <string name="membership_ends_body">Yenileme kapalı. Üye avantajlarınız o tarihte sona erer.</string>
     <string name="membership_keep">Planı koru</string>
     <string name="membership_keep_subtitle">Yenileme kapalı. Planınızı korumak için seçin.</string>
     <string name="gamenative_account_manage_subscription_failed">Faturalama sayfası açılamadı. Lütfen daha sonra tekrar deneyin.</string>

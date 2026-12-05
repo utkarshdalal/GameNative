@@ -1211,7 +1211,7 @@
     <string name="support_checkout_waiting_guest">Après le paiement, connectez-vous sur cette page pour créer votre compte. Votre abonnement s\'active ici tout seul.</string>
     <string name="gamenative_account_managed_play">Votre offre vient de Google Play. Gérez-la dans le Play Store.</string>
     <string name="membership_ends_on">Votre abonnement se termine le %1$s</string>
-    <string name="membership_ends_body">L\'optimisation et vos autres fonctions de membre s\'arrêtent à cette date.</string>
+    <string name="membership_ends_body">Le renouvellement est désactivé. Vos avantages de membre prennent fin à cette date.</string>
     <string name="membership_keep">Garder l\'abonnement</string>
     <string name="membership_keep_subtitle">Le renouvellement est désactivé. Sélectionnez pour garder votre abonnement.</string>
     <string name="support_already_subscribed">Ce compte a déjà un abonnement. Vous pouvez changer d\'abonnement sur la page de facturation.</string>

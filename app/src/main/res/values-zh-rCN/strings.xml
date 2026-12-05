@@ -1177,7 +1177,7 @@
     <string name="support_checkout_waiting_guest">付款后，请在该页面登录以创建账户。你的方案会在这里自动激活。</string>
     <string name="gamenative_account_managed_play">你的方案来自 Google Play。请在 Play 商店中管理。</string>
     <string name="membership_ends_on">你的方案将于 %1$s 结束</string>
-    <string name="membership_ends_body">优化和其他会员功能将在当天停止。</string>
+    <string name="membership_ends_body">续订已关闭。会员权益将在当天结束。</string>
     <string name="membership_keep">保留方案</string>
     <string name="membership_keep_subtitle">续订已关闭。选择即可保留你的方案。</string>
     <string name="support_already_subscribed">此账户已有订阅。你可以在账单页面更改方案。</string>

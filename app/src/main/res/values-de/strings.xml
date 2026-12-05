@@ -1155,7 +1155,7 @@
     <string name="support_checkout_waiting_guest">Melde dich nach dem Bezahlen auf dieser Seite an, um dein Konto zu erstellen. Dein Plan wird hier automatisch aktiviert.</string>
     <string name="gamenative_account_managed_play">Dein Plan kommt von Google Play. Verwalte ihn im Play Store.</string>
     <string name="membership_ends_on">Dein Plan endet am %1$s</string>
-    <string name="membership_ends_body">Die Optimierung und deine anderen Mitgliedsfunktionen enden an diesem Tag.</string>
+    <string name="membership_ends_body">Die Verlängerung ist aus. Deine Mitgliedsvorteile enden an diesem Tag.</string>
     <string name="membership_keep">Plan behalten</string>
     <string name="membership_keep_subtitle">Die Verlängerung ist aus. Auswählen, um deinen Plan zu behalten.</string>
     <string name="support_already_subscribed">Dieses Konto hat bereits ein Abo. Du kannst deinen Plan auf der Abrechnungsseite ändern.</string>

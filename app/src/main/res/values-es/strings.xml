@@ -1199,7 +1199,7 @@
     <string name="support_checkout_waiting_guest">Después de pagar, inicia sesión en esa página para crear tu cuenta. Tu plan se activa aquí solo.</string>
     <string name="gamenative_account_managed_play">Tu plan viene de Google Play. Gestiónalo en Play Store.</string>
     <string name="membership_ends_on">Tu plan termina el %1$s</string>
-    <string name="membership_ends_body">La optimización y tus demás funciones de miembro se detienen ese día.</string>
+    <string name="membership_ends_body">La renovación está desactivada. Tus ventajas de miembro terminan ese día.</string>
     <string name="membership_keep">Conservar el plan</string>
     <string name="membership_keep_subtitle">La renovación está desactivada. Selecciona para conservar tu plan.</string>
     <string name="support_already_subscribed">Esta cuenta ya tiene una suscripción. Puedes cambiar tu plan en la página de facturación.</string>

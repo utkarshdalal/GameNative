@@ -1185,7 +1185,7 @@
     <string name="support_checkout_waiting_guest">Dopo il pagamento, accedi su quella pagina per creare il tuo account. Il piano si attiva qui da solo.</string>
     <string name="gamenative_account_managed_play">Il tuo piano proviene da Google Play. Gestiscilo nel Play Store.</string>
     <string name="membership_ends_on">Il tuo piano termina il %1$s</string>
-    <string name="membership_ends_body">L\'ottimizzazione e le altre funzioni per i membri si fermano in quella data.</string>
+    <string name="membership_ends_body">Il rinnovo è disattivato. I tuoi vantaggi da membro terminano in quella data.</string>
     <string name="membership_keep">Mantieni il piano</string>
     <string name="membership_keep_subtitle">Il rinnovo è disattivato. Seleziona per mantenere il tuo piano.</string>
     <string name="support_already_subscribed">Questo account ha già un abbonamento. Puoi cambiare piano nella pagina di fatturazione.</string>

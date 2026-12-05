@@ -1009,7 +1009,7 @@
     <string name="support_checkout_waiting_guest">Når du har betalt, skal du logge ind på den side for at oprette din konto. Din plan aktiveres her automatisk.</string>
     <string name="gamenative_account_managed_play">Dit abonnement kommer fra Google Play. Administrer det i Play Butik.</string>
     <string name="membership_ends_on">Din plan slutter den %1$s</string>
-    <string name="membership_ends_body">Optimering og dine andre medlemsfunktioner stopper den dato.</string>
+    <string name="membership_ends_body">Fornyelse er slået fra. Dine medlemsfordele slutter den dato.</string>
     <string name="membership_keep">Behold planen</string>
     <string name="membership_keep_subtitle">Fornyelse er slået fra. Vælg for at beholde din plan.</string>
     <string name="support_already_subscribed">Denne konto har allerede et abonnement. Du kan ændre din plan på faktureringssiden.</string>

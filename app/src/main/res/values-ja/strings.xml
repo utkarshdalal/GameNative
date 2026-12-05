@@ -1258,7 +1258,7 @@
     <string name="gamenative_account_managed_kofi">このプランは Ko-fi から提供されています。Ko-fi で管理してください。</string>
     <string name="gamenative_account_managed_play">このプランは Google Play から提供されています。Play ストアで管理してください。</string>
     <string name="membership_ends_on">プランは %1$s に終了します</string>
-    <string name="membership_ends_body">最適化とその他のメンバー機能はその日に使えなくなります。</string>
+    <string name="membership_ends_body">更新はオフです。メンバー特典はその日に終了します。</string>
     <string name="membership_keep">プランを継続する</string>
     <string name="membership_keep_subtitle">更新はオフです。選択するとプランを継続できます。</string>
     <string name="gamenative_account_manage_subscription_failed">請求ページを開けませんでした。しばらくしてからもう一度お試しください。</string>
