@@ -20,6 +20,11 @@ data class Gw2MumbleState(
     val facingX: Float,
     val facingY: Float,
     val uiState: Int,
+    /** From the identity JSON: 1 Guardian, 2 Warrior, 3 Engineer, 4 Ranger, 5 Thief, 6 Elementalist, 7 Mesmer, 8 Necromancer, 9 Revenant. */
+    val profession: Int = 0,
+    /** Elite specialization id (0 when none). */
+    val spec: Int = 0,
+    val characterName: String = "",
 )
 
 /**
@@ -137,6 +142,8 @@ class Gw2MumbleReader(context: Context, private val onUpdate: (Gw2MumbleState?) 
         private const val OFF_TICK = 4
         private const val OFF_FRONT = 20
         private const val OFF_CONTEXT = 1108
+        private const val OFF_IDENTITY = 592
+        private const val IDENTITY_CHARS = 256
 
         fun parse(bytes: ByteArray): Gw2MumbleState? {
             if (bytes.size < OFF_CONTEXT + 88) return null
@@ -147,6 +154,25 @@ class Gw2MumbleReader(context: Context, private val onUpdate: (Gw2MumbleState?) 
             // MumbleLink is x = east, y = up, z = north. On the map, y points south.
             val frontX = b.getFloat(OFF_FRONT)
             val frontZ = b.getFloat(OFF_FRONT + 8)
+            // identity: UTF-16 JSON such as {"name":"...","profession":1,"spec":27,...}
+            var profession = 0
+            var spec = 0
+            var name = ""
+            try {
+                val chars = StringBuilder()
+                for (i in 0 until IDENTITY_CHARS) {
+                    val ch = b.getChar(OFF_IDENTITY + i * 2)
+                    if (ch.code == 0) break
+                    chars.append(ch)
+                }
+                if (chars.isNotEmpty()) {
+                    val json = org.json.JSONObject(chars.toString())
+                    profession = json.optInt("profession", 0)
+                    spec = json.optInt("spec", 0)
+                    name = json.optString("name", "")
+                }
+            } catch (_: Exception) {
+            }
             return Gw2MumbleState(
                 tick = tick,
                 mapId = mapId,
@@ -155,6 +181,9 @@ class Gw2MumbleReader(context: Context, private val onUpdate: (Gw2MumbleState?) 
                 facingX = frontX,
                 facingY = -frontZ,
                 uiState = b.getInt(OFF_CONTEXT + 48),
+                profession = profession,
+                spec = spec,
+                characterName = name,
             )
         }
     }

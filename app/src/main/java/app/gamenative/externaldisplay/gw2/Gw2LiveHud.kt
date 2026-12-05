@@ -16,6 +16,12 @@ import android.view.View
 import timber.log.Timber
 
 /**
+ * One copy of the top screen's bars: [bitmap] covers both areas; [skillBar] and [profBar]
+ * say where each area sits inside it, in bitmap pixels.
+ */
+class Gw2HudFrame(val bitmap: Bitmap, val skillBar: Rect, val profBar: Rect)
+
+/**
  * Copies GW2's skill bar from the top screen's game surface so each skill button on the
  * pad can show its slot live: the game's own icon, cooldown sweep and seconds counter.
  *
@@ -25,7 +31,7 @@ import timber.log.Timber
 class Gw2HudCapture(
     private val sourceProvider: () -> View?,
     private val store: Gw2BindingStore,
-    private val onFrame: (Bitmap) -> Unit,
+    private val onFrame: (Gw2HudFrame) -> Unit,
     private val onProblem: (String?) -> Unit,
 ) {
     private val handler = Handler(Looper.getMainLooper())
@@ -69,13 +75,16 @@ class Gw2HudCapture(
         val surfaceH = if (frame.height() > 0) frame.height() else view.height
         if (surfaceW <= 0 || surfaceH <= 0) return
 
-        val area = store.hudArea
-        val src = Rect(
-            (area.left * surfaceW).toInt().coerceIn(0, surfaceW - 1),
-            (area.top * surfaceH).toInt().coerceIn(0, surfaceH - 1),
-            (area.right * surfaceW).toInt().coerceIn(1, surfaceW),
-            (area.bottom * surfaceH).toInt().coerceIn(1, surfaceH),
+        fun toPixels(a: Gw2BindingStore.HudArea) = Rect(
+            (a.left * surfaceW).toInt().coerceIn(0, surfaceW - 1),
+            (a.top * surfaceH).toInt().coerceIn(0, surfaceH - 1),
+            (a.right * surfaceW).toInt().coerceIn(1, surfaceW),
+            (a.bottom * surfaceH).toInt().coerceIn(1, surfaceH),
         )
+        // One copy covering both the skill bar and the profession bar above it.
+        val skillPx = toPixels(store.hudArea)
+        val profPx = toPixels(store.profArea)
+        val src = Rect(skillPx).apply { union(profPx) }
         if (src.width() < 8 || src.height() < 8) return
 
         // Keep the copy small: at most MAX_COPY_WIDTH pixels wide.
@@ -88,6 +97,13 @@ class Gw2HudCapture(
             buffers[nextBuffer] = bitmap
         }
         val target = bitmap
+        fun inCopy(r: Rect) = Rect(
+            ((r.left - src.left) * scale).toInt(),
+            ((r.top - src.top) * scale).toInt(),
+            ((r.right - src.left) * scale).toInt(),
+            ((r.bottom - src.top) * scale).toInt(),
+        )
+        val frameInfo = Gw2HudFrame(target, inCopy(skillPx), inCopy(profPx))
         requestInFlight = true
         try {
             PixelCopy.request(view, src, target, { result ->
@@ -97,7 +113,7 @@ class Gw2HudCapture(
                     emptyFrames = 0
                     onProblem(null)
                     nextBuffer = 1 - nextBuffer
-                    onFrame(target)
+                    onFrame(frameInfo)
                 } else {
                     emptyFrames++
                     if (emptyFrames == EMPTY_FRAMES_BEFORE_HINT) {
@@ -139,6 +155,28 @@ class Gw2HudCapture(
          * of the skill bar area: weapon skills fill the part left of the health orb, the rest
          * fill the part right of it. Slots are square, aligned to the bottom of the area.
          */
+        /**
+         * Where pad slot [slot] (0-9 skill bar, 10-14 F1-F5) sits in [frame], or false if that
+         * slot isn't on the bar (for example F4 when the profession only has three F skills).
+         */
+        fun slotInFrame(slot: Int, frame: Gw2HudFrame, orbGap: Float, profCount: Int, out: Rect): Boolean {
+            if (slot in 0..9) {
+                val bar = frame.skillBar
+                slotRect(slot, bar.width(), bar.height(), orbGap, out)
+                out.offset(bar.left, bar.top)
+                return out.width() > 0 && out.height() > 0
+            }
+            val f = slot - 10
+            if (f < 0 || f >= profCount) return false
+            val bar = frame.profBar
+            val slotW = bar.width().toFloat() / profCount
+            val side = minOf(slotW, bar.height().toFloat())
+            val x0 = bar.left + f * slotW + (slotW - side) / 2
+            val y0 = bar.top + (bar.height() - side) / 2
+            out.set(x0.toInt(), y0.toInt(), (x0 + side).toInt(), (y0 + side).toInt())
+            return out.width() > 0 && out.height() > 0
+        }
+
         fun slotRect(index: Int, frameW: Int, frameH: Int, orbGap: Float, out: Rect) {
             val gap = orbGap.coerceIn(0f, 0.5f)
             val leftEnd = 0.5f - gap / 2
@@ -162,8 +200,12 @@ class Gw2HudCapture(
 
 /** Calibration preview: the copied skill bar area with each slot's box drawn on top. */
 @SuppressLint("ViewConstructor")
-class Gw2SkillBarPreview(context: Context, private val store: Gw2BindingStore) : View(context) {
-    private var frame: Bitmap? = null
+class Gw2SkillBarPreview(
+    context: Context,
+    private val store: Gw2BindingStore,
+    private val profCount: () -> Int,
+) : View(context) {
+    private var frame: Gw2HudFrame? = null
     private var message: String? = "Waiting for the game screen…"
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val framePaint = Paint().apply {
@@ -186,8 +228,8 @@ class Gw2SkillBarPreview(context: Context, private val store: Gw2BindingStore) :
     private val slot = Rect()
     private val slotOnScreen = RectF()
 
-    fun showFrame(bitmap: Bitmap) {
-        frame = bitmap
+    fun showFrame(f: Gw2HudFrame) {
+        frame = f
         message = null
         invalidate()
     }
@@ -201,15 +243,16 @@ class Gw2SkillBarPreview(context: Context, private val store: Gw2BindingStore) :
         super.onDraw(canvas)
         val w = width.toFloat()
         val h = height.toFloat()
-        val b = frame
-        if (b != null) {
+        val f = frame
+        if (f != null) {
+            val b = f.bitmap
             val scale = minOf(w / b.width, h / b.height)
             val dw = b.width * scale
             val dh = b.height * scale
             imageRect.set((w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2)
             canvas.drawBitmap(b, null, imageRect, bitmapPaint)
-            for (i in 0 until 10) {
-                Gw2HudCapture.slotRect(i, b.width, b.height, store.hudOrbGap, slot)
+            for (i in 0 until 15) {
+                if (!Gw2HudCapture.slotInFrame(i, f, store.hudOrbGap, profCount(), slot)) continue
                 slotOnScreen.set(
                     imageRect.left + slot.left * scale,
                     imageRect.top + slot.top * scale,

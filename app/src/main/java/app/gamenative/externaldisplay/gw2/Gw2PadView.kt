@@ -67,22 +67,57 @@ class Gw2PadView(
     private val mumbleReader = Gw2MumbleReader(context) { state ->
         latestMumble = state
         mapView?.update(state)
+        if (state != null && state.profession != 0) {
+            if (state.profession != currentProfession) {
+                currentProfession = state.profession
+                skillCatalog.forgetNames()
+                skillKeys.forEach { it.skillName = null; it.refreshLook() }
+            }
+            skillCatalog.ensure(state.profession)
+        }
+    }
+
+    // ---------- skill names ----------
+    private var currentProfession = 0
+    private val skillCatalog = Gw2SkillCatalog(context).apply { onReady = { recogniseSkills() } }
+    private val slotScratch = Rect()
+    private val recogniseTick = object : Runnable {
+        override fun run() {
+            recogniseSkills()
+            postDelayed(this, RECOGNISE_INTERVAL_MS)
+        }
+    }
+
+    /** Match each skill button's live icon against the profession's skills and update its name. */
+    private fun recogniseSkills() {
+        val frame = latestSkillFrame ?: return
+        if (!store.showSkillNames || !skillCatalog.isReady) return
+        val profCount = store.profSlotCount(currentProfession)
+        skillKeys.forEach { key ->
+            val group = Gw2PadLayouts.groupOfSlot(key.slot) ?: return@forEach
+            if (!Gw2HudCapture.slotInFrame(key.slot, frame, store.hudOrbGap, profCount, slotScratch)) return@forEach
+            val name = skillCatalog.recognise(key.buttonId, group, frame.bitmap, slotScratch)
+            if (name != key.skillName) {
+                key.skillName = name
+                key.invalidate()
+            }
+        }
     }
 
     // ---------- live skill icons ----------
-    private var latestSkillFrame: Bitmap? = null
+    private var latestSkillFrame: Gw2HudFrame? = null
     private val skillKeys = mutableListOf<PadKey>()
     private var calibrationPreview: Gw2SkillBarPreview? = null
     private var lastHudProblem: String? = null
     private val hudCapture = Gw2HudCapture(
         sourceProvider = hudSourceProvider,
         store = store,
-        onFrame = { bitmap ->
+        onFrame = { frame ->
             val first = latestSkillFrame == null
-            latestSkillFrame = bitmap
+            latestSkillFrame = frame
             if (first) skillKeys.forEach { it.refreshLook() }
             skillKeys.forEach { it.invalidate() }
-            calibrationPreview?.showFrame(bitmap)
+            calibrationPreview?.showFrame(frame)
         },
         onProblem = { problem ->
             if (problem != null && latestSkillFrame != null) {
@@ -153,12 +188,15 @@ class Gw2PadView(
         super.onAttachedToWindow()
         mumbleReader.start()
         updateHudCapture()
+        post(recogniseTick)
     }
 
     override fun onDetachedFromWindow() {
+        removeCallbacks(recogniseTick)
         mumbleReader.stop()
         hudCapture.stop()
         mapData.shutdown()
+        skillCatalog.shutdown()
         stopBossTicker()
         sender.releaseAll()
         super.onDetachedFromWindow()
@@ -472,10 +510,19 @@ class Gw2PadView(
     @SuppressLint("ClickableViewAccessibility")
     private inner class PadKey(ctx: Context, private val button: Gw2PadButton) : TextView(ctx) {
         private var pressedCombo: Gw2KeyCombo? = null
-        private val slot = Gw2PadLayouts.slotIndexOf(button)
+        val slot = Gw2PadLayouts.slotIndexOf(button)
+        val buttonId: String get() = button.id
+        /** Recognised name of the skill currently in this slot, if known. */
+        var skillName: String? = null
         private val srcRect = Rect()
         private val dstRect = RectF()
         private val iconPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+        private val nameBg = Paint().apply { color = Color.argb(190, 12, 10, 8) }
+        private val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = PARCHMENT
+            typeface = SERIF_BOLD
+            textAlign = Paint.Align.CENTER
+        }
 
         init {
             gravity = Gravity.CENTER
@@ -488,7 +535,11 @@ class Gw2PadView(
             setOnTouchListener { _, event -> handleTouch(event) }
         }
 
-        private fun showsLiveIcon(): Boolean = slot >= 0 && store.liveSkillIcons && latestSkillFrame != null
+        private fun showsLiveIcon(): Boolean {
+            val frame = latestSkillFrame ?: return false
+            return slot >= 0 && store.liveSkillIcons &&
+                Gw2HudCapture.slotInFrame(slot, frame, store.hudOrbGap, store.profSlotCount(currentProfession), srcRect)
+        }
 
         fun refreshLook() {
             val (border, labelColor) = colorsFor(button.style)
@@ -507,16 +558,35 @@ class Gw2PadView(
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val frame = latestSkillFrame
-            if (!showsLiveIcon() || frame == null || store.editMode) return
-            Gw2HudCapture.slotRect(slot, frame.width, frame.height, store.hudOrbGap, srcRect)
-            if (srcRect.width() <= 0 || srcRect.height() <= 0) return
-            // Square icon, centred, inside the slot frame.
+            if (frame == null || store.editMode || !showsLiveIcon()) return
+            // showsLiveIcon() filled srcRect with this slot's place in the copy.
             val inset = dp(5).toFloat()
             val side = minOf(width, height) - inset * 2
             val left = (width - side) / 2
             val top = (height - side) / 2
             dstRect.set(left, top, left + side, top + side)
-            canvas.drawBitmap(frame, srcRect, dstRect, iconPaint)
+            canvas.drawBitmap(frame.bitmap, srcRect, dstRect, iconPaint)
+
+            val name = skillName
+            if (name != null && store.showSkillNames) {
+                // Name strip across the bottom of the button, shrunk to fit on one line.
+                val sd = resources.displayMetrics.scaledDensity
+                namePaint.textSize = 11f * sd
+                val maxW = width - dp(6).toFloat()
+                while (namePaint.measureText(name) > maxW && namePaint.textSize > 8f * sd) {
+                    namePaint.textSize -= 0.5f * sd
+                }
+                val shown = if (namePaint.measureText(name) <= maxW) name else ellipsize(name, maxW)
+                val stripH = namePaint.textSize * 1.5f
+                canvas.drawRect(dp(3).toFloat(), height - dp(3) - stripH, width - dp(3).toFloat(), height - dp(3).toFloat(), nameBg)
+                canvas.drawText(shown, width / 2f, height - dp(3) - stripH * 0.3f, namePaint)
+            }
+        }
+
+        private fun ellipsize(text: String, maxW: Float): String {
+            var end = text.length
+            while (end > 1 && namePaint.measureText(text, 0, end) + namePaint.measureText("…") > maxW) end--
+            return text.substring(0, end) + "…"
         }
 
         private fun handleTouch(event: MotionEvent): Boolean {
@@ -588,7 +658,15 @@ class Gw2PadView(
                 showSettings()
             },
         )
-        panel.addView(actionButton("Line up live skill icons") { showSkillBarCalibration() })
+        panel.addView(
+            actionButton(if (store.showSkillNames) "Skill names on buttons: ON" else "Skill names on buttons: OFF") {
+                store.showSkillNames = !store.showSkillNames
+                refreshAll()
+                showSettings()
+            },
+        )
+        panel.addView(actionButton("Line up skill bar (skills 1 to elite)") { showSkillBarCalibration(profBar = false) })
+        panel.addView(actionButton("Line up profession skills (F1 to F5)") { showSkillBarCalibration(profBar = true) })
         panel.addView(
             actionButton("Reset all button changes") {
                 store.clearOverrides()
@@ -609,17 +687,22 @@ class Gw2PadView(
     }
 
     /** Nudge the area the skill icons are copied from until each blue box sits on one skill. */
-    private fun showSkillBarCalibration() {
+    private fun showSkillBarCalibration(profBar: Boolean) {
         store.liveSkillIcons = true
-        val panel = panel("Line up live skill icons")
+        val panel = panel(if (profBar) "Line up profession skills" else "Line up skill bar")
         panel.addView(
             info(
-                "Keep GW2's skill bar visible. Move the edges until the picture starts at the left edge of " +
-                    "skill 1 and ends at the right edge of the elite skill, with the health orb in the middle. " +
-                    "Then change the orb gap until each blue box sits on one skill.",
+                if (profBar) {
+                    "Keep GW2's HUD visible. Move the edges until the box covers your F skills, from the left " +
+                        "edge of F1 to the right edge of the last one. Then set how many F skills you have."
+                } else {
+                    "Keep GW2's skill bar visible. Move the edges until the picture starts at the left edge of " +
+                        "skill 1 and ends at the right edge of the elite skill, with the health orb in the middle. " +
+                        "Then change the orb gap until each blue box sits on one skill."
+                },
             ),
         )
-        val preview = Gw2SkillBarPreview(context, store)
+        val preview = Gw2SkillBarPreview(context, store) { store.profSlotCount(currentProfession) }
         lastHudProblem?.let { preview.showMessage(it) }
         latestSkillFrame?.let { preview.showFrame(it) }
         calibrationPreview = preview
@@ -630,18 +713,21 @@ class Gw2PadView(
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setPadding(0, dp(4), 0, dp(8))
         }
+        fun area() = if (profBar) store.profArea else store.hudArea
         fun refreshReadout() {
-            val a = store.hudArea
+            val a = area()
+            val extra = if (profBar) "F skills ${store.profSlotCount(currentProfession)}" else "Orb gap ${pct(store.hudOrbGap)}"
             readout.text = "Left ${pct(a.left)}  ·  Right ${pct(a.right)}  ·  Top ${pct(a.top)}  ·  " +
-                "Bottom ${pct(a.bottom)}  ·  Orb gap ${pct(store.hudOrbGap)}"
+                "Bottom ${pct(a.bottom)}  ·  $extra"
             preview.invalidate()
+            skillCatalog.forgetNames()
         }
         fun nudge(change: (Gw2BindingStore.HudArea) -> Gw2BindingStore.HudArea) {
-            val next = change(store.hudArea)
-            if (next.right - next.left >= 0.05f && next.bottom - next.top >= 0.02f &&
+            val next = change(area())
+            if (next.right - next.left >= 0.02f && next.bottom - next.top >= 0.02f &&
                 next.left >= 0f && next.top >= 0f && next.right <= 1f && next.bottom <= 1f
             ) {
-                store.hudArea = next
+                if (profBar) store.profArea = next else store.hudArea = next
             }
             refreshReadout()
         }
@@ -650,18 +736,34 @@ class Gw2PadView(
         panel.addView(nudgeRow("Right edge", { nudge { it.copy(right = it.right - step) } }, { nudge { it.copy(right = it.right + step) } }))
         panel.addView(nudgeRow("Top edge", { nudge { it.copy(top = it.top - step) } }, { nudge { it.copy(top = it.top + step) } }))
         panel.addView(nudgeRow("Bottom edge", { nudge { it.copy(bottom = it.bottom - step) } }, { nudge { it.copy(bottom = it.bottom + step) } }))
-        panel.addView(
-            nudgeRow(
-                "Orb gap",
-                { store.hudOrbGap = (store.hudOrbGap - 0.005f).coerceAtLeast(0f); refreshReadout() },
-                { store.hudOrbGap = (store.hudOrbGap + 0.005f).coerceAtMost(0.5f); refreshReadout() },
-            ),
-        )
+        if (profBar) {
+            panel.addView(
+                nudgeRow(
+                    "Number of F skills",
+                    {
+                        store.profSlotCountSetting = (store.profSlotCount(currentProfession) - 1).coerceAtLeast(1)
+                        refreshReadout()
+                    },
+                    {
+                        store.profSlotCountSetting = (store.profSlotCount(currentProfession) + 1).coerceAtMost(5)
+                        refreshReadout()
+                    },
+                ),
+            )
+        } else {
+            panel.addView(
+                nudgeRow(
+                    "Orb gap",
+                    { store.hudOrbGap = (store.hudOrbGap - 0.005f).coerceAtLeast(0f); refreshReadout() },
+                    { store.hudOrbGap = (store.hudOrbGap + 0.005f).coerceAtMost(0.5f); refreshReadout() },
+                ),
+            )
+        }
         panel.addView(readout)
         refreshReadout()
         panel.addView(
             actionButton("Reset to default") {
-                store.resetHudArea()
+                if (profBar) store.resetProfArea() else store.resetHudArea()
                 refreshReadout()
             },
         )
@@ -860,5 +962,6 @@ class Gw2PadView(
         private val MUTED = Color.rgb(140, 122, 88)
         private val TEAL_TEXT = Color.rgb(143, 209, 189)
         private val EDIT_BLUE = Color.rgb(133, 183, 235)
+        private const val RECOGNISE_INTERVAL_MS = 500L
     }
 }
