@@ -1451,7 +1451,6 @@
     <string name="boot_progress_launch">ゲームを起動中</string>
     <string name="boot_progress_downloading">%1$sをダウンロード中 %2$d%%</string>
     <string name="boot_progress_unpacking">%1$sを展開中</string>
-    <string name="boot_progress_extracting_xaudio">XAudio DLLを展開中</string>
     <string name="boot_progress_steam_signing_in">Steam: サインイン中</string>
     <string name="boot_progress_steam_downloading">Steam: ダウンロード中 %1$.1f / %2$.1f MB</string>
     <string name="boot_progress_steam_waiting">Steam: DRMサービスを待機中</string>
