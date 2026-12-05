@@ -17,7 +17,7 @@
     <action name="Toggle Action Camera" id="78" device="Keyboard" button="67"/>
 
     <action name="Weapon Skill 1" id="18" device="Keyboard" button="69" mod="2"/>
-    <action name="Weapon Skill 2" id="19" device="Keyboard" button="32" mod="2"/>
+    <action name="Weapon Skill 2" id="19" device="Keyboard" button="112" mod="2"/>
     <action name="Weapon Skill 3" id="20" device="Keyboard" button="81" mod="2"/>
     <action name="Weapon Skill 4" id="21" device="Keyboard" button="71" mod="2"/>
     <action name="Weapon Skill 5" id="22" device="Keyboard" button="16" mod="2" device2="Keyboard" button2="80" mod2="2"/>
@@ -34,7 +34,7 @@
     <action name="Profession Skill 4" id="31" device="Keyboard" button="71" mod="1"/>
     <action name="Profession Skill 5" id="79" device="Keyboard" button="80" mod="1"/>
 
-    <action name="Map" id="49" device="Keyboard" button="54"/>
+    <action name="Map" id="49" device="Keyboard" button="77"/>
     <action name="Inventory Dialog" id="45" device="Keyboard" button="55"/>
     <action name="Hero Dialog" id="44" device="Keyboard" button="56"/>
     <action name="Mail Dialog" id="71" device="Keyboard" button="57"/>
