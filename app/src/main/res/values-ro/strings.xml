@@ -1195,6 +1195,10 @@
     <string name="support_play_unavailable">Facturarea Google Play nu este disponibilă acum. Încearcă din nou mai târziu.</string>
     <string name="support_checkout_waiting_guest">După plată, conectează-te pe acea pagină pentru a-ți crea contul. Planul se activează aici automat.</string>
     <string name="gamenative_account_managed_play">Planul tău vine de pe Google Play. Gestionează-l în Magazinul Play.</string>
+    <string name="membership_ends_on">Planul tău se încheie pe %1$s</string>
+    <string name="membership_ends_body">Optimizarea și celelalte funcții pentru membri se opresc la acea dată.</string>
+    <string name="membership_keep">Păstrează planul</string>
+    <string name="membership_keep_subtitle">Reînnoirea este oprită. Selectează pentru a păstra planul.</string>
     <string name="support_already_subscribed">Acest cont are deja un abonament. Îți poți schimba planul pe pagina de facturare.</string>
     <string name="support_plan_active">Planul tău este activ.</string>
     <string name="support_plan_pending">Planul tău încă este configurat. Încearcă din nou peste un minut.</string>

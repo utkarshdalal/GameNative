@@ -1191,6 +1191,10 @@
     <string name="support_play_unavailable">Оплата через Google Play зараз недоступна. Спробуйте пізніше.</string>
     <string name="support_checkout_waiting_guest">Після оплати увійдіть на тій сторінці, щоб створити обліковий запис. План активується тут автоматично.</string>
     <string name="gamenative_account_managed_play">Ваш тариф надано через Google Play. Керуйте ним у Play Маркеті.</string>
+    <string name="membership_ends_on">Ваш план завершиться %1$s</string>
+    <string name="membership_ends_body">Оптимізація та інші функції для учасників перестануть працювати цього дня.</string>
+    <string name="membership_keep">Зберегти план</string>
+    <string name="membership_keep_subtitle">Продовження вимкнено. Виберіть, щоб зберегти план.</string>
     <string name="support_already_subscribed">Цей обліковий запис уже має підписку. Змінити план можна на сторінці оплати.</string>
     <string name="support_plan_active">Ваш план активний.</string>
     <string name="support_plan_pending">Ваш план ще налаштовується. Спробуйте ще раз за хвилину.</string>

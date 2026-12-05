@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.compose.runtime.mutableStateOf
 import app.gamenative.BuildConfig
 import app.gamenative.api.AccountApi
+import com.revenuecat.purchases.CacheFetchPolicy
 import com.revenuecat.purchases.CustomerInfo
 import com.revenuecat.purchases.LogLevel
 import com.revenuecat.purchases.Package
@@ -14,6 +15,7 @@ import com.revenuecat.purchases.PurchaseParams
 import com.revenuecat.purchases.Purchases
 import com.revenuecat.purchases.PurchasesConfiguration
 import com.revenuecat.purchases.PurchasesTransactionException
+import com.revenuecat.purchases.Store
 import com.revenuecat.purchases.awaitCustomerInfo
 import com.revenuecat.purchases.awaitLogIn
 import com.revenuecat.purchases.awaitLogOut
@@ -21,6 +23,7 @@ import com.revenuecat.purchases.awaitOfferings
 import com.revenuecat.purchases.awaitPurchase
 import com.revenuecat.purchases.awaitSyncPurchases
 import com.revenuecat.purchases.interfaces.UpdatedCustomerInfoListener
+import java.util.Date
 import kotlinx.coroutines.CancellationException
 import timber.log.Timber
 
@@ -40,7 +43,19 @@ object PlayBilling {
         data class Failed(val message: String) : PurchaseOutcome()
     }
 
+    /** A Play plan that is paid until [endsAt] and has renewal turned off. */
+    data class EndingPlan(val tier: String, val productId: String, val endsAt: Date)
+
+    internal data class PlaySubscription(
+        val productId: String,
+        val active: Boolean,
+        val willRenew: Boolean,
+        val renewalTurnedOff: Boolean,
+        val expires: Date?,
+    )
+
     val hasActivePlan = mutableStateOf(false)
+    val endingPlan = mutableStateOf<EndingPlan?>(null)
     val cachedPlans = mutableStateOf<List<Plan>>(emptyList())
 
     private var playInstall: Boolean? = null
@@ -86,12 +101,39 @@ object PlayBilling {
 
     private fun onCustomerInfo(info: CustomerInfo) {
         hasActivePlan.value = info.activeSubscriptions.isNotEmpty()
+        endingPlan.value = endingPlan(
+            info.subscriptionsByProductIdentifier.values
+                .filter { it.store == Store.PLAY_STORE }
+                .map {
+                    PlaySubscription(
+                        productId = it.productIdentifier,
+                        active = it.isActive,
+                        willRenew = it.willRenew,
+                        renewalTurnedOff = it.unsubscribeDetectedAt != null,
+                        expires = it.expiresDate,
+                    )
+                },
+        )
     }
 
-    suspend fun refresh() {
+    /** The plan to offer "keep membership" for: none while any plan still renews, or when a payment problem stopped it. */
+    internal fun endingPlan(subscriptions: List<PlaySubscription>): EndingPlan? {
+        val active = subscriptions.filter { it.active && tierOf(it.productId) != null }
+        if (active.any { it.willRenew }) return null
+        return active
+            .filter { it.renewalTurnedOff && it.expires != null }
+            .maxByOrNull { it.expires!! }
+            ?.let { EndingPlan(tier = tierOf(it.productId)!!, productId = it.productId.substringBefore(':'), endsAt = it.expires!!) }
+    }
+
+    private fun tierOf(productId: String): String? = PRODUCT_TIERS[productId.substringBefore(':')]
+
+    /** [fresh] asks the server, for a change made in the Play Store a moment ago. */
+    suspend fun refresh(fresh: Boolean = false) {
         if (!configured) return
         try {
-            onCustomerInfo(Purchases.sharedInstance.awaitCustomerInfo())
+            val policy = if (fresh) CacheFetchPolicy.FETCH_CURRENT else CacheFetchPolicy.default()
+            onCustomerInfo(Purchases.sharedInstance.awaitCustomerInfo(policy))
             plans()
         } catch (e: CancellationException) {
             throw e
@@ -106,7 +148,7 @@ object PlayBilling {
         return offerings.all.values
             .flatMap { it.availablePackages }
             .mapNotNull { pkg ->
-                val tier = PRODUCT_TIERS[pkg.product.id.substringBefore(':')] ?: return@mapNotNull null
+                val tier = tierOf(pkg.product.id) ?: return@mapNotNull null
                 Plan(tier = tier, price = pkg.product.price.formatted, pkg = pkg)
             }
             .distinctBy { it.tier }
