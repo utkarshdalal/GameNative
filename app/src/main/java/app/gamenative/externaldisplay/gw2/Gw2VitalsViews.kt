@@ -73,9 +73,22 @@ class Gw2HealthOrbView(context: Context) : View(context) {
         textAlign = Paint.Align.CENTER
         color = Color.rgb(140, 122, 88)
     }
+    private val sub = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        textAlign = Paint.Align.CENTER
+        color = Color.rgb(240, 214, 190)
+        setShadowLayer(2f * density, 0f, density, Color.BLACK)
+    }
     private val clip = Path()
     private val wave = Path()
     private val oval = RectF()
+
+    /** Max health of the current character; 0 means unknown (the orb then shows a percentage). */
+    var maxHealth: Int = 0
+        set(v) {
+            field = v
+            invalidate()
+        }
 
     fun setVitals(v: Gw2Vitals) {
         hasHealth = v.health != null
@@ -167,7 +180,16 @@ class Gw2HealthOrbView(context: Context) : View(context) {
         canvas.restore()
 
         // ---- number ----
-        if (hasHealth) {
+        if (hasHealth && maxHealth > 0) {
+            // Real numbers: current health big, max under it.
+            val current = Math.round(health.shown * maxHealth)
+            val big = String.format(java.util.Locale.US, "%,d", current)
+            text.textSize = r * 0.42f
+            while (text.measureText(big) > r * 1.7f && text.textSize > r * 0.2f) text.textSize *= 0.92f
+            canvas.drawText(big, cx, cy + text.textSize * 0.2f, text)
+            sub.textSize = r * 0.2f
+            canvas.drawText("/ " + String.format(java.util.Locale.US, "%,d", maxHealth), cx, cy + r * 0.48f, sub)
+        } else if (hasHealth) {
             text.textSize = r * 0.5f
             canvas.drawText("${(health.shown * 100).toInt()}%", cx, cy + text.textSize * 0.35f, text)
         } else {
@@ -277,7 +299,7 @@ class Gw2XpBarView(context: Context) : View(context) {
         label.textSize = barH * 0.72f
         val ty = h / 2 + label.textSize * 0.36f
         label.textAlign = Paint.Align.LEFT
-        val lv = level?.let { if (it >= 80) "Level 80 · Mastery" else "Level $it" } ?: "Level ?"
+        val lv = level?.let { if (it >= 80) "Level 80 · Mastery" else "Level $it" } ?: "Level ? (hold to set)"
         canvas.drawText(if (characterName.isNotBlank()) "$characterName  ·  $lv" else lv, rect.left + 8 * density, ty, label)
         label.textAlign = Paint.Align.RIGHT
         canvas.drawText(if (hasXp) "${(xp.shown * 100).toInt()}%" else "—", rect.right - 8 * density, ty, label)

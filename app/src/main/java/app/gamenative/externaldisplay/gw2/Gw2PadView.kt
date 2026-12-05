@@ -66,7 +66,10 @@ class Gw2PadView(
     private var latestMumble: Gw2MumbleState? = null
     private val mumbleReader = Gw2MumbleReader(context) { state ->
         state?.characterName?.let {
-            if (it != latestMumble?.characterName) characterLevel = null
+            if (it != latestMumble?.characterName) {
+                characterLevel = vitalsLayout.level(it).takeIf { lv -> lv > 0 }
+                orbView?.maxHealth = vitalsLayout.maxHealth(it)
+            }
             levelLookup.onCharacter(it)
             xpView?.characterName = it
             xpView?.level = characterLevel
@@ -89,15 +92,24 @@ class Gw2PadView(
     private var xpView: Gw2XpBarView? = null
     private var latestVitals = Gw2Vitals()
     private var characterLevel: Int? = null
-    private val vitalsReader = Gw2VitalsReader(gameViewProvider, vitalsLayout) { v ->
+    private val vitalsReader = Gw2VitalsReader(gameViewProvider, vitalsLayout, {
+        val si = xServer.screenInfo
+        if (si.width <= 0 || si.height <= 0) null
+        else xServer.pointer.x.toFloat() / si.width to xServer.pointer.y.toFloat() / si.height
+    }) { v ->
         latestVitals = v
         orbView?.setVitals(v)
         xpView?.setXp(v.xp)
     }
-    private val levelLookup = Gw2CharacterLevel(vitalsLayout) { name, level ->
-        if (level != null && name == latestMumble?.characterName) {
-            characterLevel = level
-            xpView?.level = level
+    private val levelLookup = Gw2CharacterLevel(vitalsLayout) { name, level, problem ->
+        if (level != null) {
+            vitalsLayout.setLevel(name, level)
+            if (name == latestMumble?.characterName) {
+                characterLevel = level
+                xpView?.level = level
+            }
+        } else if (problem != null) {
+            status.text = problem
         }
     }
 
@@ -106,6 +118,16 @@ class Gw2PadView(
     private val mountKeys = mutableListOf<PadKey>()
 
     init {
+        vitalsReader.onLevelUp = {
+            val name = latestMumble?.characterName
+            val lv = characterLevel
+            if (name != null && lv != null && lv < 80) {
+                characterLevel = lv + 1
+                vitalsLayout.setLevel(name, lv + 1)
+                xpView?.level = lv + 1
+                status.text = "Level up! Now level ${lv + 1}"
+            }
+        }
         background = Gw2Texture.drawable(resources)
         mountIcons.onLoaded = { mountKeys.forEach { it.invalidate() } }
 
@@ -230,6 +252,7 @@ class Gw2PadView(
                 addView(
                     Gw2HealthOrbView(context).also {
                         orbView = it
+                        it.maxHealth = latestMumble?.characterName?.let { n -> vitalsLayout.maxHealth(n) } ?: 0
                         it.setVitals(latestVitals)
                         it.setOnLongClickListener { showVitalsLineUp(); true }
                     },
@@ -850,6 +873,36 @@ class Gw2PadView(
                 }
             },
         )
+        val who = latestMumble?.characterName?.takeIf { it.isNotBlank() }
+        if (who != null) {
+            val maxNow = vitalsLayout.maxHealth(who)
+            panel.addView(
+                actionButton(
+                    if (maxNow > 0) "Max health for $who: ${String.format(java.util.Locale.US, "%,d", maxNow)} (change)"
+                    else "Set max health for $who (shows real numbers)",
+                ) {
+                    showNumberPad("Max health for $who", maxNow, "Open GW2's Hero panel (H) and copy the Health number.") { v ->
+                        vitalsLayout.setMaxHealth(who, v)
+                        orbView?.maxHealth = v
+                        showVitalsLineUp()
+                    }
+                },
+            )
+            val lvNow = vitalsLayout.level(who)
+            panel.addView(
+                actionButton(if (lvNow > 0) "Level for $who: $lvNow (change)" else "Set level for $who") {
+                    showNumberPad("Level for $who", lvNow, "It goes up by itself each time the XP bar fills.") { v ->
+                        val lv = v.coerceIn(1, 80)
+                        vitalsLayout.setLevel(who, lv)
+                        characterLevel = lv
+                        xpView?.level = lv
+                        showVitalsLineUp()
+                    }
+                },
+            )
+        } else {
+            panel.addView(info("Log in to a character to set its max health and level."))
+        }
         panel.addView(sectionLabel("HEALTH ORB"))
         panel.addView(
             nudgeRow(
@@ -878,6 +931,62 @@ class Gw2PadView(
             },
         )
         panel.addView(actionButton("Done") { hideOverlay() })
+        showOverlay(panel)
+    }
+
+    /** A big-button number pad for typing a value on the pad itself. */
+    private fun showNumberPad(title: String, initial: Int, hint: String, onSave: (Int) -> Unit) {
+        var value = if (initial > 0) initial.toString() else ""
+        val panel = panel(title)
+        panel.addView(info(hint))
+        val display = TextView(context).apply {
+            setTextColor(GOLD_TEXT)
+            typeface = SERIF_BOLD
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        fun show() {
+            display.text = if (value.isEmpty()) "\u2014" else String.format(java.util.Locale.US, "%,d", value.toLong())
+        }
+        panel.addView(display)
+        listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("Clear", "0", "\u232b")).forEach { keys ->
+            panel.addView(
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    keys.forEach { k ->
+                        addView(
+                            TextView(context).apply {
+                                text = k
+                                gravity = Gravity.CENTER
+                                setTextColor(PARCHMENT)
+                                typeface = SERIF_BOLD
+                                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                                background = panelFrame(STONE, BRONZE_DIM)
+                                setOnClickListener {
+                                    value = when (k) {
+                                        "Clear" -> ""
+                                        "\u232b" -> value.dropLast(1)
+                                        else -> if (value.length < 7) (value + k).trimStart('0') else value
+                                    }
+                                    show()
+                                }
+                            },
+                            LinearLayout.LayoutParams(0, dp(50), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) },
+                        )
+                    }
+                },
+            )
+        }
+        panel.addView(View(context), LinearLayout.LayoutParams(1, dp(6)))
+        panel.addView(
+            actionButton("Save") {
+                val v = value.toIntOrNull() ?: 0
+                if (v > 0) onSave(v) else hideOverlay()
+            },
+        )
+        panel.addView(actionButton("Cancel") { showVitalsLineUp() })
+        show()
         showOverlay(panel)
     }
 

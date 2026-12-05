@@ -57,6 +57,14 @@ class Gw2VitalsLayout(context: Context) {
         get() = prefs.getFloat("vit_xp_half", 0.215f)
         set(v) = prefs.edit().putFloat("vit_xp_half", v).apply()
 
+    /** Max health per character, typed in once from the Hero panel. 0 = not set. */
+    fun maxHealth(name: String): Int = prefs.getInt("maxhp_$name", 0)
+    fun setMaxHealth(name: String, v: Int) = prefs.edit().putInt("maxhp_$name", v).apply()
+
+    /** Level per character: set by hand or from the API, and bumped when the XP bar rolls over. */
+    fun level(name: String): Int = prefs.getInt("level_$name", 0)
+    fun setLevel(name: String, v: Int) = prefs.edit().putInt("level_$name", v).apply()
+
     var apiKey: String
         get() = prefs.getString("gw2_api_key", "") ?: ""
         set(v) = prefs.edit().putString("gw2_api_key", v.trim()).apply()
@@ -79,8 +87,22 @@ class Gw2VitalsLayout(context: Context) {
 class Gw2VitalsReader(
     private val sourceProvider: () -> View?,
     val layout: Gw2VitalsLayout,
+    /** Mouse position on the game screen as fractions (0..1), or null if unknown. */
+    private val pointerProvider: () -> Pair<Float, Float>?,
     private val onVitals: (Gw2Vitals) -> Unit,
 ) {
+    // Last trusted values, kept while the mouse sits over the orb or XP bar (GW2 then draws
+    // tooltips and numbers on top of them, which would throw the reading off).
+    private var heldHealth: Float? = null
+    private var heldEndL: Float? = null
+    private var heldEndR: Float? = null
+    private var heldXp: Float? = null
+    // Last three raw readings: the middle one wins, so a single odd frame never shows.
+    private val healthHist = ArrayDeque<Float?>()
+    private val xpHist = ArrayDeque<Float?>()
+
+    /** Called with (old, new) when the XP bar rolls over from nearly full to nearly empty. */
+    var onLevelUp: (() -> Unit)? = null
     private val main = Handler(Looper.getMainLooper())
     private var thread: HandlerThread? = null
     private var worker: Handler? = null
@@ -129,6 +151,8 @@ class Gw2VitalsReader(
     fun relearn() {
         ringHits.fill(0)
         ringFrames = 0
+        heldHealth = null
+        heldXp = null
     }
 
     private fun capture() {
@@ -365,7 +389,48 @@ class Gw2VitalsReader(
         lastCapture = bmp.copy(Bitmap.Config.ARGB_8888, false)
         lastCaptureArea = area
 
-        report(Gw2Vitals(healthShown, endLeft, endRight, xp))
+        // ---- mouse over the orb or XP bar: keep the last good values ----
+        val pointer = pointerProvider()
+        val overOrb = pointer != null &&
+            kotlin.math.abs(pointer.first * sw - cx) < r * 7f &&
+            pointer.second * sh > cy - r * 5f
+        val overXp = pointer != null && pointer.second > layout.xpY - 0.07f &&
+            kotlin.math.abs(pointer.first - 0.5f) < layout.xpHalfWidth + 0.04f
+        val outHealth: Float?
+        val outL: Float?
+        val outR: Float?
+        if (overOrb && heldHealth != null) {
+            outHealth = heldHealth
+            outL = heldEndL
+            outR = heldEndR
+        } else {
+            outHealth = median(healthHist, healthShown)
+            outL = endLeft
+            outR = endRight
+            heldHealth = outHealth
+            heldEndL = outL
+            heldEndR = outR
+        }
+        val outXp: Float?
+        if (overXp && heldXp != null) {
+            outXp = heldXp
+        } else {
+            outXp = median(xpHist, xp)
+            val before = heldXp
+            if (before != null && outXp != null && before > 0.85f && outXp < 0.15f) main.post { onLevelUp?.invoke() }
+            heldXp = outXp
+        }
+
+        report(Gw2Vitals(outHealth, outL, outR, outXp))
+    }
+
+    /** Middle of the last three readings (ignores one-frame glitches). */
+    private fun median(hist: ArrayDeque<Float?>, v: Float?): Float? {
+        hist.addLast(v)
+        while (hist.size > 3) hist.removeFirst()
+        val vals = hist.filterNotNull().sorted()
+        if (v == null && vals.size < 2) return null
+        return if (vals.isEmpty()) null else vals[vals.size / 2]
     }
 
     private fun report(v: Gw2Vitals) {
@@ -402,7 +467,7 @@ class Gw2VitalsReader(
  * Character level from the official GW2 API (needs an API key with the "characters" permission).
  * The character's name comes from MumbleLink.
  */
-class Gw2CharacterLevel(private val layout: Gw2VitalsLayout, private val onLevel: (String, Int?) -> Unit) {
+class Gw2CharacterLevel(private val layout: Gw2VitalsLayout, private val onLevel: (String, Int?, String?) -> Unit) {
     private val pool = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var lastName = ""
@@ -417,19 +482,31 @@ class Gw2CharacterLevel(private val layout: Gw2VitalsLayout, private val onLevel
         lastFetch = now
         val key = layout.apiKey
         pool.execute {
+            var problem: String? = null
             val level = try {
                 val url = "https://api.guildwars2.com/v2/characters/" +
                     URLEncoder.encode(name, "UTF-8").replace("+", "%20") + "/core?access_token=" + key
                 val conn = URL(url).openConnection() as HttpURLConnection
                 conn.connectTimeout = 8000
                 conn.readTimeout = 8000
-                val body = conn.inputStream.bufferedReader().use { it.readText() }
-                JSONObject(body).optInt("level", 0).takeIf { it > 0 }
+                val code = conn.responseCode
+                if (code != 200) {
+                    problem = when (code) {
+                        401, 403 -> "API key rejected: make one with \"characters\" ticked"
+                        404 -> "API key doesn't belong to the account with $name"
+                        else -> "GW2 API answered $code"
+                    }
+                    null
+                } else {
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    JSONObject(body).optInt("level", 0).takeIf { it > 0 }
+                }
             } catch (e: Exception) {
                 Timber.w(e, "GW2 pad: level lookup failed")
+                problem = "Couldn't reach the GW2 API"
                 null
             }
-            main.post { onLevel(name, level) }
+            main.post { onLevel(name, level, problem) }
         }
     }
 
