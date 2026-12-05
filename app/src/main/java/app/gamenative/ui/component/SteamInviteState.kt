@@ -33,6 +33,8 @@ class SteamInviteState private constructor(private val isHeadless: Boolean) {
     var hostUnavailable by mutableStateOf(false)
         private set
 
+    private var gameAskedForInvite = false
+
     /**
      * Friends we've sent an invite to. This only records that the invite went out -- Steam tells
      * the inviter nothing about it being accepted or declined, so a row stops saying "sent" only
@@ -100,6 +102,7 @@ class SteamInviteState private constructor(private val isHeadless: Boolean) {
         }
 
         Timber.i("SteamInviteState: game requested ${request.dialog} lobby=${request.lobbyId}")
+        gameAskedForInvite = true
         lastError = null
         inviteSent = emptySet()
         refresh()
@@ -119,6 +122,29 @@ class SteamInviteState private constructor(private val isHeadless: Boolean) {
             PluviaApp.isOverlayPaused = false
             PluviaApp.inputControlsView?.setGyroGameplayActive(true)
         }
+    }
+
+    /**
+     * Suspends the game again when the player moves from the invite tab to another tab. A menu
+     * the game opened for its own invite dialog keeps the game running on every tab.
+     */
+    fun suspendAfterLeavingTab() {
+        if (!isHeadless || gameAskedForInvite || !openedForGameRequest) return
+        openedForGameRequest = false
+        if (PluviaApp.isNeverSuspendMode() || PluviaApp.isOverlayPaused) return
+        runCatching { PluviaApp.inputControlsView?.getXServer()?.inputDeviceManager?.onGuestSuspended() }
+        PluviaApp.xEnvironment?.onPause()
+        PluviaApp.isOverlayPaused = true
+        PluviaApp.inputControlsView?.setGyroGameplayActive(false)
+    }
+
+    /**
+     * True when the next manual open must not start on the invite tab: under headless Steam that
+     * tab keeps the game running, so a remembered tab would stop the menu from suspending the game.
+     */
+    fun onMenuClosed(): Boolean {
+        gameAskedForInvite = false
+        return isHeadless
     }
 
     companion object {
