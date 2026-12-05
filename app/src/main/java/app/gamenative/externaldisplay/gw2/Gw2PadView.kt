@@ -206,20 +206,13 @@ class Gw2PadView(
     }
 
     /**
-     * Top: less-used buttons. Middle: weapon skills + dodge on the left, heal/utility/elite +
-     * swap on the right (both in thumb reach), the live map in between with F1-F5 under it.
+     * Middle: weapon skills + dodge on the left, heal/utility/elite + swap on the right (both in
+     * thumb reach). Between them, a small health orb with the endurance halves on top, the live map
+     * as the main piece, and F1-F5 under it. Below: the XP bar, then the less-used buttons in a
+     * slimmer row along the bottom edge.
      */
     private fun buildMain(): View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        addView(
-            row(
-                listOf(
-                    Gw2PadLayouts.actionCam, Gw2PadLayouts.mount, Gw2PadLayouts.autorun, Gw2PadLayouts.special, Gw2PadLayouts.interact,
-                    Gw2PadLayouts.inventory, Gw2PadLayouts.hero, Gw2PadLayouts.fullMap,
-                ),
-            ),
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.62f),
-        )
         val middle = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(
@@ -234,18 +227,21 @@ class Gw2PadView(
             )
             val center = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(buildMapPanel(compact = true), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 2.35f))
                 addView(
                     Gw2HealthOrbView(context).also {
                         orbView = it
                         it.setVitals(latestVitals)
                         it.setOnLongClickListener { showVitalsLineUp(); true }
                     },
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.25f).apply { topMargin = dp(4) },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.85f),
+                )
+                addView(
+                    buildMapPanel(compact = true),
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 3f).apply { topMargin = dp(4) },
                 )
                 addView(
                     row(Gw2PadLayouts.profession),
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.85f).apply { topMargin = dp(6) },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.8f).apply { topMargin = dp(6) },
                 )
             }
             addView(
@@ -266,7 +262,7 @@ class Gw2PadView(
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.05f),
             )
         }
-        addView(middle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 3.6f).apply { topMargin = dp(7) })
+        addView(middle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         addView(
             Gw2XpBarView(context).also {
                 xpView = it
@@ -275,7 +271,16 @@ class Gw2PadView(
                 it.setXp(latestVitals.xp)
                 it.setOnLongClickListener { showVitalsLineUp(); true }
             },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(26)).apply { topMargin = dp(6) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(24)).apply { topMargin = dp(7) },
+        )
+        addView(
+            row(
+                listOf(
+                    Gw2PadLayouts.actionCam, Gw2PadLayouts.mount, Gw2PadLayouts.autorun, Gw2PadLayouts.special, Gw2PadLayouts.interact,
+                    Gw2PadLayouts.inventory, Gw2PadLayouts.hero, Gw2PadLayouts.fullMap,
+                ),
+            ),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)).apply { topMargin = dp(6) },
         )
     }
 
