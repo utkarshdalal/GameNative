@@ -199,18 +199,6 @@ fun NeuralscaleQuickMenuTab(
             )
         }
 
-        if (NeuralscaleSettings.isNpu(shownBackend)) {
-            Spacer(modifier = Modifier.height(8.dp))
-            QuickMenuToggleRow(
-                title = stringResource(R.string.neuralscale_sync),
-                enabled = npuSync,
-                onToggle = { setSync(!npuSync) },
-                accentColor = accentColor,
-                subtitle = stringResource(R.string.neuralscale_sync_description),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
         if (shownBackend != NeuralscaleSettings.BACKEND_OFF) {
             Spacer(modifier = Modifier.height(8.dp))
             QuickMenuAdjustmentRow(
@@ -221,6 +209,26 @@ fun NeuralscaleQuickMenuTab(
                 onIncrease = { setSharpness(sharpness + 5) },
                 accentColor = accentColor,
             )
+
+            if (backend == NeuralscaleSettings.BACKEND_AUTO) {
+                Spacer(modifier = Modifier.height(8.dp))
+                QuickMenuToggleRow(
+                    title = stringResource(R.string.neuralscale_anti_throttle),
+                    enabled = antiThrottle,
+                    onToggle = {
+                        antiThrottle = !antiThrottle
+                        persist(
+                            container,
+                            NeuralscaleSettings.EXTRA_ANTI_THROTTLE,
+                            if (antiThrottle) "1" else "0",
+                        )
+                        applyLive()
+                    },
+                    accentColor = accentColor,
+                    subtitle = stringResource(R.string.neuralscale_anti_throttle_description),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
 
             if (NeuralscaleSettings.SPOOF_ENABLED) {
                 Spacer(modifier = Modifier.height(8.dp))
@@ -254,6 +262,16 @@ fun NeuralscaleQuickMenuTab(
             }
 
             if (NeuralscaleSettings.isNpu(shownBackend)) {
+                Spacer(modifier = Modifier.height(8.dp))
+                QuickMenuToggleRow(
+                    title = stringResource(R.string.neuralscale_sync),
+                    enabled = npuSync,
+                    onToggle = { setSync(!npuSync) },
+                    accentColor = accentColor,
+                    subtitle = stringResource(R.string.neuralscale_sync_description),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
                 Spacer(modifier = Modifier.height(8.dp))
                 QuickMenuSectionHeader(title = stringResource(R.string.neuralscale_power))
                 SelectorRow(
@@ -299,25 +317,6 @@ fun NeuralscaleQuickMenuTab(
                     subtitle = stringResource(R.string.neuralscale_next_launch),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (backend == NeuralscaleSettings.BACKEND_AUTO) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    QuickMenuToggleRow(
-                        title = stringResource(R.string.neuralscale_anti_throttle),
-                        enabled = antiThrottle,
-                        onToggle = {
-                            antiThrottle = !antiThrottle
-                            persist(
-                                container,
-                                NeuralscaleSettings.EXTRA_ANTI_THROTTLE,
-                                if (antiThrottle) "1" else "0",
-                            )
-                            applyLive()
-                        },
-                        accentColor = accentColor,
-                        subtitle = stringResource(R.string.neuralscale_anti_throttle_description),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
             }
         }
 
