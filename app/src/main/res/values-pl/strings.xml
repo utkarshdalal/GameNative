@@ -1203,6 +1203,10 @@
     <string name="support_play_unavailable">Płatności Google Play są teraz niedostępne. Spróbuj ponownie później.</string>
     <string name="support_checkout_waiting_guest">Po opłaceniu zaloguj się na tej stronie, aby utworzyć konto. Plan aktywuje się tutaj automatycznie.</string>
     <string name="gamenative_account_managed_play">Twój plan pochodzi z Google Play. Zarządzaj nim w Sklepie Play.</string>
+    <string name="membership_ends_on">Twój plan kończy się %1$s</string>
+    <string name="membership_ends_body">Odnawianie jest wyłączone. Korzyści członkowskie kończą się tego dnia.</string>
+    <string name="membership_keep">Zachowaj plan</string>
+    <string name="membership_keep_subtitle">Odnawianie jest wyłączone. Wybierz, aby zachować plan.</string>
     <string name="support_already_subscribed">To konto ma już subskrypcję. Plan możesz zmienić na stronie rozliczeń.</string>
     <string name="support_plan_active">Twój plan jest aktywny.</string>
     <string name="support_plan_pending">Twój plan jest jeszcze konfigurowany. Spróbuj ponownie za minutę.</string>

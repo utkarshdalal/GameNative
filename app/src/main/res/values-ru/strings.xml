@@ -1385,6 +1385,10 @@ https://gamenative.app
     <string name="support_play_unavailable">Оплата через Google Play сейчас недоступна. Попробуйте позже.</string>
     <string name="support_checkout_waiting_guest">После оплаты войдите на той странице, чтобы создать аккаунт. План активируется здесь автоматически.</string>
     <string name="gamenative_account_managed_play">Ваш тариф предоставлен через Google Play. Управляйте им в Play Маркете.</string>
+    <string name="membership_ends_on">Ваш план закончится %1$s</string>
+    <string name="membership_ends_body">Продление отключено. Преимущества участника закончатся в этот день.</string>
+    <string name="membership_keep">Сохранить план</string>
+    <string name="membership_keep_subtitle">Продление отключено. Выберите, чтобы сохранить план.</string>
     <string name="support_already_subscribed">У этого аккаунта уже есть подписка. Сменить план можно на странице оплаты.</string>
     <string name="support_plan_active">Ваш план активен.</string>
     <string name="support_plan_pending">Ваш план ещё настраивается. Попробуйте снова через минуту.</string>

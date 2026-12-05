@@ -1355,6 +1355,10 @@
     <string name="gamenative_account_managed_discord">Your plan comes from Discord. Manage it on Discord.</string>
     <string name="gamenative_account_managed_kofi">Your plan comes from Ko-fi. Manage it on Ko-fi.</string>
     <string name="gamenative_account_managed_play">Your plan comes from Google Play. Manage it in the Play Store.</string>
+    <string name="membership_ends_on">Membership ends on %1$s</string>
+    <string name="membership_ends_body">Renewal is off. Your member benefits end on that date.</string>
+    <string name="membership_keep">Keep membership</string>
+    <string name="membership_keep_subtitle">Renewal is off. Select to keep your membership.</string>
     <string name="gamenative_account_manage_subscription_failed">The billing page could not be opened. Please try again later.</string>
     <string name="gamenative_account_sign_out">Sign out</string>
     <string name="gamenative_account_sign_out_subtitle">Sign out of your GameNative account on this device.</string>

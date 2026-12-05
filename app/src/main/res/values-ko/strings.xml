@@ -1189,6 +1189,10 @@
     <string name="support_play_unavailable">지금은 Google Play 결제를 사용할 수 없습니다. 나중에 다시 시도하세요.</string>
     <string name="support_checkout_waiting_guest">결제 후 해당 페이지에서 로그인하여 계정을 만드세요. 플랜은 여기에서 자동으로 활성화됩니다.</string>
     <string name="gamenative_account_managed_play">요금제가 Google Play를 통해 제공됩니다. Play 스토어에서 관리하세요.</string>
+    <string name="membership_ends_on">플랜이 %1$s에 종료됩니다</string>
+    <string name="membership_ends_body">갱신이 꺼져 있습니다. 멤버 혜택이 그날 종료됩니다.</string>
+    <string name="membership_keep">플랜 유지</string>
+    <string name="membership_keep_subtitle">갱신이 꺼져 있습니다. 선택하면 플랜을 유지합니다.</string>
     <string name="support_already_subscribed">이 계정에는 이미 구독이 있습니다. 결제 페이지에서 플랜을 변경할 수 있습니다.</string>
     <string name="support_plan_active">플랜이 활성화되었습니다.</string>
     <string name="support_plan_pending">플랜을 아직 설정하는 중입니다. 1분 후에 다시 시도하세요.</string>
