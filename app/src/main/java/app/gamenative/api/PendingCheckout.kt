@@ -25,6 +25,7 @@ import timber.log.Timber
 object PendingCheckout {
     private const val TAG = "PendingCheckout"
     private const val MAX_CODES = 3
+    private const val MAX_FAILURE_INTERVAL_MS = 60_000L
 
     data class Entry(val start: AccountApi.DeviceStart, val deadline: Long)
 
@@ -46,8 +47,10 @@ object PendingCheckout {
             if (stored.isEmpty() || AccountApi.loadSignedInState()) {
                 replace(pending.value)
             } else {
-                replace(stored + pending.value)
-                stored.forEach(::watch)
+                val started = pending.value
+                val restored = stored.filterNot { old -> started.any { it.start.deviceCode == old.start.deviceCode } }
+                replace((restored + started).takeLast(MAX_CODES))
+                pending.value.filter { it in restored }.forEach(::watch)
             }
             loaded.value = true
         }
@@ -95,7 +98,10 @@ object PendingCheckout {
                             ?: (intervalMs + 2000L)
                     }
                     AccountApi.PollResult.Expired -> break
-                    is AccountApi.PollResult.Failure -> if (poll.code != null && poll.code in 400..499) break
+                    is AccountApi.PollResult.Failure -> {
+                        if (poll.code != null && poll.code in 400..499) break
+                        intervalMs = (intervalMs * 2).coerceAtMost(MAX_FAILURE_INTERVAL_MS)
+                    }
                 }
             }
             jobs.remove(deviceCode)

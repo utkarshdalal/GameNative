@@ -178,15 +178,15 @@ fun SupportUpgradeDialog(
         if (guestDeviceCode.isEmpty()) return@LaunchedEffect
         val code = guestDeviceCode
         snapshotFlow { signedIn || (PendingCheckout.loaded.value && !PendingCheckout.isPending(code)) }.first { it }
-        guestDeviceCode = ""
-        if (!PrefManager.gameNativeSignedIn.value) {
+        if (PrefManager.gameNativeSignedIn.value) {
+            val signedInAccount = AccountApi.account.value ?: (AccountApi.fetchAccount() as? ApiResult.Success)?.data
+            currentOnCheckoutReturn()
+            if (hasPaidTier(signedInAccount?.tier)) currentOnPlanChanged()
+            currentOnDismiss()
+        } else {
             guestExpired = true
-            return@LaunchedEffect
         }
-        val signedInAccount = AccountApi.account.value ?: (AccountApi.fetchAccount() as? ApiResult.Success)?.data
-        currentOnCheckoutReturn()
-        if (hasPaidTier(signedInAccount?.tier)) currentOnPlanChanged()
-        currentOnDismiss()
+        guestDeviceCode = ""
     }
 
     DisposableEffect(lifecycleOwner) {

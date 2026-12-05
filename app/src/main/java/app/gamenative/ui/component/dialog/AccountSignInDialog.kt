@@ -145,6 +145,7 @@ fun AccountSignInDialog(
         noBrowser = false
         // A checkout paid while signed out waits on its own code: sign in with that one, so the
         // payment and the account meet.
+        snapshotFlow { PendingCheckout.loaded.value }.first { it }
         PendingCheckout.latest()?.let { paid ->
             pending = null
             state = SignInState.Waiting(paid)
