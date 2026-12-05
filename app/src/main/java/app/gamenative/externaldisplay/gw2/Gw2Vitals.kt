@@ -120,8 +120,13 @@ class Gw2VitalsReader(
         private set
 
     // Learned endurance ring: how many frames each sample spot has been lit.
-    private val ringHits = IntArray(RING_SAMPLES)
+    private val ringHits = IntArray(RING_SAMPLES * RING_RADII.size)
+    private val ringMisses = IntArray(RING_SAMPLES * RING_RADII.size)
     private var ringFrames = 0
+
+    /** True once the endurance ring has been learned (after a dodge or two). */
+    @Volatile var learnedRing = false
+        private set
 
     private val tick = object : Runnable {
         override fun run() {
@@ -150,7 +155,9 @@ class Gw2VitalsReader(
     /** Forget the learned endurance ring (after moving the orb guides). */
     fun relearn() {
         ringHits.fill(0)
+        ringMisses.fill(0)
         ringFrames = 0
+        learnedRing = false
         heldHealth = null
         heldXp = null
     }
@@ -316,40 +323,56 @@ class Gw2VitalsReader(
         // Snap the top: a nearly full orb (decorations hide the last sliver) reads as full.
         val healthShown = health?.let { if (it > 0.96f) 1f else it }
 
-        // ---- endurance: lit spots on the ring, learned shape ----
-        val lit = BooleanArray(RING_SAMPLES)
+        // ---- endurance ----
+        // A grid of spots (angle x radius) around the orb. GW2's gold frame around the orb is
+        // always lit, so it can't be told apart by colour. The endurance ring is the part that
+        // goes dark when you dodge and lights up again, so only spots that have been seen both
+        // lit (mostly) and dark (sometimes) count as ring. Dodge a couple of times to teach it.
+        val pointerNow = pointerProvider()
+        val mouseNearOrb = pointerNow != null &&
+            kotlin.math.abs(pointerNow.first * sw - cx) < r * 7f && pointerNow.second * sh > cy - r * 5f
+        val cells = RING_SAMPLES * RING_RADII.size
+        val litCell = BooleanArray(cells)
         for (i in 0 until RING_SAMPLES) {
             val a = Math.PI * 2 * i / RING_SAMPLES
-            var on = false
-            for (rf in RING_RADII) {
-                if (isEnduranceGold(px(cx + (cos(a) * r * rf).toFloat(), cy + (sin(a) * r * rf).toFloat()))) {
-                    on = true
-                    break
+            for ((k, rf) in RING_RADII.withIndex()) {
+                val c = i * RING_RADII.size + k
+                litCell[c] = isEnduranceGold(px(cx + (cos(a) * r * rf).toFloat(), cy + (sin(a) * r * rf).toFloat()))
+                if (!mouseNearOrb) {
+                    if (litCell[c]) ringHits[c]++ else ringMisses[c]++
                 }
             }
-            lit[i] = on
-            if (on) ringHits[i]++
         }
-        ringFrames++
+        if (!mouseNearOrb) ringFrames++
         var leftMask = 0
         var leftLit = 0
         var rightMask = 0
         var rightLit = 0
-        val need = maxOf(4, ringFrames / 5) // real ring spots are lit most of the time
         for (i in 0 until RING_SAMPLES) {
-            if (ringHits[i] < need) continue
+            var inRing = false
+            var on = false
+            for (k in RING_RADII.indices) {
+                val c = i * RING_RADII.size + k
+                val seen = ringHits[c] + ringMisses[c]
+                val isRing = seen > 0 && ringMisses[c] >= MIN_DARK_FRAMES && ringHits[c] >= seen * 0.5f
+                if (isRing) {
+                    inRing = true
+                    if (litCell[c]) on = true
+                }
+            }
+            if (!inRing) continue
             val a = Math.PI * 2 * i / RING_SAMPLES
-            val isLeft = cos(a) < 0
-            if (isLeft) {
+            if (cos(a) < 0) {
                 leftMask++
-                if (lit[i]) leftLit++
+                if (on) leftLit++
             } else {
                 rightMask++
-                if (lit[i]) rightLit++
+                if (on) rightLit++
             }
         }
-        val endLeft = if (leftMask >= 4) leftLit.toFloat() / leftMask else null
-        val endRight = if (rightMask >= 4) rightLit.toFloat() / rightMask else null
+        val endLeft = if (leftMask >= 3) leftLit.toFloat() / leftMask else null
+        val endRight = if (rightMask >= 3) rightLit.toFloat() / rightMask else null
+        learnedRing = leftMask >= 3 || rightMask >= 3
 
         // ---- experience: how far the bright fill runs from the left ----
         val xLeft = (0.5f - layout.xpHalfWidth) * sw
@@ -442,8 +465,10 @@ class Gw2VitalsReader(
         private const val MAX_COPY_WIDTH = 700
         private const val RING_SAMPLES = 72
         /** The endurance ring sits just outside the orb; check a band of radii. */
-        private val RING_RADII = floatArrayOf(1.06f, 1.12f, 1.18f, 1.25f)
-        const val RING_OUTER = 1.32f
+        private val RING_RADII = floatArrayOf(1.02f, 1.08f, 1.14f, 1.2f, 1.27f, 1.34f, 1.42f)
+        /** A spot must have gone dark at least this many frames (about half a second) to count as ring. */
+        private const val MIN_DARK_FRAMES = 6
+        const val RING_OUTER = 1.5f
 
         fun isHealthRed(p: Int): Boolean {
             val r = Color.red(p)

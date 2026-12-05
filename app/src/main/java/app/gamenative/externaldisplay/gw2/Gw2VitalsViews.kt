@@ -120,8 +120,17 @@ class Gw2HealthOrbView(context: Context) : View(context) {
         canvas.drawArc(oval, 280f, 160f, false, troughEdge)
         canvas.drawArc(oval, 100f, 160f, false, trough)
         canvas.drawArc(oval, 280f, 160f, false, trough)
+        if (!hasEndurance && hasHealth) {
+            // Not learned yet: show the ring full but faint until the first dodges teach it.
+            gold.strokeWidth = ringW
+            gold.shader = null
+            gold.color = Color.argb(70, 255, 222, 120)
+            canvas.drawArc(oval, 100f, 160f, false, gold)
+            canvas.drawArc(oval, 80f, -160f, false, gold)
+        }
         if (hasEndurance) {
             gold.strokeWidth = ringW
+            gold.color = Color.WHITE
             gold.shader = LinearGradient(0f, cy + ringR, 0f, cy - ringR, Color.rgb(196, 128, 32), Color.rgb(255, 222, 120), Shader.TileMode.CLAMP)
             // Left fills bottom -> top (clockwise on screen), right mirrors it.
             if (endL.shown > 0.01f) canvas.drawArc(oval, 100f, 160f * endL.shown, false, gold)

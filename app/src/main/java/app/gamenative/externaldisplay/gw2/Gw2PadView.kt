@@ -834,8 +834,9 @@ class Gw2PadView(
                 if (!preview.isAttachedToWindow) return
                 val v = latestVitals
                 fun pct(f: Float?) = f?.let { "${(it * 100).toInt()}%" } ?: "\u2014"
-                (readout as TextView).text = "Reading now:  health ${pct(v.health)}  \u00b7  dodge 1 ${pct(v.enduranceLeft)}  \u00b7  " +
-                    "dodge 2 ${pct(v.enduranceRight)}  \u00b7  XP ${pct(v.xp)}"
+                (readout as TextView).text = "Reading now:  health ${pct(v.health)}  \u00b7  " +
+                    (if (vitalsReader.learnedRing) "dodge 1 ${pct(v.enduranceLeft)}  \u00b7  dodge 2 ${pct(v.enduranceRight)}"
+                    else "endurance: dodge twice to teach it") + "  \u00b7  XP ${pct(v.xp)}"
                 preview.invalidate()
                 preview.postDelayed(this, 250)
             }
