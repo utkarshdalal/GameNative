@@ -1372,6 +1372,23 @@ object PrefManager {
         }
     }
 
+    private val PENDING_CHECKOUTS_ENC = byteArrayPreferencesKey("pending_checkouts_enc")
+    val pendingCheckouts: String
+        get() {
+            val encryptedBytes = getPref(PENDING_CHECKOUTS_ENC, ByteArray(0))
+            return if (encryptedBytes.isEmpty()) "" else String(Crypto.decrypt(encryptedBytes))
+        }
+
+    suspend fun savePendingCheckouts(value: String) {
+        dataStore.edit { pref ->
+            if (value.isEmpty()) {
+                pref.remove(PENDING_CHECKOUTS_ENC)
+            } else {
+                pref[PENDING_CHECKOUTS_ENC] = Crypto.encrypt(value.toByteArray())
+            }
+        }
+    }
+
     suspend fun clearGameNativeTokens() {
         gameNativeSignedIn.value = false
         dataStore.edit { pref ->
