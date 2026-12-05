@@ -2,7 +2,12 @@ package app.gamenative.externaldisplay.gw2
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -27,7 +32,10 @@ import java.util.Date
 
 /**
  * Bottom-screen Guild Wars 2 pad, styled after the game's dark stone and bronze UI.
- * Every button sends the key combo from the loaded GW2 binds file.
+ *
+ * Main tab: less-used buttons along the top, skill buttons in thumb-reach columns on the
+ * left and right, and the live map in the middle with profession skills under it. Skill
+ * buttons can show their slot live from the game (icon, cooldown sweep, seconds left).
  */
 @SuppressLint("ViewConstructor")
 class Gw2PadView(
@@ -52,16 +60,37 @@ class Gw2PadView(
     private var currentTab = Tab.MAIN
     private var bossTicker: Runnable? = null
 
-    // Live HUD: every view currently showing the copied HUD (Main tab and the calibration preview).
-    private val liveHudViews = mutableListOf<Gw2LiveHudView>()
-    private var lastHudProblem: String? = "Starting live HUD…"
+    // ---------- live map ----------
+    private val mapData = Gw2MapData(context)
+    private var mapView: Gw2MapView? = null
+    private var latestMumble: Gw2MumbleState? = null
+    private val mumbleReader = Gw2MumbleReader(context) { state ->
+        latestMumble = state
+        mapView?.update(state)
+    }
+
+    // ---------- live skill icons ----------
+    private var latestSkillFrame: Bitmap? = null
+    private val skillKeys = mutableListOf<PadKey>()
+    private var calibrationPreview: Gw2SkillBarPreview? = null
+    private var lastHudProblem: String? = null
     private val hudCapture = Gw2HudCapture(
         sourceProvider = hudSourceProvider,
         store = store,
-        onFrame = { bitmap -> liveHudViews.forEach { it.showFrame(bitmap) } },
+        onFrame = { bitmap ->
+            val first = latestSkillFrame == null
+            latestSkillFrame = bitmap
+            if (first) skillKeys.forEach { it.refreshLook() }
+            skillKeys.forEach { it.invalidate() }
+            calibrationPreview?.showFrame(bitmap)
+        },
         onProblem = { problem ->
+            if (problem != null && latestSkillFrame != null) {
+                latestSkillFrame = null
+                skillKeys.forEach { it.refreshLook() }
+            }
             lastHudProblem = problem
-            liveHudViews.forEach { it.showMessage(problem) }
+            calibrationPreview?.showMessage(problem)
         },
     )
 
@@ -120,6 +149,21 @@ class Gw2PadView(
         showTab(Tab.MAIN)
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        mumbleReader.start()
+        updateHudCapture()
+    }
+
+    override fun onDetachedFromWindow() {
+        mumbleReader.stop()
+        hudCapture.stop()
+        mapData.shutdown()
+        stopBossTicker()
+        sender.releaseAll()
+        super.onDetachedFromWindow()
+    }
+
     // ---------- tabs ----------
 
     private fun showTab(tab: Tab) {
@@ -131,11 +175,12 @@ class Gw2PadView(
             v.setTextColor(if (on) GOLD_TEXT else MUTED)
         }
         content.removeAllViews()
-        liveHudViews.clear()
+        skillKeys.clear()
+        mapView = null
         val view = when (tab) {
             Tab.MAIN -> buildMain()
             Tab.SKILLS -> buildSkills()
-            Tab.MAP -> mapPlaceholder(compact = false)
+            Tab.MAP -> buildMapPanel(compact = false)
             Tab.WORLD -> buildWorld()
             Tab.MOUNTS -> buildMounts()
             Tab.BOSSES -> buildBosses()
@@ -145,77 +190,67 @@ class Gw2PadView(
         updateHudCapture()
     }
 
-    /**
-     * The HUD is copied (and covered on the top screen) only while the Main tab shows it.
-     * On other tabs GW2's own HUD is visible on the top screen again.
-     */
+    /** Copy the skill bar only while skill buttons that show it are on screen. */
     private fun updateHudCapture() {
-        if (liveHudViews.isNotEmpty() && store.liveHudEnabled) hudCapture.start() else hudCapture.stop()
+        val wanted = store.liveSkillIcons && (skillKeys.isNotEmpty() || calibrationPreview != null) && isAttachedToWindow
+        if (wanted) hudCapture.start() else hudCapture.stop()
     }
 
-    private fun newLiveHudView(): Gw2LiveHudView = Gw2LiveHudView(
-        context = context,
-        store = store,
-        onSkillDown = { button -> pressButton(button) },
-        onSkillUp = { button -> releaseButton(button) },
-    ).also {
-        it.showMessage(lastHudProblem)
-        liveHudViews += it
-    }
-
-    private val heldFromHud = HashMap<Gw2PadButton, Gw2KeyCombo>()
-
-    private fun pressButton(button: Gw2PadButton) {
-        val combo = store.comboFor(button)
-        if (combo == null) {
-            status.text = "${button.label} isn't bound yet. See the gear menu."
-            return
-        }
-        sender.press(combo)
-        heldFromHud[button] = combo
-        status.text = button.label
-    }
-
-    private fun releaseButton(button: Gw2PadButton) {
-        heldFromHud.remove(button)?.let { sender.release(it) }
-    }
-
-    /** Dodge | weapon 1-5 | divider | heal, utilities, elite | swap, like the in-game bar. */
-    private fun skillBar(): View = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        val items: List<Gw2PadButton?> = listOf<Gw2PadButton?>(Gw2PadLayouts.dodge) + Gw2PadLayouts.weapon + listOf<Gw2PadButton?>(null) +
-            listOf(Gw2PadLayouts.heal) + Gw2PadLayouts.utilities + listOf(Gw2PadLayouts.elite, Gw2PadLayouts.swap)
-        items.forEachIndexed { i, button ->
-            if (button == null) {
-                addView(divider(), LinearLayout.LayoutParams(dp(10), ViewGroup.LayoutParams.MATCH_PARENT))
-            } else {
+    /**
+     * Top: less-used buttons. Middle: weapon skills + dodge on the left, heal/utility/elite +
+     * swap on the right (both in thumb reach), the live map in between with F1-F5 under it.
+     */
+    private fun buildMain(): View = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(
+            row(
+                listOf(
+                    Gw2PadLayouts.mount, Gw2PadLayouts.autorun, Gw2PadLayouts.special, Gw2PadLayouts.interact,
+                    Gw2PadLayouts.inventory, Gw2PadLayouts.hero, Gw2PadLayouts.fullMap,
+                ),
+            ),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.62f),
+        )
+        val middle = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(
+                grid(
+                    listOf(
+                        listOf(Gw2PadLayouts.weapon[0], Gw2PadLayouts.weapon[1]),
+                        listOf(Gw2PadLayouts.weapon[2], Gw2PadLayouts.weapon[3]),
+                        listOf(Gw2PadLayouts.weapon[4], Gw2PadLayouts.dodge),
+                    ),
+                ),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.05f),
+            )
+            val center = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(buildMapPanel(compact = true), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 3f))
                 addView(
-                    PadKey(context, button),
-                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                        if (i > 0) marginStart = dp(4)
-                    },
+                    row(Gw2PadLayouts.profession),
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.85f).apply { topMargin = dp(6) },
                 )
             }
+            addView(
+                center,
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.9f).apply {
+                    marginStart = dp(7)
+                    marginEnd = dp(7)
+                },
+            )
+            addView(
+                grid(
+                    listOf(
+                        listOf(Gw2PadLayouts.heal, Gw2PadLayouts.utilities[0]),
+                        listOf(Gw2PadLayouts.utilities[1], Gw2PadLayouts.utilities[2]),
+                        listOf(Gw2PadLayouts.elite, Gw2PadLayouts.swap),
+                    ),
+                ),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.05f),
+            )
         }
+        addView(middle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 3.6f).apply { topMargin = dp(7) })
     }
-
-    private fun buildMain(): View = if (store.liveHudEnabled) buildMainLive() else buildMainClassic()
-
-    /** Live HUD copied from the game, then profession skills with dodge and swap, then the map. */
-    private fun buildMainLive(): View = rows(
-        0.22f to sectionLabel("LIVE FROM GAME  \u00b7  TAP A SKILL"),
-        1.7f to newLiveHudView(),
-        0.85f to row(Gw2PadLayouts.profession + listOf(Gw2PadLayouts.dodge, Gw2PadLayouts.swap)),
-        2.1f to mapPlaceholder(compact = true),
-    )
-
-    private fun buildMainClassic(): View = rows(
-        0.25f to sectionLabel("PROFESSION"),
-        0.85f to row(Gw2PadLayouts.profession),
-        0.25f to sectionLabel("SKILLS"),
-        1.25f to skillBar(),
-        2.7f to mapPlaceholder(compact = true),
-    )
 
     private fun buildSkills(): View = rows(
         0.9f to row(Gw2PadLayouts.profession),
@@ -257,6 +292,51 @@ class Gw2PadView(
             ExternalOnScreenKeyboardView(context, xServer),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
         )
+    }
+
+    /** Live map in a bronze frame, with zoom and recenter buttons on its right edge. */
+    private fun buildMapPanel(compact: Boolean): View {
+        val frame = FrameLayout(context).apply { background = mapFrame() }
+        val map = Gw2MapView(context, mapData)
+        map.update(latestMumble)
+        mapView = map
+        val inset = dp(3)
+        frame.addView(map, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply { setMargins(inset, inset, inset, inset) })
+        val controls = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            val size = if (compact) dp(34) else dp(44)
+            listOf<Pair<String, () -> Unit>>(
+                "+" to { map.zoomBy(0.7f) },
+                "−" to { map.zoomBy(1.43f) },
+                "◎" to { map.recenter() },
+            ).forEachIndexed { i, (symbol, action) ->
+                addView(
+                    TextView(context).apply {
+                        text = symbol
+                        gravity = Gravity.CENTER
+                        setTextColor(GOLD_TEXT)
+                        typeface = SERIF_BOLD
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 16f else 19f)
+                        background = panelFrame(Color.argb(215, 20, 17, 13), BRONZE)
+                        setOnClickListener { action() }
+                    },
+                    LinearLayout.LayoutParams(size, size).apply { if (i > 0) topMargin = dp(5) },
+                )
+            }
+        }
+        frame.addView(
+            controls,
+            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.TOP).apply {
+                setMargins(dp(7), dp(7), dp(7), dp(7))
+            },
+        )
+        if (!compact) {
+            frame.addView(
+                PadKey(context, Gw2PadLayouts.fullMap),
+                LayoutParams(dp(110), dp(44), Gravity.BOTTOM or Gravity.END).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) },
+            )
+        }
+        return frame
     }
 
     private fun buildBosses(): View {
@@ -342,32 +422,6 @@ class Gw2PadView(
         bossTicker = null
     }
 
-    /** Stand-in until the live map lands in a later build. */
-    private fun mapPlaceholder(compact: Boolean): View {
-        val box = FrameLayout(context).apply { background = mapFrame() }
-        val label = TextView(context).apply {
-            text = if (compact) "Live map coming in a later build" else "Live map coming in a later build\nYour position will show here"
-            gravity = Gravity.CENTER
-            setTextColor(Color.rgb(90, 68, 36))
-            typeface = Typeface.SERIF
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-        }
-        box.addView(label, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        val corner = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            listOf(Gw2PadLayouts.autorun, Gw2PadLayouts.mount, Gw2PadLayouts.fullMap).forEachIndexed { i, b ->
-                addView(PadKey(context, b), LinearLayout.LayoutParams(dp(104), dp(44)).apply { if (i > 0) marginStart = dp(6) })
-            }
-        }
-        box.addView(
-            corner,
-            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply {
-                setMargins(dp(8), dp(8), dp(8), dp(8))
-            },
-        )
-        return box
-    }
-
     private fun sectionLabel(textValue: String): View = TextView(context).apply {
         text = textValue
         setTextColor(MUTED)
@@ -376,17 +430,6 @@ class Gw2PadView(
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
         gravity = Gravity.BOTTOM or Gravity.START
         setPadding(dp(2), 0, 0, 0)
-    }
-
-    /** Thin gold line between the weapon skills and the heal/utility skills. */
-    private fun divider(): View = FrameLayout(context).apply {
-        val line = View(context).apply {
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(STONE_DARK, GOLD, STONE_DARK),
-            )
-        }
-        addView(line, LayoutParams(dp(2), LayoutParams.MATCH_PARENT, Gravity.CENTER))
     }
 
     private fun rows(vararg weighted: Pair<Float, View>): View = LinearLayout(context).apply {
@@ -413,11 +456,26 @@ class Gw2PadView(
         }
     }
 
+    /** Equal-sized rows of buttons, used for the skill columns on the Main tab. */
+    private fun grid(rowsOfButtons: List<List<Gw2PadButton>>): View = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        rowsOfButtons.forEachIndexed { i, buttons ->
+            addView(
+                row(buttons),
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { if (i > 0) topMargin = dp(6) },
+            )
+        }
+    }
+
     // ---------- buttons ----------
 
     @SuppressLint("ClickableViewAccessibility")
     private inner class PadKey(ctx: Context, private val button: Gw2PadButton) : TextView(ctx) {
         private var pressedCombo: Gw2KeyCombo? = null
+        private val slot = Gw2PadLayouts.slotIndexOf(button)
+        private val srcRect = Rect()
+        private val dstRect = RectF()
+        private val iconPaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
         init {
             gravity = Gravity.CENTER
@@ -425,9 +483,12 @@ class Gw2PadView(
             typeface = SERIF_BOLD
             maxLines = 2
             setPadding(dp(2), dp(2), dp(2), dp(2))
+            if (slot >= 0) skillKeys += this
             refreshLook()
             setOnTouchListener { _, event -> handleTouch(event) }
         }
+
+        private fun showsLiveIcon(): Boolean = slot >= 0 && store.liveSkillIcons && latestSkillFrame != null
 
         fun refreshLook() {
             val (border, labelColor) = colorsFor(button.style)
@@ -435,7 +496,27 @@ class Gw2PadView(
             background = slotFrame(if (store.editMode) EDIT_BLUE else border)
             setTextColor(labelColor)
             alpha = if (bound) 1f else 0.45f
-            text = if (store.isOverridden(button)) "${button.label} *" else button.label
+            // With a live icon the game's own picture says what the skill is; no label needed.
+            text = when {
+                showsLiveIcon() && !store.editMode -> ""
+                store.isOverridden(button) -> "${button.label} *"
+                else -> button.label
+            }
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val frame = latestSkillFrame
+            if (!showsLiveIcon() || frame == null || store.editMode) return
+            Gw2HudCapture.slotRect(slot, frame.width, frame.height, store.hudOrbGap, srcRect)
+            if (srcRect.width() <= 0 || srcRect.height() <= 0) return
+            // Square icon, centred, inside the slot frame.
+            val inset = dp(5).toFloat()
+            val side = minOf(width, height) - inset * 2
+            val left = (width - side) / 2
+            val top = (height - side) / 2
+            dstRect.set(left, top, left + side, top + side)
+            canvas.drawBitmap(frame, srcRect, dstRect, iconPaint)
         }
 
         private fun handleTouch(event: MotionEvent): Boolean {
@@ -500,19 +581,14 @@ class Gw2PadView(
             },
         )
         panel.addView(
-            actionButton(if (store.liveHudEnabled) "Live HUD on Main tab: ON" else "Live HUD on Main tab: OFF") {
-                store.liveHudEnabled = !store.liveHudEnabled
+            actionButton(if (store.liveSkillIcons) "Live skill icons and cooldowns: ON" else "Live skill icons and cooldowns: OFF") {
+                store.liveSkillIcons = !store.liveSkillIcons
+                latestSkillFrame = null
                 refreshAll()
                 showSettings()
             },
         )
-        panel.addView(
-            actionButton(if (store.coverHudOnTop) "Hide HUD on top screen: ON" else "Hide HUD on top screen: OFF") {
-                store.coverHudOnTop = !store.coverHudOnTop
-                showSettings()
-            },
-        )
-        panel.addView(actionButton("Adjust live HUD area") { showHudCalibration() })
+        panel.addView(actionButton("Line up live skill icons") { showSkillBarCalibration() })
         panel.addView(
             actionButton("Reset all button changes") {
                 store.clearOverrides()
@@ -532,35 +608,44 @@ class Gw2PadView(
         showOverlay(panel)
     }
 
-    /** Nudge the four edges of the copied area (and the orb gap) until the skill bar fits exactly. */
-    private fun showHudCalibration() {
-        store.liveHudEnabled = true
-        showTab(Tab.MAIN)
-        val panel = panel("Adjust live HUD area")
+    /** Nudge the area the skill icons are copied from until each blue box sits on one skill. */
+    private fun showSkillBarCalibration() {
+        store.liveSkillIcons = true
+        val panel = panel("Line up live skill icons")
         panel.addView(
             info(
-                "Move the edges until the copy starts at the left edge of skill 1 and ends at the right edge " +
-                    "of the elite skill, with the health orb in the middle. Then set the orb gap so the " +
-                    "highlight lines up with each skill when you tap it.",
+                "Keep GW2's skill bar visible. Move the edges until the picture starts at the left edge of " +
+                    "skill 1 and ends at the right edge of the elite skill, with the health orb in the middle. " +
+                    "Then change the orb gap until each blue box sits on one skill.",
             ),
         )
-        val preview = newLiveHudView()
-        panel.addView(preview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(130)).apply { bottomMargin = dp(8) })
-        val readout = info("")
+        val preview = Gw2SkillBarPreview(context, store)
+        lastHudProblem?.let { preview.showMessage(it) }
+        latestSkillFrame?.let { preview.showFrame(it) }
+        calibrationPreview = preview
+        panel.addView(preview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(120)).apply { bottomMargin = dp(8) })
+        val readout = TextView(context).apply {
+            setTextColor(MUTED)
+            typeface = Typeface.SERIF
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setPadding(0, dp(4), 0, dp(8))
+        }
         fun refreshReadout() {
             val a = store.hudArea
-            readout.let { (it as TextView).text = "Left ${pct(a.left)}  \u00b7  Right ${pct(a.right)}  \u00b7  Top ${pct(a.top)}  \u00b7  Bottom ${pct(a.bottom)}  \u00b7  Orb gap ${pct(store.hudOrbGap)}" }
+            readout.text = "Left ${pct(a.left)}  ·  Right ${pct(a.right)}  ·  Top ${pct(a.top)}  ·  " +
+                "Bottom ${pct(a.bottom)}  ·  Orb gap ${pct(store.hudOrbGap)}"
+            preview.invalidate()
         }
         fun nudge(change: (Gw2BindingStore.HudArea) -> Gw2BindingStore.HudArea) {
             val next = change(store.hudArea)
-            if (next.right - next.left >= 0.05f && next.bottom - next.top >= 0.03f &&
+            if (next.right - next.left >= 0.05f && next.bottom - next.top >= 0.02f &&
                 next.left >= 0f && next.top >= 0f && next.right <= 1f && next.bottom <= 1f
             ) {
                 store.hudArea = next
             }
             refreshReadout()
         }
-        val step = 0.004f
+        val step = 0.003f
         panel.addView(nudgeRow("Left edge", { nudge { it.copy(left = it.left - step) } }, { nudge { it.copy(left = it.left + step) } }))
         panel.addView(nudgeRow("Right edge", { nudge { it.copy(right = it.right - step) } }, { nudge { it.copy(right = it.right + step) } }))
         panel.addView(nudgeRow("Top edge", { nudge { it.copy(top = it.top - step) } }, { nudge { it.copy(top = it.top + step) } }))
@@ -575,16 +660,16 @@ class Gw2PadView(
         panel.addView(readout)
         refreshReadout()
         panel.addView(
-            actionButton("Reset to default area") {
+            actionButton("Reset to default") {
                 store.resetHudArea()
                 refreshReadout()
             },
         )
         panel.addView(
             actionButton("Done") {
-                liveHudViews.remove(preview)
+                calibrationPreview = null
                 hideOverlay()
-                updateHudCapture()
+                refreshAll()
             },
         )
         showOverlay(panel)
@@ -605,7 +690,7 @@ class Gw2PadView(
             },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
-        listOf("\u2212" to onLess, "+" to onMore).forEach { (symbol, action) ->
+        listOf("−" to onLess, "+" to onMore).forEach { (symbol, action) ->
             addView(
                 TextView(context).apply {
                     text = symbol
@@ -702,18 +787,13 @@ class Gw2PadView(
     private fun hideOverlay() {
         overlay.visibility = View.GONE
         overlay.removeAllViews()
+        if (calibrationPreview != null) {
+            calibrationPreview = null
+            updateHudCapture()
+        }
     }
 
     private fun refreshAll() = showTab(currentTab)
-
-    override fun onDetachedFromWindow() {
-        hudCapture.stop()
-        heldFromHud.values.forEach { sender.release(it) }
-        heldFromHud.clear()
-        stopBossTicker()
-        sender.releaseAll()
-        super.onDetachedFromWindow()
-    }
 
     // ---------- styling ----------
 
@@ -752,20 +832,10 @@ class Gw2PadView(
         }
     }
 
-    private fun mapFrame(): Drawable {
-        val parchment = GradientDrawable().apply {
-            cornerRadius = dp(4).toFloat()
-            setColor(Color.rgb(205, 185, 140))
-            setStroke(dp(2), BRONZE)
-        }
-        val inner = GradientDrawable().apply {
-            cornerRadius = dp(3).toFloat()
-            setColor(Color.TRANSPARENT)
-            setStroke(dp(2), STONE_DARK)
-        }
-        return LayerDrawable(arrayOf<Drawable>(parchment, inner)).apply {
-            setLayerInset(1, dp(2), dp(2), dp(2), dp(2))
-        }
+    private fun mapFrame(): Drawable = GradientDrawable().apply {
+        cornerRadius = dp(4).toFloat()
+        setColor(STONE_DARK)
+        setStroke(dp(2), BRONZE)
     }
 
     private fun panelFrame(fill: Int, stroke: Int, radiusDp: Int = 4, strokeDp: Int = 1) = GradientDrawable().apply {

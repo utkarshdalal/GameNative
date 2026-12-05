@@ -1,0 +1,161 @@
+package app.gamenative.externaldisplay.gw2
+
+import android.content.Context
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import timber.log.Timber
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/** One snapshot of GW2's MumbleLink data, as far as the map needs it. */
+data class Gw2MumbleState(
+    val tick: Int,
+    val mapId: Int,
+    /** Player position in continent coordinates (the same units as the map tiles). */
+    val playerX: Float,
+    val playerY: Float,
+    /** Direction the character faces, on the map: x to the east, y to the south. */
+    val facingX: Float,
+    val facingY: Float,
+    val uiState: Int,
+)
+
+/**
+ * Starts gw2pad_mumble.exe inside Wine. It copies GW2's MumbleLink data into
+ * imagefs/gw2pad/mumble.bin, which [Gw2MumbleReader] reads.
+ */
+object Gw2MumbleHelper {
+    private const val ASSET = "gw2/gw2pad_mumble.exe"
+    private const val EXE_NAME = "gw2pad_mumble.exe"
+
+    /** Folder shared with Wine: Z:\gw2pad inside the game, imagefs/gw2pad on Android. */
+    fun folder(context: Context): File = File(context.filesDir, "imagefs/gw2pad")
+
+    fun dataFile(context: Context): File = File(folder(context), "mumble.bin")
+
+    /**
+     * Copies the helper next to the game and starts it in the background.
+     * [exec] runs a command in the game's Wine environment and blocks until it ends.
+     */
+    fun launch(context: Context, exec: (String) -> Unit) {
+        try {
+            val dir = folder(context)
+            dir.mkdirs()
+            dataFile(context).delete()
+            context.assets.open(ASSET).use { input ->
+                File(dir, EXE_NAME).outputStream().use { input.copyTo(it) }
+            }
+        } catch (e: Exception) {
+            Timber.w(e, "GW2 pad: could not install the MumbleLink helper")
+            return
+        }
+        Thread({
+            try {
+                // Give Wine a moment to come up with the game before adding a second program.
+                Thread.sleep(8_000)
+                exec("wine z:\\gw2pad\\$EXE_NAME")
+            } catch (e: Exception) {
+                Timber.w(e, "GW2 pad: MumbleLink helper stopped")
+            }
+        }, "gw2pad-mumble").apply { isDaemon = true }.start()
+    }
+}
+
+/** Polls mumble.bin and reports changes on the main thread. */
+class Gw2MumbleReader(context: Context, private val onUpdate: (Gw2MumbleState?) -> Unit) {
+    private val file = Gw2MumbleHelper.dataFile(context)
+    private val main = Handler(Looper.getMainLooper())
+    private var thread: HandlerThread? = null
+    private var worker: Handler? = null
+    private var lastModified = 0L
+    private var lastTick = -1
+    private var lastUpdateAt = 0L
+
+    private val poll = object : Runnable {
+        override fun run() {
+            readOnce()
+            worker?.postDelayed(this, POLL_MS)
+        }
+    }
+
+    fun start() {
+        if (thread != null) return
+        val t = HandlerThread("gw2pad-mumble-reader").apply { start() }
+        thread = t
+        worker = Handler(t.looper).also { it.post(poll) }
+    }
+
+    fun stop() {
+        worker?.removeCallbacks(poll)
+        thread?.quitSafely()
+        thread = null
+        worker = null
+    }
+
+    private fun readOnce() {
+        val modified = file.lastModified()
+        if (modified == 0L) {
+            report(null)
+            return
+        }
+        if (modified == lastModified) {
+            // No new data for a while: GW2 is closed or on a loading screen.
+            if (System.currentTimeMillis() - lastUpdateAt > STALE_MS) report(null)
+            return
+        }
+        lastModified = modified
+        val bytes = try {
+            file.readBytes()
+        } catch (e: Exception) {
+            return
+        }
+        val state = parse(bytes) ?: return
+        if (state.tick == lastTick) return
+        lastTick = state.tick
+        lastUpdateAt = System.currentTimeMillis()
+        main.post { onUpdate(state) }
+    }
+
+    private var reportedNull = false
+    private fun report(state: Gw2MumbleState?) {
+        if (state == null) {
+            if (reportedNull) return
+            reportedNull = true
+        } else {
+            reportedNull = false
+        }
+        main.post { onUpdate(state) }
+    }
+
+    companion object {
+        private const val POLL_MS = 100L
+        private const val STALE_MS = 5_000L
+
+        /** Byte offsets in GW2's LinkedMem struct; the context block starts at 1108. */
+        private const val OFF_TICK = 4
+        private const val OFF_FRONT = 20
+        private const val OFF_CONTEXT = 1108
+
+        fun parse(bytes: ByteArray): Gw2MumbleState? {
+            if (bytes.size < OFF_CONTEXT + 88) return null
+            val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            val tick = b.getInt(OFF_TICK)
+            val mapId = b.getInt(OFF_CONTEXT + 28)
+            if (tick == 0 || mapId == 0) return null
+            // MumbleLink is x = east, y = up, z = north. On the map, y points south.
+            val frontX = b.getFloat(OFF_FRONT)
+            val frontZ = b.getFloat(OFF_FRONT + 8)
+            return Gw2MumbleState(
+                tick = tick,
+                mapId = mapId,
+                playerX = b.getFloat(OFF_CONTEXT + 60),
+                playerY = b.getFloat(OFF_CONTEXT + 64),
+                facingX = frontX,
+                facingY = -frontZ,
+                uiState = b.getInt(OFF_CONTEXT + 48),
+            )
+        }
+    }
+}

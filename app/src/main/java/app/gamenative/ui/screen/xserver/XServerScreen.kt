@@ -5086,6 +5086,14 @@ private fun setupXEnvironment(
         immersiveHooks?.windowsVr?.beforeGuestProcessStart()
         environment.startEnvironmentComponents()
         immersiveHooks?.windowsVr?.onEnvironmentStarted()
+        // GW2 pad fork: start the MumbleLink helper that feeds the bottom-screen map.
+        if (container != null && !bootToContainer &&
+            container.externalDisplayMode == Container.EXTERNAL_DISPLAY_MODE_GW2_PAD
+        ) {
+            app.gamenative.externaldisplay.gw2.Gw2MumbleHelper.launch(context) { command ->
+                guestProgramLauncherComponent.execShellCommand(command)
+            }
+        }
         if (container != null && !bootToContainer) {
             CoroutineScope(Dispatchers.IO).launch { GameFileDetection.ensure(context, container) }
         }

@@ -34,6 +34,9 @@ object Gw2PadLayouts {
     val nearestAlly = b("ally", "Ally", "Nearest Ally", Gw2PadStyle.GRAY)
     val aboutFace = b("aboutface", "About face", "About Face", Gw2PadStyle.GRAY)
     val fullMap = b("fullmap", "Full map", "Map", Gw2PadStyle.GOLD)
+    val interact = b("maininteract", "Interact", "Interact", Gw2PadStyle.GRAY)
+    val inventory = b("maininventory", "Inventory", "Inventory Dialog", Gw2PadStyle.GOLD)
+    val hero = b("mainhero", "Hero", "Hero Dialog", Gw2PadStyle.GOLD)
     val autorun = b("autorun", "Autorun", "Autorun", Gw2PadStyle.GRAY)
     val mount = b("mainmount", "Mount", "Mount/Dismount", Gw2PadStyle.TEAL)
 
@@ -81,6 +84,21 @@ object Gw2PadLayouts {
             b("actioncam", "Action cam", "Toggle Action Camera", Gw2PadStyle.GRAY),
         ),
     )
+
+    /** Position of a button's skill on GW2's skill bar (0-4 weapon, 5 heal, 6-8 utility, 9 elite), or -1. */
+    fun slotIndexOf(button: Gw2PadButton): Int = when (button.id) {
+        "weapon1" -> 0
+        "weapon2" -> 1
+        "weapon3" -> 2
+        "weapon4" -> 3
+        "weapon5" -> 4
+        "heal" -> 5
+        "utility1" -> 6
+        "utility2" -> 7
+        "utility3" -> 8
+        "elite" -> 9
+        else -> -1
+    }
 
     /**
      * Guild Wars 2 default keys, used only when the loaded binds file has no entry
@@ -240,16 +258,13 @@ class Gw2BindingStore(
 
     // ---------- live HUD ----------
 
-    /** Area of the top screen that holds GW2's skill bar and health orb, as fractions (0..1) of the game view. */
+    /** Area of the top screen holding GW2's skill bar (skill 1 to elite, orb in the middle), as fractions of the game view. */
     data class HudArea(val left: Float, val top: Float, val right: Float, val bottom: Float)
 
-    var liveHudEnabled: Boolean
-        get() = prefs.getBoolean("hud_enabled", true)
-        set(v) = prefs.edit().putBoolean("hud_enabled", v).apply()
-
-    var coverHudOnTop: Boolean
-        get() = prefs.getBoolean("hud_cover", true)
-        set(v) = prefs.edit().putBoolean("hud_cover", v).apply()
+    /** Skill buttons show their live slot from the game (icon, cooldown sweep and seconds). */
+    var liveSkillIcons: Boolean
+        get() = prefs.getBoolean("live_skill_icons", true)
+        set(v) = prefs.edit().putBoolean("live_skill_icons", v).apply()
 
     var hudArea: HudArea
         get() = HudArea(
@@ -275,7 +290,7 @@ class Gw2BindingStore(
 
     companion object {
         /** Starting guess for GW2's "Normal" interface size; adjusted on the device in pad settings. */
-        val DEFAULT_HUD = HudArea(left = 0.315f, top = 0.80f, right = 0.685f, bottom = 0.995f)
+        val DEFAULT_HUD = HudArea(left = 0.315f, top = 0.87f, right = 0.685f, bottom = 0.985f)
         private const val BUILT_IN_ASSET = "gw2/default_keybinds.xml"
         private const val KEY_SOURCE_PATH = "binds_source_path"
         private const val KEY_OVERRIDE_PREFIX = "override_"
