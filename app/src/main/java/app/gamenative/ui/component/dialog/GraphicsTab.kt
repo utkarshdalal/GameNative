@@ -552,6 +552,19 @@ private fun NeuralscaleRows(state: ContainerConfigState) {
                 },
             )
         }
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Text(text = stringResource(R.string.neuralscale_sharpness))
+            ThemedSlider(
+                value = config.neuralscaleSharpness.toFloat(),
+                onValueChange = { newValue ->
+                    val clamped = newValue.roundToInt().coerceIn(0, 100)
+                    state.config.value = config.copy(neuralscaleSharpness = clamped)
+                },
+                valueRange = 0f..100f,
+                colors = PluviaTheme.sliderColors(),
+            )
+            Text(text = "${config.neuralscaleSharpness}%")
+        }
         if (NeuralscaleSettings.isNpu(nsSelected)) {
             val nsSync = listOf(NeuralscaleSettings.SYNC_ASYNC, NeuralscaleSettings.SYNC_SYNC)
             SettingsListDropdown(
@@ -568,8 +581,6 @@ private fun NeuralscaleRows(state: ContainerConfigState) {
                     }
                 },
             )
-        }
-        if (NeuralscaleSettings.isNpu(nsSelected)) {
             val nsPower = listOf(
                 NeuralscaleSettings.POWER_TURBO to stringResource(R.string.neuralscale_power_turbo),
                 NeuralscaleSettings.POWER_BALANCED to stringResource(R.string.neuralscale_power_balanced),
@@ -595,19 +606,6 @@ private fun NeuralscaleRows(state: ContainerConfigState) {
                     state.config.value = config.copy(neuralscaleUltraPerf = it)
                 },
             )
-        }
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Text(text = stringResource(R.string.neuralscale_sharpness))
-            ThemedSlider(
-                value = config.neuralscaleSharpness.toFloat(),
-                onValueChange = { newValue ->
-                    val clamped = newValue.roundToInt().coerceIn(0, 100)
-                    state.config.value = config.copy(neuralscaleSharpness = clamped)
-                },
-                valueRange = 0f..100f,
-                colors = PluviaTheme.sliderColors(),
-            )
-            Text(text = "${config.neuralscaleSharpness}%")
         }
     }
 }
