@@ -529,23 +529,6 @@ private fun NeuralscaleRows(state: ContainerConfigState) {
             }
         },
     )
-    if (NeuralscaleSettings.isNpu(nsSelected)) {
-        val nsSync = listOf(NeuralscaleSettings.SYNC_ASYNC, NeuralscaleSettings.SYNC_SYNC)
-        SettingsListDropdown(
-            colors = settingsTileColors(),
-            title = { Text(text = stringResource(R.string.neuralscale_sync)) },
-            value = nsSync.indexOf(config.neuralscaleSync).coerceAtLeast(0),
-            items = listOf(
-                stringResource(R.string.neuralscale_sync_async),
-                stringResource(R.string.neuralscale_sync_sync),
-            ),
-            onItemSelected = { idx ->
-                if (idx >= 0 && idx < nsSync.size) {
-                    state.config.value = config.copy(neuralscaleSync = nsSync[idx])
-                }
-            },
-        )
-    }
     if (nsSelected != NeuralscaleSettings.BACKEND_OFF) {
         if (NeuralscaleSettings.SPOOF_ENABLED) {
             val nsSpoof = listOf(
@@ -565,6 +548,23 @@ private fun NeuralscaleRows(state: ContainerConfigState) {
                 onItemSelected = { idx ->
                     if (idx >= 0 && idx < nsSpoof.size) {
                         state.config.value = config.copy(neuralscaleSpoof = nsSpoof[idx])
+                    }
+                },
+            )
+        }
+        if (NeuralscaleSettings.isNpu(nsSelected)) {
+            val nsSync = listOf(NeuralscaleSettings.SYNC_ASYNC, NeuralscaleSettings.SYNC_SYNC)
+            SettingsListDropdown(
+                colors = settingsTileColors(),
+                title = { Text(text = stringResource(R.string.neuralscale_sync)) },
+                value = nsSync.indexOf(config.neuralscaleSync).coerceAtLeast(0),
+                items = listOf(
+                    stringResource(R.string.neuralscale_sync_async),
+                    stringResource(R.string.neuralscale_sync_sync),
+                ),
+                onItemSelected = { idx ->
+                    if (idx >= 0 && idx < nsSync.size) {
+                        state.config.value = config.copy(neuralscaleSync = nsSync[idx])
                     }
                 },
             )
