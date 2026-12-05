@@ -230,37 +230,6 @@ fun NeuralscaleQuickMenuTab(
                 )
             }
 
-            if (NeuralscaleSettings.SPOOF_ENABLED) {
-                Spacer(modifier = Modifier.height(8.dp))
-                QuickMenuSectionHeader(title = stringResource(R.string.neuralscale_spoof))
-                SelectorRow(
-                    valueText = spoofLabels[spoofs.indexOf(spoof).coerceAtLeast(0)],
-                    accentColor = accentColor,
-                    expanded = spoofExpanded,
-                    onExpandedChange = { spoofExpanded = it },
-                    descriptionText = stringResource(R.string.neuralscale_next_launch),
-                    modifier = Modifier.fillMaxWidth(),
-                ) { menuFocusRequester ->
-                    spoofs.forEachIndexed { index, entry ->
-                        SelectorMenuItem(
-                            accentColor = accentColor,
-                            focusRequester = if (entry == spoof) menuFocusRequester else null,
-                            onClick = {
-                                spoofExpanded = false
-                                spoof = entry
-                                persist(container, NeuralscaleSettings.EXTRA_SPOOF, entry)
-                            },
-                            text = {
-                                Text(
-                                    text = spoofLabels[index],
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            },
-                        )
-                    }
-                }
-            }
-
             if (NeuralscaleSettings.isNpu(shownBackend)) {
                 Spacer(modifier = Modifier.height(8.dp))
                 QuickMenuToggleRow(
@@ -317,6 +286,37 @@ fun NeuralscaleQuickMenuTab(
                     subtitle = stringResource(R.string.neuralscale_next_launch),
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+
+            if (NeuralscaleSettings.SPOOF_ENABLED) {
+                Spacer(modifier = Modifier.height(8.dp))
+                QuickMenuSectionHeader(title = stringResource(R.string.neuralscale_spoof))
+                SelectorRow(
+                    valueText = spoofLabels[spoofs.indexOf(spoof).coerceAtLeast(0)],
+                    accentColor = accentColor,
+                    expanded = spoofExpanded,
+                    onExpandedChange = { spoofExpanded = it },
+                    descriptionText = stringResource(R.string.neuralscale_next_launch),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { menuFocusRequester ->
+                    spoofs.forEachIndexed { index, entry ->
+                        SelectorMenuItem(
+                            accentColor = accentColor,
+                            focusRequester = if (entry == spoof) menuFocusRequester else null,
+                            onClick = {
+                                spoofExpanded = false
+                                spoof = entry
+                                persist(container, NeuralscaleSettings.EXTRA_SPOOF, entry)
+                            },
+                            text = {
+                                Text(
+                                    text = spoofLabels[index],
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            },
+                        )
+                    }
+                }
             }
         }
 
