@@ -164,7 +164,11 @@ class Gw2MapData(context: Context) {
                         val bytes = getBytes("https://tiles.guildwars2.com/$continentId/$floor/$zoom/$x/$y.jpg")
                         file.writeBytes(bytes)
                     }
-                    val bmp = BitmapFactory.decodeFile(file.absolutePath)
+                    // RGB_565: map tiles have no transparency, and this halves memory and drawing cost.
+                    val bmp = BitmapFactory.decodeFile(
+                        file.absolutePath,
+                        BitmapFactory.Options().apply { inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 },
+                    )
                     if (bmp != null) {
                         tiles.put(key, bmp)
                     } else {

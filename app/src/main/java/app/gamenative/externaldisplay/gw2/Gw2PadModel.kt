@@ -85,44 +85,6 @@ object Gw2PadLayouts {
         ),
     )
 
-    /** Position of a button's skill on GW2's skill bar (0-4 weapon, 5 heal, 6-8 utility, 9 elite), or -1. */
-    fun slotIndexOf(button: Gw2PadButton): Int = when (button.id) {
-        "weapon1" -> 0
-        "weapon2" -> 1
-        "weapon3" -> 2
-        "weapon4" -> 3
-        "weapon5" -> 4
-        "heal" -> 5
-        "utility1" -> 6
-        "utility2" -> 7
-        "utility3" -> 8
-        "elite" -> 9
-        "prof1" -> 10
-        "prof2" -> 11
-        "prof3" -> 12
-        "prof4" -> 13
-        "prof5" -> 14
-        else -> -1
-    }
-
-    /** Which list of candidate skills a slot (from [slotIndexOf]) is recognised against. */
-    fun groupOfSlot(slot: Int): Gw2SkillGroup? = when (slot) {
-        0 -> Gw2SkillGroup.WEAPON_1
-        1 -> Gw2SkillGroup.WEAPON_2
-        2 -> Gw2SkillGroup.WEAPON_3
-        3 -> Gw2SkillGroup.WEAPON_4
-        4 -> Gw2SkillGroup.WEAPON_5
-        5 -> Gw2SkillGroup.HEAL
-        6, 7, 8 -> Gw2SkillGroup.UTILITY
-        9 -> Gw2SkillGroup.ELITE
-        10 -> Gw2SkillGroup.PROF_1
-        11 -> Gw2SkillGroup.PROF_2
-        12 -> Gw2SkillGroup.PROF_3
-        13 -> Gw2SkillGroup.PROF_4
-        14 -> Gw2SkillGroup.PROF_5
-        else -> null
-    }
-
     /**
      * Guild Wars 2 default keys, used only when the loaded binds file has no entry
      * for an action. Kept to defaults we are confident about.
@@ -179,6 +141,28 @@ class Gw2BindingStore(
 
     init {
         load()
+        installBindsFileForGame()
+    }
+
+    /**
+     * Put the built-in binds file into GW2's InputBinds folder in this container, so it shows up
+     * in GW2 under Options > Control Options > Load. GW2 keeps keybinds per installation, so a
+     * fresh install starts on default keys until this file is loaded once in-game.
+     */
+    private fun installBindsFileForGame() {
+        try {
+            val root = containerRootProvider() ?: return
+            val users = File(root, ".wine/drive_c/users").listFiles() ?: return
+            users.filter { it.isDirectory && File(it, "Documents").isDirectory }.forEach { user ->
+                val dir = File(user, "Documents/Guild Wars 2/InputBinds")
+                val target = File(dir, GAME_BINDS_FILE_NAME)
+                if (target.isFile) return@forEach
+                dir.mkdirs()
+                appContext.assets.open(BUILT_IN_ASSET).use { input -> target.outputStream().use { input.copyTo(it) } }
+            }
+        } catch (e: Exception) {
+            Timber.w(e, "GW2 pad: could not place the binds file for GW2")
+        }
     }
 
     private fun load() {
@@ -279,77 +263,10 @@ class Gw2BindingStore(
     /** True when the action comes from GW2's defaults rather than the loaded binds file. */
     fun isFallback(button: Gw2PadButton): Boolean = !binds.containsKey(actionFor(button))
 
-    // ---------- live HUD ----------
-
-    /** Area of the top screen holding GW2's skill bar (skill 1 to elite, orb in the middle), as fractions of the game view. */
-    data class HudArea(val left: Float, val top: Float, val right: Float, val bottom: Float)
-
-    /** Skill buttons show their live slot from the game (icon, cooldown sweep and seconds). */
-    var liveSkillIcons: Boolean
-        get() = prefs.getBoolean("live_skill_icons", true)
-        set(v) = prefs.edit().putBoolean("live_skill_icons", v).apply()
-
-    var hudArea: HudArea
-        get() = HudArea(
-            prefs.getFloat("hud_left", DEFAULT_HUD.left),
-            prefs.getFloat("hud_top", DEFAULT_HUD.top),
-            prefs.getFloat("hud_right", DEFAULT_HUD.right),
-            prefs.getFloat("hud_bottom", DEFAULT_HUD.bottom),
-        )
-        set(v) = prefs.edit()
-            .putFloat("hud_left", v.left).putFloat("hud_top", v.top)
-            .putFloat("hud_right", v.right).putFloat("hud_bottom", v.bottom)
-            .apply()
-
-    /** Width of the health orb's gap in the middle of the skill bar, as a fraction of the HUD area's width. */
-    var hudOrbGap: Float
-        get() = prefs.getFloat("hud_orb_gap", 0.14f)
-        set(v) = prefs.edit().putFloat("hud_orb_gap", v).apply()
-
-    fun resetHudArea() {
-        hudArea = DEFAULT_HUD
-        hudOrbGap = 0.14f
-    }
-
-    /** Area holding the profession skills (F1 to the last F skill), above the skill bar. */
-    var profArea: HudArea
-        get() = HudArea(
-            prefs.getFloat("prof_left", DEFAULT_PROF.left),
-            prefs.getFloat("prof_top", DEFAULT_PROF.top),
-            prefs.getFloat("prof_right", DEFAULT_PROF.right),
-            prefs.getFloat("prof_bottom", DEFAULT_PROF.bottom),
-        )
-        set(v) = prefs.edit()
-            .putFloat("prof_left", v.left).putFloat("prof_top", v.top)
-            .putFloat("prof_right", v.right).putFloat("prof_bottom", v.bottom)
-            .apply()
-
-    fun resetProfArea() {
-        profArea = DEFAULT_PROF
-        prefs.edit().remove("prof_count").apply()
-    }
-
-    /** How many F skills the bar shows; 0 = use the profession's usual count. */
-    var profSlotCountSetting: Int
-        get() = prefs.getInt("prof_count", 0)
-        set(v) = prefs.edit().putInt("prof_count", v).apply()
-
-    fun profSlotCount(profession: Int): Int =
-        profSlotCountSetting.takeIf { it in 1..5 } ?: DEFAULT_PROF_COUNTS.getOrNull(profession - 1) ?: 3
-
-    /** Show the recognised skill name on skill and F buttons. */
-    var showSkillNames: Boolean
-        get() = prefs.getBoolean("skill_names", true)
-        set(v) = prefs.edit().putBoolean("skill_names", v).apply()
-
     companion object {
-        /** Starting guess for GW2's "Normal" interface size; adjusted on the device in pad settings. */
-        val DEFAULT_HUD = HudArea(left = 0.315f, top = 0.87f, right = 0.685f, bottom = 0.985f)
-        /** Starting guess for the profession bar, centred just above the skill bar. */
-        val DEFAULT_PROF = HudArea(left = 0.42f, top = 0.815f, right = 0.58f, bottom = 0.865f)
-        /** Usual number of F skills: Guardian, Warrior, Engineer, Ranger, Thief, Elementalist, Mesmer, Necromancer, Revenant. */
-        private val DEFAULT_PROF_COUNTS = listOf(3, 1, 4, 3, 1, 4, 4, 1, 2)
         private const val BUILT_IN_ASSET = "gw2/default_keybinds.xml"
+        /** Name the binds file gets in GW2's Load list. */
+        const val GAME_BINDS_FILE_NAME = "AYN Thor GW2 Controller (v4).xml"
         private const val KEY_SOURCE_PATH = "binds_source_path"
         private const val KEY_OVERRIDE_PREFIX = "override_"
     }

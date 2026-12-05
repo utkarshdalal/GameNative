@@ -2,7 +2,6 @@ package app.gamenative.externaldisplay.gw2
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -34,15 +33,15 @@ import java.util.Date
  * Bottom-screen Guild Wars 2 pad, styled after the game's dark stone and bronze UI.
  *
  * Main tab: less-used buttons along the top, skill buttons in thumb-reach columns on the
- * left and right, and the live map in the middle with profession skills under it. Skill
- * buttons can show their slot live from the game (icon, cooldown sweep, seconds left).
+ * left and right, and the live map in the middle with profession skills under it.
+ * Buttons show a drawn symbol with their name; mount buttons show the mount's picture.
  */
 @SuppressLint("ViewConstructor")
 class Gw2PadView(
     context: Context,
     private val xServer: XServer,
     containerRootProvider: () -> File?,
-    hudSourceProvider: () -> View?,
+    @Suppress("UNUSED_PARAMETER") hudSourceProvider: () -> View?,
 ) : FrameLayout(context) {
 
     private enum class Tab(val title: String) {
@@ -67,70 +66,15 @@ class Gw2PadView(
     private val mumbleReader = Gw2MumbleReader(context) { state ->
         latestMumble = state
         mapView?.update(state)
-        if (state != null && state.profession != 0) {
-            if (state.profession != currentProfession) {
-                currentProfession = state.profession
-                skillCatalog.forgetNames()
-                skillKeys.forEach { it.skillName = null; it.refreshLook() }
-            }
-            skillCatalog.ensure(state.profession)
-        }
     }
 
-    // ---------- skill names ----------
-    private var currentProfession = 0
-    private val skillCatalog = Gw2SkillCatalog(context).apply { onReady = { recogniseSkills() } }
-    private val slotScratch = Rect()
-    private val recogniseTick = object : Runnable {
-        override fun run() {
-            recogniseSkills()
-            postDelayed(this, RECOGNISE_INTERVAL_MS)
-        }
-    }
-
-    /** Match each skill button's live icon against the profession's skills and update its name. */
-    private fun recogniseSkills() {
-        val frame = latestSkillFrame ?: return
-        if (!store.showSkillNames || !skillCatalog.isReady) return
-        val profCount = store.profSlotCount(currentProfession)
-        skillKeys.forEach { key ->
-            val group = Gw2PadLayouts.groupOfSlot(key.slot) ?: return@forEach
-            if (!Gw2HudCapture.slotInFrame(key.slot, frame, store.hudOrbGap, profCount, slotScratch)) return@forEach
-            val name = skillCatalog.recognise(key.buttonId, group, frame.bitmap, slotScratch)
-            if (name != key.skillName) {
-                key.skillName = name
-                key.invalidate()
-            }
-        }
-    }
-
-    // ---------- live skill icons ----------
-    private var latestSkillFrame: Gw2HudFrame? = null
-    private val skillKeys = mutableListOf<PadKey>()
-    private var calibrationPreview: Gw2SkillBarPreview? = null
-    private var lastHudProblem: String? = null
-    private val hudCapture = Gw2HudCapture(
-        sourceProvider = hudSourceProvider,
-        store = store,
-        onFrame = { frame ->
-            val first = latestSkillFrame == null
-            latestSkillFrame = frame
-            if (first) skillKeys.forEach { it.refreshLook() }
-            skillKeys.forEach { it.invalidate() }
-            calibrationPreview?.showFrame(frame)
-        },
-        onProblem = { problem ->
-            if (problem != null && latestSkillFrame != null) {
-                latestSkillFrame = null
-                skillKeys.forEach { it.refreshLook() }
-            }
-            lastHudProblem = problem
-            calibrationPreview?.showMessage(problem)
-        },
-    )
+    // ---------- mount pictures ----------
+    private val mountIcons = Gw2MountIcons(context)
+    private val mountKeys = mutableListOf<PadKey>()
 
     init {
         background = Gw2Texture.drawable(resources)
+        mountIcons.onLoaded = { mountKeys.forEach { it.invalidate() } }
 
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -187,16 +131,12 @@ class Gw2PadView(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         mumbleReader.start()
-        updateHudCapture()
-        post(recogniseTick)
     }
 
     override fun onDetachedFromWindow() {
-        removeCallbacks(recogniseTick)
         mumbleReader.stop()
-        hudCapture.stop()
         mapData.shutdown()
-        skillCatalog.shutdown()
+        mountIcons.shutdown()
         stopBossTicker()
         sender.releaseAll()
         super.onDetachedFromWindow()
@@ -213,7 +153,7 @@ class Gw2PadView(
             v.setTextColor(if (on) GOLD_TEXT else MUTED)
         }
         content.removeAllViews()
-        skillKeys.clear()
+        mountKeys.clear()
         mapView = null
         val view = when (tab) {
             Tab.MAIN -> buildMain()
@@ -225,13 +165,6 @@ class Gw2PadView(
             Tab.CHAT -> buildChat()
         }
         content.addView(view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        updateHudCapture()
-    }
-
-    /** Copy the skill bar only while skill buttons that show it are on screen. */
-    private fun updateHudCapture() {
-        val wanted = store.liveSkillIcons && (skillKeys.isNotEmpty() || calibrationPreview != null) && isAttachedToWindow
-        if (wanted) hudCapture.start() else hudCapture.stop()
     }
 
     /**
@@ -371,7 +304,7 @@ class Gw2PadView(
         if (!compact) {
             frame.addView(
                 PadKey(context, Gw2PadLayouts.fullMap),
-                LayoutParams(dp(110), dp(44), Gravity.BOTTOM or Gravity.END).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) },
+                LayoutParams(dp(110), dp(52), Gravity.BOTTOM or Gravity.END).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) },
             )
         }
         return frame
@@ -507,85 +440,79 @@ class Gw2PadView(
 
     // ---------- buttons ----------
 
+    /** A pad button: drawn symbol (or mount picture) above its name, in a skill-slot frame. */
     @SuppressLint("ClickableViewAccessibility")
-    private inner class PadKey(ctx: Context, private val button: Gw2PadButton) : TextView(ctx) {
+    private inner class PadKey(ctx: Context, private val button: Gw2PadButton) : View(ctx) {
         private var pressedCombo: Gw2KeyCombo? = null
-        val slot = Gw2PadLayouts.slotIndexOf(button)
-        val buttonId: String get() = button.id
-        /** Recognised name of the skill currently in this slot, if known. */
-        var skillName: String? = null
-        private val srcRect = Rect()
-        private val dstRect = RectF()
-        private val iconPaint = Paint(Paint.FILTER_BITMAP_FLAG)
-        private val nameBg = Paint().apply { color = Color.argb(190, 12, 10, 8) }
-        private val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = PARCHMENT
+        private val symbol = Gw2Icons.symbolFor(button.id)
+        private val isMount = button.id.startsWith("mount_") && button.id != "mount_toggle"
+        private var labelColor = PARCHMENT
+        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = SERIF_BOLD
             textAlign = Paint.Align.CENTER
         }
+        private val imagePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+        private val imageRect = RectF()
 
         init {
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            typeface = SERIF_BOLD
-            maxLines = 2
-            setPadding(dp(2), dp(2), dp(2), dp(2))
-            if (slot >= 0) skillKeys += this
+            if (isMount) mountKeys += this
             refreshLook()
             setOnTouchListener { _, event -> handleTouch(event) }
         }
 
-        private fun showsLiveIcon(): Boolean {
-            val frame = latestSkillFrame ?: return false
-            return slot >= 0 && store.liveSkillIcons &&
-                Gw2HudCapture.slotInFrame(slot, frame, store.hudOrbGap, store.profSlotCount(currentProfession), srcRect)
-        }
-
         fun refreshLook() {
-            val (border, labelColor) = colorsFor(button.style)
-            val bound = store.comboFor(button) != null
+            val (border, color) = colorsFor(button.style)
+            labelColor = color
             background = slotFrame(if (store.editMode) EDIT_BLUE else border)
-            setTextColor(labelColor)
-            alpha = if (bound) 1f else 0.45f
-            // With a live icon the game's own picture says what the skill is; no label needed.
-            text = when {
-                showsLiveIcon() && !store.editMode -> ""
-                store.isOverridden(button) -> "${button.label} *"
-                else -> button.label
-            }
+            alpha = if (store.comboFor(button) != null) 1f else 0.45f
+            contentDescription = button.label
+            invalidate()
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val frame = latestSkillFrame
-            if (frame == null || store.editMode || !showsLiveIcon()) return
-            // showsLiveIcon() filled srcRect with this slot's place in the copy.
-            val inset = dp(5).toFloat()
-            val side = minOf(width, height) - inset * 2
-            val left = (width - side) / 2
-            val top = (height - side) / 2
-            dstRect.set(left, top, left + side, top + side)
-            canvas.drawBitmap(frame.bitmap, srcRect, dstRect, iconPaint)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val sd = resources.displayMetrics.scaledDensity
+            val label = if (store.isOverridden(button)) "${button.label} *" else button.label
 
-            val name = skillName
-            if (name != null && store.showSkillNames) {
-                // Name strip across the bottom of the button, shrunk to fit on one line.
-                val sd = resources.displayMetrics.scaledDensity
-                namePaint.textSize = 11f * sd
-                val maxW = width - dp(6).toFloat()
-                while (namePaint.measureText(name) > maxW && namePaint.textSize > 8f * sd) {
-                    namePaint.textSize -= 0.5f * sd
-                }
-                val shown = if (namePaint.measureText(name) <= maxW) name else ellipsize(name, maxW)
-                val stripH = namePaint.textSize * 1.5f
-                canvas.drawRect(dp(3).toFloat(), height - dp(3) - stripH, width - dp(3).toFloat(), height - dp(3).toFloat(), nameBg)
-                canvas.drawText(shown, width / 2f, height - dp(3) - stripH * 0.3f, namePaint)
+            // Label: one line, shrunk to fit the button's width.
+            labelPaint.color = labelColor
+            labelPaint.textSize = 12f * sd
+            val maxW = w - dp(8)
+            while (labelPaint.measureText(label) > maxW && labelPaint.textSize > 8.5f * sd) labelPaint.textSize -= 0.5f * sd
+            val shown = if (labelPaint.measureText(label) <= maxW) label else ellipsize(label, maxW)
+
+            val textH = labelPaint.textSize * 1.25f
+            val gap = dp(3)
+            val iconSide = minOf(w * 0.62f, h - textH - gap - dp(8)).coerceAtLeast(0f)
+            val blockH = iconSide + gap + textH
+            val top = (h - blockH) / 2
+            val cx = w / 2
+            val iconCy = top + iconSide / 2
+
+            val picture = if (isMount) mountIcons.iconFor(button.id) else null
+            if (picture != null) {
+                imageRect.set(cx - iconSide / 2, top, cx + iconSide / 2, top + iconSide)
+                canvas.drawBitmap(picture, null as Rect?, imageRect, imagePaint)
+            } else if (iconSide > dp(6)) {
+                stroke.color = labelColor
+                stroke.strokeWidth = (iconSide * 0.09f).coerceIn(dp(1).toFloat(), dp(3).toFloat())
+                fill.color = labelColor
+                Gw2Icons.draw(canvas, symbol, cx, iconCy, iconSide * 0.86f, stroke, fill)
             }
+            canvas.drawText(shown, cx, top + iconSide + gap + labelPaint.textSize, labelPaint)
         }
 
         private fun ellipsize(text: String, maxW: Float): String {
             var end = text.length
-            while (end > 1 && namePaint.measureText(text, 0, end) + namePaint.measureText("…") > maxW) end--
+            while (end > 1 && labelPaint.measureText(text, 0, end) + labelPaint.measureText("…") > maxW) end--
             return text.substring(0, end) + "…"
         }
 
@@ -601,7 +528,7 @@ class Gw2PadView(
                     } else {
                         sender.press(combo)
                         pressedCombo = combo
-                        status.text = button.label
+                        status.text = "${button.label}  ·  ${combo.describe()}"
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -629,6 +556,12 @@ class Gw2PadView(
         val panel = panel("Pad settings")
         panel.addView(info("Binds in use: ${store.sourceLabel} (${store.binds.size} actions)"))
         panel.addView(
+            info(
+                "GW2 keeps keybinds per installation. To use these binds in the game, open GW2's Options > " +
+                    "Control Options, press Load, and pick \"${Gw2BindingStore.GAME_BINDS_FILE_NAME}\".",
+            ),
+        )
+        panel.addView(
             actionButton("Load newest binds saved in GW2") {
                 status.text = store.loadNewestFromGame()
                 refreshAll()
@@ -651,23 +584,6 @@ class Gw2PadView(
             },
         )
         panel.addView(
-            actionButton(if (store.liveSkillIcons) "Live skill icons and cooldowns: ON" else "Live skill icons and cooldowns: OFF") {
-                store.liveSkillIcons = !store.liveSkillIcons
-                latestSkillFrame = null
-                refreshAll()
-                showSettings()
-            },
-        )
-        panel.addView(
-            actionButton(if (store.showSkillNames) "Skill names on buttons: ON" else "Skill names on buttons: OFF") {
-                store.showSkillNames = !store.showSkillNames
-                refreshAll()
-                showSettings()
-            },
-        )
-        panel.addView(actionButton("Line up skill bar (skills 1 to elite)") { showSkillBarCalibration(profBar = false) })
-        panel.addView(actionButton("Line up profession skills (F1 to F5)") { showSkillBarCalibration(profBar = true) })
-        panel.addView(
             actionButton("Reset all button changes") {
                 store.clearOverrides()
                 status.text = "Button changes reset"
@@ -684,131 +600,6 @@ class Gw2PadView(
         )
         panel.addView(actionButton("Close") { hideOverlay() })
         showOverlay(panel)
-    }
-
-    /** Nudge the area the skill icons are copied from until each blue box sits on one skill. */
-    private fun showSkillBarCalibration(profBar: Boolean) {
-        store.liveSkillIcons = true
-        val panel = panel(if (profBar) "Line up profession skills" else "Line up skill bar")
-        panel.addView(
-            info(
-                if (profBar) {
-                    "Keep GW2's HUD visible. Move the edges until the box covers your F skills, from the left " +
-                        "edge of F1 to the right edge of the last one. Then set how many F skills you have."
-                } else {
-                    "Keep GW2's skill bar visible. Move the edges until the picture starts at the left edge of " +
-                        "skill 1 and ends at the right edge of the elite skill, with the health orb in the middle. " +
-                        "Then change the orb gap until each blue box sits on one skill."
-                },
-            ),
-        )
-        val preview = Gw2SkillBarPreview(context, store) { store.profSlotCount(currentProfession) }
-        lastHudProblem?.let { preview.showMessage(it) }
-        latestSkillFrame?.let { preview.showFrame(it) }
-        calibrationPreview = preview
-        panel.addView(preview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(120)).apply { bottomMargin = dp(8) })
-        val readout = TextView(context).apply {
-            setTextColor(MUTED)
-            typeface = Typeface.SERIF
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setPadding(0, dp(4), 0, dp(8))
-        }
-        fun area() = if (profBar) store.profArea else store.hudArea
-        fun refreshReadout() {
-            val a = area()
-            val extra = if (profBar) "F skills ${store.profSlotCount(currentProfession)}" else "Orb gap ${pct(store.hudOrbGap)}"
-            readout.text = "Left ${pct(a.left)}  ·  Right ${pct(a.right)}  ·  Top ${pct(a.top)}  ·  " +
-                "Bottom ${pct(a.bottom)}  ·  $extra"
-            preview.invalidate()
-            skillCatalog.forgetNames()
-        }
-        fun nudge(change: (Gw2BindingStore.HudArea) -> Gw2BindingStore.HudArea) {
-            val next = change(area())
-            if (next.right - next.left >= 0.02f && next.bottom - next.top >= 0.02f &&
-                next.left >= 0f && next.top >= 0f && next.right <= 1f && next.bottom <= 1f
-            ) {
-                if (profBar) store.profArea = next else store.hudArea = next
-            }
-            refreshReadout()
-        }
-        val step = 0.003f
-        panel.addView(nudgeRow("Left edge", { nudge { it.copy(left = it.left - step) } }, { nudge { it.copy(left = it.left + step) } }))
-        panel.addView(nudgeRow("Right edge", { nudge { it.copy(right = it.right - step) } }, { nudge { it.copy(right = it.right + step) } }))
-        panel.addView(nudgeRow("Top edge", { nudge { it.copy(top = it.top - step) } }, { nudge { it.copy(top = it.top + step) } }))
-        panel.addView(nudgeRow("Bottom edge", { nudge { it.copy(bottom = it.bottom - step) } }, { nudge { it.copy(bottom = it.bottom + step) } }))
-        if (profBar) {
-            panel.addView(
-                nudgeRow(
-                    "Number of F skills",
-                    {
-                        store.profSlotCountSetting = (store.profSlotCount(currentProfession) - 1).coerceAtLeast(1)
-                        refreshReadout()
-                    },
-                    {
-                        store.profSlotCountSetting = (store.profSlotCount(currentProfession) + 1).coerceAtMost(5)
-                        refreshReadout()
-                    },
-                ),
-            )
-        } else {
-            panel.addView(
-                nudgeRow(
-                    "Orb gap",
-                    { store.hudOrbGap = (store.hudOrbGap - 0.005f).coerceAtLeast(0f); refreshReadout() },
-                    { store.hudOrbGap = (store.hudOrbGap + 0.005f).coerceAtMost(0.5f); refreshReadout() },
-                ),
-            )
-        }
-        panel.addView(readout)
-        refreshReadout()
-        panel.addView(
-            actionButton("Reset to default") {
-                if (profBar) store.resetProfArea() else store.resetHudArea()
-                refreshReadout()
-            },
-        )
-        panel.addView(
-            actionButton("Done") {
-                calibrationPreview = null
-                hideOverlay()
-                refreshAll()
-            },
-        )
-        showOverlay(panel)
-        updateHudCapture()
-    }
-
-    private fun pct(v: Float): String = "${(v * 1000).toInt() / 10f}%"
-
-    private fun nudgeRow(label: String, onLess: () -> Unit, onMore: () -> Unit): View = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        addView(
-            TextView(context).apply {
-                text = label
-                setTextColor(PARCHMENT)
-                typeface = Typeface.SERIF
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-        )
-        listOf("−" to onLess, "+" to onMore).forEach { (symbol, action) ->
-            addView(
-                TextView(context).apply {
-                    text = symbol
-                    gravity = Gravity.CENTER
-                    setTextColor(GOLD_TEXT)
-                    typeface = SERIF_BOLD
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-                    background = panelFrame(STONE, BRONZE_DIM)
-                    setOnClickListener { action() }
-                },
-                LinearLayout.LayoutParams(dp(64), dp(44)).apply { marginStart = dp(6) },
-            )
-        }
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(6)
-        }
     }
 
     private fun showActionPicker(button: Gw2PadButton) {
@@ -889,10 +680,6 @@ class Gw2PadView(
     private fun hideOverlay() {
         overlay.visibility = View.GONE
         overlay.removeAllViews()
-        if (calibrationPreview != null) {
-            calibrationPreview = null
-            updateHudCapture()
-        }
     }
 
     private fun refreshAll() = showTab(currentTab)
@@ -962,6 +749,5 @@ class Gw2PadView(
         private val MUTED = Color.rgb(140, 122, 88)
         private val TEAL_TEXT = Color.rgb(143, 209, 189)
         private val EDIT_BLUE = Color.rgb(133, 183, 235)
-        private const val RECOGNISE_INTERVAL_MS = 500L
     }
 }
