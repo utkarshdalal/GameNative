@@ -1,12 +1,15 @@
 package app.gamenative.ui.screen.xserver
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.widget.FrameLayout
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.gamenative.PluviaApp
 import app.gamenative.PrefManager
 import app.gamenative.data.ShooterModeConfig
 import app.gamenative.externaldisplay.SwapInputOverlayView
@@ -84,6 +87,28 @@ internal class XServerScreenState(container: Container, context: Context) {
     var performanceHudTouchDownRawY by mutableStateOf(0f)
     var performanceHudDragOffsetX by mutableStateOf(0f)
     var performanceHudDragOffsetY by mutableStateOf(0f)
+
+    // Called on every motion event while capture is off: one request at a time, on a Handler, as a detached view may never run it.
+    private val pointerCaptureHandler = Handler(Looper.getMainLooper())
+    private var pointerCaptureRequestPending = false
+
+    fun tryCapturePointer(container: Container): Boolean {
+        if (showElementEditor || keepPausedForEditor || showQuickMenu || isEditMode || container.isTouchscreenMode) {
+            return false
+        }
+        if (!pointerCaptureRequestPending) {
+            pointerCaptureRequestPending = true
+            pointerCaptureHandler.postDelayed({
+                pointerCaptureRequestPending = false
+                val view = PluviaApp.touchpadView
+                if (view != null) {
+                    view.requestFocus()
+                    view.requestPointerCapture()
+                }
+            }, 100)
+        }
+        return true
+    }
 }
 
 internal fun loadPerformanceHudConfig(): PerformanceHudConfig {
