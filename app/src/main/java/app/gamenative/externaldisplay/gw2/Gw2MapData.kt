@@ -94,10 +94,14 @@ class Gw2MapData(context: Context) {
                 r.getJSONArray(1).getDouble(1).toFloat(),
             )
         }
-        val (minZoom, maxZoom) = continentZoom[continentId] ?: run {
+        val (minZoom, _) = continentZoom[continentId] ?: run {
             val c = JSONObject(get("https://api.guildwars2.com/v2/continents/$continentId"))
             (c.optInt("min_zoom", 0) to c.optInt("max_zoom", 7)).also { continentZoom[continentId] = it }
         }
+        // The tile server's scale (1 tile pixel = 1 continent unit) is zoom 7 for Tyria and 6 for
+        // the Mists. The API's max_zoom says 8 for Tyria, but zoom 8 tiles don't exist, and using it
+        // places every tile at half its real position.
+        val maxZoom = if (continentId == 1) 7 else 6
         val points = try {
             parsePoints(
                 JSONObject(
