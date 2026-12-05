@@ -250,7 +250,7 @@ object NeuralscaleSettings {
     @JvmStatic
     fun fpsLimit(container: Container?): Int {
         if (container == null) return 0
-        if (container.getExtra(FPS_LIMITER_ENABLED, "").orEmpty() == "0") return 0
+        if (container.getExtra(FPS_LIMITER_ENABLED, "").orEmpty().let { it == "0" || it.equals("false", ignoreCase = true) }) return 0
         return container.getExtra(FPS_LIMITER_TARGET, "").trim().toIntOrNull()?.takeIf { it > 0 } ?: 0
     }
 
