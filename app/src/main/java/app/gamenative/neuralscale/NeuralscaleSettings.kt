@@ -67,7 +67,7 @@ object NeuralscaleSettings {
     const val SPOOF_DLSS = "rtx"
     const val SPOOF_RDNA4 = "rdna4"
 
-    const val SPOOF_ENABLED = false
+    const val SPOOF_ENABLED = true
 
     const val POWER_TURBO = "turbo"
     const val POWER_BALANCED = "balanced"
