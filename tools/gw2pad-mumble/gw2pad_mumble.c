@@ -41,7 +41,7 @@ IMPORT void WINAPI ExitProcess(UINT);
 
 #define LINK_SIZE 5460   /* full LinkedMem struct */
 #define COPY_SIZE 1364   /* through the end of the 256-byte context block */
-#define INTERVAL_MS 50
+#define INTERVAL_MS 20
 #define IDLE_EXIT_MS (90u * 1000u)          /* GW2 stopped updating: it has closed */
 #define NEVER_STARTED_EXIT_MS (45u * 60u * 1000u)
 

@@ -23,6 +23,9 @@ data class Gw2MumbleState(
     /** Character position inside the current map, in meters (MumbleLink fAvatarPosition x and z). */
     /** Current mount: 0 none, 1 Jackal, 2 Griffon, 3 Springer, 4 Skimmer, 5 Raptor, 6 Roller Beetle, 7 Warclaw, 8 Skyscale, 9 Skiff, 10 Siege Turtle. */
     val mountIndex: Int = 0,
+    /** Camera look direction on the map plane (x east, y south), for the view cone. */
+    val cameraX: Float = 0f,
+    val cameraY: Float = 0f,
     val avatarX: Float = 0f,
     val avatarZ: Float = 0f,
     /** From the identity JSON: 1 Guardian, 2 Warrior, 3 Engineer, 4 Ranger, 5 Thief, 6 Elementalist, 7 Mesmer, 8 Necromancer, 9 Revenant. */
@@ -79,7 +82,6 @@ class Gw2MumbleReader(context: Context, private val onUpdate: (Gw2MumbleState?) 
     private val main = Handler(Looper.getMainLooper())
     private var thread: HandlerThread? = null
     private var worker: Handler? = null
-    private var lastModified = 0L
     private var lastTick = -1
     private var lastUpdateAt = 0L
 
@@ -105,26 +107,24 @@ class Gw2MumbleReader(context: Context, private val onUpdate: (Gw2MumbleState?) 
     }
 
     private fun readOnce() {
-        val modified = file.lastModified()
-        if (modified == 0L) {
+        if (!file.exists()) {
             report(null)
             return
         }
-        if (modified == lastModified) {
-            // No new data for a while: GW2 is closed or on a loading screen.
-            if (System.currentTimeMillis() - lastUpdateAt > STALE_MS) report(null)
-            return
-        }
-        lastModified = modified
         val bytes = try {
             file.readBytes()
         } catch (e: Exception) {
             return
         }
-        val state = parse(bytes) ?: return
-        if (state.tick == lastTick) return
+        val state = parse(bytes)
+        if (state == null || state.tick == lastTick) {
+            // No new frame for a while: GW2 is closed or on a loading screen.
+            if (System.currentTimeMillis() - lastUpdateAt > STALE_MS) report(null)
+            return
+        }
         lastTick = state.tick
         lastUpdateAt = System.currentTimeMillis()
+        reportedNull = false
         main.post { onUpdate(state) }
     }
 
@@ -140,12 +140,14 @@ class Gw2MumbleReader(context: Context, private val onUpdate: (Gw2MumbleState?) 
     }
 
     companion object {
-        private const val POLL_MS = 100L
+        /** Read often: the helper writes ~50 times a second, and every sample makes the arrow glide better. */
+        private const val POLL_MS = 20L
         private const val STALE_MS = 5_000L
 
         /** Byte offsets in GW2's LinkedMem struct; the context block starts at 1108. */
         private const val OFF_TICK = 4
         private const val OFF_FRONT = 20
+        private const val OFF_CAMERA_FRONT = 568
         private const val OFF_CONTEXT = 1108
         private const val OFF_IDENTITY = 592
         private const val IDENTITY_CHARS = 256
@@ -187,6 +189,8 @@ class Gw2MumbleReader(context: Context, private val onUpdate: (Gw2MumbleState?) 
                 facingY = -frontZ,
                 uiState = b.getInt(OFF_CONTEXT + 48),
                 mountIndex = b.get(OFF_CONTEXT + 84).toInt() and 0xFF,
+                cameraX = b.getFloat(OFF_CAMERA_FRONT),
+                cameraY = -b.getFloat(OFF_CAMERA_FRONT + 8),
                 avatarX = b.getFloat(8),
                 avatarZ = b.getFloat(16),
                 profession = profession,

@@ -42,13 +42,20 @@ class Gw2MapView(context: Context, private val data: Gw2MapData) : View(context)
     private var following = true
     private var initialisedFor = -1
 
-    // Player position, smoothed between MumbleLink updates.
-    private var fromX = 0f
-    private var fromY = 0f
-    private var toX = 0f
-    private var toY = 0f
-    private var moveStart = 0L
+    // Player position. Samples are kept with their arrival time and the arrow is drawn a fixed
+    // moment in the past, interpolating between the two samples around that moment. That gives
+    // even, steady motion however unevenly the updates arrive.
+    private class Sample(val t: Long, val x: Float, val y: Float, val angle: Float, val camAngle: Float)
+    private val samples = ArrayDeque<Sample>()
     private var hasPosition = false
+    private var shownX = 0f
+    private var shownY = 0f
+    private var shownAngle = 0f
+    private var shownCamAngle = 0f
+
+    // The fading dotted trail GW2 leaves behind you on the map.
+    private class TrailDot(val x: Float, val y: Float, val t: Long)
+    private val trail = ArrayDeque<TrailDot>()
 
     // Off-screen buffer.
     private var buffer: Bitmap? = null
@@ -87,13 +94,27 @@ class Gw2MapView(context: Context, private val data: Gw2MapData) : View(context)
     private val vistaFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(127, 119, 221) }
     private val heroFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(29, 158, 117) }
     private val landmarkFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(90, 68, 36) }
-    private val playerFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(192, 57, 43) }
-    private val playerGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(70, 244, 213, 138) }
+    private val playerFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(250, 248, 240) }
+    private val playerShadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 5f * density
+        strokeJoin = Paint.Join.ROUND
+        color = Color.argb(110, 0, 0, 0)
+    }
+    private val playerRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.6f * density
+        strokeJoin = Paint.Join.ROUND
+        color = Color.rgb(214, 168, 72)
+    }
     private val playerEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.5f * density
-        color = Color.rgb(58, 26, 18)
+        strokeWidth = 0.9f * density
+        strokeJoin = Paint.Join.ROUND
+        color = Color.rgb(46, 32, 14)
     }
+    private val conePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val trailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(250, 246, 232) }
     private val tmpRect = RectF()
     private var showDebug = false
     private var lastTapUp = 0L
@@ -117,19 +138,76 @@ class Gw2MapView(context: Context, private val data: Gw2MapData) : View(context)
         mumble = state
         if (state != null) {
             val (x, y) = Gw2MapData.continentPosition(state, data.mapInfo(state.mapId))
+            val now = SystemClock.uptimeMillis()
+            val angle = angleOf(state.facingX, state.facingY, samples.lastOrNull()?.angle ?: 0f)
+            val cam = angleOf(state.cameraX, state.cameraY, samples.lastOrNull()?.camAngle ?: angle)
             if (!hasPosition || previous?.mapId != state.mapId) {
-                fromX = x
-                fromY = y
+                samples.clear()
+                trail.clear()
                 hasPosition = true
-            } else {
-                fromX = currentPlayerX()
-                fromY = currentPlayerY()
+                shownX = x; shownY = y; shownAngle = angle; shownCamAngle = cam
             }
-            toX = x
-            toY = y
-            moveStart = SystemClock.uptimeMillis()
+            samples.addLast(Sample(now, x, y, angle, cam))
+            while (samples.size > 2 && samples[1].t < now - RENDER_DELAY_MS - 500) samples.removeFirst()
+            val last = trail.lastOrNull()
+            if (last == null || hypot(x - last.x, y - last.y) >= TRAIL_SPACING_UNITS) {
+                trail.addLast(TrailDot(x, y, now))
+                if (trail.size > TRAIL_MAX_DOTS) trail.removeFirst()
+            }
         }
-        invalidate()
+        postInvalidateOnAnimation()
+    }
+
+    /** Direction as an angle, or [fallback] when the vector is empty. */
+    private fun angleOf(x: Float, y: Float, fallback: Float): Float =
+        if (hypot(x, y) < 0.001f) fallback else kotlin.math.atan2(y, x)
+
+    /** Shortest turn between two angles, so the arrow never spins the long way round. */
+    private fun lerpAngle(a: Float, b: Float, f: Float): Float {
+        var d = b - a
+        while (d > Math.PI) d -= (2 * Math.PI).toFloat()
+        while (d < -Math.PI) d += (2 * Math.PI).toFloat()
+        return a + d * f
+    }
+
+    /**
+     * Where the arrow is right now. Returns true while it is still moving, so drawing keeps
+     * going at the display's frame rate only while needed.
+     */
+    private fun advance(): Boolean {
+        if (samples.isEmpty()) return false
+        val t = SystemClock.uptimeMillis() - RENDER_DELAY_MS
+        var target: Sample = samples.last()
+        var tx = target.x
+        var ty = target.y
+        var ta = target.angle
+        var tc = target.camAngle
+        for (i in samples.size - 1 downTo 1) {
+            val a = samples[i - 1]
+            val b = samples[i]
+            if (t >= a.t && t <= b.t) {
+                val f = if (b.t == a.t) 1f else (t - a.t).toFloat() / (b.t - a.t)
+                tx = a.x + (b.x - a.x) * f
+                ty = a.y + (b.y - a.y) * f
+                ta = lerpAngle(a.angle, b.angle, f)
+                tc = lerpAngle(a.camAngle, b.camAngle, f)
+                target = b
+                break
+            }
+        }
+        if (t < samples.first().t) {
+            tx = samples.first().x; ty = samples.first().y; ta = samples.first().angle; tc = samples.first().camAngle
+        }
+        // A light extra ease hides the last bits of jitter from uneven frame times.
+        shownX += (tx - shownX) * EASE
+        shownY += (ty - shownY) * EASE
+        shownAngle = lerpAngle(shownAngle, ta, EASE)
+        shownCamAngle = lerpAngle(shownCamAngle, tc, EASE)
+        val last = samples.last()
+        val settled = t > last.t && abs(shownX - last.x) < 0.05f && abs(shownY - last.y) < 0.05f &&
+            abs(lerpAngle(shownAngle, last.angle, 1f) - shownAngle) < 0.002f &&
+            abs(lerpAngle(shownCamAngle, last.camAngle, 1f) - shownCamAngle) < 0.002f
+        return !settled
     }
 
     fun zoomBy(factor: Float) {
@@ -143,9 +221,6 @@ class Gw2MapView(context: Context, private val data: Gw2MapData) : View(context)
         invalidate()
     }
 
-    private fun progress(): Float = ((SystemClock.uptimeMillis() - moveStart) / GLIDE_MS.toFloat()).coerceIn(0f, 1f)
-    private fun currentPlayerX(): Float = fromX + (toX - fromX) * progress()
-    private fun currentPlayerY(): Float = fromY + (toY - fromY) * progress()
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -170,15 +245,17 @@ class Gw2MapView(context: Context, private val data: Gw2MapData) : View(context)
             bufferDirty = true
         }
 
-        val px = currentPlayerX()
-        val py = currentPlayerY()
+        val moving = advance()
+        val px = shownX
+        val py = shownY
         if (following) {
             centerX = px
             centerY = py
         }
 
         drawBuffered(canvas, map, w, h)
-        drawPlayer(canvas, toScreenX(px, w), toScreenY(py, h), state)
+        val trailFading = drawTrail(canvas, w, h)
+        drawPlayer(canvas, toScreenX(px, w), toScreenY(py, h))
 
         // Map name, top-left.
         val pad = 6 * density
@@ -202,8 +279,8 @@ class Gw2MapView(context: Context, private val data: Gw2MapData) : View(context)
             }
         }
 
-        // Keep animating only while the arrow is still gliding.
-        if (progress() < 1f) postInvalidateOnAnimation()
+        // Keep animating at the display's frame rate only while something is moving.
+        if (moving) postInvalidateOnAnimation() else if (trailFading) postInvalidateDelayed(500)
     }
 
     private fun toScreenX(x: Float, w: Float) = (x - centerX) / unitsPerPx + w / 2
@@ -305,20 +382,54 @@ class Gw2MapView(context: Context, private val data: Gw2MapData) : View(context)
         }
     }
 
-    private fun drawPlayer(canvas: Canvas, sx: Float, sy: Float, s: Gw2MumbleState) {
-        val len = hypot(s.facingX, s.facingY).takeIf { it > 0.001f } ?: 1f
-        val dx = s.facingX / len
-        val dy = s.facingY / len
-        val size = 11f * density
-        canvas.drawCircle(sx, sy, size * 1.6f, playerGlow)
+    /** GW2's breadcrumb trail: small dots behind you that fade out over a minute. Returns true while any are visible. */
+    private fun drawTrail(canvas: Canvas, w: Float, h: Float): Boolean {
+        val now = SystemClock.uptimeMillis()
+        while (trail.isNotEmpty() && now - trail.first().t > TRAIL_LIFE_MS) trail.removeFirst()
+        val r = 1.8f * density
+        for (i in 0 until trail.size - 1) { // the newest dot sits under the arrow
+            val d = trail[i]
+            val life = 1f - (now - d.t).toFloat() / TRAIL_LIFE_MS
+            trailPaint.alpha = (215 * life).toInt().coerceIn(0, 255)
+            canvas.drawCircle(toScreenX(d.x, w), toScreenY(d.y, h), r, trailPaint)
+        }
+        return trail.size > 1
+    }
+
+    /**
+     * The player marker as GW2 draws it: a pale view cone showing where the camera looks, and a
+     * white arrowhead with a gold rim and dark edge pointing where the character faces.
+     */
+    private fun drawPlayer(canvas: Canvas, sx: Float, sy: Float) {
+        val size = 12f * density
+
+        // View cone: a soft wedge, 70 degrees wide, out along the camera direction.
+        val coneR = size * 3.6f
+        val half = Math.toDegrees(0.61).toFloat()
+        val camDeg = Math.toDegrees(shownCamAngle.toDouble()).toFloat()
+        tmpRect.set(sx - coneR, sy - coneR, sx + coneR, sy + coneR)
+        conePaint.shader = android.graphics.RadialGradient(
+            sx, sy, coneR,
+            intArrayOf(Color.argb(120, 255, 248, 220), Color.argb(0, 255, 248, 220)),
+            null, android.graphics.Shader.TileMode.CLAMP,
+        )
+        canvas.drawArc(tmpRect, camDeg - half, half * 2, true, conePaint)
+
+        // Arrowhead with a notched tail, rotated to the facing.
+        canvas.save()
+        canvas.translate(sx, sy)
+        canvas.rotate(Math.toDegrees(shownAngle.toDouble()).toFloat())
         path.reset()
-        path.moveTo(sx + dx * size, sy + dy * size)
-        path.lineTo(sx - dx * size * 0.7f - dy * size * 0.75f, sy - dy * size * 0.7f + dx * size * 0.75f)
-        path.lineTo(sx - dx * size * 0.3f, sy - dy * size * 0.3f)
-        path.lineTo(sx - dx * size * 0.7f + dy * size * 0.75f, sy - dy * size * 0.7f - dx * size * 0.75f)
+        path.moveTo(size * 1.05f, 0f)
+        path.lineTo(-size * 0.75f, size * 0.78f)
+        path.lineTo(-size * 0.32f, 0f)
+        path.lineTo(-size * 0.75f, -size * 0.78f)
         path.close()
+        canvas.drawPath(path, playerShadow)
         canvas.drawPath(path, playerFill)
+        canvas.drawPath(path, playerRim)
         canvas.drawPath(path, playerEdge)
+        canvas.restore()
     }
 
     // ---------- gestures ----------
@@ -405,7 +516,13 @@ class Gw2MapView(context: Context, private val data: Gw2MapData) : View(context)
         /** The buffer is this many times the view's size, so short walks need no repaint. */
         private const val BUFFER_SCALE = 1.8f
         private const val REPAINT_THROTTLE_MS = 250L
-        /** Time to glide the arrow between two position updates. */
-        private const val GLIDE_MS = 110L
+        /** The arrow is drawn this far in the past so there is always a next sample to glide toward. */
+        private const val RENDER_DELAY_MS = 70L
+        /** Extra per-frame easing toward the interpolated spot (1 = none). */
+        private const val EASE = 0.45f
+        /** One trail dot per this many map units walked (about 2.5 m). */
+        private const val TRAIL_SPACING_UNITS = 100f
+        private const val TRAIL_MAX_DOTS = 160
+        private const val TRAIL_LIFE_MS = 60_000L
     }
 }
