@@ -25,6 +25,8 @@ data class Gw2MapInfo(
     val minZoom: Int,
     /** Continent-coordinate rectangle the map covers: left, top, right, bottom. */
     val rect: FloatArray,
+    /** The same area in the map's own coordinates (inches): x0, y0, x1, y1, with y pointing up. */
+    val mapRect: FloatArray?,
     val points: List<Gw2MapPoint>,
 )
 
@@ -84,6 +86,14 @@ class Gw2MapData(context: Context) {
         val floor = map.optInt("default_floor", 1)
         val regionId = map.getInt("region_id")
         val rect = map.getJSONArray("continent_rect")
+        val mapRect = map.optJSONArray("map_rect")?.let { r ->
+            floatArrayOf(
+                r.getJSONArray(0).getDouble(0).toFloat(),
+                r.getJSONArray(0).getDouble(1).toFloat(),
+                r.getJSONArray(1).getDouble(0).toFloat(),
+                r.getJSONArray(1).getDouble(1).toFloat(),
+            )
+        }
         val (minZoom, maxZoom) = continentZoom[continentId] ?: run {
             val c = JSONObject(get("https://api.guildwars2.com/v2/continents/$continentId"))
             (c.optInt("min_zoom", 0) to c.optInt("max_zoom", 7)).also { continentZoom[continentId] = it }
@@ -111,8 +121,32 @@ class Gw2MapData(context: Context) {
                 rect.getJSONArray(1).getDouble(0).toFloat(),
                 rect.getJSONArray(1).getDouble(1).toFloat(),
             ),
+            mapRect = mapRect,
             points = points,
         )
+    }
+
+    companion object {
+        private const val RETRY_MS = 30_000L
+        private const val INCHES_PER_METER = 39.3701f
+
+        /**
+         * Player position in continent coordinates. Converts MumbleLink's avatar position (meters,
+         * inside the current map) using the map's map_rect and continent_rect from the API, the
+         * standard method for GW2 map overlays. Falls back to the context's playerX/playerY.
+         */
+        fun continentPosition(state: Gw2MumbleState, map: Gw2MapInfo?): Pair<Float, Float> {
+            val mr = map?.mapRect
+            if (map == null || mr == null || mr[2] == mr[0] || mr[3] == mr[1] || (state.avatarX == 0f && state.avatarZ == 0f)) {
+                return state.playerX to state.playerY
+            }
+            val mx = state.avatarX * INCHES_PER_METER
+            val my = state.avatarZ * INCHES_PER_METER
+            val cr = map.rect
+            val x = cr[0] + (mx - mr[0]) / (mr[2] - mr[0]) * (cr[2] - cr[0])
+            val y = cr[1] + (mr[3] - my) / (mr[3] - mr[1]) * (cr[3] - cr[1])
+            return x to y
+        }
     }
 
     private fun parsePoints(json: JSONObject): List<Gw2MapPoint> {
@@ -201,7 +235,4 @@ class Gw2MapData(context: Context) {
         }
     }
 
-    companion object {
-        private const val RETRY_MS = 30_000L
-    }
 }

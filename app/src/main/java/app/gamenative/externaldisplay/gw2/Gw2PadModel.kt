@@ -35,6 +35,7 @@ object Gw2PadLayouts {
     val aboutFace = b("aboutface", "About face", "About Face", Gw2PadStyle.GRAY)
     val fullMap = b("fullmap", "Full map", "Map", Gw2PadStyle.GOLD)
     val interact = b("maininteract", "Interact", "Interact", Gw2PadStyle.GRAY)
+    val actionCam = b("mainactioncam", "Action cam", "Toggle Action Camera", Gw2PadStyle.TEAL)
     val inventory = b("maininventory", "Inventory", "Inventory Dialog", Gw2PadStyle.GOLD)
     val hero = b("mainhero", "Hero", "Hero Dialog", Gw2PadStyle.GOLD)
     val autorun = b("autorun", "Autorun", "Autorun", Gw2PadStyle.GRAY)

@@ -20,6 +20,9 @@ data class Gw2MumbleState(
     val facingX: Float,
     val facingY: Float,
     val uiState: Int,
+    /** Character position inside the current map, in meters (MumbleLink fAvatarPosition x and z). */
+    val avatarX: Float = 0f,
+    val avatarZ: Float = 0f,
     /** From the identity JSON: 1 Guardian, 2 Warrior, 3 Engineer, 4 Ranger, 5 Thief, 6 Elementalist, 7 Mesmer, 8 Necromancer, 9 Revenant. */
     val profession: Int = 0,
     /** Elite specialization id (0 when none). */
@@ -181,6 +184,8 @@ class Gw2MumbleReader(context: Context, private val onUpdate: (Gw2MumbleState?) 
                 facingX = frontX,
                 facingY = -frontZ,
                 uiState = b.getInt(OFF_CONTEXT + 48),
+                avatarX = b.getFloat(8),
+                avatarZ = b.getFloat(16),
                 profession = profession,
                 spec = spec,
                 characterName = name,

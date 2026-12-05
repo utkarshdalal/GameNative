@@ -176,7 +176,7 @@ class Gw2PadView(
         addView(
             row(
                 listOf(
-                    Gw2PadLayouts.mount, Gw2PadLayouts.autorun, Gw2PadLayouts.special, Gw2PadLayouts.interact,
+                    Gw2PadLayouts.actionCam, Gw2PadLayouts.mount, Gw2PadLayouts.autorun, Gw2PadLayouts.special, Gw2PadLayouts.interact,
                     Gw2PadLayouts.inventory, Gw2PadLayouts.hero, Gw2PadLayouts.fullMap,
                 ),
             ),

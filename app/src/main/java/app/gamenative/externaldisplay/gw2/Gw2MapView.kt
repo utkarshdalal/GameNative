@@ -95,6 +95,13 @@ class Gw2MapView(context: Context, private val data: Gw2MapData) : View(context)
         color = Color.rgb(58, 26, 18)
     }
     private val tmpRect = RectF()
+    private var showDebug = false
+    private var lastTapUp = 0L
+    private val debugPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(232, 220, 192)
+        textSize = 11f * resources.displayMetrics.scaledDensity
+        typeface = Typeface.MONOSPACE
+    }
     private val path = Path()
 
     init {
@@ -109,17 +116,17 @@ class Gw2MapView(context: Context, private val data: Gw2MapData) : View(context)
         val previous = mumble
         mumble = state
         if (state != null) {
-            data.mapInfo(state.mapId)
+            val (x, y) = Gw2MapData.continentPosition(state, data.mapInfo(state.mapId))
             if (!hasPosition || previous?.mapId != state.mapId) {
-                fromX = state.playerX
-                fromY = state.playerY
+                fromX = x
+                fromY = y
                 hasPosition = true
             } else {
                 fromX = currentPlayerX()
                 fromY = currentPlayerY()
             }
-            toX = state.playerX
-            toY = state.playerY
+            toX = x
+            toY = y
             moveStart = SystemClock.uptimeMillis()
         }
         invalidate()
@@ -178,6 +185,22 @@ class Gw2MapView(context: Context, private val data: Gw2MapData) : View(context)
         val tw = textPaint.measureText(map.name)
         canvas.drawRect(pad, pad, pad * 3 + tw, pad * 2 + textPaint.textSize * 1.3f, labelBg)
         canvas.drawText(map.name, pad * 2, pad + textPaint.textSize * 1.15f, textPaint)
+
+        if (showDebug) {
+            val lines = listOf(
+                "map ${state.mapId}  zoom ${"%.2f".format(unitsPerPx)} u/px",
+                "avatar m ${"%.1f".format(state.avatarX)}, ${"%.1f".format(state.avatarZ)}",
+                "context ${"%.0f".format(state.playerX)}, ${"%.0f".format(state.playerY)}",
+                "shown ${"%.0f".format(px)}, ${"%.0f".format(py)}" + if (map.mapRect != null) " (from avatar)" else " (from context)",
+                "map rect ${map.rect.joinToString { "%.0f".format(it) }}",
+            )
+            var y = h - pad - lines.size * textPaint.textSize * 1.2f
+            canvas.drawRect(0f, y - textPaint.textSize, w, h, labelBg)
+            lines.forEach {
+                canvas.drawText(it, pad, y, debugPaint)
+                y += textPaint.textSize * 1.2f
+            }
+        }
 
         // Keep animating only while the arrow is still gliding.
         if (progress() < 1f) postInvalidateOnAnimation()
@@ -343,6 +366,19 @@ class Gw2MapView(context: Context, private val data: Gw2MapData) : View(context)
                 lastX = event.x
                 lastY = event.y
             }
+            MotionEvent.ACTION_UP -> {
+                // Double-tap toggles a small readout of the position data, for troubleshooting.
+                if (!dragging && !scaleDetector.isInProgress) {
+                    val now = SystemClock.uptimeMillis()
+                    if (now - lastTapUp < 300) {
+                        showDebug = !showDebug
+                        invalidate()
+                        lastTapUp = 0L
+                    } else {
+                        lastTapUp = now
+                    }
+                }
+            }
             MotionEvent.ACTION_POINTER_UP -> {
                 // Continue dragging from the finger that stays down, without a jump.
                 val remaining = if (event.actionIndex == 0) 1 else 0
@@ -363,7 +399,8 @@ class Gw2MapView(context: Context, private val data: Gw2MapData) : View(context)
     }
 
     companion object {
-        private const val MIN_UNITS_PER_PX = 0.25f
+        /** Most zoomed in: map art at its full detail (1 map unit per pixel), so it never turns blocky. */
+        private const val MIN_UNITS_PER_PX = 1f
         private const val MAX_UNITS_PER_PX = 64f
         /** The buffer is this many times the view's size, so short walks need no repaint. */
         private const val BUFFER_SCALE = 1.8f

@@ -35,7 +35,7 @@ object Gw2Icons {
         id == "zoomin" -> Symbol.ZOOM_IN
         id == "zoomout" -> Symbol.ZOOM_OUT
         id == "hideui" -> Symbol.EYE
-        id == "screenshot" || id == "actioncam" -> Symbol.CAMERA
+        id == "screenshot" || id == "actioncam" || id == "mainactioncam" -> Symbol.CAMERA
         id.startsWith("mount") || id == "mainmount" -> Symbol.MOUNT
         id == "autorun" -> Symbol.RUN
         id == "interact" || id == "maininteract" -> Symbol.HAND
