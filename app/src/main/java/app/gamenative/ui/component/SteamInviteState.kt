@@ -33,7 +33,7 @@ class SteamInviteState private constructor(private val isHeadless: Boolean) {
     var hostUnavailable by mutableStateOf(false)
         private set
 
-    private var gameAskedForInvite = false
+    private var keepRunningUntilClosed = false
 
     /**
      * Friends we've sent an invite to. This only records that the invite went out -- Steam tells
@@ -60,7 +60,10 @@ class SteamInviteState private constructor(private val isHeadless: Boolean) {
     suspend fun invite(steamId: Long) {
         val ok = SteamOverlayClient.invite(steamId)
         lastError = if (ok) null else R.string.steam_invite_failed
-        if (ok) inviteSent = inviteSent + steamId
+        if (ok) {
+            inviteSent = inviteSent + steamId
+            keepRunningUntilClosed = true
+        }
     }
 
     /**
@@ -71,6 +74,7 @@ class SteamInviteState private constructor(private val isHeadless: Boolean) {
         val ok = SteamOverlayClient.acceptInvite(friend.lobbyId, friend.steamId)
         Timber.i("SteamInviteState: join ${friend.name} lobby=${friend.lobbyId} -> $ok")
         lastError = if (ok) null else R.string.steam_join_failed
+        if (ok) keepRunningUntilClosed = true
     }
 
     /** Refreshes without the loading flicker, for the poll that runs while the tab is open. */
@@ -102,7 +106,7 @@ class SteamInviteState private constructor(private val isHeadless: Boolean) {
         }
 
         Timber.i("SteamInviteState: game requested ${request.dialog} lobby=${request.lobbyId}")
-        gameAskedForInvite = true
+        keepRunningUntilClosed = true
         lastError = null
         inviteSent = emptySet()
         refresh()
@@ -125,14 +129,15 @@ class SteamInviteState private constructor(private val isHeadless: Boolean) {
     }
 
     /**
-     * Suspends the game again when the player moves from the invite tab to another tab. A menu
-     * the game opened for its own invite dialog keeps the game running on every tab.
+     * Suspends the game again when the player moves from the invite tab to another tab. After a
+     * game-requested open, a sent invite or a join, the game keeps running on every tab: it has
+     * to receive the peer.
      */
     fun suspendAfterLeavingTab() {
-        if (!isHeadless || gameAskedForInvite || !openedForGameRequest) return
+        if (!isHeadless || keepRunningUntilClosed || !openedForGameRequest) return
         openedForGameRequest = false
         if (PluviaApp.isNeverSuspendMode() || PluviaApp.isOverlayPaused) return
-        runCatching { PluviaApp.inputControlsView?.getXServer()?.inputDeviceManager?.onGuestSuspended() }
+        runCatching { PluviaApp.xServerView?.getxServer()?.inputDeviceManager?.onGuestSuspended() }
         PluviaApp.xEnvironment?.onPause()
         PluviaApp.isOverlayPaused = true
         PluviaApp.inputControlsView?.setGyroGameplayActive(false)
@@ -143,7 +148,7 @@ class SteamInviteState private constructor(private val isHeadless: Boolean) {
      * tab keeps the game running, so a remembered tab would stop the menu from suspending the game.
      */
     fun onMenuClosed(): Boolean {
-        gameAskedForInvite = false
+        keepRunningUntilClosed = false
         return isHeadless
     }
 
