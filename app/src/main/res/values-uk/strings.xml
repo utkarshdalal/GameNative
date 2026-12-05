@@ -3603,12 +3603,11 @@
     <string name="graphics_section_frame_gen">Генерація кадрів</string>
     <string name="graphics_section_advanced">Додатково</string>
     <string name="neuralscale_backend_off">Вимк.</string>
+    <string name="neuralscale_backend_auto">Автоматично</string>
     <string name="neuralscale_backend_fsr3">FSR 3.1 (GPU)</string>
-    <string name="neuralscale_backend_xess3">XeSS 3.0 (GPU)</string>
     <string name="neuralscale_backend_sgsr2">SGSR 2 (GPU)</string>
     <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
     <string name="neuralscale_backend_gpu_full">FSR 4.1 Full (GPU)</string>
-    <string name="neuralscale_backend_npu_40">FSR 4.0 (NPU)</string>
     <string name="neuralscale_backend_npu">FSR 4.1 Lite (NPU)</string>
     <string name="neuralscale_backend_npu_full">FSR 4.1 Full (NPU)</string>
     <string name="neuralscale_npu_unavailable">Цей пристрій не може підключитися до обчислювального вузла Hexagon, тому параметри NPU приховано.</string>
@@ -3628,7 +3627,10 @@
     <string name="neuralscale_power_turbo">Турбо</string>
     <string name="neuralscale_power_balanced">Збалансований</string>
     <string name="neuralscale_power_low">Низький</string>
+    <string name="neuralscale_power_burst">Burst (тест)</string>
     <string name="neuralscale_ultraperf">Ультрапродуктивність (3x)</string>
+    <string name="neuralscale_anti_throttle">Охолодження при нагріві</string>
+    <string name="neuralscale_anti_throttle_description">Лише в автоматичному режимі та за наявності обмеження FPS: знижує апскейлер до того, як пристрій почне тротлити, і повертає після охолодження.</string>
     <string name="neuralscale_tab_title">Апскейлер</string>
     <string name="neuralscale_next_launch">Застосовується під час наступного запуску</string>
     <string name="neuralscale_status">Статус</string>

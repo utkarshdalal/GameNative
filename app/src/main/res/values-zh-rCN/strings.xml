@@ -3538,12 +3538,11 @@
     <string name="graphics_section_frame_gen">帧生成</string>
     <string name="graphics_section_advanced">高级</string>
     <string name="neuralscale_backend_off">关闭</string>
+    <string name="neuralscale_backend_auto">自动</string>
     <string name="neuralscale_backend_fsr3">FSR 3.1 (GPU)</string>
-    <string name="neuralscale_backend_xess3">XeSS 3.0 (GPU)</string>
     <string name="neuralscale_backend_sgsr2">SGSR 2 (GPU)</string>
     <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
     <string name="neuralscale_backend_gpu_full">FSR 4.1 Full (GPU)</string>
-    <string name="neuralscale_backend_npu_40">FSR 4.0 (NPU)</string>
     <string name="neuralscale_backend_npu">FSR 4.1 Lite (NPU)</string>
     <string name="neuralscale_backend_npu_full">FSR 4.1 Full (NPU)</string>
     <string name="neuralscale_npu_unavailable">此设备无法访问 Hexagon 计算节点，因此 NPU 选项已隐藏。</string>
@@ -3563,7 +3562,10 @@
     <string name="neuralscale_power_turbo">涡轮</string>
     <string name="neuralscale_power_balanced">均衡</string>
     <string name="neuralscale_power_low">低</string>
+    <string name="neuralscale_power_burst">推力模式（跑分）</string>
     <string name="neuralscale_ultraperf">超高性能（3x）</string>
+    <string name="neuralscale_anti_throttle">过热时降级</string>
+    <string name="neuralscale_anti_throttle_description">仅限自动模式且已设置 FPS 上限：在设备降频前先降低放大等级，降温后再升回。</string>
     <string name="neuralscale_tab_title">超分辨率</string>
     <string name="neuralscale_next_launch">下次启动时生效</string>
     <string name="neuralscale_status">状态</string>

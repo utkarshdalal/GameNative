@@ -472,35 +472,23 @@ private fun DxWrapperRows(state: ContainerConfigState) {
 private fun NeuralscaleRows(state: ContainerConfigState) {
     val config = state.config.value
     val nsCtx = LocalContext.current.applicationContext
-    val nsAll = listOf(
-        NeuralscaleSettings.BACKEND_OFF,
-        NeuralscaleSettings.BACKEND_FSR3_GPU,
-        NeuralscaleSettings.BACKEND_XESS3_GPU,
-        NeuralscaleSettings.BACKEND_SGSR2_GPU,
-        NeuralscaleSettings.BACKEND_GPU_LITE,
-        NeuralscaleSettings.BACKEND_GPU_FULL,
-        NeuralscaleSettings.BACKEND_FSR4_0_NPU,
-        NeuralscaleSettings.BACKEND_NPU_LITE,
-        NeuralscaleSettings.BACKEND_NPU_FULL,
+    val nsChoices = listOf(
+        NeuralscaleSettings.BACKEND_OFF to stringResource(R.string.neuralscale_backend_off),
+        NeuralscaleSettings.BACKEND_AUTO to stringResource(R.string.neuralscale_backend_auto),
+        NeuralscaleSettings.BACKEND_FSR3_GPU to stringResource(R.string.neuralscale_backend_fsr3),
+        NeuralscaleSettings.BACKEND_SGSR2_GPU to stringResource(R.string.neuralscale_backend_sgsr2),
+        NeuralscaleSettings.BACKEND_GPU_LITE to stringResource(R.string.neuralscale_backend_gpu_lite),
+        NeuralscaleSettings.BACKEND_GPU_FULL to stringResource(R.string.neuralscale_backend_gpu_full),
+        NeuralscaleSettings.BACKEND_NPU_LITE to stringResource(R.string.neuralscale_backend_npu),
+        NeuralscaleSettings.BACKEND_NPU_FULL to stringResource(R.string.neuralscale_backend_npu_full),
     )
-    val nsLabels = listOf(
-        stringResource(R.string.neuralscale_backend_off),
-        stringResource(R.string.neuralscale_backend_fsr3),
-        stringResource(R.string.neuralscale_backend_xess3),
-        stringResource(R.string.neuralscale_backend_sgsr2),
-        stringResource(R.string.neuralscale_backend_gpu_lite),
-        stringResource(R.string.neuralscale_backend_gpu_full),
-        stringResource(R.string.neuralscale_backend_npu_40),
-        stringResource(R.string.neuralscale_backend_npu),
-        stringResource(R.string.neuralscale_backend_npu_full),
-    )
-    val nsUsable = remember(config.neuralscaleGameApis, config.screenSize) {
-        nsAll.map {
-            NeuralscaleSettings.offered(it, nsCtx.filesDir, config.neuralscaleGameApis, config.screenSize)
+    val nsOffered = remember(nsChoices, config.neuralscaleGameApis, config.screenSize) {
+        nsChoices.filter {
+            NeuralscaleSettings.offered(it.first, nsCtx.filesDir, config.neuralscaleGameApis, config.screenSize)
         }
     }
-    val nsBackends = nsAll.filterIndexed { i, _ -> nsUsable[i] }
-    val nsBackendLabels = nsLabels.filterIndexed { i, _ -> nsUsable[i] }
+    val nsBackends = nsOffered.map { it.first }
+    val nsBackendLabels = nsOffered.map { it.second }
     val nsSelected = NeuralscaleSettings.serveBackendFor(config.neuralscaleBackend, config.screenSize)
         .takeIf { it in nsBackends }
         ?: NeuralscaleSettings.BACKEND_GPU_LITE.takeIf { it in nsBackends }
@@ -541,71 +529,26 @@ private fun NeuralscaleRows(state: ContainerConfigState) {
             }
         },
     )
-    if (NeuralscaleSettings.isNpu(nsSelected)) {
-        val nsSync = listOf(NeuralscaleSettings.SYNC_ASYNC, NeuralscaleSettings.SYNC_SYNC)
-        SettingsListDropdown(
-            colors = settingsTileColors(),
-            title = { Text(text = stringResource(R.string.neuralscale_sync)) },
-            value = nsSync.indexOf(config.neuralscaleSync).coerceAtLeast(0),
-            items = listOf(
-                stringResource(R.string.neuralscale_sync_async),
-                stringResource(R.string.neuralscale_sync_sync),
-            ),
-            onItemSelected = { idx ->
-                if (idx >= 0 && idx < nsSync.size) {
-                    state.config.value = config.copy(neuralscaleSync = nsSync[idx])
-                }
-            },
-        )
-    }
     if (nsSelected != NeuralscaleSettings.BACKEND_OFF) {
-        val nsSpoof = listOf(
-            NeuralscaleSettings.SPOOF_OFF,
-            NeuralscaleSettings.SPOOF_DLSS,
-            NeuralscaleSettings.SPOOF_RDNA4,
-        )
-        SettingsListDropdown(
-            colors = settingsTileColors(),
-            title = { Text(text = stringResource(R.string.neuralscale_spoof)) },
-            value = nsSpoof.indexOf(config.neuralscaleSpoof).coerceAtLeast(0),
-            items = listOf(
-                stringResource(R.string.neuralscale_spoof_off),
-                stringResource(R.string.neuralscale_spoof_dlss),
-                stringResource(R.string.neuralscale_spoof_rdna4),
-            ),
-            onItemSelected = { idx ->
-                if (idx >= 0 && idx < nsSpoof.size) {
-                    state.config.value = config.copy(neuralscaleSpoof = nsSpoof[idx])
-                }
-            },
-        )
-        if (NeuralscaleSettings.isNpu(nsSelected)) {
-            val nsPower = listOf(
-                NeuralscaleSettings.POWER_TURBO,
-                NeuralscaleSettings.POWER_BALANCED,
-                NeuralscaleSettings.POWER_LOW,
+        if (NeuralscaleSettings.SPOOF_ENABLED) {
+            val nsSpoof = listOf(
+                NeuralscaleSettings.SPOOF_OFF,
+                NeuralscaleSettings.SPOOF_DLSS,
+                NeuralscaleSettings.SPOOF_RDNA4,
             )
             SettingsListDropdown(
                 colors = settingsTileColors(),
-                title = { Text(text = stringResource(R.string.neuralscale_power)) },
-                value = nsPower.indexOf(config.neuralscalePower).coerceAtLeast(0),
+                title = { Text(text = stringResource(R.string.neuralscale_spoof)) },
+                value = nsSpoof.indexOf(config.neuralscaleSpoof).coerceAtLeast(0),
                 items = listOf(
-                    stringResource(R.string.neuralscale_power_turbo),
-                    stringResource(R.string.neuralscale_power_balanced),
-                    stringResource(R.string.neuralscale_power_low),
+                    stringResource(R.string.neuralscale_spoof_off),
+                    stringResource(R.string.neuralscale_spoof_dlss),
+                    stringResource(R.string.neuralscale_spoof_rdna4),
                 ),
                 onItemSelected = { idx ->
-                    if (idx >= 0 && idx < nsPower.size) {
-                        state.config.value = config.copy(neuralscalePower = nsPower[idx])
+                    if (idx >= 0 && idx < nsSpoof.size) {
+                        state.config.value = config.copy(neuralscaleSpoof = nsSpoof[idx])
                     }
-                },
-            )
-            SettingsSwitch(
-                colors = settingsTileColorsAlt(),
-                title = { Text(text = stringResource(R.string.neuralscale_ultraperf)) },
-                state = config.neuralscaleUltraPerf,
-                onCheckedChange = {
-                    state.config.value = config.copy(neuralscaleUltraPerf = it)
                 },
             )
         }
@@ -621,6 +564,48 @@ private fun NeuralscaleRows(state: ContainerConfigState) {
                 colors = PluviaTheme.sliderColors(),
             )
             Text(text = "${config.neuralscaleSharpness}%")
+        }
+        if (NeuralscaleSettings.isNpu(nsSelected)) {
+            val nsSync = listOf(NeuralscaleSettings.SYNC_ASYNC, NeuralscaleSettings.SYNC_SYNC)
+            SettingsListDropdown(
+                colors = settingsTileColors(),
+                title = { Text(text = stringResource(R.string.neuralscale_sync)) },
+                value = nsSync.indexOf(config.neuralscaleSync).coerceAtLeast(0),
+                items = listOf(
+                    stringResource(R.string.neuralscale_sync_async),
+                    stringResource(R.string.neuralscale_sync_sync),
+                ),
+                onItemSelected = { idx ->
+                    if (idx >= 0 && idx < nsSync.size) {
+                        state.config.value = config.copy(neuralscaleSync = nsSync[idx])
+                    }
+                },
+            )
+            val nsPower = listOf(
+                NeuralscaleSettings.POWER_TURBO to stringResource(R.string.neuralscale_power_turbo),
+                NeuralscaleSettings.POWER_BALANCED to stringResource(R.string.neuralscale_power_balanced),
+                NeuralscaleSettings.POWER_LOW to stringResource(R.string.neuralscale_power_low),
+                NeuralscaleSettings.POWER_BURST to stringResource(R.string.neuralscale_power_burst),
+            )
+            SettingsListDropdown(
+                colors = settingsTileColors(),
+                title = { Text(text = stringResource(R.string.neuralscale_power)) },
+                value = nsPower.indexOfFirst { it.first == config.neuralscalePower }.coerceAtLeast(0),
+                items = nsPower.map { it.second },
+                onItemSelected = { idx ->
+                    if (idx in nsPower.indices) {
+                        state.config.value = config.copy(neuralscalePower = nsPower[idx].first)
+                    }
+                },
+            )
+            SettingsSwitch(
+                colors = settingsTileColorsAlt(),
+                title = { Text(text = stringResource(R.string.neuralscale_ultraperf)) },
+                state = config.neuralscaleUltraPerf,
+                onCheckedChange = {
+                    state.config.value = config.copy(neuralscaleUltraPerf = it)
+                },
+            )
         }
     }
 }

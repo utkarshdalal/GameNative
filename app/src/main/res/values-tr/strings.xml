@@ -3408,12 +3408,11 @@
     <string name="graphics_section_frame_gen">Kare Oluşturma</string>
     <string name="graphics_section_advanced">Gelişmiş</string>
     <string name="neuralscale_backend_off">Kapalı</string>
+    <string name="neuralscale_backend_auto">Otomatik</string>
     <string name="neuralscale_backend_fsr3">FSR 3.1 (GPU)</string>
-    <string name="neuralscale_backend_xess3">XeSS 3.0 (GPU)</string>
     <string name="neuralscale_backend_sgsr2">SGSR 2 (GPU)</string>
     <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
     <string name="neuralscale_backend_gpu_full">FSR 4.1 Full (GPU)</string>
-    <string name="neuralscale_backend_npu_40">FSR 4.0 (NPU)</string>
     <string name="neuralscale_backend_npu">FSR 4.1 Lite (NPU)</string>
     <string name="neuralscale_backend_npu_full">FSR 4.1 Full (NPU)</string>
     <string name="neuralscale_npu_unavailable">Bu cihaz bir Hexagon hesaplama düğümüne ulaşamıyor, bu yüzden NPU seçenekleri gizleniyor.</string>
@@ -3433,7 +3432,10 @@
     <string name="neuralscale_power_turbo">Turbo</string>
     <string name="neuralscale_power_balanced">Dengeli</string>
     <string name="neuralscale_power_low">Düşük</string>
+    <string name="neuralscale_power_burst">Burst (kıyaslama)</string>
     <string name="neuralscale_ultraperf">Ultra Performans (3x)</string>
+    <string name="neuralscale_anti_throttle">Sıcaksa soğut</string>
+    <string name="neuralscale_anti_throttle_description">Yalnızca Otomatik modda ve FPS sınırı varken: cihaz kısıtlamadan önce upscaler\'ı düşürür, soğuyunca geri yükseltir.</string>
     <string name="neuralscale_tab_title">Ölçekleyici</string>
     <string name="neuralscale_next_launch">Bir sonraki başlatmada uygulanır</string>
     <string name="neuralscale_status">Durum</string>

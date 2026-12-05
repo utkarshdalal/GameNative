@@ -3,7 +3,7 @@ package app.gamenative.neuralscale
 import android.util.Log
 import com.winlator.container.Container
 import com.winlator.core.AppUtils
-import com.winlator.core.KeyValueSet
+import com.winlator.core.WineRegistryEditor
 import com.winlator.core.envvars.EnvVars
 import java.io.File
 import java.util.Locale
@@ -15,10 +15,14 @@ object NeuralscaleSettings {
     const val EXTRA_SPOOF = "neuralscaleSpoof"
     const val EXTRA_POWER = "neuralscalePower"
     const val EXTRA_ULTRAPERF = "neuralscaleUltraPerf"
+    const val EXTRA_ANTI_THROTTLE = "neuralscaleAntiThrottle"
+
+    private const val FPS_LIMITER_ENABLED = "fpsLimiterEnabled"
+    private const val FPS_LIMITER_TARGET = "fpsLimiterTarget"
 
     const val BACKEND_OFF = "off"
+    const val BACKEND_AUTO = "auto"
     const val BACKEND_FSR3_GPU = "fsr3_gpu"
-    const val BACKEND_XESS3_GPU = "xess3_gpu"
     const val BACKEND_FSR4_0_NPU = "fsr4_0_npu"
     const val BACKEND_NPU_LITE = "fsr4_1_lite_npu"
     const val BACKEND_NPU_FULL = "fsr4_1_full_npu"
@@ -31,6 +35,7 @@ object NeuralscaleSettings {
         "gpu_lite" to BACKEND_GPU_LITE,
         "gpu_full" to BACKEND_GPU_FULL,
         "npu" to BACKEND_NPU_LITE,
+        "xess3_gpu" to BACKEND_GPU_LITE,
     )
 
     private val NPU_BACKENDS = setOf(BACKEND_FSR4_0_NPU, BACKEND_NPU_LITE, BACKEND_NPU_FULL)
@@ -45,7 +50,7 @@ object NeuralscaleSettings {
     )
 
     private val ALL_BACKENDS = setOf(
-        BACKEND_OFF, BACKEND_FSR3_GPU, BACKEND_XESS3_GPU, BACKEND_FSR4_0_NPU,
+        BACKEND_OFF, BACKEND_AUTO, BACKEND_FSR3_GPU, BACKEND_FSR4_0_NPU,
         BACKEND_NPU_LITE, BACKEND_NPU_FULL, BACKEND_GPU_LITE, BACKEND_GPU_FULL,
         BACKEND_SGSR2_GPU,
     )
@@ -62,9 +67,12 @@ object NeuralscaleSettings {
     const val SPOOF_DLSS = "rtx"
     const val SPOOF_RDNA4 = "rdna4"
 
+    const val SPOOF_ENABLED = true
+
     const val POWER_TURBO = "turbo"
     const val POWER_BALANCED = "balanced"
     const val POWER_LOW = "low"
+    const val POWER_BURST = "burst"
 
     const val OUT_W = 1920
     const val OUT_H = 1080
@@ -89,22 +97,41 @@ object NeuralscaleSettings {
         "sgsr2_convert.spv", "sgsr2_activate.spv", "sgsr2_upscale.spv",
     )
 
+    private val NGX_SIG_OVERRIDE = "{41FCC608-8496-4DEF-B43E-7D9BD675A6FF}"
+    private val NGX_SIG_ON = byteArrayOf(0x01)
+    private val NGX_KEY_BASES = listOf(
+        "Software\\NVIDIA Corporation\\Global",
+        "System\\ControlSet001\\Services\\nvlddmkm",
+    )
+    private val NGX_LINK_PATH = "System\\CurrentControlSet\\Services\\nvlddmkm"
+    private const val NGX_SERVICE_DISABLED = 4
+
     private val apisCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<String>>>()
 
-    private val FASTRPC_NODES = listOf(
-        "/dev/fastrpc-cdsp",
-        "/dev/fastrpc-adsp",
-        "/dev/fastrpc-cdsp-secure",
-        "/dev/fastrpc-adsp-secure",
-    )
-
-    private val BRIDGES = listOf(
-        "nvngx", "_nvngx", "nvngx_dlss", "nvapi64",
+    private val XESS_FSR_BRIDGES = listOf(
         "amd_fidelityfx_vk", "amd_fidelityfx_dx12",
         "amd_fidelityfx_upscaler_dx12", "amd_fidelityfx_upscaler_vk",
         "amd_fidelityfx_loader_dx12",
         "ffx_fsr3upscaler_x64", "ffx_fsr2_api_x64", "libxess",
     )
+
+    private val NGX_CORE_BRIDGES = listOf("nvngx", "_nvngx")
+
+    private val NGX_PLUGIN_ALIASES = listOf("nvngx_dlss")
+
+    private val NVIDIA_SPOOF_DLLS = listOf("nvapi64")
+
+    private val BRIDGES = XESS_FSR_BRIDGES + NGX_CORE_BRIDGES + NVIDIA_SPOOF_DLLS
+
+    private val BRIDGES_ONLY_UNDER_SPOOF = NVIDIA_SPOOF_DLLS.toSet()
+
+    private val NATIVE_FIRST = setOf("nvngx", "_nvngx", "nvapi64")
+
+    private val NEVER_OVERRIDDEN = (NGX_PLUGIN_ALIASES + listOf("nvngx_dlssg", "nvngx_dlssd")).toSet()
+
+    private val SPOOF_DLL_FILES = NVIDIA_SPOOF_DLLS.map { "$it.dll" }.toSet()
+
+    private const val BACKUP_SUFFIX = ".wl_fsr4_orig"
 
     @JvmStatic
     fun backend(container: Container?): String {
@@ -198,20 +225,34 @@ object NeuralscaleSettings {
             ?.coerceIn(0, 100) ?: SHARPNESS_DEFAULT
 
     @JvmStatic
-    fun spoof(container: Container?): String =
-        container?.getExtra(EXTRA_SPOOF, "").orEmpty()
+    fun spoof(container: Container?): String {
+        if (!SPOOF_ENABLED) return SPOOF_DEFAULT
+        return container?.getExtra(EXTRA_SPOOF, "").orEmpty()
             .takeIf { it == SPOOF_DLSS || it == SPOOF_RDNA4 } ?: SPOOF_DEFAULT
+    }
 
     @JvmStatic
     fun power(container: Container?): String = when (container?.getExtra(EXTRA_POWER, "").orEmpty()) {
         POWER_BALANCED -> POWER_BALANCED
         POWER_LOW -> POWER_LOW
+        POWER_BURST -> POWER_BURST
         else -> POWER_DEFAULT
     }
 
     @JvmStatic
     fun ultraPerf(container: Container?): Boolean =
         container?.getExtra(EXTRA_ULTRAPERF, "").orEmpty() == "1"
+
+    @JvmStatic
+    fun antiThrottle(container: Container?): Boolean =
+        container?.getExtra(EXTRA_ANTI_THROTTLE, "").orEmpty() == "1"
+
+    @JvmStatic
+    fun fpsLimit(container: Container?): Int {
+        if (container == null) return 0
+        if (container.getExtra(FPS_LIMITER_ENABLED, "").orEmpty().let { it == "0" || it.equals("false", ignoreCase = true) }) return 0
+        return container.getExtra(FPS_LIMITER_TARGET, "").trim().toIntOrNull()?.takeIf { it > 0 } ?: 0
+    }
 
     @JvmStatic
     fun backendId(container: Container?): String = backendIdFor(backend(container))
@@ -224,17 +265,11 @@ object NeuralscaleSettings {
         File(File(filesDir, DIR), "layer/$LAYER_SONAME").takeIf { it.isFile }
 
     @JvmStatic
-    fun fastrpcAvailable(): Boolean = FASTRPC_NODES.any { path ->
-        runCatching { java.io.RandomAccessFile(path, "rw").use { true } }.getOrDefault(false)
-    }
-
-    @JvmStatic
     fun npuReady(filesDir: File): Boolean {
         val dir = File(filesDir, DIR)
         if (!File(dir, QNN_RUNTIME).isFile) return false
         val adsp = File(dir, "adsp")
-        if (!File(adsp, QNN_SKEL_V79).isFile && !File(adsp, QNN_SKEL_V81).isFile) return false
-        return fastrpcAvailable()
+        return File(adsp, QNN_SKEL_V79).isFile || File(adsp, QNN_SKEL_V81).isFile
     }
 
     @JvmStatic
@@ -243,6 +278,7 @@ object NeuralscaleSettings {
 
     @JvmStatic
     fun usable(backend: String, filesDir: File): Boolean = when (backend) {
+        BACKEND_AUTO -> true
         BACKEND_GPU_FULL -> false
         BACKEND_SGSR2_GPU -> sgsr2Ready(filesDir)
         BACKEND_FSR4_0_NPU, BACKEND_NPU_LITE -> npuReady(filesDir)
@@ -261,10 +297,12 @@ object NeuralscaleSettings {
         if (gameCanUpscale(gameApisCsv) == false) return false
         if (!backendFits(backend, screenSize)) return false
         return when (backend) {
+            BACKEND_AUTO -> true
             BACKEND_GPU_FULL -> false
-            BACKEND_FSR3_GPU, BACKEND_XESS3_GPU, BACKEND_GPU_LITE, BACKEND_SGSR2_GPU -> true
-            BACKEND_NPU_FULL -> fastrpcAvailable() && fullNpuPackReady(filesDir)
-            else -> fastrpcAvailable()
+            BACKEND_FSR4_0_NPU -> false
+            BACKEND_FSR3_GPU, BACKEND_GPU_LITE, BACKEND_SGSR2_GPU -> true
+            BACKEND_NPU_FULL -> fullNpuPackReady(filesDir)
+            else -> npuReady(filesDir)
         }
     }
 
@@ -272,7 +310,7 @@ object NeuralscaleSettings {
     fun effectiveBackend(container: Container?, filesDir: File): String {
         val chosen = backend(container)
         if (chosen != BACKEND_OFF && gameCanUpscale(gameApisCsv(container)) == false) return BACKEND_OFF
-        if (chosen == BACKEND_OFF) return BACKEND_OFF
+        if (chosen == BACKEND_OFF || chosen == BACKEND_AUTO) return chosen
         val served = serveBackendFor(chosen, container?.screenSize)
         return if (usable(served, filesDir)) served else BACKEND_GPU_LITE
     }
@@ -280,15 +318,14 @@ object NeuralscaleSettings {
     @JvmStatic
     fun vramMb(container: Container?): Int {
         if (container == null) return 0
-        val driver = runCatching {
-            KeyValueSet(container.graphicsDriverConfig).getInt("maxDeviceMemory", 0)
-        }.getOrDefault(0)
-        if (driver > 0) return driver
-        val extra = runCatching {
-            KeyValueSet(container.dxWrapperConfig).getInt("videoMemorySize", 0)
-        }.getOrDefault(0)
-        if (extra > 0 && extra != 2048) return extra
-        return 0
+        val userReg = File(container.rootDir, ".wine/user.reg")
+        if (!userReg.isFile) return 0
+        val saved = runCatching {
+            WineRegistryEditor(userReg).use {
+                it.getStringValue("Software\\Wine\\Direct3D", "VideoMemorySize", "")
+            }
+        }.getOrDefault("")
+        return saved.trim().toIntOrNull()?.takeIf { it > 0 } ?: 0
     }
 
     @JvmStatic
@@ -319,8 +356,11 @@ object NeuralscaleSettings {
     }
 
     @JvmStatic
-    fun apply(container: Container?, filesDir: File, envVars: EnvVars, nativeLibDir: String?) {
-        if (container == null || !enabled(container)) return
+    fun apply(container: Container?, filesDir: File, envVars: EnvVars, nativeLibDir: String?,
+              context: android.content.Context? = null) {
+        if (container == null) return
+        reconcileNgx(container, filesDir)
+        if (!enabled(container)) return
         val dir = File(filesDir, DIR)
         val backend = effectiveBackend(container, filesDir)
         if (backend == BACKEND_OFF) {
@@ -361,6 +401,8 @@ object NeuralscaleSettings {
         envVars.put("GN_FSR4_SHARPNESS", String.format(Locale.ENGLISH, "%.2f", sharpness(container) / 100f))
         envVars.put("GN_FSR4_POWER", power(container))
         envVars.put("GN_FSR4_PRESET", if (ultraPerf(container)) "ultraperf" else "auto")
+        envVars.put("GN_FSR4_FPS_LIMIT", fpsLimit(container).toString())
+        envVars.put("GN_FSR4_ANTI_THROTTLE", if (antiThrottle(container)) "1" else "0")
         envVars.put("GN_FSR4_CTRL_FILE", File(dir, "ctrl").path)
         envVars.put("GN_FSR4_STATUS_FILE", File(dir, "status").path)
         if (npuReady(filesDir)) {
@@ -371,7 +413,139 @@ object NeuralscaleSettings {
 
         applyVram(container, envVars)
         applySpoof(container, envVars)
-        writeControl(container, filesDir)
+        writeControl(container, filesDir, context)
+    }
+
+    private fun reconcileNgx(container: Container, filesDir: File) {
+        if (enabled(container)) {
+            applyNgxRegistry(container)
+            stageBridges(container, filesDir, spoof(container) == SPOOF_DLSS)
+        } else if (hasNgxLeftovers(container, filesDir)) {
+            removeNgxRegistry(container)
+            unstageBridges(container, filesDir)
+        }
+    }
+
+    private fun hasNgxLeftovers(container: Container, filesDir: File): Boolean {
+        val from = File(File(filesDir, DIR), "dll")
+        val to = File(container.rootDir, ".wine/drive_c/windows/system32")
+        if (!from.isDirectory || !to.isDirectory) return false
+        return from.list().orEmpty().any { name ->
+            val src = File(from, name)
+            val dst = File(to, name)
+            src.isFile && dst.isFile && dst.length() == src.length()
+        }
+    }
+
+    @JvmStatic
+    fun applyNgxRegistry(container: Container?): Boolean {
+        val wineDir = File(container?.rootDir ?: return false, ".wine")
+        val systemReg = File(wineDir, "system.reg")
+        if (!systemReg.isFile) return false
+        File(wineDir, "drive_c/ProgramData/NVIDIA/NGX/models").mkdirs()
+        return runCatching {
+            WineRegistryEditor(systemReg).use { reg ->
+                reg.setCreateKeyIfNotExist(true)
+                healControlSetLink(reg)
+                for (base in NGX_KEY_BASES) {
+                    reg.setHexValue(base, NGX_SIG_OVERRIDE, NGX_SIG_ON)
+                    reg.setStringValue("$base\\NGXCore", "FullPath", "C:\\windows\\system32")
+                    reg.setStringValue("$base\\NGXCore", "NGXPath", "C:\\windows\\system32")
+                    reg.setDwordValue("$base\\NGXCore", "Enable", 1)
+                }
+                reg.setDwordValue(
+                    "System\\ControlSet001\\Services\\nvlddmkm",
+                    "Start",
+                    NGX_SERVICE_DISABLED,
+                )
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun healControlSetLink(reg: WineRegistryEditor) {
+        reg.removeKey(NGX_LINK_PATH, true)
+    }
+
+    @JvmStatic
+    fun stageBridges(container: Container?, filesDir: File, includeSpoof: Boolean): Int {
+        val root = container?.rootDir ?: return 0
+        val from = File(File(filesDir, DIR), "dll")
+        val to = File(root, ".wine/drive_c/windows/system32")
+        if (!from.isDirectory || !to.isDirectory) return 0
+        var staged = 0
+        for (name in from.list().orEmpty()) {
+            val src = File(from, name)
+            if (!src.isFile) continue
+            val dst = File(to, name)
+            if (name in SPOOF_DLL_FILES && !includeSpoof) {
+                if (dst.isFile && sameBytes(dst, src)) {
+                    val backup = File(to, name + BACKUP_SUFFIX)
+                    if (backup.isFile) {
+                        if (runCatching { backup.copyTo(dst, overwrite = true) }.isSuccess) backup.delete()
+                    } else {
+                        dst.delete()
+                    }
+                }
+                continue
+            }
+            if (dst.isFile && !sameBytes(dst, src) && !File(to, name + BACKUP_SUFFIX).exists()) {
+                runCatching { dst.copyTo(File(to, name + BACKUP_SUFFIX), overwrite = false) }
+            }
+            if (runCatching { src.copyTo(dst, overwrite = true) }.isSuccess) staged++
+        }
+        return staged
+    }
+
+    private fun sameBytes(a: File, b: File): Boolean =
+        a.isFile && b.isFile && a.length() == b.length() &&
+            runCatching { a.readBytes().contentEquals(b.readBytes()) }.getOrDefault(false)
+
+    @JvmStatic
+    fun removeNgxRegistry(container: Container?): Boolean {
+        val wineDir = File(container?.rootDir ?: return false, ".wine")
+        val systemReg = File(wineDir, "system.reg")
+        if (!systemReg.isFile) return false
+        val ours = runCatching {
+            val t = systemReg.readText()
+            t.contains(NGX_SIG_OVERRIDE) || t.contains("\\\\CurrentControlSet\\\\Services\\\\nvlddmkm")
+        }.getOrDefault(false)
+        if (!ours) return false
+        return runCatching {
+            WineRegistryEditor(systemReg).use { reg ->
+                healControlSetLink(reg)
+                for (base in NGX_KEY_BASES) {
+                    reg.removeValue(base, NGX_SIG_OVERRIDE)
+                    reg.removeValue("$base\\NGXCore", "NGXPath")
+                    reg.removeValue("$base\\NGXCore", "Enable")
+                }
+                reg.removeValue("System\\ControlSet001\\Services\\nvlddmkm", "Start")
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    @JvmStatic
+    fun unstageBridges(container: Container?, filesDir: File): Int {
+        val root = container?.rootDir ?: return 0
+        val from = File(File(filesDir, DIR), "dll")
+        val to = File(root, ".wine/drive_c/windows/system32")
+        if (!from.isDirectory || !to.isDirectory) return 0
+        var removed = 0
+        for (name in from.list().orEmpty()) {
+            val src = File(from, name)
+            val dst = File(to, name)
+            if (!src.isFile || !dst.isFile || !sameBytes(dst, src)) continue
+            val backup = File(to, name + BACKUP_SUFFIX)
+            val restored = backup.isFile && runCatching { backup.copyTo(dst, overwrite = true) }.isSuccess
+            if (restored) {
+                backup.delete()
+                removed++
+            } else if (dst.delete()) {
+                removed++
+            }
+        }
+        return removed
     }
 
     private fun applyVram(container: Container?, envVars: EnvVars) {
@@ -434,18 +608,35 @@ object NeuralscaleSettings {
     }
 
     @JvmStatic
-    fun writeControl(container: Container?, filesDir: File): Boolean {
+    fun writeControl(container: Container?, filesDir: File, context: android.content.Context? = null): Boolean {
         if (container == null) return false
         val file = File(File(filesDir, DIR), "ctrl")
         val text = "enabled=${if (enabled(container)) 1 else 0}\n" +
             "backend=${backendIdFor(effectiveBackend(container, filesDir))}\n" +
             "npu_sync=${if (sync(container)) 1 else 0}\n" +
-            "sharpness=${sharpness(container) / 100f}\n"
+            "sharpness=${sharpness(container) / 100f}\n" +
+            "fps_limit=${fpsLimit(container)}\n" +
+            "anti_throttle=${if (antiThrottle(container)) 1 else 0}\n" +
+            thermalLines(context)
         return runCatching {
             file.parentFile?.mkdirs()
             file.writeText(text)
             true
         }.getOrDefault(false)
+    }
+
+    private fun thermalLines(context: android.content.Context?): String {
+        if (context == null) return "thermal_headroom=-1.0\nbatt_temp_c=0.0\n"
+        val headroom = runCatching { app.gamenative.powercontrol.metrics.ThermalHeadroom.read(context) }
+            .getOrNull() ?: Float.NaN
+        val head = if (headroom.isFinite() && headroom > 0f) headroom else -1f
+        val batt = runCatching {
+            context.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+                ?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0)
+                ?.takeIf { it > 0 }
+                ?.let { it / 10f }
+        }.getOrNull() ?: 0f
+        return "thermal_headroom=$head\nbatt_temp_c=$batt\n"
     }
 
     data class Status(
@@ -495,16 +686,18 @@ object NeuralscaleSettings {
     }
 
     @JvmStatic
-    fun applyLive(container: Container?, filesDir: File): Boolean = writeControl(container, filesDir)
+    fun applyLive(container: Container?, filesDir: File, context: android.content.Context? = null): Boolean =
+        writeControl(container, filesDir, context)
 
     private fun appendEnv(envVars: EnvVars, key: String, value: String, separator: Char) {
         val current = envVars.get(key)
         envVars.put(key, if (current.isEmpty()) value else value + separator + current)
     }
 
-    private fun mergeOverrides(current: String, names: List<String>, spoof: String): String {
-        val want = if (spoof == SPOOF_DLSS) names else names - "nvapi64"
-        val managed = want.toSet()
+    @JvmStatic
+    fun mergeOverrides(current: String, names: List<String>, spoof: String): String {
+        val want = if (spoof == SPOOF_DLSS) names else names.filter { it !in BRIDGES_ONLY_UNDER_SPOOF }
+        val managed = (want + BRIDGES_ONLY_UNDER_SPOOF + NEVER_OVERRIDDEN).toSet()
         val kept = ArrayList<String>()
         for (raw in current.split(';')) {
             val entry = raw.trim()
@@ -513,6 +706,7 @@ object NeuralscaleSettings {
                 .replace('\\', '/').lowercase().removeSuffix(".dll").substringAfterLast('/')
             if (name !in managed) kept.add(entry)
         }
-        return (kept + want.map { "$it=b,n" }).joinToString(";")
+        return (kept + want.filter { it !in NEVER_OVERRIDDEN }
+            .map { if (it in NATIVE_FIRST) "$it=n,b" else "$it=b,n" }).joinToString(";")
     }
 }
