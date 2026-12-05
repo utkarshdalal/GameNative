@@ -17,6 +17,9 @@ data class Gw2PadButton(
 )
 
 object Gw2PadLayouts {
+    /** Mount names in Ctrl+Alt+1..9 order. */
+    val MOUNT_ORDER = listOf("Raptor", "Springer", "Skimmer", "Jackal", "Griffon", "Roller Beetle", "Warclaw", "Skyscale", "Siege Turtle")
+
     private fun b(id: String, label: String, action: String, style: Gw2PadStyle) =
         Gw2PadButton(id, label, action, style)
 
@@ -114,14 +117,30 @@ object Gw2PadLayouts {
         put("Next Enemy", Gw2KeyCombo(XKeycode.KEY_TAB))
         put("Toggle UI", Gw2KeyCombo(XKeycode.KEY_H, shift = true, ctrl = true))
         put("Screenshot", Gw2KeyCombo(XKeycode.KEY_PRTSCN))
+        // GW2's per-mount keys are unbound by default. The pad uses Ctrl+Alt+1-9; bind each one in
+        // GW2 by clicking the mount's key slot and tapping the matching button on the pad.
+        MOUNT_ORDER.forEachIndexed { i, name ->
+            put("Mount: $name", Gw2KeyCombo(digit(i + 1), ctrl = true, alt = true))
+        }
     }
+
+    /** MumbleLink mountIndex for each mount button. */
+    val MOUNT_INDEX = mapOf(
+        "mount_jackal" to 1, "mount_griffon" to 2, "mount_springer" to 3, "mount_skimmer" to 4,
+        "mount_raptor" to 5, "mount_roller_beetle" to 6, "mount_warclaw" to 7, "mount_skyscale" to 8,
+        "mount_siege_turtle" to 10,
+    )
 
     private fun digit(n: Int): XKeycode = when (n) {
         1 -> XKeycode.KEY_1
         2 -> XKeycode.KEY_2
         3 -> XKeycode.KEY_3
         4 -> XKeycode.KEY_4
-        else -> XKeycode.KEY_5
+        5 -> XKeycode.KEY_5
+        6 -> XKeycode.KEY_6
+        7 -> XKeycode.KEY_7
+        8 -> XKeycode.KEY_8
+        else -> XKeycode.KEY_9
     }
 }
 
@@ -240,7 +259,7 @@ class Gw2BindingStore(
         prefs.getString(KEY_OVERRIDE_PREFIX + button.id, null) ?: button.action
 
     fun isOverridden(button: Gw2PadButton): Boolean =
-        prefs.contains(KEY_OVERRIDE_PREFIX + button.id)
+        prefs.contains(KEY_OVERRIDE_PREFIX + button.id) || prefs.contains(KEY_CUSTOM_PREFIX + button.id)
 
     fun setOverride(button: Gw2PadButton, action: String?) {
         prefs.edit().apply {
@@ -254,13 +273,54 @@ class Gw2BindingStore(
 
     fun clearOverrides() {
         val editor = prefs.edit()
-        prefs.all.keys.filter { it.startsWith(KEY_OVERRIDE_PREFIX) }.forEach { editor.remove(it) }
+        prefs.all.keys.filter { it.startsWith(KEY_OVERRIDE_PREFIX) || it.startsWith(KEY_CUSTOM_PREFIX) }.forEach { editor.remove(it) }
         editor.apply()
     }
 
     fun comboFor(button: Gw2PadButton): Gw2KeyCombo? {
+        customCombo(button)?.let { return it }
         val action = actionFor(button)
         return binds[action] ?: Gw2PadLayouts.fallbacks[action]
+    }
+
+    /** Where [comboFor] got its key, for the status line. */
+    fun comboSource(button: Gw2PadButton): String {
+        if (customCombo(button) != null) return "your custom key"
+        val action = actionFor(button)
+        return when {
+            binds[action] != null -> "\"$action\" in $sourceLabel"
+            Gw2PadLayouts.fallbacks[action] != null -> "pad default for \"$action\""
+            else -> "not bound"
+        }
+    }
+
+    // ---------- custom keys (set on the pad, win over everything) ----------
+
+    fun customCombo(button: Gw2PadButton): Gw2KeyCombo? {
+        val raw = prefs.getString(KEY_CUSTOM_PREFIX + button.id, null) ?: return null
+        val parts = raw.split(",")
+        if (parts.size != 4) return null
+        val key = runCatching { XKeycode.valueOf(parts[3]) }.getOrNull() ?: return null
+        return Gw2KeyCombo(key, shift = parts[1] == "1", ctrl = parts[0] == "1", alt = parts[2] == "1")
+    }
+
+    fun setCustomCombo(button: Gw2PadButton, combo: Gw2KeyCombo?) {
+        val editor = prefs.edit()
+        if (combo == null) {
+            editor.remove(KEY_CUSTOM_PREFIX + button.id)
+        } else {
+            fun b(v: Boolean) = if (v) "1" else "0"
+            editor.putString(KEY_CUSTOM_PREFIX + button.id, "${b(combo.ctrl)},${b(combo.shift)},${b(combo.alt)},${combo.key.name}")
+        }
+        editor.apply()
+    }
+
+    // ---------- mounts that didn't come out ----------
+
+    fun isMountLocked(buttonId: String): Boolean = prefs.getBoolean("locked_$buttonId", false)
+
+    fun setMountLocked(buttonId: String, locked: Boolean) {
+        prefs.edit().putBoolean("locked_$buttonId", locked).apply()
     }
 
     fun allActionNames(): List<String> =
@@ -275,29 +335,47 @@ class Gw2BindingStore(
         const val GAME_BINDS_FILE_NAME = "AYN Thor GW2 Controller (v4).xml"
         private const val KEY_SOURCE_PATH = "binds_source_path"
         private const val KEY_OVERRIDE_PREFIX = "override_"
+        private const val KEY_CUSTOM_PREFIX = "custom_combo_"
     }
 }
 
 /**
- * Sends key combos into Wine. Modifiers are reference counted so two buttons held
- * at once don't release each other's Shift/Ctrl/Alt early.
+ * Sends key combos into Wine the way a person presses them: modifiers go down first, the
+ * main key follows a moment later and is held long enough for the game to see it, then
+ * everything is let go in reverse order.
+ *
+ * GW2 reads input once per frame. When Ctrl and F1 arrive in the same instant, or M goes down
+ * and up inside one frame, the game can miss the combo. The controller never hits this because
+ * a thumb on LT and then B is naturally tens of milliseconds apart, so the pad copies that.
+ * Every injection runs on one timeline, so order is always kept. Modifiers are reference
+ * counted so two buttons held at once don't release each other's Shift/Ctrl/Alt early.
  */
 class Gw2KeySender(private val xServer: XServer) {
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private val modifierCounts = HashMap<XKeycode, Int>()
     private val heldKeys = HashMap<XKeycode, Int>()
+    private var nextFreeAt = 0L
+
+    /** Run [block] on the timeline, then keep the timeline busy for [gapMs]. */
+    private fun schedule(gapMs: Long, block: () -> Unit) {
+        val now = android.os.SystemClock.uptimeMillis()
+        val at = maxOf(now, nextFreeAt)
+        nextFreeAt = at + gapMs
+        if (at <= now) block() else handler.postAtTime({ block() }, at)
+    }
 
     fun press(combo: Gw2KeyCombo) {
         modifiersOf(combo).forEach { holdModifier(it) }
         val count = heldKeys[combo.key] ?: 0
-        if (count == 0) xServer.injectKeyPress(combo.key)
         heldKeys[combo.key] = count + 1
+        if (count == 0) schedule(HOLD_MS) { xServer.injectKeyPress(combo.key) }
     }
 
     fun release(combo: Gw2KeyCombo) {
         val count = heldKeys[combo.key] ?: 0
         if (count <= 1) {
             heldKeys.remove(combo.key)
-            if (count == 1) xServer.injectKeyRelease(combo.key)
+            if (count == 1) schedule(STEP_MS) { xServer.injectKeyRelease(combo.key) }
         } else {
             heldKeys[combo.key] = count - 1
         }
@@ -305,6 +383,8 @@ class Gw2KeySender(private val xServer: XServer) {
     }
 
     fun releaseAll() {
+        handler.removeCallbacksAndMessages(null)
+        nextFreeAt = 0L
         heldKeys.keys.toList().forEach { xServer.injectKeyRelease(it) }
         heldKeys.clear()
         modifierCounts.keys.toList().forEach { xServer.injectKeyRelease(it) }
@@ -319,17 +399,24 @@ class Gw2KeySender(private val xServer: XServer) {
 
     private fun holdModifier(key: XKeycode) {
         val count = modifierCounts[key] ?: 0
-        if (count == 0) xServer.injectKeyPress(key)
         modifierCounts[key] = count + 1
+        if (count == 0) schedule(STEP_MS) { xServer.injectKeyPress(key) }
     }
 
     private fun releaseModifier(key: XKeycode) {
         val count = modifierCounts[key] ?: return
         if (count <= 1) {
             modifierCounts.remove(key)
-            xServer.injectKeyRelease(key)
+            schedule(0L) { xServer.injectKeyRelease(key) }
         } else {
             modifierCounts[key] = count - 1
         }
+    }
+
+    companion object {
+        /** Gap after a modifier goes down or the main key comes up. About two frames at 60 fps. */
+        private const val STEP_MS = 35L
+        /** Shortest time the main key stays down, so even a very quick tap lasts a few frames. */
+        private const val HOLD_MS = 90L
     }
 }

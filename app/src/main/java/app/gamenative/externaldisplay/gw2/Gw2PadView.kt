@@ -65,8 +65,16 @@ class Gw2PadView(
     private var mapView: Gw2MapView? = null
     private var latestMumble: Gw2MumbleState? = null
     private val mumbleReader = Gw2MumbleReader(context) { state ->
+        val mountChanged = latestMumble?.mountIndex != state?.mountIndex
         latestMumble = state
         mapView?.update(state)
+        if (mountChanged) {
+            // Whatever mount shows up in-game is clearly unlocked.
+            Gw2PadLayouts.MOUNT_INDEX.entries.firstOrNull { it.value != 0 && it.value == state?.mountIndex }?.let {
+                if (store.isMountLocked(it.key)) store.setMountLocked(it.key, false)
+            }
+            mountKeys.forEach { it.invalidate() }
+        }
     }
 
     // ---------- mount pictures ----------
@@ -509,6 +517,45 @@ class Gw2PadView(
                 Gw2Icons.draw(canvas, symbol, cx, iconCy, iconSide * 0.86f, stroke, fill)
             }
             canvas.drawText(shown, cx, top + iconSide + gap + labelPaint.textSize, labelPaint)
+
+            if (isMount) {
+                val expected = Gw2PadLayouts.MOUNT_INDEX[button.id]
+                if (expected != null && latestMumble?.mountIndex == expected) {
+                    // The mount you're riding right now: bright gold ring.
+                    stroke.color = GOLD_TEXT
+                    stroke.strokeWidth = dp(3).toFloat()
+                    canvas.drawRoundRect(dp(2).toFloat(), dp(2).toFloat(), w - dp(2), h - dp(2), dp(5).toFloat(), dp(5).toFloat(), stroke)
+                } else if (store.isMountLocked(button.id)) {
+                    // Didn't come out last time: darken it and stamp LOCKED across it.
+                    fill.color = Color.argb(150, 0, 0, 0)
+                    canvas.drawRect(0f, 0f, w, h, fill)
+                    labelPaint.color = Color.rgb(214, 96, 80)
+                    labelPaint.textSize = 13f * sd
+                    canvas.drawText("LOCKED", cx, iconCy + labelPaint.textSize / 3, labelPaint)
+                }
+            }
+        }
+
+        /**
+         * A mount tap sends the key; about 1.8 s later MumbleLink says whether the character is
+         * on that mount. If not, the mount is locked (or can't be used here) and the button says so.
+         */
+        private fun checkMountAfterTap() {
+            val expected = Gw2PadLayouts.MOUNT_INDEX[button.id] ?: return
+            val before = latestMumble ?: return // no live game data, nothing to judge with
+            if (before.mountIndex == expected) return // already on it: this tap dismounts
+            postDelayed({
+                val now = latestMumble ?: return@postDelayed
+                if (now.mountIndex == expected) {
+                    store.setMountLocked(button.id, false)
+                    status.text = "${button.label}: mounted"
+                } else {
+                    store.setMountLocked(button.id, true)
+                    val key = store.comboFor(button)?.describe() ?: "its key"
+                    status.text = "${button.label}: locked, can't mount here, or $key isn't bound in GW2 yet"
+                }
+                invalidate()
+            }, MOUNT_CHECK_MS)
         }
 
         private fun ellipsize(text: String, maxW: Float): String {
@@ -530,7 +577,8 @@ class Gw2PadView(
                     } else {
                         sender.press(combo)
                         pressedCombo = combo
-                        status.text = "${button.label}  ·  ${combo.describe()}"
+                        status.text = "${button.label}  ·  sent ${combo.describe()}  ·  ${store.comboSource(button)}"
+                        if (isMount) checkMountAfterTap()
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -609,16 +657,34 @@ class Gw2PadView(
                     "still stays dim, turn on edit mode, tap it and pick the matching action.",
             ),
         )
+        panel.addView(
+            info(
+                "Mounts tab: each mount sends Ctrl+Alt+1 to 9 (Raptor 1, Springer 2, Skimmer 3, Jackal 4, " +
+                    "Griffon 5, Roller Beetle 6, Warclaw 7, Skyscale 8, Siege Turtle 9). In GW2's Control " +
+                    "Options, click the key slot for a mount, then tap that mount here to bind it. A mount " +
+                    "that doesn't come out is marked LOCKED; it clears as soon as you ride it.",
+            ),
+        )
+        panel.addView(
+            info(
+                "If any button sends the wrong thing: turn on edit mode, tap the button, then \"Set exact keys\" " +
+                    "and pick the same keys GW2 shows for that action.",
+            ),
+        )
         panel.addView(actionButton("Close") { hideOverlay() })
         showOverlay(panel)
     }
 
     private fun showActionPicker(button: Gw2PadButton) {
         val panel = panel("${button.label}: choose an action")
-        panel.addView(info("Now: ${store.actionFor(button)}"))
+        val now = store.customCombo(button)?.let { "your custom key ${it.describe()}" }
+            ?: (store.actionFor(button) + (store.comboFor(button)?.let { "  ·  ${it.describe()}" } ?: ""))
+        panel.addView(info("Now: $now"))
+        panel.addView(actionButton("Set exact keys for this button\u2026") { showKeyEditor(button) })
         panel.addView(
             actionButton("Reset to default (${button.action})") {
                 store.setOverride(button, null)
+                store.setCustomCombo(button, null)
                 refreshAll()
                 hideOverlay()
             },
@@ -635,6 +701,90 @@ class Gw2PadView(
             )
         }
         panel.addView(actionButton("Cancel") { hideOverlay() })
+        showOverlay(panel)
+    }
+
+    /**
+     * Pick the exact keys a button sends: Ctrl / Shift / Alt toggles plus one key.
+     * Saved on the device and used before anything from a binds file.
+     */
+    private fun showKeyEditor(button: Gw2PadButton) {
+        val start = store.customCombo(button) ?: store.comboFor(button)
+        var ctrl = start?.ctrl ?: false
+        var shift = start?.shift ?: false
+        var alt = start?.alt ?: false
+        var key: com.winlator.xserver.XKeycode? = start?.key
+
+        val panel = panel("${button.label}: exact keys")
+        val preview = TextView(context).apply {
+            setTextColor(GOLD_TEXT)
+            typeface = SERIF_BOLD
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, dp(10))
+        }
+        val modViews = mutableListOf<Pair<TextView, () -> Boolean>>()
+        val keyViews = mutableListOf<Pair<TextView, com.winlator.xserver.XKeycode>>()
+
+        fun refresh() {
+            val k = key
+            preview.text = if (k == null) "Pick a key" else Gw2KeyCombo(k, shift = shift, ctrl = ctrl, alt = alt).describe()
+            modViews.forEach { (v, on) -> v.background = panelFrame(if (on()) Color.rgb(74, 58, 30) else STONE, if (on()) GOLD else BRONZE_DIM) }
+            keyViews.forEach { (v, kc) -> v.background = panelFrame(if (kc == key) Color.rgb(74, 58, 30) else STONE, if (kc == key) GOLD else BRONZE_DIM) }
+        }
+
+        fun chip(label: String, onClick: () -> Unit): TextView = TextView(context).apply {
+            text = label
+            setTextColor(PARCHMENT)
+            typeface = SERIF_BOLD
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            gravity = Gravity.CENTER
+            minHeight = dp(42)
+            setOnClickListener { onClick(); refresh() }
+        }
+
+        fun chipRow(chips: List<TextView>): LinearLayout = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            chips.forEach { addView(it, LinearLayout.LayoutParams(0, dp(42), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }) }
+            // Pad short rows so every chip keeps the same width.
+            repeat(KEYS_PER_ROW - chips.size) { addView(View(context), LinearLayout.LayoutParams(0, dp(42), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) }) }
+        }
+
+        panel.addView(preview)
+        val mods = listOf(
+            chip("Ctrl") { ctrl = !ctrl } to { ctrl },
+            chip("Shift") { shift = !shift } to { shift },
+            chip("Alt") { alt = !alt } to { alt },
+        )
+        modViews += mods
+        panel.addView(chipRow(mods.map { it.first }))
+
+        EDITOR_KEYS.chunked(KEYS_PER_ROW).forEach { rowKeys ->
+            val chips = rowKeys.map { (label, kc) -> chip(label) { key = kc }.also { keyViews += it to kc } }
+            panel.addView(chipRow(chips))
+        }
+
+        panel.addView(View(context), LinearLayout.LayoutParams(1, dp(8)))
+        panel.addView(
+            actionButton("Save") {
+                val k = key ?: return@actionButton
+                val combo = Gw2KeyCombo(k, shift = shift, ctrl = ctrl, alt = alt)
+                store.setCustomCombo(button, combo)
+                status.text = "${button.label} now sends ${combo.describe()}"
+                hideOverlay()
+                refreshAll()
+            },
+        )
+        panel.addView(
+            actionButton("Remove custom key") {
+                store.setCustomCombo(button, null)
+                status.text = "${button.label} uses its binds-file key again"
+                hideOverlay()
+                refreshAll()
+            },
+        )
+        panel.addView(actionButton("Cancel") { hideOverlay() })
+        refresh()
         showOverlay(panel)
     }
 
@@ -759,6 +909,25 @@ class Gw2PadView(
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     companion object {
+        private const val MOUNT_CHECK_MS = 1800L
+        private const val KEYS_PER_ROW = 8
+        private val EDITOR_KEYS: List<Pair<String, com.winlator.xserver.XKeycode>> = buildList {
+            fun k(label: String, name: String) = add(label to com.winlator.xserver.XKeycode.valueOf(name))
+            (1..12).forEach { k("F$it", "KEY_F$it") }
+            (1..9).forEach { k("$it", "KEY_$it") }
+            k("0", "KEY_0")
+            ('A'..'Z').forEach { k("$it", "KEY_$it") }
+            k("Space", "KEY_SPACE"); k("Tab", "KEY_TAB"); k("Enter", "KEY_ENTER"); k("Esc", "KEY_ESC")
+            k("Bksp", "KEY_BKSP"); k("Del", "KEY_DEL"); k("Ins", "KEY_INSERT"); k("Home", "KEY_HOME")
+            k("End", "KEY_END"); k("PgUp", "KEY_PRIOR"); k("PgDn", "KEY_NEXT"); k("\u2191", "KEY_UP")
+            k("\u2193", "KEY_DOWN"); k("\u2190", "KEY_LEFT"); k("\u2192", "KEY_RIGHT"); k("`", "KEY_GRAVE")
+            k("-", "KEY_MINUS"); k("=", "KEY_EQUAL"); k("[", "KEY_BRACKET_LEFT"); k("]", "KEY_BRACKET_RIGHT")
+            k(";", "KEY_SEMICOLON"); k("'", "KEY_APOSTROPHE"); k(",", "KEY_COMMA"); k(".", "KEY_PERIOD")
+            k("/", "KEY_SLASH"); k("\\", "KEY_BACKSLASH"); k("Num 0", "KEY_KP_0"); k("Num 1", "KEY_KP_1")
+            k("Num 2", "KEY_KP_2"); k("Num 3", "KEY_KP_3"); k("Num 4", "KEY_KP_4"); k("Num 5", "KEY_KP_5")
+            k("Num 6", "KEY_KP_6"); k("Num 7", "KEY_KP_7"); k("Num 8", "KEY_KP_8"); k("Num 9", "KEY_KP_9")
+            k("PrtSc", "KEY_PRTSCN")
+        }
         private val SERIF_BOLD: Typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
         private val STONE_DARK = Color.rgb(20, 17, 13)
         // Tabs, panels and slots are partly see-through so the stone texture shows behind them.

@@ -21,6 +21,8 @@ data class Gw2MumbleState(
     val facingY: Float,
     val uiState: Int,
     /** Character position inside the current map, in meters (MumbleLink fAvatarPosition x and z). */
+    /** Current mount: 0 none, 1 Jackal, 2 Griffon, 3 Springer, 4 Skimmer, 5 Raptor, 6 Roller Beetle, 7 Warclaw, 8 Skyscale, 9 Skiff, 10 Siege Turtle. */
+    val mountIndex: Int = 0,
     val avatarX: Float = 0f,
     val avatarZ: Float = 0f,
     /** From the identity JSON: 1 Guardian, 2 Warrior, 3 Engineer, 4 Ranger, 5 Thief, 6 Elementalist, 7 Mesmer, 8 Necromancer, 9 Revenant. */
@@ -184,6 +186,7 @@ class Gw2MumbleReader(context: Context, private val onUpdate: (Gw2MumbleState?) 
                 facingX = frontX,
                 facingY = -frontZ,
                 uiState = b.getInt(OFF_CONTEXT + 48),
+                mountIndex = b.get(OFF_CONTEXT + 84).toInt() and 0xFF,
                 avatarX = b.getFloat(8),
                 avatarZ = b.getFloat(16),
                 profession = profession,
