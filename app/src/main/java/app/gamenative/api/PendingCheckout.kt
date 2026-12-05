@@ -44,7 +44,9 @@ object PendingCheckout {
         scope.launch {
             try {
                 val now = System.currentTimeMillis()
-                val stored = withContext(Dispatchers.IO) { load() }.filter { it.deadline > now }
+                val saved = withContext(Dispatchers.IO) { load() }
+                if (saved.isEmpty()) return@launch
+                val stored = saved.filter { it.deadline > now }
                 if (stored.isEmpty() || AccountApi.loadSignedInState()) {
                     replace(pending.value)
                 } else {
