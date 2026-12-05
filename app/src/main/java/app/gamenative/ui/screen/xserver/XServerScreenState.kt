@@ -109,6 +109,11 @@ internal class XServerScreenState(container: Container, context: Context) {
         }
         return true
     }
+
+    fun cancelPointerCaptureRequest() {
+        pointerCaptureHandler.removeCallbacksAndMessages(null)
+        pointerCaptureRequestPending = false
+    }
 }
 
 internal fun loadPerformanceHudConfig(): PerformanceHudConfig {

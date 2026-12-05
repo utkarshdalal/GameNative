@@ -1189,6 +1189,9 @@ fun XServerScreen(
     }
 
     val tryCapturePointer: () -> Boolean = { ui.tryCapturePointer(container) }
+    DisposableEffect(Unit) {
+        onDispose { ui.cancelPointerCaptureRequest() }
+    }
 
     fun scanForExternalDevices() {
         val deviceIds = InputDevice.getDeviceIds()
