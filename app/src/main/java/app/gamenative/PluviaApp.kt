@@ -110,6 +110,7 @@ class PluviaApp : SplitCompatApplication() {
         app.gamenative.theme.ThemeManager.init(this) { spec -> app.gamenative.ui.theme.preloadThemeFont(spec.fontFile) }
         app.gamenative.theme.sound.SoundPackManager.init(this)
         PlayBilling.init(this)
+        app.gamenative.api.PendingCheckout.init(this)
         NexusAuthManager.initialize(this)
         FrontendSyncManager.init(this)
 
