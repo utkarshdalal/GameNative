@@ -231,6 +231,11 @@ class Gw2BindingStore(
         }.sortedByDescending { it.lastModified() }
     }
 
+    /** Folder (under the phone's storage) where the pad saves two-screen screenshots. */
+    var screenshotFolder: String
+        get() = prefs.getString("screenshot_folder", null)?.takeIf { it in Gw2Screenshot.FOLDERS } ?: Gw2Screenshot.FOLDERS[0]
+        set(v) = prefs.edit().putString("screenshot_folder", v).apply()
+
     fun actionFor(button: Gw2PadButton): String =
         prefs.getString(KEY_OVERRIDE_PREFIX + button.id, null) ?: button.action
 

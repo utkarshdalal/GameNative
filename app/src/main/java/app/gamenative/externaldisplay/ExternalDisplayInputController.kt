@@ -216,7 +216,7 @@ private class ExternalInputPresentation(
                         context = context,
                         xServer = xServer,
                         containerRootProvider = containerRootProvider,
-                        hudSourceProvider = hudSourceProvider,
+                        gameViewProvider = hudSourceProvider,
                     ),
                 )
             }

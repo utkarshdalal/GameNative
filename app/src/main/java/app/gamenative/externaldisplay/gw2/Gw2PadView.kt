@@ -41,7 +41,8 @@ class Gw2PadView(
     context: Context,
     private val xServer: XServer,
     containerRootProvider: () -> File?,
-    @Suppress("UNUSED_PARAMETER") hudSourceProvider: () -> View?,
+    /** The top screen's game view, used for screenshots. */
+    private val gameViewProvider: () -> View?,
 ) : FrameLayout(context) {
 
     private enum class Tab(val title: String) {
@@ -470,7 +471,7 @@ class Gw2PadView(
             val (border, color) = colorsFor(button.style)
             labelColor = color
             background = slotFrame(if (store.editMode) EDIT_BLUE else border)
-            alpha = if (store.comboFor(button) != null) 1f else 0.45f
+            alpha = if (button.id == SCREENSHOT_ID || store.comboFor(button) != null) 1f else 0.45f
             contentDescription = button.label
             invalidate()
         }
@@ -522,6 +523,7 @@ class Gw2PadView(
                     isPressed = true
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     if (store.editMode) return true
+                    if (button.id == SCREENSHOT_ID) return true
                     val combo = store.comboFor(button)
                     if (combo == null) {
                         status.text = "${button.label} isn't bound yet. See the gear menu."
@@ -537,6 +539,8 @@ class Gw2PadView(
                     pressedCombo = null
                     if (store.editMode && event.actionMasked == MotionEvent.ACTION_UP) {
                         showActionPicker(button)
+                    } else if (button.id == SCREENSHOT_ID && event.actionMasked == MotionEvent.ACTION_UP) {
+                        takeScreenshot()
                     }
                 }
             }
@@ -581,6 +585,13 @@ class Gw2PadView(
                 status.text = if (store.editMode) "Edit mode: tap any button to change what it does" else "Edit mode off"
                 hideOverlay()
                 refreshAll()
+            },
+        )
+        panel.addView(
+            actionButton("Screenshot folder: ${store.screenshotFolder}") {
+                val folders = Gw2Screenshot.FOLDERS
+                store.screenshotFolder = folders[(folders.indexOf(store.screenshotFolder) + 1) % folders.size]
+                showSettings()
             },
         )
         panel.addView(
@@ -684,6 +695,18 @@ class Gw2PadView(
 
     private fun refreshAll() = showTab(currentTab)
 
+    /** One picture of both screens: the game on top, this pad below. */
+    private fun takeScreenshot() {
+        status.text = "Taking screenshot\u2026"
+        hideOverlay()
+        // Let the press animation settle so the pad is captured as it normally looks.
+        postDelayed({
+            Gw2Screenshot.take(context, gameViewProvider(), this, store.screenshotFolder) { message ->
+                status.text = message
+            }
+        }, 120)
+    }
+
     // ---------- styling ----------
 
     private fun colorsFor(style: Gw2PadStyle): Pair<Int, Int> = when (style) {
@@ -749,5 +772,6 @@ class Gw2PadView(
         private val MUTED = Color.rgb(140, 122, 88)
         private val TEAL_TEXT = Color.rgb(143, 209, 189)
         private val EDIT_BLUE = Color.rgb(133, 183, 235)
+        private const val SCREENSHOT_ID = "screenshot"
     }
 }
