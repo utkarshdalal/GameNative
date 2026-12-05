@@ -42,17 +42,20 @@ object PendingCheckout {
     fun init(context: Context) {
         appContext = context.applicationContext
         scope.launch {
-            val now = System.currentTimeMillis()
-            val stored = withContext(Dispatchers.IO) { load() }.filter { it.deadline > now }
-            if (stored.isEmpty() || AccountApi.loadSignedInState()) {
-                replace(pending.value)
-            } else {
-                val started = pending.value
-                val restored = stored.filterNot { old -> started.any { it.start.deviceCode == old.start.deviceCode } }
-                replace((restored + started).takeLast(MAX_CODES))
-                pending.value.filter { it in restored }.forEach(::watch)
+            try {
+                val now = System.currentTimeMillis()
+                val stored = withContext(Dispatchers.IO) { load() }.filter { it.deadline > now }
+                if (stored.isEmpty() || AccountApi.loadSignedInState()) {
+                    replace(pending.value)
+                } else {
+                    val started = pending.value
+                    val restored = stored.filterNot { old -> started.any { it.start.deviceCode == old.start.deviceCode } }
+                    replace((restored + started).takeLast(MAX_CODES))
+                    pending.value.filter { it in restored }.forEach(::watch)
+                }
+            } finally {
+                loaded.value = true
             }
-            loaded.value = true
         }
     }
 
