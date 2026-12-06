@@ -100,9 +100,9 @@ data class EaInstallerData(
             )
         }
 
-        /** Why an install is refused, or null when a launch executable can be resolved. */
+        /** Why an install is refused, or null when the manifest or the offer names a launcher. */
         fun installRefusal(manifest: EaInstallerData?, executePathOverride: String): String? =
-            if (manifest?.executable != null || executePathOverride.isNotBlank()) null else NO_EXECUTABLE
+            if (manifest?.launchers?.isNotEmpty() == true || executePathOverride.isNotBlank()) null else NO_EXECUTABLE
 
         /** "[HKEY_...\\Install Dir]Game\\x.exe" -> "Game\\x.exe"; leading slashes removed; uses '\\' separators. */
         fun relativePath(raw: String): String {
