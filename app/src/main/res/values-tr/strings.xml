@@ -2169,8 +2169,9 @@
     <string name="optimize_after_worse">Bu değişiklik durumu kötüleştirdi, geri alındı</string>
     <string name="optimize_after_exhausted">Bu cihazda %1$s için gidilebilecek en son nokta bu</string>
     <string name="optimize_after_no_rule">%1$s için henüz güvenli bir değişiklik yok. Daha sonra tekrar kontrol edeceğiz.</string>
-    <string name="optimize_no_rule_ask">Discord\'da bize bildirin, bir göz atalım.</string>
+    <string name="optimize_no_rule_ask">Discord\'da ya da e-postayla bize bildirin, bir göz atalım.</string>
     <string name="optimize_tell_us_discord">Discord\'da bildir</string>
+    <string name="optimize_email_us">E-posta gönder</string>
     <string name="optimize_keep_changes">Değişiklikleri koru</string>
     <string name="optimize_undo_all">Tümünü geri al</string>
     <string name="optimize_after_done">%1$s istediğiniz gibi çalışıyor</string>

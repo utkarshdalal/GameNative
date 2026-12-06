@@ -2357,8 +2357,9 @@
     <string name="optimize_after_worse">その変更で悪化したため、元に戻しました</string>
     <string name="optimize_after_exhausted">このデバイスでの %1$s の改善はここまでです</string>
     <string name="optimize_after_no_rule">%1$s に安全な変更はまだありません。後でもう一度確認します。</string>
-    <string name="optimize_no_rule_ask">Discordで教えてください。確認します。</string>
+    <string name="optimize_no_rule_ask">Discordかメールで教えてください。確認します。</string>
     <string name="optimize_tell_us_discord">Discordで知らせる</string>
+    <string name="optimize_email_us">メールで知らせる</string>
     <string name="optimize_keep_changes">変更を保持</string>
     <string name="optimize_undo_all">すべて元に戻す</string>
     <string name="optimize_after_done">%1$s は希望どおりに動作しています</string>

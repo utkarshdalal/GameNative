@@ -2098,8 +2098,9 @@
     <string name="optimize_after_worse">Modificarea a înrăutățit lucrurile și a fost anulată</string>
     <string name="optimize_after_exhausted">Acesta este maximul pentru %1$s pe acest dispozitiv</string>
     <string name="optimize_after_no_rule">Încă nu există o modificare sigură pentru %1$s. Vom verifica din nou mai târziu.</string>
-    <string name="optimize_no_rule_ask">Spune-ne pe Discord și ne uităm.</string>
+    <string name="optimize_no_rule_ask">Spune-ne pe Discord sau prin e-mail și ne uităm.</string>
     <string name="optimize_tell_us_discord">Spune-ne pe Discord</string>
+    <string name="optimize_email_us">Trimite-ne un e-mail</string>
     <string name="optimize_keep_changes">Păstrează modificările</string>
     <string name="optimize_undo_all">Anulează tot</string>
     <string name="optimize_after_done">%1$s rulează așa cum ai cerut</string>

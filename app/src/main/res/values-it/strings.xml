@@ -2122,8 +2122,9 @@
     <string name="optimize_after_worse">Quella modifica ha peggiorato le cose ed è stata annullata</string>
     <string name="optimize_after_exhausted">Questo è il massimo per %1$s su questo dispositivo</string>
     <string name="optimize_after_no_rule">Ancora nessuna modifica sicura per %1$s. Ricontrolleremo più tardi.</string>
-    <string name="optimize_no_rule_ask">Faccelo sapere su Discord e ci daremo un\'occhiata.</string>
+    <string name="optimize_no_rule_ask">Faccelo sapere su Discord o via email e ci daremo un\'occhiata.</string>
     <string name="optimize_tell_us_discord">Diccelo su Discord</string>
+    <string name="optimize_email_us">Scrivici un\'email</string>
     <string name="optimize_keep_changes">Mantieni le modifiche</string>
     <string name="optimize_undo_all">Annulla tutto</string>
     <string name="optimize_after_done">%1$s funziona come hai chiesto</string>

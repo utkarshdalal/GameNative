@@ -2469,8 +2469,9 @@
     <string name="optimize_after_worse">That change made things worse, it has been undone</string>
     <string name="optimize_after_exhausted">This is as far as it goes for %1$s on this device</string>
     <string name="optimize_after_no_rule">No safe change for %1$s yet. We will check again later.</string>
-    <string name="optimize_no_rule_ask">Tell us about it on Discord and we\'ll take a look.</string>
+    <string name="optimize_no_rule_ask">Tell us about it on Discord or by email and we\'ll take a look.</string>
     <string name="optimize_tell_us_discord">Tell us on Discord</string>
+    <string name="optimize_email_us">Email us</string>
     <string name="optimize_keep_changes">Keep changes</string>
     <string name="optimize_undo_all">Undo all</string>
     <string name="optimize_after_done">%1$s is running the way you asked</string>

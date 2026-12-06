@@ -2139,8 +2139,9 @@
     <string name="optimize_after_worse">Ця зміна погіршила ситуацію, її скасовано</string>
     <string name="optimize_after_exhausted">Це межа для гри %1$s на цьому пристрої</string>
     <string name="optimize_after_no_rule">Для гри %1$s поки немає безпечної зміни. Ми перевіримо пізніше.</string>
-    <string name="optimize_no_rule_ask">Напишіть нам у Discord, і ми подивимося.</string>
+    <string name="optimize_no_rule_ask">Напишіть нам у Discord або на пошту, і ми подивимося.</string>
     <string name="optimize_tell_us_discord">Написати в Discord</string>
+    <string name="optimize_email_us">Написати на пошту</string>
     <string name="optimize_keep_changes">Залишити зміни</string>
     <string name="optimize_undo_all">Скасувати все</string>
     <string name="optimize_after_done">Гра %1$s працює так, як ви хотіли</string>

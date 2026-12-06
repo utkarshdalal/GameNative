@@ -2001,8 +2001,9 @@
     <string name="optimize_after_worse">Essa mudança piorou as coisas e foi desfeita</string>
     <string name="optimize_after_exhausted">Este é o máximo para %1$s neste dispositivo</string>
     <string name="optimize_after_no_rule">Ainda não há uma mudança segura para %1$s. Vamos verificar de novo mais tarde.</string>
-    <string name="optimize_no_rule_ask">Conte para a gente no Discord e vamos dar uma olhada.</string>
+    <string name="optimize_no_rule_ask">Conte para a gente no Discord ou por e-mail e vamos dar uma olhada.</string>
     <string name="optimize_tell_us_discord">Avise no Discord</string>
+    <string name="optimize_email_us">Envie um e-mail</string>
     <string name="optimize_keep_changes">Manter mudanças</string>
     <string name="optimize_undo_all">Desfazer tudo</string>
     <string name="optimize_after_done">%1$s está rodando do jeito que você pediu</string>

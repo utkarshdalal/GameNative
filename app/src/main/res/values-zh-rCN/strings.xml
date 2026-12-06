@@ -2088,8 +2088,9 @@
     <string name="optimize_after_worse">这项更改让情况变差，已撤销</string>
     <string name="optimize_after_exhausted">在此设备上，%1$s 只能优化到这里</string>
     <string name="optimize_after_no_rule">%1$s 暂时没有安全的更改。我们稍后会再检查。</string>
-    <string name="optimize_no_rule_ask">在 Discord 上告诉我们，我们会看看。</string>
+    <string name="optimize_no_rule_ask">在 Discord 上或通过邮件告诉我们，我们会看看。</string>
     <string name="optimize_tell_us_discord">在 Discord 上告诉我们</string>
+    <string name="optimize_email_us">发邮件告诉我们</string>
     <string name="optimize_keep_changes">保留更改</string>
     <string name="optimize_undo_all">全部撤销</string>
     <string name="optimize_after_done">%1$s 正按你的要求运行</string>

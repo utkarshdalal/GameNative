@@ -2090,8 +2090,9 @@
     <string name="optimize_after_worse">這項變更讓情況變差，已復原</string>
     <string name="optimize_after_exhausted">在此裝置上，%1$s 只能最佳化到這裡</string>
     <string name="optimize_after_no_rule">%1$s 暫時沒有安全的變更。我們稍後會再檢查。</string>
-    <string name="optimize_no_rule_ask">在 Discord 上告訴我們，我們會看看。</string>
+    <string name="optimize_no_rule_ask">在 Discord 上或透過電子郵件告訴我們，我們會看看。</string>
     <string name="optimize_tell_us_discord">在 Discord 上告訴我們</string>
+    <string name="optimize_email_us">寄電子郵件告訴我們</string>
     <string name="optimize_keep_changes">保留變更</string>
     <string name="optimize_undo_all">全部復原</string>
     <string name="optimize_after_done">%1$s 正依你的要求執行</string>

@@ -1,6 +1,7 @@
 package app.gamenative.ui.component.dialog
 
 import android.content.res.Configuration
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -138,6 +139,9 @@ private data class CardTile(
 
 /** Where a game with no safe change yet can be reported, the same server the rest of the app links to. */
 private const val DISCORD_INVITE_URL = "https://discord.gg/2hKv4VfZfE"
+
+/** The same report by email, for players not on Discord. */
+private const val SUPPORT_EMAIL = "support@gamenative.app"
 
 private data class CardAction(val text: String, val subtitle: String? = null, val onClick: () -> Unit)
 
@@ -377,8 +381,15 @@ private fun OptimizeCardDialog(request: OptimizeController.CardRequest) {
             accent = OptimizeAccent(Icons.Filled.HourglassTop, PluviaTheme.colors.textMuted),
             body = stringResource(R.string.optimize_no_rule_ask),
             primary = CardAction(ok) { answer(OptimizeCards.ACTION_OK) },
+            // A phone with no browser or mail app has nothing to open the link with; the card still closes.
             secondary = CardAction(stringResource(R.string.optimize_tell_us_discord)) {
-                uriHandler.openUri(DISCORD_INVITE_URL)
+                runCatching { uriHandler.openUri(DISCORD_INVITE_URL) }
+                answer(OptimizeCards.ACTION_OK)
+            },
+            tertiary = CardAction(stringResource(R.string.optimize_email_us)) {
+                // English subject on purpose: it is read by us, and names the game so the report can be found.
+                val subject = Uri.encode("Optimize: no safe change for $name (${request.appId})")
+                runCatching { uriHandler.openUri("mailto:$SUPPORT_EMAIL?subject=$subject") }
                 answer(OptimizeCards.ACTION_OK)
             },
         )

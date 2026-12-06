@@ -2054,8 +2054,9 @@ https://gamenative.app
     <string name="optimize_after_worse">Это изменение ухудшило ситуацию, оно отменено</string>
     <string name="optimize_after_exhausted">Это предел для игры %1$s на этом устройстве</string>
     <string name="optimize_after_no_rule">Для игры %1$s пока нет безопасного изменения. Мы проверим позже.</string>
-    <string name="optimize_no_rule_ask">Напишите нам в Discord, и мы посмотрим.</string>
+    <string name="optimize_no_rule_ask">Напишите нам в Discord или на почту, и мы посмотрим.</string>
     <string name="optimize_tell_us_discord">Написать в Discord</string>
+    <string name="optimize_email_us">Написать на почту</string>
     <string name="optimize_keep_changes">Оставить изменения</string>
     <string name="optimize_undo_all">Отменить все</string>
     <string name="optimize_after_done">Игра %1$s работает так, как вы хотели</string>

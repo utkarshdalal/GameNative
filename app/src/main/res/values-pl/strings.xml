@@ -2141,8 +2141,9 @@
     <string name="optimize_after_worse">Ta zmiana pogorszyła sytuację i została cofnięta</string>
     <string name="optimize_after_exhausted">To maksimum dla %1$s na tym urządzeniu</string>
     <string name="optimize_after_no_rule">Brak jeszcze bezpiecznej zmiany dla %1$s. Sprawdzimy ponownie później.</string>
-    <string name="optimize_no_rule_ask">Daj nam znać na Discordzie, a przyjrzymy się temu.</string>
+    <string name="optimize_no_rule_ask">Daj nam znać na Discordzie lub mailowo, a przyjrzymy się temu.</string>
     <string name="optimize_tell_us_discord">Napisz na Discordzie</string>
+    <string name="optimize_email_us">Napisz e-mail</string>
     <string name="optimize_keep_changes">Zachowaj zmiany</string>
     <string name="optimize_undo_all">Cofnij wszystko</string>
     <string name="optimize_after_done">Gra %1$s działa tak, jak chciałeś</string>
