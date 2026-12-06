@@ -64,7 +64,7 @@ object SteamUtils {
      * Matches GOG/Epic/Amazon AuthManager.hasStoredCredentials convention.
      */
     fun hasStoredCredentials(): Boolean =
-        PrefManager.username.isNotEmpty() && PrefManager.refreshToken.isNotEmpty()
+        PrefManager.username.isNotEmpty() && PrefManager.hasRefreshToken
 
     // fall back at the same moment the banner would offer "Continue Offline".
     const val STEAM_LOGIN_AWAIT_MS: Long = TIMEOUT_SHOW_OFFLINE_OPTION_SECONDS * 1000L
