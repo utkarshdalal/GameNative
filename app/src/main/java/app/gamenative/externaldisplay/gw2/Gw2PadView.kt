@@ -14,7 +14,6 @@ import android.graphics.drawable.LayerDrawable
 import android.text.format.DateFormat
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -80,6 +79,48 @@ class Gw2PadView(
     // ---------- mount pictures ----------
     private val mountIcons = Gw2MountIcons(context)
     private val mountKeys = mutableListOf<PadKey>()
+    private val recordKeys = mutableListOf<PadKey>()
+    private var mountPickerOpen = false
+
+    // ---------- vibration ----------
+    private val vibrator: android.os.Vibrator? = try {
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as android.os.VibratorManager).defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    /** A short buzz for a tap, a firmer one when a hold kicks in. */
+    private fun buzz(long: Boolean = false) {
+        val level = store.vibration
+        val v = vibrator ?: return
+        if (level == 0 || !v.hasVibrator()) return
+        val ms = (if (long) 28L else 12L) + level * 4L
+        val amp = when (level) { 1 -> 70; 2 -> 150; else -> 255 }
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            v.vibrate(android.os.VibrationEffect.createOneShot(ms, if (v.hasAmplitudeControl()) amp else android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+        } else {
+            @Suppress("DEPRECATION")
+            v.vibrate(ms)
+        }
+    }
+
+    // ---------- screen recording ----------
+    private val recordListener: (Boolean, String?) -> Unit = { recording, message ->
+        message?.let { status.text = it }
+        recordKeys.forEach { it.invalidate() }
+        if (recording) post(recordTicker)
+    }
+    private val recordTicker = object : Runnable {
+        override fun run() {
+            recordKeys.forEach { it.invalidate() }
+            if (Gw2ScreenRecorder.isRecording) postDelayed(this, 1000)
+        }
+    }
 
     init {
         background = Gw2Texture.drawable(resources)
@@ -140,10 +181,14 @@ class Gw2PadView(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         mumbleReader.start()
+        Gw2ScreenRecorder.addListener(recordListener)
+        if (Gw2ScreenRecorder.isRecording) post(recordTicker)
     }
 
     override fun onDetachedFromWindow() {
         mumbleReader.stop()
+        Gw2ScreenRecorder.removeListener(recordListener)
+        removeCallbacks(recordTicker)
         mapData.shutdown()
         mountIcons.shutdown()
         stopBossTicker()
@@ -475,6 +520,7 @@ class Gw2PadView(
 
         init {
             if (isMount) mountKeys += this
+            if (button.id == RECORD_ID) recordKeys += this
             refreshLook()
             setOnTouchListener { _, event -> handleTouch(event) }
         }
@@ -483,7 +529,7 @@ class Gw2PadView(
             val (border, color) = colorsFor(button.style)
             labelColor = color
             background = slotFrame(if (store.editMode) EDIT_BLUE else border)
-            alpha = if (button.id == SCREENSHOT_ID || store.comboFor(button) != null) 1f else 0.45f
+            alpha = if (button.id == SCREENSHOT_ID || button.id == RECORD_ID || store.comboFor(button) != null) 1f else 0.45f
             contentDescription = button.label
             invalidate()
         }
@@ -493,7 +539,15 @@ class Gw2PadView(
             val w = width.toFloat()
             val h = height.toFloat()
             val sd = resources.displayMetrics.scaledDensity
-            val label = if (store.isOverridden(button)) "${button.label} *" else button.label
+            val recording = button.id == RECORD_ID && Gw2ScreenRecorder.isRecording
+            val label = when {
+                recording -> {
+                    val sec = ((android.os.SystemClock.uptimeMillis() - Gw2ScreenRecorder.startedAt) / 1000).toInt()
+                    "Stop  %d:%02d".format(sec / 60, sec % 60)
+                }
+                store.isOverridden(button) -> "${button.label} *"
+                else -> button.label
+            }
 
             // Label: one line, shrunk to fit the button's width.
             labelPaint.color = labelColor
@@ -521,6 +575,24 @@ class Gw2PadView(
                 Gw2Icons.draw(canvas, symbol, cx, iconCy, iconSide * 0.86f, stroke, fill)
             }
             canvas.drawText(shown, cx, top + iconSide + gap + labelPaint.textSize, labelPaint)
+
+            if (recording) {
+                // Red ring around the button while recording.
+                stroke.color = Color.rgb(226, 75, 74)
+                stroke.strokeWidth = dp(3).toFloat()
+                canvas.drawRoundRect(dp(2).toFloat(), dp(2).toFloat(), w - dp(2), h - dp(2), dp(5).toFloat(), dp(5).toFloat(), stroke)
+            }
+            if (!store.editMode && store.longActionFor(button) != null) {
+                // Small gold corner: this button does something extra when held.
+                fill.color = GOLD_TEXT
+                val c = dp(9).toFloat()
+                val p = android.graphics.Path()
+                p.moveTo(w - dp(3) - c, dp(3).toFloat())
+                p.lineTo(w - dp(3), dp(3).toFloat())
+                p.lineTo(w - dp(3), dp(3) + c)
+                p.close()
+                canvas.drawPath(p, fill)
+            }
 
             if (isMount) {
                 val expected = Gw2PadLayouts.MOUNT_INDEX[button.id]
@@ -568,32 +640,86 @@ class Gw2PadView(
             return text.substring(0, end) + "…"
         }
 
+        private var longAction: String? = null
+        private var longFired = false
+        private val longRunnable = Runnable {
+            val action = longAction ?: return@Runnable
+            longFired = true
+            buzz(long = true)
+            doLongAction(action)
+        }
+
+        private fun sendTap(combo: Gw2KeyCombo) {
+            sender.press(combo)
+            sender.release(combo)
+        }
+
+        private fun doLongAction(action: String) {
+            if (action == Gw2BindingStore.LONG_MOUNT_PICKER) {
+                showMountPicker()
+                return
+            }
+            val combo = store.binds[action] ?: Gw2PadLayouts.fallbacks[action]
+            if (combo == null) {
+                status.text = "Hold ${button.label}: \"$action\" isn't bound"
+            } else {
+                sendTap(combo)
+                status.text = "Hold ${button.label}  \u00b7  $action  \u00b7  sent ${combo.describe()}"
+            }
+        }
+
         private fun handleTouch(event: MotionEvent): Boolean {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     isPressed = true
-                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    buzz()
                     if (store.editMode) return true
-                    if (button.id == SCREENSHOT_ID) return true
+                    if (button.id == SCREENSHOT_ID || button.id == RECORD_ID) return true
+                    longAction = store.longActionFor(button)
+                    longFired = false
+                    if (longAction != null) {
+                        // Wait to see if this is a tap or a hold; the tap is sent on release.
+                        postDelayed(longRunnable, LONG_PRESS_MS)
+                        return true
+                    }
                     val combo = store.comboFor(button)
                     if (combo == null) {
                         status.text = "${button.label} isn't bound yet. See the gear menu."
                     } else {
                         sender.press(combo)
                         pressedCombo = combo
-                        status.text = "${button.label}  ·  sent ${combo.describe()}  ·  ${store.comboSource(button)}"
+                        status.text = "${button.label}  \u00b7  sent ${combo.describe()}  \u00b7  ${store.comboSource(button)}"
                         if (isMount) checkMountAfterTap()
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     isPressed = false
+                    removeCallbacks(longRunnable)
                     pressedCombo?.let { sender.release(it) }
                     pressedCombo = null
-                    if (store.editMode && event.actionMasked == MotionEvent.ACTION_UP) {
+                    val up = event.actionMasked == MotionEvent.ACTION_UP
+                    if (store.editMode && up) {
                         showActionPicker(button)
-                    } else if (button.id == SCREENSHOT_ID && event.actionMasked == MotionEvent.ACTION_UP) {
+                    } else if (button.id == SCREENSHOT_ID && up) {
                         takeScreenshot()
+                    } else if (button.id == RECORD_ID && up) {
+                        if (!Gw2ScreenRecorder.isRecording) status.text = "Starting recording\u2026 (first time: allow it on the top screen)"
+                        Gw2ScreenRecorder.toggle(context)
+                    } else if (longAction != null && !longFired && up) {
+                        // It was a tap on a button that also has a hold action.
+                        val combo = store.comboFor(button)
+                        if (combo == null) {
+                            status.text = "${button.label} isn't bound yet. See the gear menu."
+                        } else {
+                            sendTap(combo)
+                            status.text = "${button.label}  \u00b7  sent ${combo.describe()}  \u00b7  ${store.comboSource(button)}"
+                            if (isMount) checkMountAfterTap()
+                        }
                     }
+                    if (isMount && up && mountPickerOpen) {
+                        postDelayed({ if (mountPickerOpen) { mountPickerOpen = false; hideOverlay() } }, 250)
+                    }
+                    longAction = null
                 }
             }
             return true
@@ -637,6 +763,13 @@ class Gw2PadView(
                 status.text = if (store.editMode) "Edit mode: tap any button to change what it does" else "Edit mode off"
                 hideOverlay()
                 refreshAll()
+            },
+        )
+        panel.addView(
+            actionButton("Vibration: " + listOf("off", "light", "medium", "strong")[store.vibration] + "  (tap to change)") {
+                store.vibration = (store.vibration + 1) % 4
+                buzz()
+                showSettings()
             },
         )
         panel.addView(
@@ -685,6 +818,16 @@ class Gw2PadView(
             ?: (store.actionFor(button) + (store.comboFor(button)?.let { "  ·  ${it.describe()}" } ?: ""))
         panel.addView(info("Now: $now"))
         panel.addView(actionButton("Set exact keys for this button\u2026") { showKeyEditor(button) })
+        val hold = store.longActionFor(button)
+        panel.addView(
+            actionButton(
+                "When held: " + when (hold) {
+                    null -> "nothing"
+                    Gw2BindingStore.LONG_MOUNT_PICKER -> "open the mount picker"
+                    else -> hold
+                } + "  (change)",
+            ) { showLongPressPicker(button) },
+        )
         panel.addView(
             actionButton("Reset to default (${button.action})") {
                 store.setOverride(button, null)
@@ -705,6 +848,52 @@ class Gw2PadView(
             )
         }
         panel.addView(actionButton("Cancel") { hideOverlay() })
+        showOverlay(panel)
+    }
+
+    /** Choose what holding a button does. */
+    private fun showLongPressPicker(button: Gw2PadButton) {
+        val panel = panel("${button.label}: when held")
+        panel.addView(info("Tapping still does the button's normal action. Holding it for about half a second does this instead."))
+        panel.addView(
+            actionButton("Nothing") {
+                store.setLongAction(button, null)
+                status.text = "Holding ${button.label} does nothing extra"
+                hideOverlay()
+                refreshAll()
+            },
+        )
+        panel.addView(
+            actionButton("Open the mount picker") {
+                store.setLongAction(button, Gw2BindingStore.LONG_MOUNT_PICKER)
+                status.text = "Hold ${button.label} to pick a mount"
+                hideOverlay()
+                refreshAll()
+            },
+        )
+        store.allActionNames().forEach { action ->
+            val combo = store.binds[action] ?: Gw2PadLayouts.fallbacks[action]
+            panel.addView(
+                actionButton(if (combo != null) "$action  \u00b7  ${combo.describe()}" else action) {
+                    store.setLongAction(button, action)
+                    status.text = "Hold ${button.label}: $action"
+                    hideOverlay()
+                    refreshAll()
+                },
+            )
+        }
+        panel.addView(actionButton("Cancel") { hideOverlay() })
+        showOverlay(panel)
+    }
+
+    /** Pops up every mount; tapping one summons it and closes the picker. */
+    private fun showMountPicker() {
+        val panel = panel("Choose a mount")
+        Gw2PadLayouts.mounts.forEach { rowButtons ->
+            panel.addView(row(rowButtons), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(78)).apply { bottomMargin = dp(4) })
+        }
+        panel.addView(actionButton("Close") { mountPickerOpen = false; hideOverlay() })
+        mountPickerOpen = true
         showOverlay(panel)
     }
 
@@ -946,5 +1135,7 @@ class Gw2PadView(
         private val TEAL_TEXT = Color.rgb(143, 209, 189)
         private val EDIT_BLUE = Color.rgb(133, 183, 235)
         private const val SCREENSHOT_ID = "screenshot"
+        private const val RECORD_ID = "record"
+        private const val LONG_PRESS_MS = 450L
     }
 }

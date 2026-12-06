@@ -30,9 +30,16 @@ data class Gw2MapInfo(
     val points: List<Gw2MapPoint>,
 )
 
-enum class Gw2PointType { WAYPOINT, LANDMARK, VISTA, HEART, HERO_POINT }
+enum class Gw2PointType { WAYPOINT, LANDMARK, VISTA, HEART, HERO_POINT, SECTOR }
 
-data class Gw2MapPoint(val x: Float, val y: Float, val type: Gw2PointType, val name: String)
+/** A point on the map. Sectors (named areas) also carry their outline as x,y pairs. */
+data class Gw2MapPoint(
+    val x: Float,
+    val y: Float,
+    val type: Gw2PointType,
+    val name: String,
+    val bounds: FloatArray? = null,
+)
 
 /**
  * Loads map info from api.guildwars2.com and map tiles from tiles.guildwars2.com,
@@ -179,6 +186,22 @@ class Gw2MapData(context: Context) {
         each(json.opt("tasks")) { t ->
             val (x, y) = coord(t) ?: return@each
             out += Gw2MapPoint(x, y, Gw2PointType.HEART, t.optString("objective"))
+        }
+        each(json.opt("sectors")) { sec ->
+            val (x, y) = coord(sec) ?: return@each
+            val name = sec.optString("name").replace(Regex("<[^>]*>"), "").trim()
+            if (name.isEmpty()) return@each
+            val b = sec.optJSONArray("bounds")
+            val bounds = b?.let { arr ->
+                FloatArray(arr.length() * 2).also { out ->
+                    for (i in 0 until arr.length()) {
+                        val pt = arr.getJSONArray(i)
+                        out[i * 2] = pt.getDouble(0).toFloat()
+                        out[i * 2 + 1] = pt.getDouble(1).toFloat()
+                    }
+                }
+            }
+            out += Gw2MapPoint(x, y, Gw2PointType.SECTOR, name, bounds)
         }
         each(json.opt("skill_challenges")) { s ->
             val (x, y) = coord(s) ?: return@each

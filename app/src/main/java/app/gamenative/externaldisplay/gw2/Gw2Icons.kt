@@ -15,7 +15,7 @@ object Gw2Icons {
 
     enum class Symbol {
         SWORD, HEART, BOLT, STAR, SPARK, DODGE, SWAP, FLARE, TARGET, ALLY, TURN, ZOOM_IN, ZOOM_OUT,
-        EYE, CAMERA, MOUNT, RUN, HAND, BAG, USER, MAIL, MAP, JUMP, WALK, HOOK, BOAT, GEM, RADAR, WING, DOOR,
+        EYE, CAMERA, RECORD, MOUNT, RUN, HAND, BAG, USER, MAIL, MAP, JUMP, WALK, HOOK, BOAT, GEM, RADAR, WING, DOOR,
         M_ARROW, M_CIRCLE, M_HEART, M_SQUARE, M_STAR, M_SPIRAL, M_TRIANGLE, M_X,
     }
 
@@ -35,6 +35,7 @@ object Gw2Icons {
         id == "zoomin" -> Symbol.ZOOM_IN
         id == "zoomout" -> Symbol.ZOOM_OUT
         id == "hideui" -> Symbol.EYE
+        id == "record" -> Symbol.RECORD
         id == "screenshot" || id == "actioncam" || id == "mainactioncam" -> Symbol.CAMERA
         id.startsWith("mount") || id == "mainmount" -> Symbol.MOUNT
         id == "autorun" -> Symbol.RUN
@@ -145,6 +146,10 @@ object Gw2Icons {
                 path.quadTo(cx, cy + h * 1.1f, cx - h, cy)
                 canvas.drawPath(path, stroke)
                 canvas.drawCircle(cx, cy, h * 0.28f, fill)
+            }
+            Symbol.RECORD -> {
+                canvas.drawCircle(cx, cy, h * 0.8f, stroke)
+                canvas.drawCircle(cx, cy, h * 0.45f, fill)
             }
             Symbol.CAMERA -> {
                 oval.set(cx - h * 0.9f, cy - h * 0.45f, cx + h * 0.9f, cy + h * 0.65f)

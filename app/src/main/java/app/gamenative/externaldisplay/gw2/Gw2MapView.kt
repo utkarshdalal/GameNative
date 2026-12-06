@@ -254,14 +254,18 @@ class Gw2MapView(context: Context, private val data: Gw2MapData) : View(context)
         }
 
         drawBuffered(canvas, map, w, h)
+        drawLabels(canvas, map, w, h)
         val trailFading = drawTrail(canvas, w, h)
         drawPlayer(canvas, toScreenX(px, w), toScreenY(py, h))
 
-        // Map name, top-left.
+        // Map name, top-left, with the area you're standing in.
         val pad = 6 * density
-        val tw = textPaint.measureText(map.name)
+        val area = currentArea(map, px, py)
+        val title = if (area != null) "${map.name}  \u00b7  $area" else map.name
+        val tw = textPaint.measureText(title)
         canvas.drawRect(pad, pad, pad * 3 + tw, pad * 2 + textPaint.textSize * 1.3f, labelBg)
-        canvas.drawText(map.name, pad * 2, pad + textPaint.textSize * 1.15f, textPaint)
+        canvas.drawText(title, pad * 2, pad + textPaint.textSize * 1.15f, textPaint)
+        drawCallout(canvas, w, h)
 
         if (showDebug) {
             val lines = listOf(
@@ -379,6 +383,7 @@ class Gw2MapView(context: Context, private val data: Gw2MapData) : View(context)
             }
             Gw2PointType.HERO_POINT -> canvas.drawCircle(sx, sy, r * 0.75f, heroFill)
             Gw2PointType.LANDMARK -> canvas.drawCircle(sx, sy, r * 0.45f, landmarkFill)
+            Gw2PointType.SECTOR -> Unit // named areas are labels only, drawn crisp on top
         }
     }
 
@@ -430,6 +435,141 @@ class Gw2MapView(context: Context, private val data: Gw2MapData) : View(context)
         canvas.drawPath(path, playerRim)
         canvas.drawPath(path, playerEdge)
         canvas.restore()
+    }
+
+    // ---------- labels ----------
+
+    private val areaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC)
+        textAlign = Paint.Align.CENTER
+        color = Color.rgb(58, 40, 18)
+    }
+    private val areaHalo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD_ITALIC)
+        textAlign = Paint.Align.CENTER
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.ROUND
+        color = Color.argb(200, 240, 226, 190)
+    }
+    private val heartLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        textAlign = Paint.Align.CENTER
+        color = Color.rgb(250, 240, 220)
+    }
+    private val heartHalo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        textAlign = Paint.Align.CENTER
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.ROUND
+        color = Color.argb(210, 30, 20, 10)
+    }
+    private val placed = ArrayList<RectF>()
+
+    /**
+     * Area names (like the cursive region names on GW2's map) and renown heart tasks, drawn crisp
+     * at any zoom. Labels that would overlap one already drawn are skipped.
+     */
+    private fun drawLabels(canvas: Canvas, map: Gw2MapInfo, w: Float, h: Float) {
+        placed.clear()
+        if (unitsPerPx <= AREA_LABEL_MAX_UNITS) {
+            areaPaint.textSize = 14f * density
+            areaHalo.textSize = areaPaint.textSize
+            areaHalo.strokeWidth = 3.5f * density
+            map.points.forEach { p ->
+                if (p.type != Gw2PointType.SECTOR) return@forEach
+                val sx = toScreenX(p.x, w)
+                val sy = toScreenY(p.y, h)
+                drawLabel(canvas, p.name, sx, sy, w, h, areaPaint, areaHalo)
+            }
+        }
+        if (unitsPerPx <= HEART_LABEL_MAX_UNITS) {
+            heartLabel.textSize = 10.5f * density
+            heartHalo.textSize = heartLabel.textSize
+            heartHalo.strokeWidth = 3f * density
+            map.points.forEach { p ->
+                if (p.type != Gw2PointType.HEART || p.name.isBlank()) return@forEach
+                val text = if (p.name.length > 34) p.name.take(32).trimEnd() + "\u2026" else p.name
+                drawLabel(canvas, text, toScreenX(p.x, w), toScreenY(p.y, h) + 17 * density, w, h, heartLabel, heartHalo)
+            }
+        }
+    }
+
+    private fun drawLabel(canvas: Canvas, text: String, x: Float, y: Float, w: Float, h: Float, fill: Paint, halo: Paint) {
+        val tw = fill.measureText(text)
+        if (x + tw / 2 < 0 || x - tw / 2 > w || y < 0 || y - fill.textSize > h) return
+        val box = RectF(x - tw / 2 - 3, y - fill.textSize, x + tw / 2 + 3, y + fill.textSize * 0.3f)
+        if (placed.any { RectF.intersects(it, box) }) return
+        placed += box
+        canvas.drawText(text, x, y, halo)
+        canvas.drawText(text, x, y, fill)
+    }
+
+    /** Name of the area (sector) containing the point, if the map data has outlines. */
+    private fun currentArea(map: Gw2MapInfo, x: Float, y: Float): String? {
+        for (p in map.points) {
+            val b = p.bounds ?: continue
+            if (p.type != Gw2PointType.SECTOR) continue
+            var inside = false
+            var j = b.size - 2
+            var i = 0
+            while (i < b.size) {
+                val xi = b[i]; val yi = b[i + 1]; val xj = b[j]; val yj = b[j + 1]
+                if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside
+                j = i
+                i += 2
+            }
+            if (inside) return p.name
+        }
+        return null
+    }
+
+    // Tap a waypoint, landmark, vista or heart to see its name.
+    private var calloutText: String? = null
+    private var calloutX = 0f
+    private var calloutY = 0f
+    private var calloutUntil = 0L
+
+    private fun showCalloutAt(tapX: Float, tapY: Float) {
+        val map = mumble?.let { data.mapInfo(it.mapId) } ?: return
+        val w = width.toFloat()
+        val h = height.toFloat()
+        var best: Gw2MapPoint? = null
+        var bestD = 26 * density
+        map.points.forEach { p ->
+            if (p.type == Gw2PointType.SECTOR || p.type == Gw2PointType.HERO_POINT || p.name.isBlank()) return@forEach
+            val d = hypot(toScreenX(p.x, w) - tapX, toScreenY(p.y, h) - tapY)
+            if (d < bestD) {
+                bestD = d
+                best = p
+            }
+        }
+        val p = best ?: return
+        calloutText = when (p.type) {
+            Gw2PointType.WAYPOINT -> "Waypoint: ${p.name}"
+            Gw2PointType.HEART -> "Heart: ${p.name}"
+            Gw2PointType.VISTA -> "Vista: ${p.name}"
+            else -> p.name
+        }
+        calloutX = p.x
+        calloutY = p.y
+        calloutUntil = SystemClock.uptimeMillis() + 4000
+        invalidate()
+        postInvalidateDelayed(4100)
+    }
+
+    private fun drawCallout(canvas: Canvas, w: Float, h: Float) {
+        val text = calloutText ?: return
+        if (SystemClock.uptimeMillis() > calloutUntil) {
+            calloutText = null
+            return
+        }
+        heartLabel.textSize = 12f * density
+        val tw = heartLabel.measureText(text)
+        val sx = toScreenX(calloutX, w).coerceIn(tw / 2 + 8 * density, w - tw / 2 - 8 * density)
+        val sy = (toScreenY(calloutY, h) - 16 * density).coerceAtLeast(28 * density)
+        val box = RectF(sx - tw / 2 - 7 * density, sy - heartLabel.textSize - 5 * density, sx + tw / 2 + 7 * density, sy + 6 * density)
+        canvas.drawRoundRect(box, 4 * density, 4 * density, labelBg)
+        canvas.drawText(text, sx, sy, heartLabel)
     }
 
     // ---------- gestures ----------
@@ -487,6 +627,7 @@ class Gw2MapView(context: Context, private val data: Gw2MapData) : View(context)
                         lastTapUp = 0L
                     } else {
                         lastTapUp = now
+                        showCalloutAt(event.x, event.y)
                     }
                 }
             }
@@ -516,6 +657,10 @@ class Gw2MapView(context: Context, private val data: Gw2MapData) : View(context)
         /** The buffer is this many times the view's size, so short walks need no repaint. */
         private const val BUFFER_SCALE = 1.8f
         private const val REPAINT_THROTTLE_MS = 250L
+        /** Area names show from this zoom in (map units per screen pixel). */
+        private const val AREA_LABEL_MAX_UNITS = 9f
+        /** Heart tasks show from this zoom in. */
+        private const val HEART_LABEL_MAX_UNITS = 3.2f
         /** The arrow is drawn this far in the past so there is always a next sample to glide toward. */
         private const val RENDER_DELAY_MS = 70L
         /** Extra per-frame easing toward the interpolated spot (1 = none). */
