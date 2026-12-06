@@ -47,9 +47,17 @@ object XnaRedistStep : PreInstallStep {
         return "msiexec /i \"${step.path}\" /quiet /norestart"
     }
 
+    override fun beforeRun(container: Container) = InstallWatchdog.start(File(container.rootDir, ".wine"))
+
     override fun afterRun(container: Container) {
+        val stalled = InstallWatchdog.stop()
         val installed = File(File(container.rootDir, ".wine"), ASSEMBLY).isDirectory
-        Timber.tag(TAG).i("XNA redistributable for %s: assembly %s", container.id, if (installed) "installed" else "missing")
+        Timber.tag(TAG).i(
+            "XNA redistributable for %s: assembly %s%s",
+            container.id,
+            if (installed) "installed" else "missing",
+            if (stalled) ", installer ended after making no progress" else "",
+        )
     }
 
     /** The first step whose program is an XNA redistributable older than the version Wine replaces. */
