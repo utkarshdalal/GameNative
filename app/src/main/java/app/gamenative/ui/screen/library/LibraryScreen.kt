@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
@@ -749,6 +750,8 @@ private fun LibraryScreenContent(
     //                                       the notch height so content isn't behind the notch.
     //   * Landscape (cutout on a side):    statusBars is top-only; displayCutout supplies
     //                                       the side inset so the tab bar isn't clipped.
+    //   * Navigation buttons on a side:    navigationBars supplies the side inset so the
+    //                                       menu button isn't under the system buttons.
     // Bottom is intentionally excluded so scroll content can reach the bottom edge.
     //
     // The detail (game) page deliberately does NOT use this — the hero image is meant
@@ -758,6 +761,7 @@ private fun LibraryScreenContent(
         Modifier.windowInsetsPadding(
             WindowInsets.statusBars
                 .union(WindowInsets.displayCutout)
+                .union(WindowInsets.navigationBars)
                 .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         )
     } else {
