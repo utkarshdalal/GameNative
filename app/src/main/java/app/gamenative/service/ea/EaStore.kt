@@ -193,7 +193,7 @@ object EaStore : StoreAdapter {
         val url = downloadUrl(token, game.productId, build.buildId)
         val installDir = StoreGames.installDir(context, game)
         val plan = EaZipInstaller.plan(url, installDir)
-        requireDip(context, game, plan, url, installDir)
+        requireLaunchable(context, game, plan, url, installDir)
         val files = plan.entries.filterNot { it.isDirectory }
         files.sumOf { it.compressedSize } to files.sumOf { it.uncompressedSize }
     }
@@ -208,7 +208,7 @@ object EaStore : StoreAdapter {
         val build = liveBuild(token, game.productId) ?: error("EA has no build of ${game.title} to download")
         val url = downloadUrl(token, game.productId, build.buildId)
         val plan = EaZipInstaller.plan(url, installDir)
-        requireDip(context, game, plan, url, installDir)
+        requireLaunchable(context, game, plan, url, installDir)
         val total = plan.entries.filterNot { it.isDirectory }.sumOf { it.compressedSize }
         val done = java.util.concurrent.atomic.AtomicLong(total - plan.pendingBytes)
         progress.setTotalExpectedBytes(total)
@@ -231,13 +231,12 @@ object EaStore : StoreAdapter {
     }
 
     /**
-     * Fetches only the installer data first and refuses titles without a DiP manifest (pre-DiP
-     * releases), before anything large is downloaded.
+     * Fetches only the installer data first and refuses titles with no launch executable, before
+     * anything large is downloaded.
      */
-    private suspend fun requireDip(context: Context, game: StoreGame, plan: EaZipInstaller.Plan, url: String, installDir: File) {
+    private suspend fun requireLaunchable(context: Context, game: StoreGame, plan: EaZipInstaller.Plan, url: String, installDir: File) {
         val entry = plan.entries.firstOrNull { it.name.replace('\\', '/').equals(EaInstallerData.RELATIVE_PATH, ignoreCase = true) }
-            ?: throw UnsupportedOperationException("no_installer_data")
-        if (EaInstallerData.read(installDir) == null) {
+        if (entry != null && EaInstallerData.read(installDir) == null) {
             installDir.mkdirs()
             EaZipInstaller.install(
                 plan = EaZipInstaller.Plan(plan.entries, listOf(entry)),
@@ -247,7 +246,8 @@ object EaStore : StoreAdapter {
                 onBytes = {},
             )
         }
-        if (EaInstallerData.read(installDir) == null) throw UnsupportedOperationException("pre_dip")
+        EaInstallerData.installRefusal(EaInstallerData.read(installDir), meta(game).text("executePathOverride"))
+            ?.let { throw UnsupportedOperationException(it) }
     }
 
     override fun executable(game: StoreGame, installDir: File): String? =
@@ -268,7 +268,7 @@ object EaStore : StoreAdapter {
             SaveLocation.Remote -> EaCloudPreference.REMOTE
             SaveLocation.None -> EaCloudPreference.NONE
         }
-        val pull = EaCloudSavesManager.syncBeforeLaunch(context, container, cloudKey(game), File(game.installPath), preference)
+        val pull = EaCloudSavesManager.syncBeforeLaunch(context, container, cloudKey(game), File(game.installPath), preference, meta(game).text("contentId"))
         Timber.i("EA cloud save pull for ${game.title}: $pull")
         return if (pull is EaCloudSavesManager.PullResult.Conflict) StoreLaunchPrep.SaveConflict(pull.localMillis, pull.remoteMillis) else StoreLaunchPrep.Ready
     }

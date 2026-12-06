@@ -14,6 +14,7 @@ import app.gamenative.enums.Marker
 import app.gamenative.events.AndroidEvent
 import app.gamenative.service.download.GameDownloadService
 import app.gamenative.service.download.NativeTreeDelete
+import app.gamenative.service.ea.EaInstallerData
 import app.gamenative.ui.util.SnackbarManager
 import app.gamenative.utils.LocaleHelper
 import app.gamenative.utils.MarkerUtils
@@ -69,6 +70,8 @@ object StoreGames {
         if (appContext != null) return
         appContext = context.applicationContext
         scope.launch {
+            runCatching { dao().clearUnsupportedReasons(GameSource.EA.name, EaInstallerData.RETIRED_REFUSALS) }
+                .onFailure { Timber.tag(TAG).w(it, "Could not clear retired install refusals") }
             dao().observeAll().collect { games ->
                 byAppId = games.associateBy { it.appId }
                 _all.value = games

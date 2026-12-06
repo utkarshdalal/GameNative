@@ -60,6 +60,9 @@ interface StoreGameDao {
         delete(existing.values.filter { it.productId !in ownedIds && !it.isInstalled })
     }
 
+    @Query("UPDATE store_games SET unsupported_reason = '' WHERE source = :source AND unsupported_reason IN (:reasons)")
+    suspend fun clearUnsupportedReasons(source: String, reasons: List<String>)
+
     @Query("DELETE FROM store_games WHERE source = :source AND is_installed = 0")
     suspend fun deleteNotInstalled(source: String)
 }
