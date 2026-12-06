@@ -2,7 +2,8 @@ use crate::store_dl::steam::pb::ccontentserverdirectory::CContentServerDirectory
 use flate2::read::{DeflateDecoder, GzDecoder};
 use std::fs;
 use std::io::Read;
-use std::time::Duration;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 pub const USER_AGENT: &str = "Valve/Steam HTTP Client 1.0";
 
@@ -526,12 +527,9 @@ pub struct AsyncFetchError {
 pub(crate) const MAX_WHOLE_BODY_BYTES: u64 = 128 * 1024 * 1024;
 
 /// Max silence between body pieces on a chunk fetch before the connection is declared dead.
-/// reqwest's per-request timeout stops once headers arrive, so WITHOUT this a host that stalls
-/// mid-body (the google2 freeze seen on-device: zero bytes for 90+ s, no error) hangs the request
-/// forever — and worse, its speed-ranking EWMA never updates, so the scheduler keeps feeding it.
-/// 8 s is still far above real jitter (RTT spikes to ~5 s at full window on-device) but halves
-/// the post-blip permit lockup: after a link-wide stall every dead connection errors out, cools
-/// down, and its chunks rotate elsewhere within one probe cycle instead of two.
+/// This complements reqwest's whole-request deadline: a stalled body can rotate sooner than the
+/// full request timeout, while continuously arriving pieces keep resetting this idle timer.
+/// Eight seconds leaves room for the multi-second RTT spikes seen on a busy link.
 pub(crate) const CHUNK_BODY_IDLE_TIMEOUT: std::time::Duration =
     std::time::Duration::from_secs(8);
 
@@ -638,6 +636,19 @@ impl AsyncCdnClient {
         url: &str,
         timeout: Duration,
     ) -> Result<Vec<u8>, AsyncFetchError> {
+        self.fetch_url_async_with_timing(url, timeout, None, MAX_WHOLE_BODY_BYTES)
+            .await
+    }
+
+    /// Optional phase timing for diagnosing a slow Steam chunk without logging its signed URL.
+    pub async fn fetch_url_async_with_timing(
+        &self,
+        url: &str,
+        timeout: Duration,
+        headers_elapsed: Option<&AtomicU64>,
+        cap: u64,
+    ) -> Result<Vec<u8>, AsyncFetchError> {
+        let started = Instant::now();
         let response = match self.client.get(url).timeout(timeout).send().await {
             Ok(response) => response,
             Err(err) => {
@@ -656,6 +667,12 @@ impl AsyncCdnClient {
                 });
             }
         };
+        if let Some(elapsed) = headers_elapsed {
+            elapsed.store(
+                started.elapsed().as_millis().max(1).min(u64::MAX as u128) as u64,
+                Ordering::Relaxed,
+            );
+        }
         let status = response.status().as_u16() as i32;
         if status != 200 {
             return Err(AsyncFetchError {
@@ -664,13 +681,10 @@ impl AsyncCdnClient {
             });
         }
         let content_length = response.content_length();
-        let body =
-            match read_body_capped(response, MAX_WHOLE_BODY_BYTES, Some(CHUNK_BODY_IDLE_TIMEOUT))
-                .await
-            {
-                Ok(body) => body,
-                Err(err) => return Err(err),
-            };
+        let body = match read_body_capped(response, cap, Some(CHUNK_BODY_IDLE_TIMEOUT)).await {
+            Ok(body) => body,
+            Err(err) => return Err(err),
+        };
         if let Some(expected) = content_length {
             if body.len() as u64 != expected {
                 return Err(AsyncFetchError {

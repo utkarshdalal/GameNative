@@ -5,14 +5,16 @@ use crate::store_dl::steam::depot_chunk::process_depot_chunk;
 use crate::store_dl::steam::pb::ccontentserverdirectory::CContentServerDirectoryServerInfo;
 use futures_util::stream::FuturesUnordered;
 use futures_util::StreamExt;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs::{self, File, OpenOptions};
+use std::future::Future;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::task::Poll;
 use std::thread;
 use std::time::{Duration, Instant};
-use tokio::sync::Semaphore;
+use tokio::sync::{Notify, Semaphore};
 
 pub const DEPOT_FILE_FLAG_EXECUTABLE: u32 = 32;
 pub const DEPOT_FILE_FLAG_DIRECTORY: u32 = 64;
@@ -1692,6 +1694,181 @@ struct PendingChunk {
     not_before: Instant,
 }
 
+/// A conservative backup request is available only after this depot has demonstrated working
+/// transfers. It never replaces the original deadline or treats a cancelled loser as a failure.
+struct BackupControl {
+    health: Mutex<Vec<(u32, Option<Instant>, Option<Instant>, f64)>>,
+    active: AtomicBool,
+    started: AtomicUsize,
+    physical: AtomicUsize,
+    window: AtomicUsize,
+    tail: AtomicBool,
+    chunks: Mutex<HashSet<(u32, u32)>>,
+    failed_hosts: Mutex<HashSet<usize>>,
+}
+
+impl BackupControl {
+    fn new(hosts: usize, window: usize) -> Self {
+        Self {
+            health: Mutex::new(vec![(0, None, None, 0.0); hosts]),
+            active: AtomicBool::new(false),
+            started: AtomicUsize::new(0),
+            physical: AtomicUsize::new(0),
+            window: AtomicUsize::new(window),
+            tail: AtomicBool::new(false),
+            chunks: Mutex::new(HashSet::new()),
+            failed_hosts: Mutex::new(HashSet::new()),
+        }
+    }
+
+    fn update(&self, sched: &FetchScheduler, window: usize, tail: bool) {
+        self.window.store(window, Ordering::Relaxed);
+        self.tail.store(tail, Ordering::Relaxed);
+        let mut health = self.health.lock().expect("backup health poisoned");
+        for (snapshot, host) in health.iter_mut().zip(&sched.health) {
+            *snapshot = (
+                host.samples,
+                host.recent.iter().rev().nth(1).map(|(at, _)| *at),
+                host.cooldown_until,
+                host.ewma_bps,
+            );
+        }
+    }
+
+    /// A single small backup may use one chunk of explicit headroom, never the whole memory cap.
+    fn acquire<'a>(
+        &'a self,
+        original_host: usize,
+        server_host: &[usize],
+        host_sems: &[Arc<Semaphore>],
+        token_available: impl Fn(usize) -> bool,
+        reserved: &'a AtomicU64,
+        budget: u64,
+        reserve: u64,
+        released: &'a Notify,
+    ) -> Option<(usize, RequestLease<'a>)> {
+        if reserve == 0
+            || reserve > NOMINAL_CHUNK_RESERVE_BYTES
+            || self.started.load(Ordering::Relaxed) >= 8
+            || self.physical.load(Ordering::Relaxed) >= self.window.load(Ordering::Relaxed)
+            || self.active.load(Ordering::Relaxed)
+        {
+            return None;
+        }
+        let now = Instant::now();
+        let health = self.health.lock().expect("backup health poisoned");
+        let failed = self.failed_hosts.lock().expect("backup failures poisoned");
+        let chosen = server_host
+            .iter()
+            .enumerate()
+            .filter(|(idx, host)| {
+                let (samples, second_recent, cooling, _) = health[**host];
+                **host != original_host
+                    && !failed.contains(host)
+                    && samples >= 2
+                    && second_recent
+                        .is_some_and(|at| now.duration_since(at) < Duration::from_secs(15))
+                    && cooling.is_none_or(|until| until <= now)
+                    && host_sems[**host].available_permits() > 0
+                    && token_available(*idx)
+            })
+            .max_by(|(_, a), (_, b)| health[**a].3.total_cmp(&health[**b].3))
+            .map(|(idx, host)| (idx, *host));
+        drop(failed);
+        drop(health);
+        let (server_idx, host) = chosen?;
+        let permit = host_sems[host].clone().try_acquire_owned().ok()?;
+        let limit = budget
+            .saturating_add(NOMINAL_CHUNK_RESERVE_BYTES)
+            .min(FETCH_INFLIGHT_BUDGET_HARD_CAP_BYTES);
+        let mut value = reserved.load(Ordering::Relaxed);
+        loop {
+            let total = value.checked_add(reserve).filter(|total| *total <= limit)?;
+            match reserved.compare_exchange_weak(value, total, Ordering::Relaxed, Ordering::Relaxed)
+            {
+                Ok(_) => break,
+                Err(actual) => value = actual,
+            }
+        }
+        self.active.store(true, Ordering::Relaxed);
+        self.started.fetch_add(1, Ordering::Relaxed);
+        self.physical.fetch_add(1, Ordering::Relaxed);
+        Some((
+            server_idx,
+            RequestLease {
+                control: self,
+                budget_released: released,
+                reserved,
+                backup_bytes: reserve,
+                _permit: permit,
+            },
+        ))
+    }
+}
+
+/// Return one complete successful chunk. A failed backup cannot discard the original attempt.
+async fn first_successful_fetch<P, B>(
+    primary: P,
+    backup: B,
+    backup_started: &AtomicBool,
+) -> FetchDone
+where
+    P: Future<Output = FetchDone>,
+    B: Future<Output = FetchDone>,
+{
+    let mut primary = std::pin::pin!(primary);
+    let mut backup = std::pin::pin!(backup);
+    let mut primary_error = None;
+    let mut backup_failed = false;
+    futures_util::future::poll_fn(|cx| {
+        if primary_error.is_none() {
+            if let Poll::Ready(done) = primary.as_mut().poll(cx) {
+                if done.res.is_ok() || backup_failed || !backup_started.load(Ordering::Relaxed) {
+                    return Poll::Ready(done);
+                }
+                primary_error = Some(done);
+            }
+        }
+        if !backup_failed {
+            if let Poll::Ready(done) = backup.as_mut().poll(cx) {
+                if done.res.is_ok() {
+                    return Poll::Ready(done);
+                }
+                backup_failed = true;
+            }
+        }
+        if backup_failed {
+            if let Some(done) = primary_error.take() {
+                return Poll::Ready(done);
+            }
+        }
+        Poll::Pending
+    })
+    .await
+}
+
+/// Tracks a physical request separately from logical chunk jobs. A backup carries a second byte
+/// reservation until one request wins; dropping it releases that reservation and its host permit.
+struct RequestLease<'a> {
+    control: &'a BackupControl,
+    budget_released: &'a Notify,
+    reserved: &'a AtomicU64,
+    backup_bytes: u64,
+    _permit: tokio::sync::OwnedSemaphorePermit,
+}
+
+impl Drop for RequestLease<'_> {
+    fn drop(&mut self) {
+        self.control.physical.fetch_sub(1, Ordering::Relaxed);
+        if self.backup_bytes > 0 {
+            self.reserved
+                .fetch_sub(self.backup_bytes, Ordering::Relaxed);
+            self.control.active.store(false, Ordering::Relaxed);
+        }
+        self.budget_released.notify_one();
+    }
+}
+
 /// The result the driver awaits for each dispatched fetch.
 struct FetchDone {
     job: ChunkWriteJob,
@@ -1703,6 +1880,8 @@ struct FetchDone {
     /// the host cooled is not new evidence.
     started: Instant,
     elapsed: Duration,
+    headers_elapsed: Option<Duration>,
+    request_elapsed: Duration,
     res: Result<Vec<u8>, AsyncFetchError>,
 }
 
@@ -2189,6 +2368,7 @@ fn drain_contiguous(
     files: &DepotFiles,
     cursors: &[AtomicU64],
     in_flight: &AtomicU64,
+    budget_released: &Notify,
     bytes_written: &AtomicU64,
     total_bytes: u64,
     progress: Option<&(dyn Fn(u64, u64, bool) + Sync)>,
@@ -2257,8 +2437,10 @@ fn drain_contiguous(
         }
         writer.cursor += batch_bytes;
         cursors[file_idx].store(writer.cursor, Ordering::Relaxed);
-        // Free the budget on COPY-COMPLETE (actual raw bytes).
+        // Wake the fetch driver as soon as copy-complete frees budget. File finalization below
+        // may fsync, and an unrelated slow network request must not delay the next dispatch.
         in_flight.fetch_sub(raw_total, Ordering::Relaxed);
+        budget_released.notify_one();
         for _ in 0..batch_len {
             files.complete_chunk(file_idx, handle)?;
         }
@@ -2639,6 +2821,7 @@ fn write_depot_parallel(
     // would see a depot that never advances).
     let bytes_written = AtomicU64::new(files.trusted_bytes());
     let in_flight = AtomicU64::new(0);
+    let budget_released = Notify::new();
     let fetched_pending = AtomicU64::new(0);
     let reported = AtomicU64::new(0);
     let last_written = Mutex::new(0u64);
@@ -2723,6 +2906,7 @@ host_ceiling={} budget={}MiB reason=start",
         // Reference bindings so the `move` workers capture Copy references, not the owned locals.
         let bytes_written = &bytes_written;
         let in_flight = &in_flight;
+        let budget_released = &budget_released;
         let error_slot = &error_slot;
         let reporter_done = &reporter_done;
         let writers = &writers;
@@ -2918,6 +3102,7 @@ host_ceiling={} budget={}MiB reason=start",
                         files,
                         cursors,
                         in_flight,
+                        budget_released,
                         bytes_written,
                         total_bytes,
                         pool_progress,
@@ -2947,6 +3132,7 @@ host_ceiling={} budget={}MiB reason=start",
                     cursors,
                     bytes_written,
                     in_flight,
+                    budget_released,
                     error_slot,
                     cancel,
                     progress,
@@ -3014,6 +3200,36 @@ host_ceiling={} budget={}MiB reason=start",
     scope_result
 }
 
+/// Wake stalled dispatch without cancelling the requests being polled. Writers can release the
+/// byte budget while the only remaining request is slow; retry/host deadlines and cancellation
+/// also need attention without a completion. Notify stores a permit if the release races the wait.
+async fn next_fetch_or_dispatch_wakeup<F>(
+    inflight: &mut FuturesUnordered<F>,
+    budget_released: &Notify,
+    maintenance_interval: Duration,
+) -> Option<F::Output>
+where
+    F: Future,
+{
+    let has_inflight = !inflight.is_empty();
+    let mut next = std::pin::pin!(inflight.next());
+    let mut released = std::pin::pin!(budget_released.notified());
+    let mut tick = std::pin::pin!(tokio::time::sleep(maintenance_interval));
+    futures_util::future::poll_fn(|cx| {
+        // Always drive the network first, even when writes keep producing notifications.
+        if has_inflight {
+            if let Poll::Ready(done) = next.as_mut().poll(cx) {
+                return Poll::Ready(done);
+            }
+        }
+        if released.as_mut().poll(cx).is_ready() || tick.as_mut().poll(cx).is_ready() {
+            return Poll::Ready(None);
+        }
+        Poll::Pending
+    })
+    .await
+}
+
 /// The async fetch driver — runs on one tokio current-thread runtime via `block_on`. It keeps an
 /// adaptive window of chunk requests in flight in a [`FuturesUnordered`] (NOT spawned: the futures
 /// borrow the depot state directly, and dropping the set ABORTS every in-flight request — that is the
@@ -3032,6 +3248,7 @@ async fn run_async_fetch_driver(
     cursors: &[AtomicU64],
     bytes_written: &AtomicU64,
     in_flight: &AtomicU64,
+    budget_released: &Notify,
     error_slot: &Mutex<Option<String>>,
     cancel: Option<&AtomicBool>,
     progress: Option<DepotChunkProgressCallback<'_>>,
@@ -3078,6 +3295,9 @@ async fn run_async_fetch_driver(
         .with_congestion_floor(win_max / PER_HOST_CAP)
         .with_queue_delay(queue_delay);
     let mut sched = FetchScheduler::new(servers, PER_HOST_CAP);
+    let server_host = sched.server_host.clone();
+    let host_sems = sched.host_sems.clone();
+    let backup_control = BackupControl::new(sched.health.len(), win_max);
     let mut inflight: FuturesUnordered<_> = FuturesUnordered::new();
     let mut ready: VecDeque<ChunkWriteJob> = VecDeque::new();
     let mut retry: VecDeque<PendingChunk> = VecDeque::new();
@@ -3095,6 +3315,7 @@ async fn run_async_fetch_driver(
     };
     let mut dispatch_ages: VecDeque<Instant> = VecDeque::new();
     let mut hints_generation = 0u64;
+    let mut completed_since_probe = false;
 
     loop {
         if cancel.is_some_and(|c| c.load(Ordering::Relaxed))
@@ -3112,7 +3333,9 @@ async fn run_async_fetch_driver(
                     let ranked = results
                         .iter()
                         .take(4)
-                        .map(|r| format!("{} {:.1}MB/s", r.host, r.bytes_per_sec as f64 / 1_048_576.0))
+                        .map(|r| {
+                            format!("{} {:.1}MB/s", r.host, r.bytes_per_sec as f64 / 1_048_576.0)
+                        })
                         .collect::<Vec<_>>()
                         .join(" ");
                     log(&format!(
@@ -3135,15 +3358,27 @@ async fn run_async_fetch_driver(
                 .unwrap_or(0);
         }
         let probe_now = Instant::now();
-        if window.maybe_probe(probe_now, meter.total_bytes()) {
-            if let Some(log) = log {
-                log(&window.summary_line(depot_id, inflight.len(), probe_now));
+        // A writer notification or maintenance tick is not a congestion measurement. Preserve
+        // completion-driven window decisions instead of feeding idle ticks into the controller.
+        if completed_since_probe {
+            completed_since_probe = false;
+            if window.maybe_probe(probe_now, meter.total_bytes()) {
+                if let Some(log) = log {
+                    log(&window.summary_line(depot_id, inflight.len(), probe_now));
+                }
             }
         }
 
+        backup_control.update(
+            &sched,
+            window.current,
+            next_job >= jobs.len() && ready.is_empty(),
+        );
         // ── Dispatch up to the current window ──
         let mut aborted = false;
-        while inflight.len() < window.current {
+        while inflight.len() < window.current
+            && backup_control.physical.load(Ordering::Relaxed) < window.current
+        {
             if cancel.is_some_and(|c| c.load(Ordering::Relaxed))
                 || error_slot.lock().expect("err slot poisoned").is_some()
             {
@@ -3165,9 +3400,7 @@ async fn run_async_fetch_driver(
                         // Resume/verify: report the file whose on-disk chunks are being re-hashed.
                         last_verify_file = Some(file_idx);
                         verify_seen += 1;
-                        if let (Some(status), Some(file)) =
-                            (status, manifest.files.get(file_idx))
-                        {
+                        if let (Some(status), Some(file)) = (status, manifest.files.get(file_idx)) {
                             status(&file.filename, verify_seen, verify_total);
                         }
                     }
@@ -3203,8 +3436,10 @@ async fn run_async_fetch_driver(
                         // (finalize would then set_len over the hole and journal a corrupt
                         // depot).
                         let mut w = writers[file_idx].lock().expect("writer poisoned");
-                        w.pending
-                            .insert(chunk.offset, PendingEntry::Verified(chunk.cb_original as u64));
+                        w.pending.insert(
+                            chunk.offset,
+                            PendingEntry::Verified(chunk.cb_original as u64),
+                        );
                         if let Err(error) = drain_contiguous(
                             &mut w,
                             file_idx,
@@ -3212,6 +3447,7 @@ async fn run_async_fetch_driver(
                             files,
                             cursors,
                             in_flight,
+                            budget_released,
                             bytes_written,
                             total_bytes,
                             progress,
@@ -3334,9 +3570,26 @@ async fn run_async_fetch_driver(
             in_flight.fetch_add(reserve, Ordering::Relaxed);
             verify_since_yield = 0;
             let async_client = &async_client;
+            let control = &backup_control;
+            let server_host = &server_host;
+            let host_sems = &host_sems;
+            control.physical.fetch_add(1, Ordering::Relaxed);
+            let lease = RequestLease {
+                control,
+                budget_released,
+                reserved: in_flight,
+                backup_bytes: 0,
+                _permit: permit,
+            };
             let started = Instant::now();
             inflight.push(async move {
-                let mut res = async_client.fetch_url_async(&url, timeout).await;
+                let headers = AtomicU64::new(0);
+                let primary_finished = AtomicBool::new(false);
+                let backup_started = AtomicBool::new(false);
+                let mut request_started = Instant::now();
+                let primary = async {
+                let _lease = lease;
+                let mut res = async_client.fetch_url_async_with_timing(&url, timeout, Some(&headers), crate::store_dl::steam::cdn_client::MAX_WHOLE_BODY_BYTES).await;
                 // 401/403: the CDN rejected the request's credentials (expired/missing
                 // auth token). Request a fresh token for this host ONCE and retry inline
                 // (JavaSteam `requestCDNAuthToken` parity). The refresher is a blocking
@@ -3371,12 +3624,17 @@ async fn run_async_fetch_driver(
                             if let Ok(retry_url) =
                                 cdn.build_chunk_url(&servers[server_idx], depot_id, &chunk_sha, &token)
                             {
-                                res = async_client.fetch_url_async(&retry_url, timeout).await;
+                                request_started = Instant::now();
+                                // Disable the backup during/after authentication: it is not a
+                                // silent HTTP request, and refreshed tokens must stay host-scoped.
+                                headers.store(u64::MAX, Ordering::Relaxed);
+                                res = async_client.fetch_url_async_with_timing(&retry_url, timeout, None, crate::store_dl::steam::cdn_client::MAX_WHOLE_BODY_BYTES).await;
                             }
                         }
                     }
                 }
-                drop(permit); // RAII per-host permit release (also on future drop / cancel-abort)
+                primary_finished.store(true, Ordering::Relaxed);
+                let header_ms = headers.load(Ordering::Relaxed);
                 FetchDone {
                     job,
                     attempts: attempts + 1,
@@ -3384,9 +3642,57 @@ async fn run_async_fetch_driver(
                     server_idx,
                     started,
                     elapsed: started.elapsed(),
+                    headers_elapsed: (header_ms > 0 && header_ms < u64::MAX).then(|| Duration::from_millis(header_ms)),
+                    request_elapsed: request_started.elapsed(),
                     res,
                 }
+                };
+                let backup = async {
+                    tokio::time::sleep(Duration::from_secs(10)).await;
+                    loop {
+                        if primary_finished.load(Ordering::Relaxed) || headers.load(Ordering::Relaxed) != 0
+                            || timeout.saturating_sub(started.elapsed()) < Duration::from_secs(1)
+                            || control.chunks.lock().expect("backup chunks poisoned").contains(&(job.file_idx, job.chunk_idx))
+                        {
+                            return FetchDone { job, attempts: attempts + 1, reserve, server_idx, started,
+                                elapsed: started.elapsed(), headers_elapsed: None, request_elapsed: started.elapsed(),
+                                res: Err(AsyncFetchError { kind: FetchFailKind::Other, message: "backup not needed".into() }) };
+                        }
+                        let file_idx = job.file_idx as usize;
+                        let chunk_offset = manifest.files[file_idx].chunks[job.chunk_idx as usize].offset;
+                        let blocks_writes = cursors[file_idx].load(Ordering::Relaxed) == chunk_offset
+                            && in_flight.load(Ordering::Relaxed) >= budget;
+                        if control.tail.load(Ordering::Relaxed) || blocks_writes {
+                            let available = |idx: usize| auth_tokens.lock().expect("auth tokens poisoned").contains_key(&servers[idx].host);
+                            if let Some((idx, lease)) = control.acquire(server_host[server_idx], server_host, host_sems, available, in_flight, budget, reserve, budget_released) {
+                                let token = auth_tokens.lock().expect("auth tokens poisoned").get(&servers[idx].host).cloned();
+                                if let Some(token) = token {
+                                    if let Ok(backup_url) = cdn.build_chunk_url(&servers[idx], depot_id, &chunk_sha, &token) {
+                                        if let Some(log) = log { log(&format!("fetch-backup depot={depot_id} original={} backup={} file={} chunk={} waited={}ms", servers[server_idx].host, servers[idx].host, job.file_idx, job.chunk_idx, started.elapsed().as_millis())); }
+                                        control.chunks.lock().expect("backup chunks poisoned").insert((job.file_idx, job.chunk_idx));
+                                        backup_started.store(true, Ordering::Relaxed);
+                                        let remaining = timeout.saturating_sub(started.elapsed());
+                                        let at = Instant::now();
+                                        let backup_headers = AtomicU64::new(0);
+                                        let res = async_client.fetch_url_async_with_timing(&backup_url, remaining, Some(&backup_headers), reserve).await;
+                                        if res.is_err() {
+                                            control.failed_hosts.lock().expect("backup failures poisoned").insert(server_host[idx]);
+                                        }
+                                        let header_ms = backup_headers.load(Ordering::Relaxed);
+                                        drop(lease);
+                                        return FetchDone { job, attempts: attempts + 1, reserve, server_idx: idx, started: at,
+                                            elapsed: at.elapsed(), headers_elapsed: (header_ms > 0).then(|| Duration::from_millis(header_ms)), request_elapsed: at.elapsed(), res };
+                                    }
+                                }
+                                drop(lease);
+                            }
+                        }
+                        tokio::time::sleep(Duration::from_millis(250)).await;
+                    }
+                };
+                first_successful_fetch(primary, backup, &backup_started).await
             });
+
             dispatch_ages.push_back(started);
         }
         if aborted {
@@ -3402,12 +3708,39 @@ async fn run_async_fetch_driver(
             continue;
         }
 
-        // ── Await one completion (drives ALL in-flight requests cooperatively). ──
-        let Some(done) = inflight.next().await else {
+        // Writers can make room, or retry/host deadlines can expire, while every remaining
+        // request is still pending. Revisit dispatch without dropping those in-flight futures.
+        let Some(done) = next_fetch_or_dispatch_wakeup(
+            &mut inflight,
+            budget_released,
+            Duration::from_millis(250),
+        )
+        .await
+        else {
             continue;
         };
+        completed_since_probe = true;
         dispatch_ages.pop_front();
         let now = Instant::now();
+        if done.request_elapsed >= Duration::from_secs(5) || done.res.is_err() {
+            if let Some(log) = log {
+                let headers_ms = done
+                    .headers_elapsed
+                    .map(|d| d.as_millis().to_string())
+                    .unwrap_or_else(|| "pending".to_string());
+                let result = done
+                    .res
+                    .as_ref()
+                    .map(|_| "ok".to_string())
+                    .unwrap_or_else(|err| format!("{:?}", err.kind));
+                log(&format!(
+                    "fetch-sample depot={depot_id} host={} file={} chunk={} attempt={} elapsed={}ms headers={}ms request={}ms result={result}",
+                    sched.host_keys[sched.server_host[done.server_idx]], done.job.file_idx, done.job.chunk_idx,
+                    done.attempts, done.elapsed.as_millis(), headers_ms, done.request_elapsed.as_millis(),
+                ));
+            }
+        }
+
         match done.res {
             Ok(raw) => {
                 let raw_len = raw.len() as u64;
@@ -5690,6 +6023,7 @@ rename, a missing hash and a new file all fall through to the normal walk"
             &files,
             &cursors,
             &in_flight,
+            &Notify::new(),
             &bytes_written,
             4,
             None,
@@ -5712,6 +6046,7 @@ rename, a missing hash and a new file all fall through to the normal walk"
             &files,
             &cursors,
             &in_flight,
+            &Notify::new(),
             &bytes_written,
             4,
             None,
@@ -5804,6 +6139,402 @@ rename, a missing hash and a new file all fall through to the normal walk"
         assert_eq!(fs::metadata(dir.join("empty.bin")).unwrap().len(), 5);
         assert!(dir.join("folder").is_dir());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn test_fetch_result(server_idx: usize, ok: bool) -> FetchDone {
+        FetchDone {
+            job: ChunkWriteJob {
+                file_idx: 0,
+                chunk_idx: 0,
+            },
+            attempts: 1,
+            reserve: 1,
+            server_idx,
+            started: Instant::now(),
+            elapsed: Duration::from_millis(1),
+            headers_elapsed: Some(Duration::from_millis(1)),
+            request_elapsed: Duration::from_millis(1),
+            res: if ok {
+                Ok(vec![7])
+            } else {
+                Err(AsyncFetchError {
+                    kind: FetchFailKind::Auth,
+                    message: "fixture".into(),
+                })
+            },
+        }
+    }
+
+    #[test]
+    fn backup_failure_keeps_the_primary_and_success_cancels_the_loser() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let completed = AtomicUsize::new(0);
+            let primary = async {
+                tokio::time::sleep(Duration::from_millis(30)).await;
+                completed.fetch_add(1, Ordering::Relaxed);
+                test_fetch_result(0, true)
+            };
+            let backup = async { test_fetch_result(1, false) };
+            let backup_started = AtomicBool::new(true);
+            let result = first_successful_fetch(primary, backup, &backup_started).await;
+            assert_eq!(result.server_idx, 0);
+            assert!(result.res.is_ok());
+            assert_eq!(completed.load(Ordering::Relaxed), 1);
+            let result = tokio::time::timeout(
+                Duration::from_secs(1),
+                first_successful_fetch(
+                    futures_util::future::pending(),
+                    async { test_fetch_result(1, true) },
+                    &backup_started,
+                ),
+            )
+            .await
+            .unwrap();
+            assert_eq!(result.server_idx, 1);
+            assert!(result.res.is_ok());
+            let result = first_successful_fetch(
+                async { test_fetch_result(0, false) },
+                async { test_fetch_result(1, false) },
+                &backup_started,
+            )
+            .await;
+            assert_eq!(result.server_idx, 0);
+            assert!(result.res.is_err());
+            let not_started = AtomicBool::new(false);
+            let immediate = tokio::time::timeout(
+                Duration::from_millis(200),
+                first_successful_fetch(
+                    async { test_fetch_result(0, false) },
+                    futures_util::future::pending(),
+                    &not_started,
+                ),
+            )
+            .await
+            .expect("an ordinary primary failure must not wait for the backup timer");
+            assert!(immediate.res.is_err());
+        });
+    }
+
+    #[test]
+    fn backup_winner_drops_both_physical_leases_without_double_charging_the_chunk() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let control = BackupControl::new(2, 2);
+            let released = Notify::new();
+            // One logical chunk plus the explicitly reserved duplicate.
+            let reserved = AtomicU64::new(2);
+            control.physical.store(2, Ordering::Relaxed);
+            control.active.store(true, Ordering::Relaxed);
+            let primary_sem = Arc::new(Semaphore::new(1));
+            let backup_sem = Arc::new(Semaphore::new(1));
+            let primary_lease = RequestLease {
+                control: &control,
+                budget_released: &released,
+                reserved: &reserved,
+                backup_bytes: 0,
+                _permit: primary_sem.clone().try_acquire_owned().unwrap(),
+            };
+            let backup_lease = RequestLease {
+                control: &control,
+                budget_released: &released,
+                reserved: &reserved,
+                backup_bytes: 1,
+                _permit: backup_sem.clone().try_acquire_owned().unwrap(),
+            };
+            let result = first_successful_fetch(
+                async move {
+                    let _lease = primary_lease;
+                    futures_util::future::pending::<FetchDone>().await
+                },
+                async move {
+                    let _lease = backup_lease;
+                    test_fetch_result(1, true)
+                },
+                &AtomicBool::new(true),
+            )
+            .await;
+            assert!(result.res.is_ok());
+            assert_eq!(result.server_idx, 1);
+            assert_eq!(control.physical.load(Ordering::Relaxed), 0);
+            assert_eq!(primary_sem.available_permits(), 1);
+            assert_eq!(backup_sem.available_permits(), 1);
+            assert_eq!(
+                reserved.load(Ordering::Relaxed),
+                1,
+                "only the logical winner remains reserved for writing"
+            );
+            assert!(!control.active.load(Ordering::Relaxed));
+            reserved.fetch_sub(result.reserve, Ordering::Relaxed);
+            assert_eq!(reserved.load(Ordering::Relaxed), 0);
+        });
+    }
+
+    #[test]
+    fn backup_requires_recent_success_and_releases_its_extra_budget_and_permit() {
+        let servers = [
+            CContentServerDirectoryServerInfo {
+                host: "primary".into(),
+                ..Default::default()
+            },
+            CContentServerDirectoryServerInfo {
+                host: "backup".into(),
+                ..Default::default()
+            },
+        ];
+        let mut sched = FetchScheduler::new(&servers, 2);
+        let control = BackupControl::new(2, 2);
+        let reserved = AtomicU64::new(2);
+        let released = Notify::new();
+        assert!(control
+            .acquire(
+                0,
+                &sched.server_host,
+                &sched.host_sems,
+                |_| true,
+                &reserved,
+                2,
+                1,
+                &released
+            )
+            .is_none());
+        let now = Instant::now();
+        sched.on_success(1, 1024, Duration::from_millis(10), now);
+        sched.on_success(1, 1024, Duration::from_millis(10), now);
+        control.update(&sched, 2, false);
+        assert!(control
+            .acquire(
+                0,
+                &sched.server_host,
+                &sched.host_sems,
+                |_| false,
+                &reserved,
+                2,
+                1,
+                &released
+            )
+            .is_none());
+        let (idx, lease) = control
+            .acquire(
+                0,
+                &sched.server_host,
+                &sched.host_sems,
+                |_| true,
+                &reserved,
+                2,
+                1,
+                &released,
+            )
+            .unwrap();
+        assert_eq!(idx, 1);
+        assert_eq!(reserved.load(Ordering::Relaxed), 3);
+        assert_eq!(control.physical.load(Ordering::Relaxed), 1);
+        assert_eq!(sched.host_sem(1).available_permits(), 1);
+        assert!(control
+            .acquire(
+                0,
+                &sched.server_host,
+                &sched.host_sems,
+                |_| true,
+                &reserved,
+                2,
+                1,
+                &released
+            )
+            .is_none());
+        drop(lease);
+        assert_eq!(reserved.load(Ordering::Relaxed), 2);
+        assert_eq!(control.physical.load(Ordering::Relaxed), 0);
+        assert_eq!(sched.host_sem(1).available_permits(), 2);
+        assert!(!control.active.load(Ordering::Relaxed));
+        sched.server_health_mut(1).cooldown_until = Some(now + Duration::from_secs(30));
+        control.update(&sched, 2, false);
+        assert!(control
+            .acquire(
+                0,
+                &sched.server_host,
+                &sched.host_sems,
+                |_| true,
+                &reserved,
+                2,
+                1,
+                &released
+            )
+            .is_none());
+    }
+
+    #[test]
+    fn writer_budget_release_reopens_dispatch_while_a_fetch_is_pending() {
+        let dir = temp_dir("writer_budget_wakeup");
+        fs::create_dir_all(&dir).unwrap();
+        let manifest = three_chunk_manifest();
+        let plan = plan_depot_write(&manifest, &[3u8; 32], 1, dir.to_str().unwrap(), 4).unwrap();
+        let files = DepotFiles::prepare(&manifest, &plan, dir.to_str().unwrap());
+        let handle = files.acquire(0).unwrap();
+        let cursors = [AtomicU64::new(0)];
+        // One slow fetch and one fetched chunk still awaiting its write consume the budget.
+        let reserved = AtomicU64::new(2);
+        let written = AtomicU64::new(0);
+        let released = Notify::new();
+        assert!(!budget_admits(reserved.load(Ordering::Relaxed), 1, 2));
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                thread::sleep(Duration::from_millis(100));
+                let mut writer = OrderedWriter::default();
+                writer.pending.insert(
+                    0,
+                    PendingEntry::Data(PendingDecoded {
+                        raw_len: 1,
+                        data: b"abc".to_vec(),
+                    }),
+                );
+                drain_contiguous(
+                    &mut writer,
+                    0,
+                    &handle,
+                    &files,
+                    &cursors,
+                    &reserved,
+                    &released,
+                    &written,
+                    9,
+                    None,
+                )
+                .unwrap();
+            });
+            rt.block_on(async {
+                let mut inflight: FuturesUnordered<std::pin::Pin<Box<dyn Future<Output = u8>>>> =
+                    FuturesUnordered::new();
+                inflight.push(Box::pin(futures_util::future::pending()));
+                let started = Instant::now();
+                let done =
+                    next_fetch_or_dispatch_wakeup(&mut inflight, &released, Duration::from_secs(3))
+                        .await;
+                assert_eq!(
+                    done, None,
+                    "the writer must wake dispatch without a fetch completion"
+                );
+                assert!(started.elapsed() < Duration::from_secs(2));
+                assert_eq!(inflight.len(), 1, "waiting must not cancel the slow fetch");
+                assert!(budget_admits(reserved.load(Ordering::Relaxed), 1, 2));
+                // New dispatch can complete while the original slow request remains pending.
+                inflight.push(Box::pin(async { 7 }));
+                assert_eq!(
+                    next_fetch_or_dispatch_wakeup(&mut inflight, &released, Duration::from_secs(3))
+                        .await,
+                    Some(7)
+                );
+            });
+        });
+        assert_eq!(fs::read(dir.join("data.bin")).unwrap(), b"abc");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn dispatch_wakeup_preserves_early_notifications_and_checks_deadlines() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            tokio::time::timeout(Duration::from_secs(3), async {
+                let mut inflight = FuturesUnordered::new();
+                inflight.push(futures_util::future::pending::<u8>());
+                let released = Notify::new();
+                released.notify_one(); // A fast writer can release before the waiter is registered.
+                let started = Instant::now();
+                assert_eq!(
+                    next_fetch_or_dispatch_wakeup(&mut inflight, &released, Duration::from_secs(3))
+                        .await,
+                    None
+                );
+                assert!(started.elapsed() < Duration::from_secs(1));
+                // A host's cooldown can expire while the only network request stays silent.
+                let servers = [CContentServerDirectoryServerInfo {
+                    host: "fixture".into(),
+                    ..Default::default()
+                }];
+                let mut sched = FetchScheduler::new(&servers, 2);
+                let now = Instant::now();
+                sched.server_health_mut(0).cooldown_until = Some(now + Duration::from_millis(40));
+                assert_eq!(sched.pick(now), None);
+                while sched.pick(Instant::now()).is_none() {
+                    assert_eq!(
+                        next_fetch_or_dispatch_wakeup(
+                            &mut inflight,
+                            &released,
+                            Duration::from_millis(20)
+                        )
+                        .await,
+                        None
+                    );
+                }
+                assert_eq!(inflight.len(), 1);
+            })
+            .await
+            .expect("dispatch wakeups must remain bounded");
+        });
+    }
+
+    #[test]
+    fn dispatch_maintenance_observes_cancellation_without_a_fetch_completion() {
+        let cancel = AtomicBool::new(false);
+        let released = Notify::new();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                thread::sleep(Duration::from_millis(100));
+                cancel.store(true, Ordering::Relaxed);
+            });
+            rt.block_on(async {
+                tokio::time::timeout(Duration::from_secs(3), async {
+                    let mut inflight = FuturesUnordered::new();
+                    inflight.push(futures_util::future::pending::<u8>());
+                    let started = Instant::now();
+                    while !cancel.load(Ordering::Relaxed) {
+                        assert_eq!(
+                            next_fetch_or_dispatch_wakeup(
+                                &mut inflight,
+                                &released,
+                                Duration::from_millis(20)
+                            )
+                            .await,
+                            None
+                        );
+                    }
+                    assert!(started.elapsed() < Duration::from_secs(2));
+                    assert_eq!(inflight.len(), 1);
+                    // No work left must not turn a maintenance wait into a busy loop.
+                    inflight.clear();
+                    let started = Instant::now();
+                    assert_eq!(
+                        next_fetch_or_dispatch_wakeup(
+                            &mut inflight,
+                            &released,
+                            Duration::from_millis(20)
+                        )
+                        .await,
+                        None
+                    );
+                    assert!(started.elapsed() >= Duration::from_millis(15));
+                })
+                .await
+                .expect("cancellation must not depend on a fetch completion");
+            });
+        });
     }
 
     #[test]
