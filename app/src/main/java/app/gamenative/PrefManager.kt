@@ -20,6 +20,7 @@ import app.gamenative.data.GameSource
 import app.gamenative.data.SteamApp
 import app.gamenative.data.filterForCountry
 import app.gamenative.display.GamescopeSettings
+import app.gamenative.neuralscale.NeuralscaleSettings
 import app.gamenative.powercontrol.autotuning.DeviceGate
 import app.gamenative.enums.AppTheme
 import app.gamenative.ui.enums.AppFilter
@@ -178,6 +179,64 @@ object PrefManager {
             setPref(COMPONENT_MANIFEST_FETCHED_AT, value)
         }
 
+    private val OPTIMIZE_DEVICE_ID = stringPreferencesKey("optimize_device_id")
+
+    @Volatile
+    private var optimizeDeviceIdCache: String? = null
+
+    /** Random id created once; Optimize outcome reports carry only its sha256. */
+    val optimizeDeviceId: String
+        get() = optimizeDeviceIdCache ?: synchronized(OPTIMIZE_DEVICE_ID) {
+            optimizeDeviceIdCache ?: getPref(OPTIMIZE_DEVICE_ID, "").ifEmpty {
+                java.util.UUID.randomUUID().toString().also { setPref(OPTIMIZE_DEVICE_ID, it) }
+            }.also { optimizeDeviceIdCache = it }
+        }
+
+    private val OPTIMIZE_LAST_ENTITLEMENT = stringPreferencesKey("optimize_last_entitlement")
+
+    /** The newest Optimize entitlement any game's request or outcome returned, as JSON; empty when none yet. */
+    var optimizeLastEntitlementJson: String
+        get() = getPref(OPTIMIZE_LAST_ENTITLEMENT, "")
+        set(value) {
+            setPref(OPTIMIZE_LAST_ENTITLEMENT, value)
+        }
+
+    private val OPTIMIZE_LAST_ENTITLEMENT_AT = longPreferencesKey("optimize_last_entitlement_at")
+
+    /** When [optimizeLastEntitlementJson] was received, epoch milliseconds; 0 when unknown. */
+    var optimizeLastEntitlementAt: Long
+        get() = getPref(OPTIMIZE_LAST_ENTITLEMENT_AT, 0L)
+        set(value) {
+            setPref(OPTIMIZE_LAST_ENTITLEMENT_AT, value)
+        }
+
+    private val OPTIMIZE_ACCOUNT_CHANGED_AT = longPreferencesKey("optimize_account_changed_at")
+
+    /** When the account last signed in, signed out or changed plan, epoch milliseconds; 0 when never seen. */
+    var optimizeAccountChangedAt: Long
+        get() = getPref(OPTIMIZE_ACCOUNT_CHANGED_AT, 0L)
+        set(value) {
+            setPref(OPTIMIZE_ACCOUNT_CHANGED_AT, value)
+        }
+
+    private val OPTIMIZE_LAST_PLAN = stringPreferencesKey("optimize_last_plan")
+
+    /** The account's plan as last refreshed, as an opaque key; empty when not seen yet. */
+    var optimizeLastPlan: String
+        get() = getPref(OPTIMIZE_LAST_PLAN, "")
+        set(value) {
+            setPref(OPTIMIZE_LAST_PLAN, value)
+        }
+
+    private val OPTIMIZE_LAST_RULES_VERSION = stringPreferencesKey("optimize_last_rules_version")
+
+    /** The newest Optimize rules build any game's answer carried; empty when none yet. */
+    var optimizeLastRulesVersion: String
+        get() = getPref(OPTIMIZE_LAST_RULES_VERSION, "")
+        set(value) {
+            setPref(OPTIMIZE_LAST_RULES_VERSION, value)
+        }
+
     /* PICS */
     private val LAST_PICS_CHANGE_NUMBER = intPreferencesKey("last_pics_change_number")
     var lastPICSChangeNumber: Int
@@ -241,6 +300,55 @@ object PrefManager {
         get() = getPref(GAMESCOPE_OUTPUT_RESOLUTION, GamescopeSettings.OUTPUT_RESOLUTION_DEFAULT)
         set(value) {
             setPref(GAMESCOPE_OUTPUT_RESOLUTION, value)
+        }
+
+    private val GAMESCOPE_GUEST_GL = stringPreferencesKey("gamescopeGuestGl")
+    var gamescopeGuestGl: String
+        get() = getPref(GAMESCOPE_GUEST_GL, GamescopeSettings.GUEST_GL_DEFAULT)
+        set(value) {
+            setPref(GAMESCOPE_GUEST_GL, value)
+        }
+
+    private val NEURALSCALE_BACKEND = stringPreferencesKey("neuralscaleBackend")
+    var neuralscaleBackend: String
+        get() = getPref(NEURALSCALE_BACKEND, NeuralscaleSettings.BACKEND_DEFAULT)
+        set(value) {
+            setPref(NEURALSCALE_BACKEND, value)
+        }
+
+    private val NEURALSCALE_SYNC = stringPreferencesKey("neuralscaleSync")
+    var neuralscaleSync: String
+        get() = getPref(NEURALSCALE_SYNC, NeuralscaleSettings.SYNC_DEFAULT)
+        set(value) {
+            setPref(NEURALSCALE_SYNC, value)
+        }
+
+    private val NEURALSCALE_SHARPNESS = intPreferencesKey("neuralscaleSharpness")
+    var neuralscaleSharpness: Int
+        get() = getPref(NEURALSCALE_SHARPNESS, NeuralscaleSettings.SHARPNESS_DEFAULT)
+        set(value) {
+            setPref(NEURALSCALE_SHARPNESS, value)
+        }
+
+    private val NEURALSCALE_SPOOF = stringPreferencesKey("neuralscaleSpoof")
+    var neuralscaleSpoof: String
+        get() = getPref(NEURALSCALE_SPOOF, NeuralscaleSettings.SPOOF_DEFAULT)
+        set(value) {
+            setPref(NEURALSCALE_SPOOF, value)
+        }
+
+    private val NEURALSCALE_POWER = stringPreferencesKey("neuralscalePower")
+    var neuralscalePower: String
+        get() = getPref(NEURALSCALE_POWER, NeuralscaleSettings.POWER_DEFAULT)
+        set(value) {
+            setPref(NEURALSCALE_POWER, value)
+        }
+
+    private val NEURALSCALE_ULTRAPERF = booleanPreferencesKey("neuralscaleUltraPerf")
+    var neuralscaleUltraPerf: Boolean
+        get() = getPref(NEURALSCALE_ULTRAPERF, false)
+        set(value) {
+            setPref(NEURALSCALE_ULTRAPERF, value)
         }
 
     private val DISPLAY_RENDERER_MODE = stringPreferencesKey("display_renderer_mode")
@@ -373,6 +481,20 @@ object PrefManager {
             setPref(PULSEAUDIO_LOW_LATENCY, value)
         }
 
+    private val GNAUDIO_LOW_LATENCY = booleanPreferencesKey("gnaudio_low_latency")
+    var gnaudioLowLatency: Boolean
+        get() = getPref(GNAUDIO_LOW_LATENCY, false)
+        set(value) {
+            setPref(GNAUDIO_LOW_LATENCY, value)
+        }
+
+    private val UBISOFT_CLOUD_SAVE_UPLOADS = booleanPreferencesKey("ubisoft_cloud_save_uploads")
+    var ubisoftCloudSaveUploads: Boolean
+        get() = getPref(UBISOFT_CLOUD_SAVE_UPLOADS, false)
+        set(value) {
+            setPref(UBISOFT_CLOUD_SAVE_UPLOADS, value)
+        }
+
     private val MIC_ENABLED = booleanPreferencesKey("mic_enabled")
     var micEnabled: Boolean
         get() = getPref(MIC_ENABLED, false)
@@ -398,7 +520,7 @@ object PrefManager {
     var quickMenuLastTab: Int
         get() = getPref(QUICK_MENU_LAST_TAB, 0)
         set(value) {
-            setPref(QUICK_MENU_LAST_TAB, value.coerceIn(0, 8))
+            setPref(QUICK_MENU_LAST_TAB, value.coerceIn(0, 9))
         }
 
     private val SHOW_FPS = booleanPreferencesKey("show_fps")
@@ -589,6 +711,7 @@ object PrefManager {
         set(value) {
             setPref(SHOW_CONTROLLER_DEBUG_MENU, value)
         }
+
     private val LAUNCH_BIONIC_STEAM = booleanPreferencesKey("launch_bionic_steam")
     var launchBionicSteam: Boolean
         get() = getPref(LAUNCH_BIONIC_STEAM, false)
@@ -651,13 +774,6 @@ object PrefManager {
         get() = getPref(FASTER_EXTERNAL_LOADING, false)
         set(value) {
             setPref(FASTER_EXTERNAL_LOADING, value)
-        }
-
-    private val DISABLE_LIBREDIRECT = booleanPreferencesKey("disable_libredirect")
-    var disableLibredirect: Boolean
-        get() = getPref(DISABLE_LIBREDIRECT, false)
-        set(value) {
-            setPref(DISABLE_LIBREDIRECT, value)
         }
 
     private val SUSPEND_POLICY = stringPreferencesKey("suspend_policy")
@@ -943,6 +1059,10 @@ object PrefManager {
             setPref(REFRESH_TOKEN_ENC, bytes)
         }
 
+    // Signed-in checks run during composition, and reading the token itself is a Keystore call.
+    val hasRefreshToken: Boolean
+        get() = getPref(REFRESH_TOKEN_ENC, ByteArray(0)).isNotEmpty()
+
     // Special: Because null value.
     private val CLIENT_ID = longPreferencesKey("client_id")
     var clientId: Long?
@@ -969,6 +1089,16 @@ object PrefManager {
         set(value) {
             setPref(LIBRARY_LAYOUT, value.ordinal)
         }
+
+    /** The layout picked while a theme is on; [PaneType.UNDECIDED] leaves the choice to the theme. */
+    private val THEMED_LIBRARY_LAYOUT = intPreferencesKey("themed_library_layout")
+    var themedLibraryLayout: PaneType
+        get() = PaneType.entries.getOrNull(getPref(THEMED_LIBRARY_LAYOUT, PaneType.UNDECIDED.ordinal)) ?: PaneType.UNDECIDED
+        set(value) {
+            setPref(THEMED_LIBRARY_LAYOUT, value.ordinal)
+        }
+
+    fun clearThemedLibraryLayout() = removePref(THEMED_LIBRARY_LAYOUT)
 
     private val LIBRARY_FILTER = intPreferencesKey("library_filter")
     var libraryFilter: EnumSet<AppFilter>
@@ -998,6 +1128,14 @@ object PrefManager {
         }
         set(value) {
             setPref(LIBRARY_SORT_KEY, value.key)
+        }
+
+    /** The sort picked while the Shelf layout is shown; null until one is picked there. */
+    private val SHELF_LIBRARY_SORT = stringPreferencesKey("shelf_library_sort")
+    var shelfLibrarySortOption: app.gamenative.ui.enums.SortOption?
+        get() = getPref(SHELF_LIBRARY_SORT, "").takeIf { it.isNotEmpty() }?.let(app.gamenative.ui.enums.SortOption::fromKey)
+        set(value) {
+            if (value == null) removePref(SHELF_LIBRARY_SORT) else setPref(SHELF_LIBRARY_SORT, value.key)
         }
 
     private val LIBRARY_STEAM_COLLECTIONS_CACHE = stringPreferencesKey("library_steam_collections_cache")
@@ -1238,6 +1376,23 @@ object PrefManager {
         }
     }
 
+    private val PENDING_CHECKOUTS_ENC = byteArrayPreferencesKey("pending_checkouts_enc")
+    val pendingCheckouts: String
+        get() {
+            val encryptedBytes = getPref(PENDING_CHECKOUTS_ENC, ByteArray(0))
+            return if (encryptedBytes.isEmpty()) "" else String(Crypto.decrypt(encryptedBytes))
+        }
+
+    suspend fun savePendingCheckouts(value: String) {
+        dataStore.edit { pref ->
+            if (value.isEmpty()) {
+                pref.remove(PENDING_CHECKOUTS_ENC)
+            } else {
+                pref[PENDING_CHECKOUTS_ENC] = Crypto.encrypt(value.toByteArray())
+            }
+        }
+    }
+
     suspend fun clearGameNativeTokens() {
         gameNativeSignedIn.value = false
         dataStore.edit { pref ->
@@ -1369,6 +1524,13 @@ object PrefManager {
             setPref(SHOW_AMAZON_IN_LIBRARY, value)
         }
 
+    private fun showStoreInLibraryKey(source: GameSource) = booleanPreferencesKey("show_${source.name.lowercase()}_in_library")
+
+    /** Whether the All tab lists games of [source], a store served through the shared store adapter. */
+    fun showStoreInLibrary(source: GameSource): Boolean = getPref(showStoreInLibraryKey(source), true)
+
+    fun setShowStoreInLibrary(source: GameSource, value: Boolean) = setPref(showStoreInLibraryKey(source), value)
+
     // Game counts for skeleton loaders
     private val CUSTOM_GAMES_COUNT = intPreferencesKey("custom_games_count")
     var customGamesCount: Int
@@ -1407,6 +1569,20 @@ object PrefManager {
         get() = getPref(GOG_GAMES_COUNT, 0)
         set(value) {
             setPref(GOG_GAMES_COUNT, value)
+        }
+
+    private val GOG_OWNED_PRODUCT_IDS = stringPreferencesKey("gog_owned_product_ids")
+    var gogOwnedProductIds: Set<String>
+        get() {
+            val value = getPref(GOG_OWNED_PRODUCT_IDS, "[]")
+            return try {
+                Json.decodeFromString<Set<String>>(value)
+            } catch (e: Exception) {
+                emptySet()
+            }
+        }
+        set(value) {
+            setPref(GOG_OWNED_PRODUCT_IDS, Json.encodeToString(value))
         }
 
     private val EPIC_GAMES_COUNT = intPreferencesKey("epic_games_count")
@@ -1656,7 +1832,10 @@ object PrefManager {
         GameSource.GOG -> frontendSyncDirGog
         GameSource.AMAZON -> frontendSyncDirAmazon
         GameSource.CUSTOM_GAME -> frontendSyncDirCustom
+        else -> getPref(storeFrontendSyncKey(source), "")
     }
+
+    private fun storeFrontendSyncKey(source: GameSource) = stringPreferencesKey("frontend_sync_dir_${source.name.lowercase()}")
 
     /** Persists [path] as the export directory for [source]. Pass an empty string to clear. */
     fun setFrontendSyncDir(source: GameSource, path: String) {
@@ -1666,6 +1845,7 @@ object PrefManager {
             GameSource.GOG -> frontendSyncDirGog = path
             GameSource.AMAZON -> frontendSyncDirAmazon = path
             GameSource.CUSTOM_GAME -> frontendSyncDirCustom = path
+            else -> setPref(storeFrontendSyncKey(source), path)
         }
     }
 
@@ -1705,6 +1885,12 @@ object PrefManager {
     var steamControllerEnabled: Boolean
         get() = getPref(STEAM_CONTROLLER_ENABLED, false)
         set(value) = setPref(STEAM_CONTROLLER_ENABLED, value)
+
+    // Detailed per-step reporting on the boot splash; off means the plain indeterminate bar
+    private val VERBOSE_BOOT_PROGRESS = booleanPreferencesKey("verbose_boot_progress")
+    var verboseBootProgress: Boolean
+        get() = getPref(VERBOSE_BOOT_PROGRESS, false)
+        set(value) = setPref(VERBOSE_BOOT_PROGRESS, value)
 
     private val FAVORITE_APP_IDS = stringPreferencesKey("favorite_app_ids")
     var favoriteAppIds: Set<String>
@@ -1769,6 +1955,13 @@ object PrefManager {
             }
         }
     }
+
+    // Effekseer WASM stub for the chromium-109 audio CHECK crash. "auto" = stub below
+    // EffekseerWasmGate.AFFECTED_BELOW_MAJOR, "on" = always (no particle effects), "off" = never.
+    private val HTML5_EFFEKSEER_WASM_STUB_MODE = stringPreferencesKey("html5_effekseer_wasm_stub_mode")
+    var html5EffekseerWasmStubMode: String
+        get() = getPref(HTML5_EFFEKSEER_WASM_STUB_MODE, "auto")
+        set(value) = setPref(HTML5_EFFEKSEER_WASM_STUB_MODE, value)
 
     // Add new setting for Wine debug logging
     private val ENABLE_WINE_DEBUG = booleanPreferencesKey("enable_wine_debug")
@@ -1878,11 +2071,43 @@ object PrefManager {
         get() = getPref(USAGE_ANALYTICS_ENABLED, true)
         set(value) { setPref(USAGE_ANALYTICS_ENABLED, value) }
 
-    // FEX code caches: share which code FEX translated and download prebuilt translations (FexCodeMaps).
-    private val FEX_CODE_CACHE_ENABLED = booleanPreferencesKey("fex_code_cache_enabled")
-    var fexCodeCacheEnabled: Boolean
-        get() = getPref(FEX_CODE_CACHE_ENABLED, true)
-        set(value) { setPref(FEX_CODE_CACHE_ENABLED, value) }
+    // FEX code maps: record which code FEX translated and upload it (FexCodeMaps). The key is the one of the
+    // earlier single FEX code cache switch, so a player who turned that off stays off.
+    private val FEX_CODE_MAP_UPLOAD_ENABLED = booleanPreferencesKey("fex_code_cache_enabled")
+    var fexCodeMapUploadEnabled: Boolean
+        get() = getPref(FEX_CODE_MAP_UPLOAD_ENABLED, true)
+        set(value) {
+            setPref(FEX_CODE_MAP_UPLOAD_ENABLED, value)
+            if (!value) setPref(FEX_CODE_CACHE_USE_ENABLED, false)
+        }
+
+    // Set once the code map server has answered an upload with its indirect branch count: from then on FEX
+    // records indirect branch targets (FexCodeMaps). A server that predates them refuses such maps.
+    private val FEX_CODE_MAP_INDIRECT_ACCEPTED = booleanPreferencesKey("fex_code_map_indirect_accepted")
+    var fexCodeMapIndirectAccepted: Boolean
+        get() = getPref(FEX_CODE_MAP_INDIRECT_ACCEPTED, false)
+        set(value) { setPref(FEX_CODE_MAP_INDIRECT_ACCEPTED, value) }
+
+    // The extension record kinds the code map server answered an upload with, as a mask (bit kind - 1):
+    // FEX writes those kinds the app also reads (FexCodeMaps). 0 until a server lists any.
+    private val FEX_CODE_MAP_EXTENSIONS = intPreferencesKey("fex_code_map_extensions")
+    var fexCodeMapExtensions: Int
+        get() = getPref(FEX_CODE_MAP_EXTENSIONS, 0)
+        set(value) { setPref(FEX_CODE_MAP_EXTENSIONS, value) }
+
+    // Extra FEX code map options from the code map server's last upload reply, as a JSON object of
+    // FEX environment variable name -> value (FexCodeMaps filters them). Empty until a server sends any.
+    private val FEX_CODE_MAP_CAPTURE_OPTIONS = stringPreferencesKey("fex_code_map_capture_options")
+    var fexCodeMapCaptureOptions: String
+        get() = getPref(FEX_CODE_MAP_CAPTURE_OPTIONS, "")
+        set(value) { setPref(FEX_CODE_MAP_CAPTURE_OPTIONS, value) }
+
+    // FEX code caches: compile the recorded maps into caches on the device and load them (FexCodeCaches).
+    // Needs the maps, so it is off whenever the upload is.
+    private val FEX_CODE_CACHE_USE_ENABLED = booleanPreferencesKey("fex_code_cache_use_enabled")
+    var fexCodeCacheUseEnabled: Boolean
+        get() = fexCodeMapUploadEnabled && getPref(FEX_CODE_CACHE_USE_ENABLED, false)
+        set(value) { setPref(FEX_CODE_CACHE_USE_ENABLED, value && fexCodeMapUploadEnabled) }
 
     private val NEXUS_LAST_PLACEMENT_JSON = stringPreferencesKey("nexus_last_placement_json")
     var nexusLastPlacementJson: String
@@ -1973,6 +2198,11 @@ object PrefManager {
         get() = getPref(POWER_CONTROL_DEFAULT_ENABLED, DeviceGate.isDeviceSupported())
         set(value) { setPref(POWER_CONTROL_DEFAULT_ENABLED, value) }
 
+    // Setting that Toggles internal banner for Launcher that bypasses Connectivity notifications.
+    private val ENABLE_NETWORK_LAUNCHER_CONNECTIVITY_NOTIFICATION = booleanPreferencesKey("enable_network_launcher_connectivity_notification")
+    var enable_network_launcher_connectivity_notification: Boolean
+        get() = getPref(ENABLE_NETWORK_LAUNCHER_CONNECTIVITY_NOTIFICATION, true)
+        set(value) { setPref(ENABLE_NETWORK_LAUNCHER_CONNECTIVITY_NOTIFICATION, value) }
     private val SHARED_SHADER_CACHE = booleanPreferencesKey("shared_shader_cache")
     var sharedShaderCache: Boolean
         get() = getPref(SHARED_SHADER_CACHE, true)

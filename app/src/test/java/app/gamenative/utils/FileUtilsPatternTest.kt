@@ -46,6 +46,23 @@ class FileUtilsPatternTest {
     }
 
     @Test
+    fun starDotStarMatchesFilesWithoutAnExtension() {
+        val dir = dirWith("loop_save0", "loop_config", "loop_save0.bak", "camp.png")
+        val all = listOf("camp.png", "loop_config", "loop_save0", "loop_save0.bak")
+
+        assertEquals(all, matches(dir, "*.*"))
+        assertEquals(all, matchesRecursive(dir, "*.*"))
+    }
+
+    @Test
+    fun otherPatternsWithADotStillNeedIt() {
+        val dir = dirWith("loop_save0", "loop_save0.bak")
+
+        assertEquals(listOf("loop_save0.bak"), matches(dir, "loop*.*"))
+        assertEquals(listOf("loop_save0.bak"), matches(dir, "*.bak"))
+    }
+
+    @Test
     fun literalPartsAreNotTreatedAsRegex() {
         val dir = dirWith("save.sav", "saveXsav")
 

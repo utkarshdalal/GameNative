@@ -1,5 +1,5 @@
 # Privacy Policy for GameNative
-<sub>Last Updated: July 12, 2026</sub>
+<sub>Last Updated: December 6, 2026</sub>
 
 GameNative is an unofficial client application that lets you access your libraries from supported PC game stores and play your owned games on your device.
 
@@ -26,6 +26,35 @@ This data:
 - Is used only to improve game compatibility, recommend working settings, and prioritize development fixes
 
 GameNative does not build user profiles, track browsing activity, or sell data to third parties.
+
+## GameNative Account and Membership
+
+Signing in to a GameNative account is optional. You need one to become a member and to use features tied to your account, such as Optimize. If you never sign in, none of the data in this section is collected.
+
+**What we store**
+When you sign in, we keep an account on our own servers. It holds:
+
+- Your email address, from the sign-in link we email you or from Google sign-in
+- An account identifier
+- Your plan, its status and renewal date, and where you bought it (Stripe, Google Play, Ko-fi or Discord)
+- Your Stripe customer identifier, if you paid through Stripe
+- Your Discord user ID, if you link Discord to get your member role
+- A record of the membership emails we have sent you
+
+**Optimize**
+When you use Optimize, the game, your device model, the performance measurements from your sessions, the goal you pick and the settings changes made are stored with your account. We use them to tailor the next steps to how you play that game and to count the games your plan includes.
+
+**Payments**
+Payments are handled by Stripe, Google Play (with purchases verified through RevenueCat) and Ko-fi. We never receive or store your card or bank details. We receive the status of your purchase and, for Stripe and Ko-fi, the email address you paid with, so the purchase can be matched to your account.
+
+**How we use it**
+Account data is used only to sign you in, give you your plan and its features, send you membership emails (a welcome note when you join and a note if your plan ends), give your Discord member role, and answer support requests. We do not sell it or use it for advertising.
+
+**Service providers**
+Account data is stored and processed by the providers that run these services for us: Supabase (account database and sign-in), Cloudflare (our servers and membership emails), Stripe, RevenueCat, Google Play, Ko-fi and Discord. Each handles it under its own privacy policy.
+
+**Retention**
+We keep your account data while you have an account. You can ask us to delete it at any time (see Your Rights and Data Deletion). Payment providers keep their own records of your purchases as the law requires.
 
 ## Game Recommendations
 
@@ -63,7 +92,7 @@ You can clear all locally stored data at any time by:
 - Clearing app data through your device settings
 - Uninstalling the application
 
-We do not retain your personal information on our own servers. If you believe we hold any data associated with you — for example, support correspondence — you can request its deletion by emailing support[at]gamenative[dot]app, and we will action verified requests.
+If you have a GameNative account, we hold the account data described in GameNative Account and Membership. You can request its deletion, along with any other data associated with you such as support correspondence, by emailing support[at]gamenative[dot]app from your account's email address. We will action verified requests. Deleting your account ends your membership benefits; cancel any active subscription with the store you bought it from to stop future charges.
 
 ## Changes to Privacy Policy
 

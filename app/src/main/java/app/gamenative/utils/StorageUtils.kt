@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.os.storage.StorageManager
+import android.os.storage.StorageVolume
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
@@ -16,8 +17,10 @@ import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.BasicFileAttributes
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.yield
 import timber.log.Timber
 import java.io.IOException
 import java.nio.file.Files
@@ -88,24 +91,78 @@ object StorageUtils {
 
     suspend fun getFolderSize(folderPath: String): Long {
         val folder = File(folderPath)
-        if (folder.exists()) {
-            var bytes = 0L
-            val tree = folder.walk()
-            tree.forEach {
-                if (!it.isFile || hardLinkCount(it.toPath()) <= 1) {
-                    bytes += it.length()
-                }
-                // allow interruption if run as coroutine
-                yield()
-            }
-            return bytes
+        if (!folder.exists()) return 0L
+        val job = currentCoroutineContext()[Job]
+        val bytes = directorySizeOnDisk(folder.toPath()) { job?.isActive != false }
+        job?.ensureActive()
+        return bytes
+    }
+
+    /**
+     * Bytes of regular files under [root]. Symlinks (file or directory) are never followed
+     * or counted, so a link that points back into the tree (GOG's `_CommonRedist/ISI/rootdir`)
+     * or out to Workshop content cannot inflate the result.
+     *
+     * A file with several hard links is counted once, and only if every one of its links lives
+     * inside the walked tree: an inode is added when the number of links seen reaches `nlink`.
+     * Links that are shared with something outside (every container hard-links Proton, DXVK,
+     * VKD3D, FEX and WowBox64 files from a shared store) therefore count zero, as before.
+     *
+     * [shouldContinue] is polled per file; returning false stops the walk early.
+     */
+    fun directorySizeOnDisk(root: Path, shouldContinue: () -> Boolean = { true }): Long {
+        // The root itself may legitimately be a symlink (callers pass whatever path the store
+        // recorded); resolve it so the walk below, which never follows links, still descends.
+        val start = runCatching { root.toRealPath() }.getOrDefault(root)
+        if (!Files.isDirectory(start)) return 0L
+
+        var totalBytes = 0L
+        val linksSeen = HashMap<Any, Int>()
+        runCatching {
+            Files.walkFileTree(
+                start,
+                object : SimpleFileVisitor<Path>() {
+                    override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                        if (!shouldContinue()) return FileVisitResult.TERMINATE
+                        if (!attrs.isRegularFile) return FileVisitResult.CONTINUE
+                        val nlink = hardLinkCount(file)
+                        if (nlink > 1) {
+                            val key = attrs.fileKey() ?: inodeKey(file) ?: return FileVisitResult.CONTINUE
+                            val seen = (linksSeen[key] ?: 0) + 1
+                            linksSeen[key] = seen
+                            if (seen != nlink) return FileVisitResult.CONTINUE
+                        }
+                        totalBytes += attrs.size()
+                        return FileVisitResult.CONTINUE
+                    }
+
+                    override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                        return if (shouldContinue()) FileVisitResult.CONTINUE else FileVisitResult.TERMINATE
+                    }
+
+                    override fun visitFileFailed(file: Path, exc: IOException?): FileVisitResult {
+                        Timber.w(exc, "Failed to size file: $file")
+                        return FileVisitResult.CONTINUE
+                    }
+                },
+            )
+        }.onFailure {
+            Timber.w(it, "Failed to calculate size for $root")
         }
-        return 0L
+
+        return totalBytes
     }
 
     private fun hardLinkCount(path: Path): Int =
         runCatching { (Files.getAttribute(path, "unix:nlink", LinkOption.NOFOLLOW_LINKS) as Number).toInt() }
             .getOrDefault(1)
+
+    private fun inodeKey(path: Path): Pair<Long, Long>? =
+        runCatching {
+            val dev = (Files.getAttribute(path, "unix:dev", LinkOption.NOFOLLOW_LINKS) as Number).toLong()
+            val ino = (Files.getAttribute(path, "unix:ino", LinkOption.NOFOLLOW_LINKS) as Number).toLong()
+            dev to ino
+        }.getOrNull()
 
     fun formatBinarySize(bytes: Long, decimalPlaces: Int = 2): String {
         require(bytes > Long.MIN_VALUE) { "Out of range" }
@@ -187,7 +244,7 @@ object StorageUtils {
      * storage UUID.
      */
     fun isExternalInstallTarget(storageManager: StorageManager?, appFilesDir: File): Boolean {
-        val volume = storageManager?.getStorageVolume(appFilesDir)
+        val volume = findStorageVolume(storageManager, appFilesDir)
             ?: return runCatching { Environment.isExternalStorageRemovable(appFilesDir) }.getOrDefault(false)
         if (!volume.isPrimary) return true
 
@@ -195,7 +252,7 @@ object StorageUtils {
             volume.storageUuid
         } else {
             try {
-                storageManager.getUuidForPath(appFilesDir)
+                storageManager?.getUuidForPath(appFilesDir)
             } catch (_: Exception) {
                 null
             }
@@ -220,6 +277,47 @@ object StorageUtils {
         if (resolvedStorageUuid != null) return resolvedStorageUuid != defaultStorageUuid
         if (isPhysicalPrimary) return true
         return allowLegacyUuidFallback && !legacyVolumeUuid.isNullOrBlank()
+    }
+
+    /**
+     * Resolves the [StorageVolume] that contains [file].
+     *
+     * [StorageManager.getStorageVolume] only recognises paths under the volume's `/storage/...`
+     * view. Some devices (seen on Samsung Galaxy S25 Ultra and Z Fold6) mount USB drives only at
+     * `/mnt/media_rw/<uuid>` with no `/storage/<uuid>` view, so that lookup returns null even though
+     * the volume is listed in [StorageManager.getStorageVolumes] with that directory and the app can
+     * read and write it with All files access. Fall back to matching the volume by its directory.
+     */
+    fun findStorageVolume(storageManager: StorageManager?, file: File): StorageVolume? {
+        if (storageManager == null) return null
+        runCatching { storageManager.getStorageVolume(file) }.getOrNull()?.let { return it }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val volumes = runCatching { storageManager.storageVolumes }.getOrNull() ?: return null
+        return volumes.firstOrNull { volume ->
+            val root = volume.directory?.absolutePath ?: return@firstOrNull false
+            isPathOnVolume(root, file.absolutePath)
+        }
+    }
+
+    internal fun isPathOnVolume(volumeRoot: String, path: String): Boolean {
+        val root = volumeRoot.trimEnd('/')
+        if (root.isEmpty()) return false
+        return path == root || path.startsWith("$root/")
+    }
+
+    /** Mounted state of the volume holding [dir], also for volumes without a `/storage/...` view. */
+    fun isOnMountedVolume(storageManager: StorageManager?, dir: File): Boolean {
+        val state = findStorageVolume(storageManager, dir)?.state
+            ?: Environment.getExternalStorageState(dir)
+        return state == Environment.MEDIA_MOUNTED
+    }
+
+    /** App files dirs on mounted volumes that can be offered as an external install location. */
+    fun getExternalInstallTargets(context: Context): List<File> {
+        val sm = context.getSystemService(Context.STORAGE_SERVICE) as? StorageManager
+        return getAllExternalFilesDirs(context)
+            .filter { isOnMountedVolume(sm, it) }
+            .filter { isExternalInstallTarget(sm, it) }
     }
 
     /**

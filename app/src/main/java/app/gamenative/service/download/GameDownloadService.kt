@@ -1,5 +1,6 @@
 package app.gamenative.service.download
 
+import app.gamenative.service.store.StoreGames
 import app.gamenative.data.DepotInfo
 import app.gamenative.service.PicsAppInfo.resolveAppKeyValues
 import app.gamenative.R
@@ -7,6 +8,7 @@ import app.gamenative.data.DownloadInfo
 import app.gamenative.data.SteamApp
 import app.gamenative.service.SteamService
 import app.gamenative.utils.DepotManifestFiles
+import app.gamenative.utils.DownloadSpeedConfig
 import app.gamenative.utils.LocaleHelper
 import app.gamenative.utils.SteamUtils
 import app.gamenative.utils.generateSteamApp
@@ -24,6 +26,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import timber.log.Timber
@@ -62,6 +65,8 @@ object GameDownloadService {
     private const val TAG = "GameDownloadService"
 
     private const val CDN_AUTH_TOKEN_TIMEOUT_MS = 30_000L
+
+    private const val CM_REQUEST_TIMEOUT_MS = 30_000L
 
     /** Thrown when a native download run finishes with `success = false` (not a cancel). */
     class DownloadFailedException(message: String) : Exception(message)
@@ -262,6 +267,46 @@ object GameDownloadService {
                 .filterIsInstance<DepotResolution.Unavailable>()
                 .map { it.depotId },
         )
+    }
+
+    /**
+     * Downloads every depot with a public manifest of [appId], an app outside the library such as
+     * a Steam tool, into [installDir] with the signed-in session, after asking for its free license.
+     * Throws when a depot could not be downloaded.
+     */
+    suspend fun downloadSteamTool(appId: Int, installDir: String, onProgress: (Float) -> Unit) = coroutineScope {
+        val steamApps = SteamService.instance?.steamClient?.getHandler(SteamApps::class.java)
+            ?: throw DownloadFailedException("Steam client not available")
+        withTimeoutOrNull(CM_REQUEST_TIMEOUT_MS) { SteamService.requestFreeLicense(appId) }
+        val app = withTimeoutOrNull(CM_REQUEST_TIMEOUT_MS) { fetchAppInfoLive(steamApps, appId, withAccessToken = true) }
+            ?: throw DownloadFailedException("no app info for $appId")
+        val depots = app.depots.filterValues { it.manifests["public"] != null }
+        if (depots.isEmpty()) throw DownloadFailedException("app $appId has no depot with a public manifest")
+        val depotIdToIndex = depots.keys.mapIndexed { index, depotId -> depotId to index }.toMap()
+        val info = DownloadInfo(jobCount = depots.size, gameId = appId, downloadingAppIds = CopyOnWriteArrayList(listOf(appId)))
+        depots.forEach { (depotId, depot) ->
+            info.setWeight(depotIdToIndex.getValue(depotId), depot.manifests.getValue("public").size.coerceAtLeast(1L))
+        }
+        info.addProgressListener(onProgress)
+        val speedConfig = DownloadSpeedConfig()
+        val outcome = downloadSteamApp(
+            appId = appId,
+            selectedDepots = depots,
+            branch = "public",
+            branchPassword = null,
+            installDir = installDir,
+            mode = SteamDownloadMode.INSTALL,
+            installedGids = emptyMap(),
+            depotIdToIndex = depotIdToIndex,
+            downloadInfo = info,
+            maxWorkers = speedConfig.maxDownloads,
+            processWorkers = speedConfig.maxDecompress,
+            parentScope = this,
+        )
+        if (outcome.unavailableDepotIds.isNotEmpty()) {
+            throw DownloadFailedException("app $appId depots ${outcome.unavailableDepotIds} unavailable")
+        }
+        Timber.tag(TAG).i("Steam tool $appId downloaded to $installDir (depots ${depots.keys})")
     }
 
     private suspend fun runNativeSteamDownload(
@@ -792,13 +837,22 @@ object GameDownloadService {
         }
     }
 
-    /** One live PICS fetch for an app missing from the local DB (shared redist apps). */
+    /**
+     * One live PICS fetch for an app missing from the local DB (shared redist apps).
+     * [withAccessToken] asks for the app's access token first (Steam tools).
+     */
     private suspend fun fetchAppInfoLive(
         steamApps: SteamApps,
         appId: Int,
+        withAccessToken: Boolean = false,
     ): SteamApp? = try {
+        val request = if (withAccessToken) {
+            PICSRequest(id = appId, accessToken = steamApps.picsGetAccessTokens(appId).await().appTokens[appId] ?: 0L)
+        } else {
+            PICSRequest(id = appId)
+        }
         steamApps.picsGetProductInfo(
-            apps = listOf(PICSRequest(id = appId)),
+            apps = listOf(request),
             packages = emptyList(),
         ).await().results.firstOrNull()?.apps?.values?.firstOrNull()
             ?.resolveAppKeyValues()?.generateSteamApp()?.copy(id = appId)
@@ -895,6 +949,7 @@ object GameDownloadService {
         val dlcGameIds: List<Int>,
         val installPath: String?,
         val containerLanguage: String?,
+        val dlcOnly: Boolean = false,
     )
 
     @Volatile
@@ -943,6 +998,7 @@ object GameDownloadService {
         dlcGameIds: List<Int> = emptyList(),
         installPath: String? = null,
         containerLanguage: String? = null,
+        dlcOnly: Boolean = false,
     ) {
         val key = makeKey(gameSource, gameId)
 
@@ -964,7 +1020,8 @@ object GameDownloadService {
                 downloadInfo = downloadInfo,
                 dlcGameIds = dlcGameIds,
                 installPath = installPath,
-                containerLanguage = containerLanguage
+                containerLanguage = containerLanguage,
+                dlcOnly = dlcOnly,
             )
 
             // Add to the queue if it is not there
@@ -1035,6 +1092,12 @@ object GameDownloadService {
         queueScope.launch { resumeNextDownload(context.applicationContext) }
     }
 
+    /** DLC ids and DLC-only flag remembered for a paused or queued download, lost when the app is killed. */
+    fun rememberedDlcSelection(gameSource: GameSource, gameId: String): Pair<List<Int>, Boolean>? =
+        synchronized(queueLock) {
+            registeredDownloads[makeKey(gameSource, gameId)]?.let { it.dlcGameIds to it.dlcOnly }
+        }
+
     /**
      * Remove download when pressing delete button
      * Should only be called by Each Service once (4 callees)
@@ -1104,10 +1167,12 @@ object GameDownloadService {
                     appId = nextEntry.gameId.toInt(),
                     dlcGameIds = nextEntry.dlcGameIds,
                     installPath = nextEntry.installPath!!,
-                    containerLanguage = nextEntry.containerLanguage!!
+                    containerLanguage = nextEntry.containerLanguage!!,
+                    dlcOnly = nextEntry.dlcOnly,
                 )
                 // Do Nothing for Custom Game
                 GameSource.CUSTOM_GAME -> {}
+                else -> nextEntry.gameId.toIntOrNull()?.let { StoreGames.download(context, it) }
             }
         }
     }

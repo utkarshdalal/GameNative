@@ -22,10 +22,13 @@ import com.winlator.PrefManager;
 import app.gamenative.PluviaApp;
 import app.gamenative.display.GameNativeDrm;
 import app.gamenative.display.GamescopeSettings;
+import app.gamenative.utils.FexCodeCaches;
 import app.gamenative.utils.FexCodeMaps;
 import app.gamenative.utils.LsfgQuickMenuHelper;
 import app.gamenative.shadercache.FossilizeManager;
+import app.gamenative.neuralscale.NeuralscaleSettings;
 import app.gamenative.utils.LsfgVkManager;
+import app.gamenative.utils.RuntimeCapture;
 import com.winlator.box86_64.Box86_64Preset;
 import com.winlator.box86_64.Box86_64PresetManager;
 import com.winlator.container.Container;
@@ -44,6 +47,7 @@ import com.winlator.core.ProcessHelper;
 import com.winlator.core.SharedComponents;
 import com.winlator.core.TarCompressorUtils;
 import com.winlator.core.WineInfo;
+import com.winlator.fexcore.FEXCoreManager;
 import com.winlator.fexcore.FEXCorePreset;
 import com.winlator.fexcore.FEXCorePresetManager;
 import com.winlator.sysvshm.SysVSHMConnectionHandler;
@@ -95,20 +99,36 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
     }
 
     public Container getContainer() { return this.container; }
-    public void setContainer(Container container) { this.container = container; }
+    public void setContainer(Container container) {
+        this.container = container;
+        // A session that was killed leaves its file behind; helper commands run before the next write.
+        if (container != null) FEXCoreManager.deleteContainerConfig(container.getRootDir());
+    }
 
-    // Resolve which libredirect shim to preload. Normally the flavor default
-    // (PRELOAD_BIONIC_SO). When the container disables libredirect, modern falls
-    // back to the W^X-only minimal shim (still required to run Wine on a strict
-    // W^X kernel) and legacy preloads nothing. Returns null to preload nothing.
+    // The full shim is preloaded only while the external-storage fast path is active.
+    // Otherwise modern preloads the minimal one and legacy preloads none.
     private String resolveLibredirectPreload(ImageFs imageFs) {
-        if ((container != null && container.isDisableLibredirect()) || isColorOs17()) {
-            if (BuildConfig.MODERN_ANDROID) {
-                return imageFs.getLibDir() + "/libredirect-bionic-wx-minimal.so";
-            }
-            return null;
+        if (fastExternalLoadingActive()) {
+            return imageFs.getLibDir() + (BuildConfig.MODERN_ANDROID ? "/libredirect-bionic-wx.so" : "/libredirect-bionic.so");
         }
-        return imageFs.getLibDir() + "/" + BuildConfig.PRELOAD_BIONIC_SO;
+        return BuildConfig.MODERN_ANDROID ? imageFs.getLibDir() + "/libredirect-bionic-wx-minimal.so" : null;
+    }
+
+    private boolean fastExternalLoadingActive() {
+        if (container == null || !container.isFasterExternalLoading() || isColorOs17()) return false;
+        String ffpGameDir = null;
+        for (String[] drive : Container.drivesIterator(container.getDrives())) {
+            if (drive[0].equals("A")) {
+                try {
+                    ffpGameDir = new File(drive[1]).getCanonicalPath();
+                } catch (IOException e) {
+                    ffpGameDir = drive[1];
+                }
+                break;
+            }
+        }
+        return ffpGameDir != null && ffpGameDir.startsWith("/storage/")
+                && !ffpGameDir.startsWith("/storage/emulated/");
     }
 
     static boolean isColorOs17() {
@@ -145,9 +165,16 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
     public void setPreUnpack(Runnable r) { this.preUnpack = r; }
     private BooleanSupplier launchCancelled;
     public void setLaunchCancelled(BooleanSupplier launchCancelled) { this.launchCancelled = launchCancelled; }
+    // False while the guest executable is a prerequisite installer that runs before the game.
+    private boolean gameStart = true;
+    public void setGameStart(boolean gameStart) { this.gameStart = gameStart; }
+    // Runs after each guest launch, with the guest's own wine already spawned.
+    private Runnable onGuestStarted;
+    public void setOnGuestStarted(Runnable r) { this.onGuestStarted = r; }
     @Override
     public void start() {
         synchronized (lock) {
+            FexCodeCaches.onGuestStarting(environment.getContext(), contentsManager, this, gameStart);
             stop();
             if (wineInfo.isArm64EC())
                 extractEmulatorsDlls();
@@ -155,9 +182,11 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
                 extractBox64Files();
             if (preUnpack != null) preUnpack.run();
             if (launchCancelled != null && launchCancelled.getAsBoolean()) throw new IllegalStateException("Launch cancelled before the guest started");
+            FexCodeCaches.onGuestReady(this);
             pid = execGuestProgram();
             Log.d("BionicProgramLauncherComponent", "Process " + pid + " started");
             SteamService.setKeepAlive(true);
+            if (pid != -1 && onGuestStarted != null) onGuestStarted.run();
         }
     }
 
@@ -174,6 +203,7 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
                 SteamService.setKeepAlive(false);
             }
             execShellCommand("wineserver -k");
+            if (container != null) FEXCoreManager.deleteContainerConfig(container.getRootDir());
         }
     }
 
@@ -226,6 +256,8 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
     }
 
     public void setFEXCorePreset (String fexcorePreset) { this.fexcorePreset = fexcorePreset; }
+
+    public String getFEXCorePreset() { return fexcorePreset; }
 
     public File getWorkingDir() {
         return workingDir;
@@ -287,7 +319,10 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
             envVars.put("EVSHIM_SHM_ID", 1);
         }
         addBox64EnvVars(envVars, enableBox86_64Logs);
-        envVars.putAll(FEXCorePresetManager.getEnvVars(context, fexcorePreset));
+        EnvVars fexPreset = FEXCorePresetManager.getEnvVars(context, fexcorePreset);
+        boolean fexContainerConfig = wineInfo.isArm64EC() && container != null;
+        EnvVars fexConfig = fexContainerConfig ? FEXCoreManager.takeAppConfigOptions(fexPreset) : new EnvVars();
+        envVars.putAll(fexPreset);
 
         String renderer = GPUInformation.getRenderer(context);
 
@@ -354,24 +389,7 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         envVars.put("WINE_GST_NO_GL", "1");
         envVars.put("SteamGameId", "0");
 
-        String primaryDNS = "8.8.4.4";
-        ConnectivityManager connectivityManager = (ConnectivityManager) context.getSystemService(Service.CONNECTIVITY_SERVICE);
-        if (connectivityManager.getActiveNetwork() != null) {
-            ArrayList<InetAddress> dnsServers = new ArrayList<>(connectivityManager.getLinkProperties(connectivityManager.getActiveNetwork()).getDnsServers());
-
-            // Check if the dnsServers list is not empty before getting an item
-            if (!dnsServers.isEmpty()) {
-                InetAddress selectedDNS = dnsServers.get(0);
-                for (InetAddress dnsServer : dnsServers) {
-                    if (dnsServer instanceof Inet4Address) {
-                        selectedDNS = dnsServer;
-                        break;
-                    }
-                }
-                primaryDNS = selectedDNS.getHostAddress();
-            }
-        }
-        envVars.put("ANDROID_RESOLV_DNS", primaryDNS);
+        envVars.put("ANDROID_RESOLV_DNS", primaryDns(context));
         envVars.put("WINE_NEW_NDIS", "1");
 
         String ld_preload = "";
@@ -414,23 +432,9 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         envVars.put("EVSHIM_SHM_NAME", "controller-shm0");
         envVars.put("SDL_LINUX_JOYSTICK_CLASSIC", "1");
 
-        if (container != null && container.isFasterExternalLoading()) {
-            String ffpGameDir = null;
-            for (String[] drive : Container.drivesIterator(container.getDrives())) {
-                if (drive[0].equals("A")) {
-                    try {
-                        ffpGameDir = new File(drive[1]).getCanonicalPath();
-                    } catch (IOException e) {
-                        ffpGameDir = drive[1];
-                    }
-                    break;
-                }
-            }
-            if (ffpGameDir != null && ffpGameDir.startsWith("/storage/")
-                    && !ffpGameDir.startsWith("/storage/emulated/")) {
-                envVars.put("FFP_ENABLE", "1");
-                envVars.put("FFP_MARKERS", "/steamapps/common/;/dosdevices/a:");
-            }
+        if (fastExternalLoadingActive()) {
+            envVars.put("FFP_ENABLE", "1");
+            envVars.put("FFP_MARKERS", "/steamapps/common/;/dosdevices/a:");
         }
 
         // Check for specific shared memory libraries
@@ -456,10 +460,47 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
 
         // Code-map capture (input for offline code caches, uploaded after exit) is decided here, after
         // every preset and container variable has been merged, so nothing can override the gate.
-        if (FexCodeMaps.captureEnabled(context, contentsManager, container)) {
-            envVars.put("FEX_ENABLECODECACHINGWIP", "1");
-        } else {
-            envVars.remove("FEX_ENABLECODECACHINGWIP");
+        envVars.remove("FEX_ENABLECODECACHINGWIP");
+        fexConfig.remove("FEX_ENABLECODECACHINGWIP");
+        envVars.remove("FEX_CODEMAPINDIRECTBRANCHES");
+        fexConfig.remove("FEX_CODEMAPINDIRECTBRANCHES");
+        envVars.remove("FEX_CODEMAPEXTENSIONS");
+        fexConfig.remove("FEX_CODEMAPEXTENSIONS");
+        envVars.remove("FEX_ENABLECODEMAP");
+        fexConfig.remove("FEX_ENABLECODEMAP");
+        boolean codeMapCapture = FexCodeMaps.captureEnabled(context, contentsManager, container);
+        if (codeMapCapture) {
+            (fexContainerConfig ? fexConfig : envVars).put("FEX_ENABLECODECACHINGWIP", "1");
+            if (FexCodeMaps.indirectBranchesEnabled()) {
+                (fexContainerConfig ? fexConfig : envVars).put("FEX_CODEMAPINDIRECTBRANCHES", "1");
+            }
+            int extensions = FexCodeMaps.extensionsEnabled();
+            if (extensions != 0) {
+                (fexContainerConfig ? fexConfig : envVars).put("FEX_CODEMAPEXTENSIONS", String.valueOf(extensions));
+            }
+            // Extra options from the code map server; not Config.json options the app knows, so environment only.
+            for (java.util.Map.Entry<String, String> option : FexCodeMaps.captureOptions().entrySet()) {
+                envVars.put(option.getKey(), option.getValue());
+            }
+            if (gameStart && container != null) {
+                for (java.util.Map.Entry<String, String> option : RuntimeCapture.prepareLaunch(context, container).entrySet()) {
+                    envVars.put(option.getKey(), option.getValue());
+                }
+            }
+        }
+
+        // The Steam client and launcher helpers keep code caching off but write code maps with the same options.
+        if (wineInfo.isArm64EC()) {
+            FEXCoreManager.writeAppConfigOverrides(context, codeMapCapture, FexCodeMaps.indirectBranchesEnabled(),
+                    FexCodeMaps.extensionsEnabled());
+        }
+
+        // Through Config.json so the per-app files of the Steam client and launcher helpers override these options.
+        if (fexContainerConfig && !FEXCoreManager.writeContainerConfig(container.getRootDir(), fexConfig)) {
+            Log.e("BionicProgramLauncherComponent", "Could not write the FEX container config; passing it as environment variables");
+            for (String name : fexConfig) {
+                if (!envVars.has(name)) envVars.put(name, fexConfig.get(name));
+            }
         }
 
         if (BuildConfig.XR_BUILD) {
@@ -494,6 +535,12 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         }
 
         FossilizeManager.applyLaunchEnv(context, container, envVars);
+        NeuralscaleSettings.apply(
+                container,
+                context.getFilesDir(),
+                envVars,
+                context.getApplicationInfo().nativeLibraryDir,
+                context);
 
         try {
             ContainerOverlay.applyBionicLaunchEnv(context, container, envVars);
@@ -505,6 +552,11 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
 
         if (gamescopeMode) {
             applyGamescopeEnv(context, envVars, rootDir);
+        }
+
+        if (LinuxFexHybrid.isEnabled(container) && !applyLinuxFexHybrid(context, imageFs, envVars)) {
+            if (terminationCallback != null) terminationCallback.call(1);
+            return -1;
         }
 
         Log.d("BionicProgramLauncherComponent", "env vars are " + EnvVarRedaction.redact(envVars));
@@ -542,6 +594,56 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         });
     }
 
+    private static String primaryDns(Context context) {
+        String primaryDNS = "8.8.4.4";
+        ConnectivityManager connectivityManager = (ConnectivityManager) context.getSystemService(Service.CONNECTIVITY_SERVICE);
+        if (connectivityManager.getActiveNetwork() != null) {
+            ArrayList<InetAddress> dnsServers = new ArrayList<>(connectivityManager.getLinkProperties(connectivityManager.getActiveNetwork()).getDnsServers());
+
+            // Check if the dnsServers list is not empty before getting an item
+            if (!dnsServers.isEmpty()) {
+                InetAddress selectedDNS = dnsServers.get(0);
+                for (InetAddress dnsServer : dnsServers) {
+                    if (dnsServer instanceof Inet4Address) {
+                        selectedDNS = dnsServer;
+                        break;
+                    }
+                }
+                primaryDNS = selectedDNS.getHostAddress();
+            }
+        }
+        return primaryDNS;
+    }
+
+    /**
+     * Adds the hybrid routing variables (see {@link LinuxFexHybrid}) to this launch's environment and
+     * starts FEXServer for the x86-64 side. Returns false when a piece is missing; the launch
+     * dependency checks the same pieces first and stops the launch with a message.
+     */
+    private boolean applyLinuxFexHybrid(Context context, ImageFs imageFs, EnvVars envVars) {
+        File protonDir = new File(imageFs.getWinePath());
+        LinuxFexHybrid.Layout layout = LinuxFexHybrid.layout(context.getFilesDir(), new File(context.getApplicationInfo().nativeLibraryDir), LinuxFexHybrid.wineCommit(protonDir));
+        List<String> missing = LinuxFexHybrid.missing(layout, protonDir, envVars.has(ContainerOverlay.ENV_UPPER));
+        if (!wineInfo.isArm64EC()) missing.add(wineInfo.identifier() + " (not an arm64ec Wine)");
+        if (!missing.isEmpty()) {
+            Log.e("BionicProgramLauncherComponent", "Linux FEX hybrid launch: missing " + missing);
+            return false;
+        }
+        LinuxFexHybrid.prepare(layout, primaryDns(context));
+
+        String x11Socket = LinuxFexHybrid.sessionX11Socket(envVars, imageFs.getRootDir().getPath());
+        List<String> skipped = new ArrayList<>();
+        EnvVars fexServerEnv = LinuxFexHybrid.applyLaunch(container, envVars, layout, context.getFilesDir(), protonDir, x11Socket, imageFs.wineprefix, skipped);
+        if (!skipped.isEmpty()) Log.w("BionicProgramLauncherComponent", "Linux FEX hybrid: not passed (';' in a value): " + skipped);
+        if (envVars.get("WINE_HYBRID_X64_EXES").isEmpty()) Log.w("BionicProgramLauncherComponent", "Linux FEX hybrid: no game directory, no process is selected");
+        Log.i("BionicProgramLauncherComponent", "Linux FEX hybrid: PROTON_EAC_RUNTIME=" + envVars.get("PROTON_EAC_RUNTIME")
+                + " PROTON_BATTLEYE_RUNTIME=" + envVars.get("PROTON_BATTLEYE_RUNTIME"));
+        Log.i("BionicProgramLauncherComponent", "Linux FEX hybrid: x86-64 for " + envVars.get("WINE_HYBRID_X64_EXES") + " via " + envVars.get("WINE_HYBRID_X64_LOADER"));
+
+        ProcessHelper.exec(layout.fexServer.getPath() + " -f -p 30", fexServerEnv.toStringArray(), layout.root, null);
+        return true;
+    }
+
     // Gamescope payload paths: everything is payload-relative (build-host prefixes don't exist on device).
     private void applyGamescopeEnv(Context context, EnvVars envVars, File rootDir) {
         String gsDir = context.getFilesDir().getPath() + "/gamescope";
@@ -554,6 +656,23 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         String gamescopeLibPath = gsDir + "/lib";
         String libPath = envVars.get("LD_LIBRARY_PATH");
         envVars.put("LD_LIBRARY_PATH", libPath.isEmpty() ? gamescopeLibPath : gamescopeLibPath + ":" + libPath);
+        boolean kopperGl = GamescopeSettings.GUEST_GL_KOPPER.equals(
+                container.getExtra(GamescopeSettings.EXTRA_GUEST_GL, GamescopeSettings.GUEST_GL_DEFAULT));
+        if (kopperGl && new File(gsDir, "lib/gl/libGL.so.1").exists()) {
+            envVars.put("LD_LIBRARY_PATH", gsDir + "/lib/gl:" + envVars.get("LD_LIBRARY_PATH"));
+            envVars.put("LIBGL_DRIVERS_PATH", gsDir + "/lib/gl/dri:" + gsDir + "/lib/dri");
+            envVars.put("MESA_LOADER_DRIVER_OVERRIDE", "zink");
+            envVars.put("MESA_GLX_FORCE_DIRECT", "1");
+        } else {
+            File legacyGl = new File(rootDir, "usr/lib/libGL.so.1");
+            if (legacyGl.exists()) {
+                File zinkGlDir = new File(gsDir, "tmp/zink-gl");
+                zinkGlDir.mkdirs();
+                FileUtils.symlink(legacyGl, new File(zinkGlDir, "libGL.so.1"));
+                FileUtils.symlink(legacyGl, new File(zinkGlDir, "libGL.so"));
+                envVars.put("LD_LIBRARY_PATH", zinkGlDir.getPath() + ":" + envVars.get("LD_LIBRARY_PATH"));
+            }
+        }
         // gamescope execvp's gamescopereaper and wlroots spawns xkbcomp.
         String path = envVars.get("PATH");
         envVars.put("PATH", path.isEmpty() ? gsDir + "/bin" : gsDir + "/bin:" + path);
@@ -569,8 +688,6 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         envVars.put("XKB_CONFIG_ROOT", gsDir + "/share/xkeyboard-config-2");
         envVars.put("GAMESCOPE_PNP_IDS_PATH", gsDir + "/share/hwdata/pnp.ids");
         envVars.put("__EGL_VENDOR_LIBRARY_DIRS", gsDir + "/share/glvnd/egl_vendor.d");
-        envVars.put("LIBGL_DRIVERS_PATH", gsDir + "/lib/dri");
-        envVars.put("MESA_LOADER_DRIVER_OVERRIDE", "zink");
         envVars.put("WLR_XWAYLAND", gsDir + "/bin/Xwayland");
 
         // Non-Adreno (system Vulkan driver): glamor over zink stalls Xwayland, and Vulkan guests present through the shim.
@@ -581,7 +698,7 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         String x11SocketDir = rootDir.getPath() + "/usr/tmp";
         new File(x11SocketDir).mkdirs();
         envVars.put("WLR_X11_SOCKET_DIR", x11SocketDir);
-        envVars.put("GAMESCOPE_X11_DISPLAY", x11SocketDir + "/.X11-unix/X0");
+        envVars.put(LinuxFexHybrid.GAMESCOPE_X11_DISPLAY, x11SocketDir + "/.X11-unix/X0");
 
         File sessionIcd = new File(context.getFilesDir(), "gamescope/share/vulkan/icd.d/adrenotools_gamescope.aarch64.json");
         envVars.put("VK_ICD_FILENAMES", sessionIcd.getAbsolutePath());
@@ -622,7 +739,7 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
     /** Mirrors XServerScreen.resolveGamescopeMode; a session override (setGamescopeModeOverride) wins to force X11 for the open-container session (the setup/pre-install session has no separate arm and follows the game arm). */
     private boolean isGamescopeMode() {
         if (gamescopeModeOverride != null) return gamescopeModeOverride;
-        if (container == null) return false;
+        if (container == null || LinuxFexHybrid.isEnabled(container)) return false;
         return Container.DISPLAY_SERVER_GAMESCOPE.equalsIgnoreCase(container.getDisplayServer());
     }
 

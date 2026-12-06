@@ -94,11 +94,14 @@ object SteamSaveTransfer {
                         zip.write(json.encodeToString(SaveArchiveManifest.serializer(), manifest).toByteArray())
                         zip.closeEntry()
 
+                        val writtenEntries = mutableSetOf<String>()
                         roots.forEach { root ->
                             root.files.forEach { file ->
                                 if (!Files.isRegularFile(file)) return@forEach
                                 val relativePath = normalizeRelativePath(root.absolutePath.relativize(file).toString())
-                                zip.putNextEntry(ZipEntry("$FILES_PREFIX${root.rootId}/$relativePath"))
+                                val entryName = "$FILES_PREFIX${root.rootId}/$relativePath"
+                                if (!writtenEntries.add(entryName)) return@forEach
+                                zip.putNextEntry(ZipEntry(entryName))
                                 file.inputStream().use { it.copyTo(zip) }
                                 zip.closeEntry()
                             }
@@ -262,13 +265,14 @@ object SteamSaveTransfer {
     private fun findPatternFiles(basePath: Path, pattern: SaveFilePattern): List<Path> {
         if (!Files.exists(basePath)) return emptyList()
         val depth = if (pattern.recursive > 0) pattern.recursive else 5
-        return FileUtils.findFilesRecursive(
+        val matched = FileUtils.findFilesRecursive(
             rootPath = basePath,
             pattern = pattern.pattern,
             maxDepth = depth,
         )
             .filter { Files.isRegularFile(it) }
             .collect(Collectors.toList())
+        return (matched + matched.flatMap { pattern.siblingFiles(it) }).distinct()
     }
 
     private fun patternRootId(pattern: SaveFilePattern): String {

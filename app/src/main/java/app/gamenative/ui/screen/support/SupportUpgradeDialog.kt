@@ -17,11 +17,8 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,7 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -44,14 +41,12 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -62,17 +57,21 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.os.SystemClock
 import app.gamenative.PrefManager
 import app.gamenative.R
 import app.gamenative.billing.Membership
 import app.gamenative.billing.PlayBilling
+import app.gamenative.optimize.OptimizeStatus
+import app.gamenative.ui.component.requestFocusAfterLayout
+import app.gamenative.ui.theme.ThemedDialogSurface
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import app.gamenative.api.AccountApi
+import app.gamenative.api.PendingCheckout
 import app.gamenative.api.ApiResult
 import app.gamenative.api.SupportApi
 import app.gamenative.ui.component.dialog.openAccountUrl
+import app.gamenative.ui.component.PremiumDialogButton
 import app.gamenative.ui.component.focusRing
 import app.gamenative.ui.screen.login.QrCodeImage
 import app.gamenative.ui.theme.PluviaTheme
@@ -87,19 +86,6 @@ private const val PHASE_LOADING = "loading"
 private const val PHASE_CHECKOUT = "checkout"
 private const val PHASE_SUBSCRIBED = "subscribed"
 private const val PHASE_FAILED = "failed"
-
-internal fun FocusRequester.requestFocusSafely(): Boolean =
-    try {
-        requestFocus()
-    } catch (_: IllegalStateException) {
-        false
-    }
-
-internal suspend fun FocusRequester.requestFocusAfterLayout() {
-    if (requestFocusSafely()) return
-    withFrameNanos { }
-    requestFocusSafely()
-}
 
 private fun hasPaidTier(tier: String?): Boolean = Membership.isPaidTier(tier)
 
@@ -143,8 +129,6 @@ fun SupportUpgradeDialog(
     var playPlans by remember { mutableStateOf<List<PlayBilling.Plan>?>(null) }
     var playUnavailable by remember { mutableStateOf(false) }
     var guestDeviceCode by rememberSaveable { mutableStateOf("") }
-    var guestIntervalMs by rememberSaveable { mutableStateOf(3000L) }
-    var guestDeadline by rememberSaveable { mutableStateOf(0L) }
     var guestExpired by remember { mutableStateOf(false) }
 
     val planActive: () -> Unit = {
@@ -189,31 +173,20 @@ fun SupportUpgradeDialog(
         }
     }
 
+    // PendingCheckout polls the code, so the payment is not lost when this dialog closes first.
     LaunchedEffect(guestDeviceCode) {
         if (guestDeviceCode.isEmpty()) return@LaunchedEffect
-        var intervalMs = guestIntervalMs
-        while (SystemClock.elapsedRealtime() < guestDeadline) {
-            delay(intervalMs)
-            when (val poll = AccountApi.pollDeviceSignIn(guestDeviceCode)) {
-                is AccountApi.PollResult.SignedIn -> {
-                    guestDeviceCode = ""
-                    val account = poll.account ?: (AccountApi.fetchAccount() as? ApiResult.Success)?.data
-                    currentOnCheckoutReturn()
-                    if (hasPaidTier(account?.tier)) planActive() else currentOnDismiss()
-                    return@LaunchedEffect
-                }
-                AccountApi.PollResult.Pending -> Unit
-                is AccountApi.PollResult.SlowDown -> {
-                    intervalMs = poll.retryAfterSeconds?.coerceIn(1L, 60L)?.let { maxOf(intervalMs, it * 1000L) }
-                        ?: (intervalMs + 2000L)
-                    guestIntervalMs = intervalMs
-                }
-                AccountApi.PollResult.Expired -> break
-                is AccountApi.PollResult.Failure -> if (poll.code != null && poll.code in 400..499) break
-            }
+        val code = guestDeviceCode
+        snapshotFlow { signedIn || (PendingCheckout.loaded.value && !PendingCheckout.isPending(code)) }.first { it }
+        if (PrefManager.gameNativeSignedIn.value) {
+            val signedInAccount = AccountApi.account.value ?: (AccountApi.fetchAccount() as? ApiResult.Success)?.data
+            currentOnCheckoutReturn()
+            if (hasPaidTier(signedInAccount?.tier)) currentOnPlanChanged()
+            currentOnDismiss()
+        } else {
+            guestExpired = true
         }
         guestDeviceCode = ""
-        guestExpired = true
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -262,8 +235,7 @@ fun SupportUpgradeDialog(
                 when (val result = AccountApi.createGuestCheckout(tier)) {
                     is ApiResult.Success -> {
                         checkoutUrl = result.data.url
-                        guestIntervalMs = result.data.start.interval.coerceAtLeast(1) * 1000L
-                        guestDeadline = SystemClock.elapsedRealtime() + result.data.start.expiresIn.coerceAtLeast(1) * 1000L
+                        PendingCheckout.begin(result.data.start)
                         guestDeviceCode = result.data.start.deviceCode
                         phase = PHASE_CHECKOUT
                     }
@@ -320,7 +292,7 @@ fun SupportUpgradeDialog(
             }
         }
 
-        Surface(
+        ThemedDialogSurface(
             modifier = Modifier
                 .then(if (landscape) Modifier.widthIn(max = 680.dp).padding(16.dp) else Modifier.fillMaxWidth())
                 .wrapContentHeight(),
@@ -434,6 +406,19 @@ private fun CheckoutQr(url: String, size: Dp) {
     }
 }
 
+/** What Basic includes: the Optimize allowance, then the custom fixes. */
+@Composable
+internal fun basicPlanBody(): String {
+    val games = OptimizeStatus.upsellMonthlyGames(null)
+    return pluralStringResource(R.plurals.membership_plan_basic_optimize, games, games) + " " +
+        stringResource(R.string.debug_paywall_tier5_body)
+}
+
+/** What Pro includes: the Optimize allowance, then the custom fixes. */
+@Composable
+internal fun proPlanBody(): String =
+    stringResource(R.string.membership_plan_pro_optimize) + " " + stringResource(R.string.debug_paywall_tier10_body)
+
 internal fun upgradeOffered(reason: String?): Boolean = !SupportApi.isFairUse(reason)
 
 @Composable
@@ -508,54 +493,6 @@ internal fun fixResetDate(resetsAt: Long): String =
     DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(resetsAt))
 
 @Composable
-private fun DialogButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    primary: Boolean = true,
-    enabled: Boolean = true,
-    subtitle: String? = null,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(12.dp)
-    val content: @Composable () -> Unit = {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(text = text, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-            if (subtitle != null) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-        }
-    }
-    val buttonModifier = modifier
-        .fillMaxWidth()
-        .focusRing(interaction, shape, width = 2.dp)
-    if (primary) {
-        Button(
-            onClick = onClick,
-            enabled = enabled,
-            interactionSource = interaction,
-            shape = shape,
-            colors = supportButtonColors(),
-            modifier = buttonModifier,
-        ) {
-            content()
-        }
-    } else {
-        OutlinedButton(onClick = onClick, enabled = enabled, interactionSource = interaction, shape = shape, modifier = buttonModifier) {
-            content()
-        }
-    }
-}
-
-@Composable
 private fun UpgradeBody(
     phase: String,
     reason: String?,
@@ -603,27 +540,26 @@ private fun UpgradeBody(
                 val proPrice = playPlans?.firstOrNull { it.tier == "pro" }?.price
                 if (phase == PHASE_LOADING || (playPlans != null && playPlans.isEmpty())) {
                     Box(modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(modifier = Modifier.size(32.dp))
+                        CircularProgressIndicator(modifier = Modifier.size(32.dp), color = PluviaTheme.progressColor)
                     }
                 } else {
-                    if (showBasic) {
-                        DialogButton(
-                            text = basicPrice?.let { stringResource(R.string.support_plan_basic_title_priced, it) }
-                                ?: stringResource(R.string.support_plan_basic_title),
-                            subtitle = stringResource(R.string.debug_paywall_tier5_body),
-                            primary = false,
-                            onClick = { onChoose("basic") },
-                            modifier = Modifier.focusRequester(firstFocus),
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                    }
-                    DialogButton(
+                    PremiumDialogButton(
                         text = proPrice?.let { stringResource(R.string.support_plan_pro_title_priced, it) }
                             ?: stringResource(R.string.debug_paywall_tier10_title),
-                        subtitle = stringResource(R.string.debug_paywall_tier10_body),
+                        subtitle = proPlanBody(),
                         onClick = { onChoose("pro") },
-                        modifier = if (showBasic) Modifier else Modifier.focusRequester(firstFocus),
+                        modifier = Modifier.focusRequester(firstFocus),
                     )
+                    if (showBasic) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        PremiumDialogButton(
+                            text = basicPrice?.let { stringResource(R.string.support_plan_basic_title_priced, it) }
+                                ?: stringResource(R.string.support_plan_basic_title),
+                            subtitle = basicPlanBody(),
+                            primary = false,
+                            onClick = { onChoose("basic") },
+                        )
+                    }
                     Text(
                         text = stringResource(R.string.debug_paywall_cancel_anytime) + " " +
                             stringResource(R.string.debug_paywall_costs_note),
@@ -660,7 +596,7 @@ private fun UpgradeBody(
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
                 }
-                DialogButton(
+                PremiumDialogButton(
                     text = stringResource(R.string.support_checkout_open),
                     onClick = onOpenCheckout,
                     modifier = Modifier.focusRequester(firstFocus),
@@ -680,7 +616,7 @@ private fun UpgradeBody(
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
                 }
-                DialogButton(
+                PremiumDialogButton(
                     text = stringResource(R.string.gamenative_account_manage_subscription),
                     onClick = onManage,
                     modifier = Modifier.focusRequester(firstFocus),
@@ -692,7 +628,7 @@ private fun UpgradeBody(
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(bottom = 16.dp),
                 )
-                DialogButton(
+                PremiumDialogButton(
                     text = stringResource(R.string.gamenative_sign_in_try_again),
                     onClick = onRetry,
                     modifier = Modifier.focusRequester(firstFocus),

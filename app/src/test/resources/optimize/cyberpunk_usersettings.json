@@ -1,0 +1,61 @@
+{
+    "version": 140,
+    "data": [
+        {
+            "group_name": "/gameplay/performance",
+            "options": [
+                {
+                    "name": "CrowdDensity",
+                    "type": "name_list",
+                    "is_dynamic": false,
+                    "value": "Low",
+                    "index": 0,
+                    "default_index": 2,
+                    "values": [
+                        "Low",
+                        "Medium",
+                        "High"
+                    ]
+                }
+            ]
+        },
+        {
+            "group_name": "/graphics/advanced",
+            "options": [
+                {
+                    "name": "CascadedShadowsRange",
+                    "type": "string_list",
+                    "is_dynamic": false,
+                    "value": "Medium",
+                    "index": 1,
+                    "default_index": 1,
+                    "values": [
+                        "Low",
+                        "Medium",
+                        "High"
+                    ]
+                }
+            ]
+        },
+        {
+            "group_name": "/graphics/basic",
+            "options": [
+                {
+                    "name": "FieldOfView",
+                    "type": "float",
+                    "value": 80.0,
+                    "default_value": 80.0,
+                    "min_value": 70.0,
+                    "max_value": 100.0,
+                    "step_value": 5.0
+                },
+                {
+                    "name": "Vignette",
+                    "type": "bool",
+                    "value": true,
+                    "default_value": true
+                }
+            ]
+        }
+    ]
+}

@@ -44,6 +44,15 @@ android {
     // https://developer.android.com/ndk/downloads
     ndkVersion = "27.3.13750724"
 
+    // build libsnappyjava.so from source: the maven jar's prebuilt is 4 KB-aligned, 64-bit libs need 16 KB.
+    // System.loadLibrary finds it because PluviaApp sets org.xerial.snappy.use.systemlib=true on device.
+    externalNativeBuild {
+        cmake {
+            path = file("../snappy-java/upstream/android/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+
     signingConfigs {
         create("pluvia") {
             if (keystoreProperties != null) {
@@ -64,8 +73,8 @@ android {
         buildConfigField("boolean", "XR_BUILD", "false")
         buildConfigField("boolean", "MODERN_XR", "false")
 
-        versionCode = 24
-        versionName = "1.4.0"
+        versionCode = 29
+        versionName = "1.4.2"
 
         buildConfigField("boolean", "GOLD", "false")
         fun secret(name: String) =
@@ -129,14 +138,12 @@ android {
             targetSdk = 28
             ndk.abiFilters += listOf("arm64-v8a", "armeabi-v7a")
             buildConfigField("boolean", "MODERN_ANDROID", "false")
-            buildConfigField("String", "PRELOAD_BIONIC_SO", "\"libredirect-bionic.so\"")
         }
         create("legacyXr") {
             dimension = "androidApi"
             targetSdk = 28
             ndk.abiFilters += listOf("arm64-v8a", "armeabi-v7a")
             buildConfigField("boolean", "MODERN_ANDROID", "false")
-            buildConfigField("String", "PRELOAD_BIONIC_SO", "\"libredirect-bionic.so\"")
             buildConfigField("boolean", "XR_BUILD", "true")
             manifestPlaceholders["screenOrientation"] = "landscape"
         }
@@ -146,7 +153,6 @@ android {
             targetSdk = 36
             ndk.abiFilters += listOf("arm64-v8a")
             buildConfigField("boolean", "MODERN_ANDROID", "true")
-            buildConfigField("String", "PRELOAD_BIONIC_SO", "\"libredirect-bionic-wx.so\"")
         }
         create("modernXr") {
             dimension = "androidApi"
@@ -154,7 +160,6 @@ android {
             targetSdk = 36
             ndk.abiFilters += listOf("arm64-v8a")
             buildConfigField("boolean", "MODERN_ANDROID", "true")
-            buildConfigField("String", "PRELOAD_BIONIC_SO", "\"libredirect-bionic-wx.so\"")
             buildConfigField("boolean", "XR_BUILD", "true")
             buildConfigField("boolean", "MODERN_XR", "true")
             buildConfigField("String", "META_APP_ID", "\"$metaAppId\"")
@@ -461,9 +466,18 @@ dependencies {
     implementation(libs.xz)
     implementation(libs.jzlib)
 
+    // leveldb for html5 save sync. pure-java iq80 over leveldbjni (no arm64 natives) because we need a
+    // custom Java comparator (idb_cmp1). VENDORED fork, see iq80-leveldb/NOTICE.md.
+    implementation(project(":iq80-leveldb"))
+    implementation(project(":snappy-java"))
+    // host-test only: desktop natives stripped from the shipped :snappy-java artifact. Robolectric needs
+    // them because PluviaApp skips use.systemlib off-device.
+    testImplementation(project(path = ":snappy-java", configuration = "desktopNatives"))
+
     // Jetpack Compose
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.bundles.compose)
+    implementation(libs.haze)
     implementation(libs.landscapist.coil)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.exoplayer.hls)
@@ -473,7 +487,10 @@ dependencies {
     // Support
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.webkit)
+    implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.apng)
+    implementation(libs.brotli.dec)
     implementation(libs.datastore.preferences)
     implementation(libs.jetbrains.kotlinx.json)
     implementation(libs.kotlin.coroutines)
@@ -512,6 +529,7 @@ dependencies {
     testImplementation(libs.zstd.jni)
     testImplementation(libs.orgJson)
     testImplementation(libs.mockwebserver)
+    testImplementation(libs.rhino) // JVM JS engine -- executes pure shims (path.js, require-dispatcher.js) in tests
 
     // Add PostHog Android SDK dependency
     implementation("com.posthog:posthog-android:3.8.0")

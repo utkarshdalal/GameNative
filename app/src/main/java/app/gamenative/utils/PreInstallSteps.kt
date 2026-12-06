@@ -4,6 +4,7 @@ import app.gamenative.data.GameSource
 import app.gamenative.enums.Marker
 import com.winlator.container.Container
 import java.io.File
+import timber.log.Timber
 
 /**
  * Determines whether pre-install steps (GOG script interpreter, Ubisoft Connect) need to run
@@ -21,12 +22,20 @@ object PreInstallSteps {
     data class PreInstallCommand(
         val marker: Marker,
         val executable: String,
+        /** See [PreInstallStep.viaShell]: false means the command runs without a `cmd` wrapper. */
+        val viaShell: Boolean,
     )
 
     private val steps: List<PreInstallStep> = listOf(
         GogScriptInterpreterStep,
         GogSupportCommandsStep,
+        GogBonusInstallerStep,
         UbisoftConnectStep,
+        KnownInstallScriptStep,
+        DotNetFramework40Step,
+        DotNetFrameworkStep,
+        XnaRedistStep,
+        StoreFirstRunStep,
     )
 
     private var stepsProvider: () -> List<PreInstallStep> = { steps }
@@ -44,6 +53,7 @@ object PreInstallSteps {
         screenInfo: String,
         containerVariantChanged: Boolean,
     ): List<PreInstallCommand> {
+        running = null
         val gameDir = getGameDir(container) ?: return emptyList()
         val gameDirPath = gameDir.absolutePath
 
@@ -65,10 +75,19 @@ object PreInstallSteps {
                     gameDir = gameDir,
                     gameDirPath = gameDirPath,
                 )?.let { cmd ->
+                    // Logged here rather than by the step: a step's `buildCommand` also runs for
+                    // `hasPendingSteps`, which stops at the first hit and launches nothing.
+                    Timber.i(
+                        "pre-install: %s -> %s%s",
+                        step.marker.name,
+                        cmd,
+                        if (step.viaShell) "" else " (no shell)",
+                    )
                     commands.add(
                         PreInstallCommand(
                             marker = step.marker,
-                            executable = wrapAsGuestExecutable(cmd, screenInfo),
+                            executable = wrapAsGuestExecutable(cmd, screenInfo, step.viaShell),
+                            viaShell = step.viaShell,
                         ),
                     )
                 }
@@ -111,6 +130,27 @@ object PreInstallSteps {
         touchPrefixStamp(container)
     }
 
+    /** True when [marker] was written after the launch's steps were chosen, by an earlier step of the same launch. */
+    fun isDone(container: Container, marker: Marker): Boolean =
+        getGameDir(container)?.let { MarkerUtils.hasMarker(it.absolutePath, marker) } == true
+
+    @Volatile private var running: PreInstallStep? = null
+
+    /** Whether the step running now asked to keep the boot splash up; see [PreInstallStep.keepsBootSplash]. */
+    fun keepsBootSplash(): Boolean = running?.keepsBootSplash == true
+
+    fun beforeStep(container: Container, marker: Marker) {
+        running = currentSteps().firstOrNull { it.marker == marker }
+        runCatching { running?.beforeRun(container) }
+            .onFailure { Timber.w(it, "pre-install: %s beforeRun failed", marker.name) }
+    }
+
+    fun afterStep(container: Container, marker: Marker) {
+        running = null
+        runCatching { currentSteps().firstOrNull { it.marker == marker }?.afterRun(container) }
+            .onFailure { Timber.w(it, "pre-install: %s afterRun failed", marker.name) }
+    }
+
     /**
      * Pre-install steps write into the Wine prefix (registry, system32), so a recreated
      * prefix must re-run them even though the game-dir markers survived. The stamp lives
@@ -145,9 +185,45 @@ object PreInstallSteps {
         }
     }
 
-    private fun wrapAsGuestExecutable(cmdChain: String, screenInfo: String): String {
+    private fun wrapAsGuestExecutable(
+        cmdChain: String,
+        screenInfo: String,
+        viaShell: Boolean,
+    ): String {
+        val desktop = "wine explorer /desktop=shell,$screenInfo"
+        // A step that is one program needs neither the shell nor its console: `cmd.exe` is a
+        // console application, so wrapping it puts a black window on the virtual desktop for as
+        // long as the step runs. The session ends when the program exits, and
+        // `chainPreInstallSteps` runs `wineserver -k` after it either way.
+        if (!viaShell) return "$desktop ${unquotedArgs(cmdChain)}"
         val wrapped = "winhandler.exe cmd /c \"$cmdChain & taskkill /F /IM explorer.exe & wineserver -k\""
-        return "wine explorer /desktop=shell,$screenInfo $wrapped"
+        return "$desktop $wrapped"
+    }
+
+    /**
+     * [windowsCommand] with its quotes taken out and the spaces inside each argument escaped as `\ `.
+     *
+     * Explorer hands the rest of its own command line to `CreateProcess` unchanged, and Wine builds that
+     * line from the launcher's argv, escaping any quote character an argument carries as `\"`. The
+     * launcher's argv split keeps quote characters in the argument, so a quoted program reached
+     * `CreateProcess` as `\"A:\x.bat\"` and never started. An argument split on `\ ` carries no quotes;
+     * Wine puts back the quotes it needs around an argument with a space.
+     */
+    internal fun unquotedArgs(windowsCommand: String): String {
+        val args = mutableListOf<String>()
+        val current = StringBuilder()
+        var quoted = false
+        for (c in windowsCommand + " ") {
+            when {
+                c == '"' -> quoted = !quoted
+                c.isWhitespace() && !quoted -> {
+                    if (current.isNotEmpty()) args += current.toString()
+                    current.setLength(0)
+                }
+                else -> current.append(c)
+            }
+        }
+        return args.joinToString(" ") { it.replace(" ", "\\ ") }
     }
 
     internal fun getGameDir(container: Container): File? {

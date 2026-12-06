@@ -51,6 +51,7 @@ public class XServer {
     private boolean simulateTouchScreen = false;
     private final boolean runningFromGlibc;
     private volatile boolean flatPresentationEnabled = true;
+    private volatile boolean freeExtensionResourcesOnClose = false;
 
     public XServer(ScreenInfo screenInfo, boolean useGlibcContainer) {
         this(screenInfo, useGlibcContainer, false);
@@ -132,6 +133,15 @@ public class XServer {
 
     public boolean isFlatPresentationEnabled() {
         return flatPresentationEnabled;
+    }
+
+    /** A closed connection also frees its DRI3 pixmaps, SYNC fences and Present selections (hybrid sessions). */
+    public void setFreeExtensionResourcesOnClose(boolean enabled) {
+        freeExtensionResourcesOnClose = enabled;
+    }
+
+    public boolean isFreeExtensionResourcesOnClose() {
+        return freeExtensionResourcesOnClose;
     }
 
     public WinHandler getWinHandler() {
@@ -223,6 +233,9 @@ public class XServer {
         InputEventSink sink = inputEventSink;
         if (sink != null) {
             try (XLock lock = lock(Lockable.WINDOW_MANAGER, Lockable.INPUT_DEVICE)) {
+                // The seat's cursor stops at the screen edges, so a position past them (a touch in a letterbox bar) stops there too.
+                x = Math.max(0, Math.min(x, screenInfo.width - 1));
+                y = Math.max(0, Math.min(y, screenInfo.height - 1));
                 pointer.setX(x);
                 pointer.setY(y);
                 sink.pointerMove(x, y);
@@ -240,8 +253,8 @@ public class XServer {
         InputEventSink sink = inputEventSink;
         if (sink != null) {
             try (XLock lock = lock(Lockable.WINDOW_MANAGER, Lockable.INPUT_DEVICE)) {
-                pointer.setX(pointer.getX() + dx);
-                pointer.setY(pointer.getY() + dy);
+                pointer.setX(Math.max(0, Math.min(pointer.getX() + dx, screenInfo.width - 1)));
+                pointer.setY(Math.max(0, Math.min(pointer.getY() + dy, screenInfo.height - 1)));
                 sink.pointerMoveDelta(dx, dy);
             }
             return;
@@ -360,6 +373,35 @@ public class XServer {
         try (XLock lock = lock(Lockable.WINDOW_MANAGER, Lockable.INPUT_DEVICE)) {
             keyboard.setKeyRelease(xKeycode.getId());
         }
+    }
+
+    /**
+     * Types a character the way a keyboard layout that has it would: with its key on the keymap (and Shift), or else on a
+     * spare keycode remapped to its keysym (Keyboard.lendKeycode), which is how soft keyboard text in any script reaches
+     * the game. False for control characters, which no keysym types, and for characters with no key in Gamescope mode,
+     * whose seat takes evdev key codes, which can't carry a keysym.
+     */
+    public boolean injectCharacter(int codePoint) {
+        int keysym = Keyboard.keysymForCodePoint(codePoint);
+        if (keysym == 0) return false;
+
+        XKeycode xKeycode = keyboard.keyFor(keysym);
+        if (xKeycode != null) {
+            boolean shift = keyboard.isShifted(xKeycode, keysym);
+            if (shift) injectKeyPress(XKeycode.KEY_SHIFT_L);
+            injectKeyPress(xKeycode);
+            injectKeyRelease(xKeycode);
+            if (shift) injectKeyRelease(XKeycode.KEY_SHIFT_L);
+            return true;
+        }
+
+        if (inputEventSink != null) return false;
+        try (XLock lock = lock(Lockable.WINDOW_MANAGER, Lockable.INPUT_DEVICE)) {
+            byte keycode = keyboard.lendKeycode(keysym);
+            keyboard.setKeyPress(keycode, keysym);
+            keyboard.setKeyRelease(keycode);
+        }
+        return true;
     }
 
     private void registerExtension(Extension ext, int[] nextEventId, int[] nextErrorId) {

@@ -16,6 +16,7 @@ object WineMono {
     private const val MONO_DIR = "drive_c/windows/mono"
     private const val PRODUCT_MARK = "\"ProductName\"=\"Wine Mono"
     private val REGISTRY_FILES = listOf("system.reg", "user.reg")
+    private val INSTALLER_RECORDS = listOf("\\\\Installer\\\\", "\\\\Uninstall\\\\")
 
     fun markOwnInstall(container: Container, imageFs: ImageFs) {
         if (!container.isOverlay) return
@@ -62,6 +63,10 @@ object WineMono {
 
     fun install(container: Container, imageFs: ImageFs, monoMsi: File, launcher: GuestProgramLauncherComponent): String {
         val upper = File(imageFs.wineprefix)
+        if (DotNetFrameworkStep.isInstalled(upper)) {
+            Timber.i("${container.id} runs .NET Framework, not registering Mono")
+            return ""
+        }
         if (container.isOverlay && launcher is BionicProgramLauncherComponent) {
             ensureBase(container, monoMsi, launcher)
             val baseWine = File(container.basePrefix)
@@ -126,6 +131,31 @@ object WineMono {
         val reg = File(wineDir, "system.reg")
         if (!reg.isFile) return false
         return reg.bufferedReader().useLines { lines -> lines.any { it.startsWith(PRODUCT_MARK) } }
+    }
+
+    /** Takes the installer records that registering the base Mono merged into [wineDir] back out. */
+    fun unregister(container: Container, wineDir: File): Boolean {
+        if (!container.isOverlay) return false
+        val fragmentDir = File(container.basePrefix).parentFile?.listFiles()
+            ?.firstOrNull { it.isDirectory && it.name.startsWith(".mono-") } ?: return false
+        var removed = 0
+        for (name in REGISTRY_FILES) {
+            val fragment = File(fragmentDir, name)
+            val target = File(wineDir, name)
+            if (!fragment.isFile || !target.isFile) continue
+            val records = sections(fragment).keys.filter { key -> INSTALLER_RECORDS.any { it in key } }.toSet()
+            val kept = StringBuilder()
+            var skipping = false
+            target.forEachLine { line ->
+                if (line.startsWith("[")) {
+                    skipping = line.substring(0, line.lastIndexOf(']') + 1) in records
+                    if (skipping) removed++
+                }
+                if (!skipping) kept.append(line).append('\n')
+            }
+            target.writeText(kept.toString())
+        }
+        return removed > 0
     }
 
     private fun mergeFragments(fragmentDir: File, wineDir: File): Boolean {

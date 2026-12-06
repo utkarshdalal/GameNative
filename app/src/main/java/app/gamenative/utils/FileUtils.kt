@@ -18,30 +18,11 @@ import timber.log.Timber
 object FileUtils {
 
     /**
-     * Calculate the total size of a directory recursively
-     *
-     * @param directory The directory to calculate size for
-     * @return Total size in bytes
+     * Total size of the regular files under [directory]. Symlinks are not followed and a
+     * hard-linked file counts once, only if all its links are inside; see [StorageUtils.directorySizeOnDisk].
      */
     fun calculateDirectorySize(directory: File): Long {
-        var size = 0L
-        try {
-            if (!directory.exists() || !directory.isDirectory) {
-                return 0L
-            }
-
-            val files = directory.listFiles() ?: return 0L
-            for (file in files) {
-                size += if (file.isDirectory) {
-                    calculateDirectorySize(file)
-                } else {
-                    file.length()
-                }
-            }
-        } catch (e: Exception) {
-            Timber.w(e, "Error calculating directory size for ${directory.name}")
-        }
-        return size
+        return StorageUtils.directorySizeOnDisk(directory.toPath())
     }
 
     fun makeDir(dirName: String) {
@@ -148,8 +129,15 @@ object FileUtils {
         return -1
     }
 
+    /**
+     * Literal parts of a Steam UFS pattern, in order. `*.*` means every file, the same as `*`:
+     * Steam syncs extensionless files under it (e.g. Loop Hero's loop_save0).
+     */
+    private fun patternParts(pattern: String): List<String> =
+        if (pattern == "*.*") emptyList() else pattern.split("*").filter { it.isNotEmpty() }
+
     fun findFiles(rootPath: Path, pattern: String, includeDirectories: Boolean = false): Stream<Path> {
-        val patternParts = pattern.split("*").filter { it.isNotEmpty() }
+        val patternParts = patternParts(pattern)
         Timber.i("$pattern -> $patternParts")
         if (!Files.exists(rootPath)) return emptyList<Path>().stream()
         return Files.list(rootPath).filter { path ->
@@ -176,7 +164,7 @@ object FileUtils {
         maxDepth: Int = -1,
         includeDirectories: Boolean = false,
     ): Stream<Path> {
-        val patternParts = pattern.split("*").filter { it.isNotEmpty() }
+        val patternParts = patternParts(pattern)
         Timber.i("$pattern -> $patternParts (recursive, depth=$maxDepth)")
         if (!Files.exists(rootPath)) return emptyList<Path>().stream()
 

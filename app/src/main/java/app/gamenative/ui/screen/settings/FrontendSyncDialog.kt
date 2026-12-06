@@ -1,13 +1,15 @@
 package app.gamenative.ui.screen.settings
 
+import app.gamenative.service.store.StoreAdapters
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +32,8 @@ import app.gamenative.data.GameSource
 import app.gamenative.sync.FrontendSyncManager
 import app.gamenative.ui.components.rememberCustomGameFolderPicker
 
+import app.gamenative.ui.theme.PluviaTheme
+import app.gamenative.ui.theme.ThemedAlertDialog
 /**
  * Dialog for configuring per-source export directories used by frontend launchers such as ES-DE.
  * Changes are buffered until the user confirms with OK.
@@ -42,15 +46,18 @@ fun FrontendSyncDialog(onDismiss: () -> Unit) {
         GameSource.GOG to stringResource(R.string.frontend_sync_source_gog),
         GameSource.AMAZON to stringResource(R.string.frontend_sync_source_amazon),
         GameSource.CUSTOM_GAME to stringResource(R.string.frontend_sync_source_custom),
-    )
+    ) + StoreAdapters.all.map { it.source to it.displayName }
     // Buffered changes: source → (newPath, deleteOldFiles). Applied only on OK.
     val pendingChanges = remember { mutableStateMapOf<GameSource, Pair<String, Boolean>>() }
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.frontend_sync_dialog_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
                 sources.forEach { (source, label) ->
                     FrontendSyncSourceRow(
                         source = source,
@@ -80,6 +87,9 @@ fun FrontendSyncDialog(onDismiss: () -> Unit) {
                 Text(stringResource(android.R.string.cancel))
             }
         },
+        containerColor = PluviaTheme.dialogContainerColor,
+        titleContentColor = PluviaTheme.dialogTitleColor,
+        textContentColor = PluviaTheme.dialogTextColor,
     )
 }
 
@@ -152,7 +162,7 @@ private fun FrontendSyncSourceRow(
     }
 
     if (showConfirm) {
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { showConfirm = false },
             title = { Text(stringResource(R.string.frontend_sync_clear_confirm_title)) },
             text = {
@@ -181,6 +191,9 @@ private fun FrontendSyncSourceRow(
                     Text(stringResource(R.string.frontend_sync_confirm_keep))
                 }
             },
+            containerColor = PluviaTheme.dialogContainerColor,
+            titleContentColor = PluviaTheme.dialogTitleColor,
+            textContentColor = PluviaTheme.dialogTextColor,
         )
     }
 }

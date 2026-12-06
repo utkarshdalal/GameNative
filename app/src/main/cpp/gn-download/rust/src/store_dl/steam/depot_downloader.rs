@@ -237,12 +237,13 @@ fn probe_endpoint(
 /// each input index's answer separate, so the returned vector has exactly one boolean per endpoint
 /// in input order. The coordinator waits at most `timeout` and treats anything still missing at
 /// the deadline as unreachable: a request that ignores the client timeout cannot stretch the
-/// pre-flight. An EMPTY result means the shared client could not be built and nothing was verified
-/// — the caller must keep its pool untouched in that case.
+/// pre-flight. Cancellation stops the coordinator's wait. Detached requests keep their own
+/// timeout. An empty result for a nonempty pool means the shared client could not be built.
 pub fn probe_reachable_endpoints(
     endpoints: &[ProbeEndpoint],
     ca_bundle_path: &str,
     timeout: Duration,
+    cancel: Option<&AtomicBool>,
 ) -> Vec<bool> {
     if endpoints.is_empty() {
         return Vec::new();
@@ -270,42 +271,49 @@ pub fn probe_reachable_endpoints(
         }
     }
     drop(sender);
-    collect_probe_results(&receiver, pending, started + timeout, &mut reachable);
+    collect_probe_results(&receiver, pending, started + timeout, &mut reachable, cancel);
     reachable
 }
 
-/// Drain probe answers until every spawned worker answered or `deadline` passes; missing answers
-/// count as unreachable. Split out so a test can prove the coordinator's own deadline bounds the
-/// wait even when a worker never answers at all (which a per-request timeout cannot cover).
+/// Drain probe answers until all workers reply, the deadline passes, or the download is cancelled.
+/// Missing answers stay false. The caller discards the results on cancellation.
 fn collect_probe_results(
     receiver: &mpsc::Receiver<(usize, bool)>,
     mut pending: usize,
     deadline: Instant,
     reachable: &mut [bool],
+    cancel: Option<&AtomicBool>,
 ) {
     while pending > 0 {
+        if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+            break;
+        }
         let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
             break;
         };
-        match receiver.recv_timeout(remaining) {
+        // A silent worker cannot wake the channel when the caller sets the cancel flag.
+        let wait = if cancel.is_some() {
+            remaining.min(Duration::from_millis(50))
+        } else {
+            remaining
+        };
+        match receiver.recv_timeout(wait) {
             Ok((index, answered)) => {
                 if let Some(slot) = reachable.get_mut(index) {
                     *slot = answered;
                 }
                 pending -= 1;
             }
-            Err(_) => break,
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
         }
     }
 }
 
-/// Keeps only the servers the probe answered for, preserving directory order.
+/// Keeps servers marked reachable or exempt by the caller, preserving directory order.
 ///
-/// The pool is never emptied and a one-server pool is never cut: when nothing is reachable the
-/// original list comes back unchanged (the probe can also be wrong — an ICMP-filtered host can
-/// still serve HTTP — and a pool of one dead host behaves the same as no pool at all), and with a
-/// single server there is nothing to choose between. `reachable` is index-aligned with `servers`
-/// and a missing entry counts as unreachable.
+/// A one-server pool and a pool with no reachable entries are returned unchanged. `reachable`
+/// is index-aligned with `servers`, and a missing entry counts as unreachable.
 pub fn filter_by_reachability(
     servers: Vec<CContentServerDirectoryServerInfo>,
     reachable: &[bool],
@@ -341,23 +349,23 @@ fn global_directory_endpoints(
         .collect()
 }
 
-/// True when the existing `cdn_probe` cache covers EVERY host in the current pool and marks none of
-/// them bad. The cache stores only the probes that succeeded, so a nonempty cache proves nothing
-/// about the hosts it does not mention - an untested (or dead) host must not skip the pre-flight.
+/// A cache can skip preflight when it covers the whole pool and no host is marked bad. The
+/// background probe measures HTTPS on port 443, so a plain HTTP endpoint still needs checking
+/// unless the directory identifies it as global and it is already exempt.
 fn cdn_probe_cache_covers_pool(
     hints: &crate::store_dl::steam::cdn_probe::ProbeHints,
     pool: &[CContentServerDirectoryServerInfo],
+    global_endpoints: &HashSet<ProbeEndpoint>,
 ) -> bool {
     let Some((_, results, bad)) = hints.take_update(0) else {
         return false;
     };
-    let mut hosts: Vec<&str> = pool.iter().filter_map(preferred_host).collect();
-    hosts.sort_unstable();
-    hosts.dedup();
-    !hosts.is_empty()
-        && hosts.iter().all(|host| {
-            !bad.iter().any(|bad_host| bad_host == host)
-                && results.iter().any(|result| result.host == *host)
+    let mut endpoints = pool.iter().filter_map(ProbeEndpoint::from_server).peekable();
+    endpoints.peek().is_some()
+        && endpoints.all(|endpoint| {
+            (endpoint.https && endpoint.port == 443 || global_endpoints.contains(&endpoint))
+                && !bad.contains(&endpoint.host)
+                && results.iter().any(|result| result.host == endpoint.host)
         })
 }
 
@@ -367,9 +375,8 @@ fn cdn_probe_cache_covers_pool(
 /// A depot already installed at the target manifest is a verify pass: its manifest is on disk and
 /// the write phase only re-hashes chunks, fetching none unless a hash fails. A depot that is NOT at
 /// the target manifest (install/update) or whose previous run was interrupted (the tree may hold a
-/// half-written build, so it is walked in full) can fetch bytes and benefits from the probe. A pure
-/// verify run (every resolved depot already at its target) therefore skips it; a verify that does
-/// find a mismatch pays one unprobed request, not the mainland stall this probe exists to prevent.
+/// half-written build, so it is walked in full) can fetch bytes and benefits from the probe. A run
+/// that only verifies installed depots uses the normal chunk hash and repair path.
 fn needs_preflight_probe<'a>(
     cfg: &DepotConfigStore,
     depots: impl IntoIterator<Item = &'a ResolvedDepotSpec>,
@@ -420,10 +427,9 @@ impl PreflightProbe {
 /// throughput probe keeps ranking hosts. A host that never answers HTTP before the first byte
 /// produces no window samples, no throughput ranking and no log line, which is the gap this covers.
 ///
-/// The list is never emptied: when nothing answers the original set is kept, because the probe
-/// can also be wrong (ICMP-filtered host that still serves HTTP) and a pool of one dead host
-/// behaves the same as no pool at all. A one-server pool is returned unchanged without probing.
-/// A cancelled run returns the input unchanged so the caller's own cancel check reports it.
+/// Keep the full pool when none of the probed endpoints responds. Exempt global endpoints have
+/// no preflight result, so a mixed pool still needs a real response before dropping candidates.
+/// A one-server pool or a cancelled run keeps the original list.
 pub fn quarantine_unreachable_cdn_hosts(
     servers: Vec<CContentServerDirectoryServerInfo>,
     global_endpoints: &HashSet<ProbeEndpoint>,
@@ -436,7 +442,7 @@ pub fn quarantine_unreachable_cdn_hosts(
         global_endpoints,
         cancel,
         log,
-        |endpoints| probe_reachable_endpoints(endpoints, ca_bundle_path, CDN_PROBE_TIMEOUT),
+        |endpoints| probe_reachable_endpoints(endpoints, ca_bundle_path, CDN_PROBE_TIMEOUT, cancel),
     )
 }
 
@@ -488,6 +494,16 @@ fn quarantine_unreachable_cdn_hosts_with_probe(
     if cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed)) {
         return PreflightProbe::unchanged(servers);
     }
+    if !reachable.contains(&true) {
+        if let Some(log) = log {
+            log(&format!(
+                "cdn-probe: none of {} probed endpoints answered in {}s, keeping the full pool",
+                probe_targets.len(),
+                CDN_PROBE_TIMEOUT.as_secs()
+            ));
+        }
+        return PreflightProbe::unchanged(servers);
+    }
     // Fan the per-endpoint answers back out onto the original server indices. Known global
     // endpoints always stay in the pool and out of the quarantine set, regardless of other probes.
     // Entries without a hostname still have no reachable endpoint.
@@ -504,41 +520,24 @@ fn quarantine_unreachable_cdn_hosts_with_probe(
         })
         .collect();
     let total = servers.len();
-    let dead: Vec<String> = servers
-        .iter()
-        .zip(endpoints.iter())
-        .zip(reachable_by_server.iter())
-        .filter(|((_, _), reachable)| !**reachable)
-        .map(|((server, endpoint), _)| match endpoint {
-            Some(endpoint) => endpoint.label(),
-            None => unreachable_host_label(&server.host, server.port()),
-        })
-        .collect();
     let kept = filter_by_reachability(servers, &reachable_by_server);
-    if kept.len() == total {
-        if !dead.is_empty() {
-            if let Some(log) = log {
-                log(&format!(
-                    "cdn-probe: none of {} hosts answered in {}s, keeping the full pool",
-                    total,
-                    CDN_PROBE_TIMEOUT.as_secs()
-                ));
-            }
-        }
-    } else if let Some(log) = log {
-        log(&format!(
-            "cdn-probe: {} of {} hosts unreachable ({}), quarantined for this download",
-            dead.len(),
-            total,
-            dead.join(", ")
-        ));
-    }
     let unreachable_endpoints = unreachable_endpoint_set(
         &endpoints,
         &reachable_by_server,
         kept.len(),
         total,
     );
+    if let Some(log) = log {
+        if !unreachable_endpoints.is_empty() {
+            let labels: Vec<_> = unreachable_endpoints.iter().map(ProbeEndpoint::label).collect();
+            log(&format!(
+                "cdn-probe: {} of {} probed endpoints unreachable ({}), quarantined for this download",
+                labels.len(),
+                probe_targets.len(),
+                labels.join(", ")
+            ));
+        }
+    }
     PreflightProbe {
         servers: kept,
         unreachable_endpoints,
@@ -1123,7 +1122,8 @@ cannot be enumerated for ownership",
     // complete though - the cache holds only the probes that succeeded, so an untested or dead host
     // must not slip through - and a cache invalidated by `mark_bad` fails the check, which is exactly
     // when the reachability pass below is worth running again.
-    let probe_cache_covers_pool = cdn_probe_cache_covers_pool(&probe_hints, &usable_servers);
+    let probe_cache_covers_pool =
+        cdn_probe_cache_covers_pool(&probe_hints, &usable_servers, &global_endpoints);
     let needs_probe = !probe_cache_covers_pool
         && needs_preflight_probe(&cfg, resolved.iter().map(|(depot, _)| *depot));
     // Effective endpoints the probe removed: the per-depot pool extension below re-adds cached
@@ -1774,8 +1774,8 @@ mod tests {
         assert_eq!(extended.len(), 3, "the per-depot extension re-adds cached winners");
 
         assert!(extended[1..].iter().all(|server| !server.steam_china_only));
-        assert!(!cdn_probe_cache_covers_pool(&hints, &assigned));
         let global_endpoints = global_directory_endpoints(&assigned);
+        assert!(!cdn_probe_cache_covers_pool(&hints, &assigned, &global_endpoints));
         let probe = quarantine_unreachable_cdn_hosts_with_probe(
             extended,
             &global_endpoints,
@@ -1840,35 +1840,59 @@ mod tests {
 
     #[test]
     fn cdn_probe_cache_must_cover_the_whole_pool_to_skip_the_preflight() {
-        use crate::store_dl::steam::cdn_probe::{seed_from_cache, ProbeResult};
+        use crate::store_dl::steam::cdn_probe::{ProbeHints, ProbeResult};
         let server = |host: &str| CContentServerDirectoryServerInfo {
             host: host.into(),
+            https_support: "mandatory".into(),
+            steam_china_only: true,
             ..Default::default()
         };
         let host_a = "cache1-hkg1.steamcontent.com";
         let host_b = "cache2-hkg1.steamcontent.com";
-        let pool = vec![server(host_a), server(host_b)];
-        let hints = seed_from_cache("", &pool);
+        let pool = [server(host_a), server(host_b)];
+        let hints = ProbeHints::default();
+        let global_endpoints = global_directory_endpoints(&pool);
         let result = |host: &str| ProbeResult {
             host: host.into(),
             ttfb_ms: 10,
             bytes_per_sec: 1,
         };
         // No cache at all: the preflight must run.
-        assert!(!cdn_probe_cache_covers_pool(&hints, &pool));
-        // Partial cache (only the hosts that answered are stored): must NOT be treated as coverage.
+        assert!(!cdn_probe_cache_covers_pool(&hints, &pool, &global_endpoints));
+        // Partial cache holds the results of the successful probes.
         hints.publish_for_test(vec![result(host_a)], vec![], vec![]);
-        assert!(!cdn_probe_cache_covers_pool(&hints, &pool));
+        assert!(!cdn_probe_cache_covers_pool(&hints, &pool, &global_endpoints));
         // Full coverage: the cached real chunk probes are enough, skip the preflight.
         hints.publish_for_test(vec![result(host_a), result(host_b)], vec![], vec![]);
-        assert!(cdn_probe_cache_covers_pool(&hints, &pool));
+        assert!(cdn_probe_cache_covers_pool(&hints, &pool, &global_endpoints));
         // A host marked bad invalidates that coverage even if a stale result exists for it.
         hints.publish_for_test(
             vec![result(host_a), result(host_b)],
             vec![host_b.to_string()],
             vec![],
         );
-        assert!(!cdn_probe_cache_covers_pool(&hints, &pool));
+        assert!(!cdn_probe_cache_covers_pool(&hints, &pool, &global_endpoints));
+    }
+
+    #[test]
+    fn https_probe_cache_does_not_cover_a_plain_http_fallback() {
+        use crate::store_dl::steam::cdn_probe::{ProbeHints, ProbeResult};
+        let mut fallback = builtin_fallback_cdn_servers();
+        let hints = ProbeHints::default();
+        let results = fallback
+            .iter()
+            .map(|server| ProbeResult {
+                host: server.host.clone(),
+                ttfb_ms: 10,
+                bytes_per_sec: 1,
+            })
+            .collect();
+        hints.publish_for_test(results, vec![], vec![]);
+        let global_endpoints = global_directory_endpoints(&[]);
+        assert!(!cdn_probe_cache_covers_pool(&hints, &fallback, &global_endpoints));
+
+        fallback.retain(CContentServerDirectoryServerInfo::use_https);
+        assert!(cdn_probe_cache_covers_pool(&hints, &fallback, &global_endpoints));
     }
 
     #[test]
@@ -1895,7 +1919,7 @@ mod tests {
     }
 
     #[test]
-    fn mixed_pools_preserve_global_endpoints_when_all_other_probes_fail() {
+    fn mixed_pool_quarantines_failed_probes_after_a_real_response() {
         let global = CContentServerDirectoryServerInfo {
             host: "203.0.113.1".into(),
             vhost: "shared.example".into(),
@@ -1911,29 +1935,43 @@ mod tests {
             https_support: "unavailable".into(),
             ..duplicate.clone()
         };
-        // Endpoint identity wins over conflicting metadata regardless of directory order. The
-        // same vhost over HTTP remains a separate probe target and can be quarantined.
+        let live = CContentServerDirectoryServerInfo {
+            host: "live-china.example".into(),
+            https_support: "mandatory".into(),
+            steam_china_only: true,
+            ..Default::default()
+        };
+        let plain_endpoint = ProbeEndpoint::from_server(&plain).unwrap();
+        let live_endpoint = ProbeEndpoint::from_server(&live).unwrap();
+        // Shared vhost metadata follows the global HTTPS exemption. The HTTP entry is separate.
         for directory in [
-            vec![global.clone(), duplicate.clone(), plain.clone()],
-            vec![plain.clone(), duplicate.clone(), global.clone()],
+            vec![global.clone(), duplicate.clone(), plain.clone(), live.clone()],
+            vec![plain.clone(), duplicate.clone(), global.clone(), live.clone()],
         ] {
             let global_endpoints = global_directory_endpoints(&directory);
             let pool = filter_usable_cdn_servers(directory);
             let probe = quarantine_unreachable_cdn_hosts_with_probe(
-                pool,
+                pool.clone(),
                 &global_endpoints,
                 None,
                 None,
                 |targets| {
-                    assert_eq!(targets, &[ProbeEndpoint::from_server(&plain).unwrap()]);
-                    vec![false]
+                    assert_eq!(targets, &[plain_endpoint.clone(), live_endpoint.clone()]);
+                    vec![false, true]
                 },
             );
-            assert_eq!(probe.servers, [global.clone(), duplicate.clone()]);
-            assert_eq!(
-                probe.unreachable_endpoints,
-                [ProbeEndpoint::from_server(&plain).unwrap()]
+            assert_eq!(probe.servers, [global.clone(), duplicate.clone(), live.clone()]);
+            assert_eq!(probe.unreachable_endpoints, [plain_endpoint.clone()]);
+
+            let silent = quarantine_unreachable_cdn_hosts_with_probe(
+                pool.clone(),
+                &global_endpoints,
+                None,
+                None,
+                |targets| vec![false; targets.len()],
             );
+            assert_eq!(silent.servers, pool, "zero probe replies keep the whole pool");
+            assert!(silent.unreachable_endpoints.is_empty());
         }
     }
 
@@ -2396,7 +2434,7 @@ mod tests {
                 port: 1,
             },
         ];
-        let reachable = probe_reachable_endpoints(&endpoints, "", Duration::from_secs(1));
+        let reachable = probe_reachable_endpoints(&endpoints, "", Duration::from_secs(1), None);
         server.join().expect("probe listener");
         assert_eq!(reachable, vec![true, false]);
     }
@@ -2422,7 +2460,7 @@ mod tests {
             port: silent_port,
         }];
         let started = Instant::now();
-        let reachable = probe_reachable_endpoints(&endpoints, "", Duration::from_millis(200));
+        let reachable = probe_reachable_endpoints(&endpoints, "", Duration::from_millis(200), None);
         let elapsed = started.elapsed();
         silence.join().expect("silent listener");
         assert_eq!(reachable, vec![false], "a TCP accept without an HTTP answer is not reachable");
@@ -2445,7 +2483,7 @@ mod tests {
         let started = Instant::now();
         // The caller starts every endpoint as unreachable; only an actual answer flips it.
         let mut reachable = vec![false];
-        collect_probe_results(&rx, 1, started + Duration::from_millis(120), &mut reachable);
+        collect_probe_results(&rx, 1, started + Duration::from_millis(120), &mut reachable, None);
         let elapsed = started.elapsed();
         // Release the worker before asserting, so a failure cannot leave it blocked forever.
         let _ = release_tx.send(());
@@ -2456,6 +2494,31 @@ mod tests {
             "the coordinator waited for its deadline: {elapsed:?}"
         );
         assert!(elapsed < Duration::from_secs(2), "bounded by the deadline: {elapsed:?}");
+    }
+
+    #[test]
+    fn probe_coordinator_stops_waiting_when_cancelled() {
+        // A live sender that never replies simulates a worker stuck in connection setup.
+        let (sender, receiver) = mpsc::channel();
+        let cancel = AtomicBool::new(false);
+        let mut reachable = [false];
+        let started = Instant::now();
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                thread::sleep(Duration::from_millis(100));
+                cancel.store(true, Ordering::Relaxed);
+            });
+            collect_probe_results(
+                &receiver,
+                1,
+                started + Duration::from_secs(3),
+                &mut reachable,
+                Some(&cancel),
+            );
+        });
+        drop(sender);
+        assert_eq!(reachable, [false]);
+        assert!(started.elapsed() < Duration::from_secs(2));
     }
 
     #[test]

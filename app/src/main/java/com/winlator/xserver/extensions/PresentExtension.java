@@ -251,6 +251,15 @@ public class PresentExtension implements Extension {
     @Override
     public byte getFirstErrorId() { return firstErrorId; }
 
+    /** Drops the event selections of a closed connection; their event ids can be handed out again. */
+    public void onClientDisconnected(XClient client) {
+        synchronized (events) {
+            for (int i = events.size() - 1; i >= 0; i--) {
+                if (events.valueAt(i).client == client) events.removeAt(i);
+            }
+        }
+    }
+
     private void sendIdleNotify(Window window, Pixmap pixmap, int serial, int idleFence) {
         if (idleFence != 0 && syncExtension != null) syncExtension.setTriggered(idleFence);
         synchronized (events) {

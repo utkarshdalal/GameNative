@@ -96,6 +96,7 @@ object EaCloudSavesManager {
         steamAppId: Int,
         gameDir: File,
         preference: EaCloudPreference,
+        offerContentId: String = "",
     ): PullResult = withContext(Dispatchers.IO) {
         mutexFor(steamAppId).withLock {
             sessions.remove(steamAppId)
@@ -107,7 +108,7 @@ object EaCloudSavesManager {
                 } else {
                     remembered[steamAppId]?.takeIf { now() - it.at < REMEMBER_MS }?.preference ?: EaCloudPreference.NONE
                 }
-                val result = pull(context, container, steamAppId, gameDir, effective)
+                val result = pull(context, container, steamAppId, gameDir, effective, offerContentId)
                 if (result == PullResult.Synced && effective == EaCloudPreference.REMOTE) remembered.remove(steamAppId)
                 result
             } catch (e: CancellationException) {
@@ -192,9 +193,10 @@ object EaCloudSavesManager {
         steamAppId: Int,
         gameDir: File,
         preference: EaCloudPreference,
+        offerContentId: String,
     ): PullResult {
         if (!EaAuthManager.isLoggedIn(context)) return PullResult.Failed("not_signed_in")
-        val target = EaCloudSaveConfig.resolve(context, contentIds(gameDir)) ?: return PullResult.NoCloudSaves
+        val target = EaCloudSaveConfig.resolve(context, (contentIds(gameDir) + offerContentId).filter { it.isNotEmpty() }.distinct()) ?: return PullResult.NoCloudSaves
         val driveC = File(container.rootDir, ".wine/drive_c")
         val state = loadState(container)
         val lock = EaCloudSyncApi.acquire(context, target.cloudId, EaCloudLockMode.READ)
@@ -419,7 +421,7 @@ object EaCloudSavesManager {
     private fun describe(e: Throwable): String = if (e is EaCloudSyncException) e.message.orEmpty() else e.javaClass.simpleName
 
     private fun contentIds(gameDir: File): List<String> =
-        File(gameDir, "__Installer/installerdata.xml").takeIf { it.exists() }
+        EaInstallerData.file(gameDir)
             ?.let { f -> runCatching { f.readText() }.getOrNull() }
             ?.let { EaLaunchSession.parseContentIds(it) }
             .orEmpty()

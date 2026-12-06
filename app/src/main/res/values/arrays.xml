@@ -71,6 +71,7 @@
     <string-array name="audio_driver_entries">
         <item>ALSA</item>
         <item>PulseAudio</item>
+        <item>GNAudio</item>
         <item>Disabled</item>
     </string-array>
     <string-array name="binding_type_entries">
@@ -264,6 +265,7 @@
     <string-array name="container_variant_entries">
         <item>glibc</item>
         <item>bionic</item>
+        <item>html5</item>
     </string-array>
     <string-array name="vkbasalt_sharpness_entries">
         <item>None</item>
