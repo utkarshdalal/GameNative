@@ -18,6 +18,7 @@ enum class Marker(val fileName: String ) {
     PHYSX_INSTALLED(".physx_installed"),
     OPENAL_INSTALLED(".openal_installed"),
     XNA_INSTALLED(".xna_installed"),
+    XNA_REDIST_RUN(".xna_redist_run"),
     UBISOFT_CONNECT_INSTALLED(".ubisoft_connect_installed"),
     STORE_FIRST_RUN_DONE(".store_first_run_done"),
 }
