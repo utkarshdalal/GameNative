@@ -55,6 +55,7 @@ import app.gamenative.optimize.Entitlement
 import app.gamenative.optimize.EntitlementLine
 import app.gamenative.optimize.OptimizeChange
 import app.gamenative.optimize.OptimizeController
+import app.gamenative.optimize.OptimizeJudge
 import app.gamenative.optimize.OptimizeLadders
 import app.gamenative.optimize.OptimizeLocalState
 import app.gamenative.optimize.OptimizeProfile
@@ -205,7 +206,7 @@ fun optimizeStatusText(state: OptimizeLocalState): String? = when (val status = 
     OptimizeStatus.Off -> null
     OptimizeStatus.Never -> stringResource(R.string.optimize_card_never)
     OptimizeStatus.NotStarted -> stringResource(R.string.optimize_status_not_started)
-    OptimizeStatus.Measuring -> stringResource(R.string.optimize_status_measuring)
+    OptimizeStatus.Measuring -> pluralStringResource(R.plurals.optimize_status_measuring_play, OptimizeJudge.PLAY_MINUTES, OptimizeJudge.PLAY_MINUTES)
     OptimizeStatus.TuningNext -> stringResource(R.string.optimize_status_tuning_next)
     OptimizeStatus.RetryNext -> stringResource(R.string.optimize_status_retry_next)
     is OptimizeStatus.Trying -> stringResource(
@@ -234,7 +235,7 @@ fun optimizeEntitlementText(entitlement: Entitlement?, exhausted: Boolean = fals
         is EntitlementLine.Exhausted -> if (short) {
             planText(OptimizeStatus.entitlementPill(line))
         } else {
-            pluralStringResource(R.plurals.optimize_trial_used, line.limit, line.limit)
+            pluralStringResource(R.plurals.optimize_trial_used, line.limit, line.limit, planText(OptimizeStatus.upsellPlanLine(line)))
         }
         is EntitlementLine.Monthly -> {
             val used = if (short) null else OptimizeStatus.upsellSubtitle(line)

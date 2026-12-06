@@ -2038,7 +2038,11 @@
     <string name="optimize_profile_quality_description">Păstrează aspectul jocului. Mai stabil, cu o rată de cadre mai mică dacă e nevoie.</string>
     <string name="optimize_profile_power_description">Mai puține încetiniri din cauza căldurii și baterie mai durabilă</string>
     <string name="optimize_status_not_started">Încă nu a început</string>
-    <string name="optimize_status_measuring">Se măsoară următoarea sesiune</string>
+    <plurals name="optimize_status_measuring_play">
+        <item quantity="one">Se măsoară următoarea sesiune. Joacă cel puțin %1$d minut după ce jocul pornește.</item>
+        <item quantity="few">Se măsoară următoarea sesiune. Joacă cel puțin %1$d minute după ce jocul pornește.</item>
+        <item quantity="other">Se măsoară următoarea sesiune. Joacă cel puțin %1$d de minute după ce jocul pornește.</item>
+    </plurals>
     <string name="optimize_status_tuning_next">Se ajustează la următoarea lansare</string>
     <string name="optimize_status_retry_next">Ultima modificare nu a putut fi aplicată; se reîncearcă la următoarea lansare</string>
     <string name="optimize_status_trying_settings">Se încearcă ajustări ale setărilor</string>
@@ -2094,6 +2098,9 @@
     <string name="optimize_after_worse">Modificarea a înrăutățit lucrurile și a fost anulată</string>
     <string name="optimize_after_exhausted">Acesta este maximul pentru %1$s pe acest dispozitiv</string>
     <string name="optimize_after_no_rule">Încă nu există o modificare sigură pentru %1$s. Vom verifica din nou mai târziu.</string>
+    <string name="optimize_no_rule_ask">Spune-ne pe Discord sau prin e-mail și ne uităm.</string>
+    <string name="optimize_tell_us_discord">Spune-ne pe Discord</string>
+    <string name="optimize_email_us">Trimite-ne un e-mail</string>
     <string name="optimize_keep_changes">Păstrează modificările</string>
     <string name="optimize_undo_all">Anulează tot</string>
     <string name="optimize_after_done">%1$s rulează așa cum ai cerut</string>
@@ -2111,9 +2118,9 @@
     <string name="optimize_continue">Reia</string>
     <string name="optimize_keep_tuning">Continuă reglarea</string>
     <plurals name="optimize_trial_used">
-        <item quantity="one">Ai folosit %1$d joc gratuit. Abonamentul include Optimizare pentru fiecare joc.</item>
-        <item quantity="few">Ai folosit cele %1$d jocuri gratuite. Abonamentul include Optimizare pentru fiecare joc.</item>
-        <item quantity="other">Ai folosit cele %1$d de jocuri gratuite. Abonamentul include Optimizare pentru fiecare joc.</item>
+        <item quantity="one">Ai folosit %1$d joc gratuit. %2$s</item>
+        <item quantity="few">Ai folosit cele %1$d jocuri gratuite. %2$s</item>
+        <item quantity="other">Ai folosit cele %1$d de jocuri gratuite. %2$s</item>
     </plurals>
     <plurals name="optimize_trial_offer">
         <item quantity="one">Gratuit de încercat pe %1$d joc cu un cont</item>

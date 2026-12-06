@@ -1,6 +1,7 @@
 package app.gamenative.ui.component.dialog
 
 import android.content.res.Configuration
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -42,6 +43,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +54,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.gamenative.R
 import app.gamenative.billing.Membership
 import app.gamenative.optimize.Entitlement
+import app.gamenative.optimize.EntitlementLine
 import app.gamenative.optimize.Metrics
 import app.gamenative.optimize.OptimizeCard
 import app.gamenative.optimize.OptimizeCards
@@ -59,6 +62,7 @@ import app.gamenative.optimize.OptimizeController
 import app.gamenative.optimize.OptimizeEvidence
 import app.gamenative.optimize.OptimizeJudge
 import app.gamenative.optimize.OptimizeProfile
+import app.gamenative.optimize.OptimizeStatus
 import app.gamenative.optimize.OptimizeTarget
 import app.gamenative.ui.component.BenefitRow
 import app.gamenative.ui.component.GradientBorderSurface
@@ -132,6 +136,12 @@ private data class CardTile(
     val accent: Color,
     val delta: String? = null,
 )
+
+/** Where a game with no safe change yet can be reported, the same server the rest of the app links to. */
+private const val DISCORD_INVITE_URL = "https://discord.gg/2hKv4VfZfE"
+
+/** The same report by email, for players not on Discord. */
+private const val SUPPORT_EMAIL = "support@gamenative.app"
 
 private data class CardAction(val text: String, val subtitle: String? = null, val onClick: () -> Unit)
 
@@ -229,6 +239,7 @@ private fun resultTiles(card: OptimizeCard): List<CardTile> {
 @Composable
 private fun OptimizeCardDialog(request: OptimizeController.CardRequest) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     val gate = rememberOptimizeGate()
     val card = request.card
@@ -308,7 +319,11 @@ private fun OptimizeCardDialog(request: OptimizeController.CardRequest) {
                 benefits = if (visible) {
                     listOfNotNull(measured?.let { CardBenefit(it, Icons.Filled.Speed, PluviaTheme.colors.accentCyan) })
                 } else {
-                    listOf(CardBenefit(stringResource(R.string.optimize_after_kept_no_visible_body), Icons.Filled.Tune, PluviaTheme.colors.textMuted))
+                    // The next step is judged on the next session, so say how long it needs.
+                    listOf(
+                        CardBenefit(stringResource(R.string.optimize_after_kept_no_visible_body), Icons.Filled.Tune, PluviaTheme.colors.textMuted),
+                        playBenefit(),
+                    )
                 },
                 // With nothing next on the server, the step is kept or undone; there is nothing to keep going to.
                 primary = if (card.nothingNext) {
@@ -364,7 +379,19 @@ private fun OptimizeCardDialog(request: OptimizeController.CardRequest) {
         OptimizeCard.NO_RULE -> CardSpec(
             title = stringResource(R.string.optimize_after_no_rule, name),
             accent = OptimizeAccent(Icons.Filled.HourglassTop, PluviaTheme.colors.textMuted),
+            body = stringResource(R.string.optimize_no_rule_ask),
             primary = CardAction(ok) { answer(OptimizeCards.ACTION_OK) },
+            // A phone with no browser or mail app has nothing to open the link with; the card still closes.
+            secondary = CardAction(stringResource(R.string.optimize_tell_us_discord)) {
+                runCatching { uriHandler.openUri(DISCORD_INVITE_URL) }
+                answer(OptimizeCards.ACTION_OK)
+            },
+            tertiary = CardAction(stringResource(R.string.optimize_email_us)) {
+                // English subject on purpose: it is read by us, and names the game so the report can be found.
+                val subject = Uri.encode("Optimize: no safe change for $name (${request.appId})")
+                runCatching { uriHandler.openUri("mailto:$SUPPORT_EMAIL?subject=$subject") }
+                answer(OptimizeCards.ACTION_OK)
+            },
         )
         OptimizeCard.DONE -> {
             val body = if (heatHint) {
@@ -393,16 +420,22 @@ private fun OptimizeCardDialog(request: OptimizeController.CardRequest) {
                 tertiary = if (heatHint) CardAction(ok) { answer(OptimizeCards.ACTION_OK) } else null,
             )
         }
-        else -> CardSpec(
-            title = optimizeEntitlementText(request.entitlement, exhausted = true).orEmpty(),
-            accent = OptimizeAccent(Icons.Filled.WorkspacePremium, PluviaTheme.colors.accentPurple),
-            primary = CardAction(stringResource(R.string.optimize_see_membership)) {
-                answer(OptimizeCards.ACTION_MEMBERSHIP)
-                Membership.plansRequested.value = true
-            },
-            secondary = CardAction(stringResource(R.string.close)) { answer(OptimizeCards.ACTION_DISMISSED) },
-            premiumBorder = true,
-        )
+        else -> {
+            val freeUsed = optimizeEntitlementLine(request.entitlement, exhausted = true) as? EntitlementLine.Exhausted
+            CardSpec(
+                title = freeUsed?.let { pluralStringResource(R.plurals.optimize_upsell_free_used, it.limit, it.limit) }
+                    ?: optimizeEntitlementText(request.entitlement, exhausted = true).orEmpty(),
+                // What each plan adds, so Basic's monthly games are never read as every game.
+                body = freeUsed?.let { planText(OptimizeStatus.upsellPlanLine(it)) },
+                accent = OptimizeAccent(Icons.Filled.WorkspacePremium, PluviaTheme.colors.accentPurple),
+                primary = CardAction(stringResource(R.string.optimize_see_membership)) {
+                    answer(OptimizeCards.ACTION_MEMBERSHIP)
+                    Membership.plansRequested.value = true
+                },
+                secondary = CardAction(stringResource(R.string.close)) { answer(OptimizeCards.ACTION_DISMISSED) },
+                premiumBorder = true,
+            )
+        }
     }
 
     OptimizeCardLayout(

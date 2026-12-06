@@ -2301,7 +2301,9 @@
     <string name="optimize_profile_quality_description">ゲームの見た目はそのまま。必要に応じてフレームレートを下げ、安定させます。</string>
     <string name="optimize_profile_power_description">発熱による速度低下を減らし、バッテリーを長持ちさせる</string>
     <string name="optimize_status_not_started">まだ開始していません</string>
-    <string name="optimize_status_measuring">次のセッションを計測中</string>
+    <plurals name="optimize_status_measuring_play">
+        <item quantity="other">次のセッションを計測中です。ゲームが始まってから少なくとも%1$d分プレイしてください。</item>
+    </plurals>
     <string name="optimize_status_tuning_next">次回の起動時に調整します</string>
     <string name="optimize_status_retry_next">前回の変更を適用できませんでした。次回の起動時にもう一度試します</string>
     <string name="optimize_status_trying_settings">設定の調整を試しています</string>
@@ -2355,6 +2357,9 @@
     <string name="optimize_after_worse">その変更で悪化したため、元に戻しました</string>
     <string name="optimize_after_exhausted">このデバイスでの %1$s の改善はここまでです</string>
     <string name="optimize_after_no_rule">%1$s に安全な変更はまだありません。後でもう一度確認します。</string>
+    <string name="optimize_no_rule_ask">Discordかメールで教えてください。確認します。</string>
+    <string name="optimize_tell_us_discord">Discordで知らせる</string>
+    <string name="optimize_email_us">メールで知らせる</string>
     <string name="optimize_keep_changes">変更を保持</string>
     <string name="optimize_undo_all">すべて元に戻す</string>
     <string name="optimize_after_done">%1$s は希望どおりに動作しています</string>
@@ -2372,7 +2377,7 @@
     <string name="optimize_continue">再開</string>
     <string name="optimize_keep_tuning">調整を続ける</string>
     <plurals name="optimize_trial_used">
-        <item quantity="other">無料の %1$d 本をすべて使いました。メンバーシップならすべてのゲームで最適化を使えます。</item>
+        <item quantity="other">無料の %1$d 本をすべて使いました。%2$s</item>
     </plurals>
     <plurals name="optimize_trial_offer">
         <item quantity="other">アカウントで %1$d 本まで無料でお試しいただけます</item>

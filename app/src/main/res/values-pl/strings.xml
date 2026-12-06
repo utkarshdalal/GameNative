@@ -2079,7 +2079,12 @@
     <string name="optimize_profile_quality_description">Zachowuje wygląd gry. Stabilniej, w razie potrzeby przy niższej liczbie klatek.</string>
     <string name="optimize_profile_power_description">Mniej spowolnień z powodu temperatury i dłuższa praca baterii</string>
     <string name="optimize_status_not_started">Jeszcze nie rozpoczęto</string>
-    <string name="optimize_status_measuring">Mierzenie następnej sesji</string>
+    <plurals name="optimize_status_measuring_play">
+        <item quantity="one">Mierzenie następnej sesji. Graj co najmniej %1$d minutę po uruchomieniu gry.</item>
+        <item quantity="few">Mierzenie następnej sesji. Graj co najmniej %1$d minuty po uruchomieniu gry.</item>
+        <item quantity="many">Mierzenie następnej sesji. Graj co najmniej %1$d minut po uruchomieniu gry.</item>
+        <item quantity="other">Mierzenie następnej sesji. Graj co najmniej %1$d minuty po uruchomieniu gry.</item>
+    </plurals>
     <string name="optimize_status_tuning_next">Dostrajanie przy następnym uruchomieniu</string>
     <string name="optimize_status_retry_next">Nie udało się zastosować ostatniej zmiany; ponowna próba przy następnym uruchomieniu</string>
     <string name="optimize_status_trying_settings">Testujemy poprawki ustawień</string>
@@ -2136,6 +2141,9 @@
     <string name="optimize_after_worse">Ta zmiana pogorszyła sytuację i została cofnięta</string>
     <string name="optimize_after_exhausted">To maksimum dla %1$s na tym urządzeniu</string>
     <string name="optimize_after_no_rule">Brak jeszcze bezpiecznej zmiany dla %1$s. Sprawdzimy ponownie później.</string>
+    <string name="optimize_no_rule_ask">Daj nam znać na Discordzie lub mailowo, a przyjrzymy się temu.</string>
+    <string name="optimize_tell_us_discord">Napisz na Discordzie</string>
+    <string name="optimize_email_us">Napisz e-mail</string>
     <string name="optimize_keep_changes">Zachowaj zmiany</string>
     <string name="optimize_undo_all">Cofnij wszystko</string>
     <string name="optimize_after_done">Gra %1$s działa tak, jak chciałeś</string>
@@ -2153,10 +2161,10 @@
     <string name="optimize_continue">Wznów</string>
     <string name="optimize_keep_tuning">Dostrajaj dalej</string>
     <plurals name="optimize_trial_used">
-        <item quantity="one">Wykorzystano wszystkie darmowe gry (%1$d). Członkostwo obejmuje Optymalizację dla każdej gry.</item>
-        <item quantity="few">Wykorzystano wszystkie darmowe gry (%1$d). Członkostwo obejmuje Optymalizację dla każdej gry.</item>
-        <item quantity="many">Wykorzystano wszystkie darmowe gry (%1$d). Członkostwo obejmuje Optymalizację dla każdej gry.</item>
-        <item quantity="other">Wykorzystano wszystkie darmowe gry (%1$d). Członkostwo obejmuje Optymalizację dla każdej gry.</item>
+        <item quantity="one">Wykorzystano wszystkie darmowe gry (%1$d). %2$s</item>
+        <item quantity="few">Wykorzystano wszystkie darmowe gry (%1$d). %2$s</item>
+        <item quantity="many">Wykorzystano wszystkie darmowe gry (%1$d). %2$s</item>
+        <item quantity="other">Wykorzystano wszystkie darmowe gry (%1$d). %2$s</item>
     </plurals>
     <plurals name="optimize_trial_offer">
         <item quantity="one">Wypróbuj za darmo na %1$d grze z kontem</item>
