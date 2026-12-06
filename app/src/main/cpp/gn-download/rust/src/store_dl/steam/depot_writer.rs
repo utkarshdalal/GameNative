@@ -1694,6 +1694,29 @@ struct PendingChunk {
     not_before: Instant,
 }
 
+/// Resolve credentials for the selected server just as a primary fetch does: prefer that
+/// host's refreshed token, otherwise use the run token (which may legitimately be empty).
+fn chunk_url_with_cached_token(
+    cdn: &CdnClient,
+    server: &CContentServerDirectoryServerInfo,
+    depot_id: u32,
+    chunk_sha: &[u8],
+    auth_tokens: &Mutex<HashMap<String, String>>,
+    cdn_auth_token: &str,
+) -> Result<String, String> {
+    let cached = auth_tokens
+        .lock()
+        .expect("auth tokens poisoned")
+        .get(&server.host)
+        .cloned();
+    cdn.build_chunk_url(
+        server,
+        depot_id,
+        chunk_sha,
+        cached.as_deref().unwrap_or(cdn_auth_token),
+    )
+}
+
 /// A conservative backup request is available only after this depot has demonstrated working
 /// transfers. It never replaces the original deadline or treats a cancelled loser as a failure.
 struct BackupControl {
@@ -1735,13 +1758,13 @@ impl BackupControl {
         }
     }
 
-    /// A single small backup may use one chunk of explicit headroom, never the whole memory cap.
+    /// Allow one small rescue above a full normal window, still bounded by the single-backup
+    /// gate, per-host permits and explicit byte headroom within the hard memory cap.
     fn acquire<'a>(
         &'a self,
         original_host: usize,
         server_host: &[usize],
         host_sems: &[Arc<Semaphore>],
-        token_available: impl Fn(usize) -> bool,
         reserved: &'a AtomicU64,
         budget: u64,
         reserve: u64,
@@ -1750,7 +1773,7 @@ impl BackupControl {
         if reserve == 0
             || reserve > NOMINAL_CHUNK_RESERVE_BYTES
             || self.started.load(Ordering::Relaxed) >= 8
-            || self.physical.load(Ordering::Relaxed) >= self.window.load(Ordering::Relaxed)
+            || self.physical.load(Ordering::Relaxed) > self.window.load(Ordering::Relaxed)
             || self.active.load(Ordering::Relaxed)
         {
             return None;
@@ -1761,7 +1784,7 @@ impl BackupControl {
         let chosen = server_host
             .iter()
             .enumerate()
-            .filter(|(idx, host)| {
+            .filter(|(_, host)| {
                 let (samples, second_recent, cooling, _) = health[**host];
                 **host != original_host
                     && !failed.contains(host)
@@ -1770,7 +1793,6 @@ impl BackupControl {
                         .is_some_and(|at| now.duration_since(at) < Duration::from_secs(15))
                     && cooling.is_none_or(|until| until <= now)
                     && host_sems[**host].available_permits() > 0
-                    && token_available(*idx)
             })
             .max_by(|(_, a), (_, b)| health[**a].3.total_cmp(&health[**b].3))
             .map(|(idx, host)| (idx, *host));
@@ -3663,11 +3685,8 @@ async fn run_async_fetch_driver(
                         let blocks_writes = cursors[file_idx].load(Ordering::Relaxed) == chunk_offset
                             && in_flight.load(Ordering::Relaxed) >= budget;
                         if control.tail.load(Ordering::Relaxed) || blocks_writes {
-                            let available = |idx: usize| auth_tokens.lock().expect("auth tokens poisoned").contains_key(&servers[idx].host);
-                            if let Some((idx, lease)) = control.acquire(server_host[server_idx], server_host, host_sems, available, in_flight, budget, reserve, budget_released) {
-                                let token = auth_tokens.lock().expect("auth tokens poisoned").get(&servers[idx].host).cloned();
-                                if let Some(token) = token {
-                                    if let Ok(backup_url) = cdn.build_chunk_url(&servers[idx], depot_id, &chunk_sha, &token) {
+                            if let Some((idx, lease)) = control.acquire(server_host[server_idx], server_host, host_sems, in_flight, budget, reserve, budget_released) {
+                                    if let Ok(backup_url) = chunk_url_with_cached_token(cdn, &servers[idx], depot_id, &chunk_sha, auth_tokens, cdn_auth_token) {
                                         if let Some(log) = log { log(&format!("fetch-backup depot={depot_id} original={} backup={} file={} chunk={} waited={}ms", servers[server_idx].host, servers[idx].host, job.file_idx, job.chunk_idx, started.elapsed().as_millis())); }
                                         control.chunks.lock().expect("backup chunks poisoned").insert((job.file_idx, job.chunk_idx));
                                         backup_started.store(true, Ordering::Relaxed);
@@ -3683,7 +3702,6 @@ async fn run_async_fetch_driver(
                                         return FetchDone { job, attempts: attempts + 1, reserve, server_idx: idx, started: at,
                                             elapsed: at.elapsed(), headers_elapsed: (header_ms > 0).then(|| Duration::from_millis(header_ms)), request_elapsed: at.elapsed(), res };
                                     }
-                                }
                                 drop(lease);
                             }
                         }
@@ -6297,7 +6315,6 @@ rename, a missing hash and a new file all fall through to the normal walk"
                 0,
                 &sched.server_host,
                 &sched.host_sems,
-                |_| true,
                 &reserved,
                 2,
                 1,
@@ -6308,24 +6325,12 @@ rename, a missing hash and a new file all fall through to the normal walk"
         sched.on_success(1, 1024, Duration::from_millis(10), now);
         sched.on_success(1, 1024, Duration::from_millis(10), now);
         control.update(&sched, 2, false);
-        assert!(control
-            .acquire(
-                0,
-                &sched.server_host,
-                &sched.host_sems,
-                |_| false,
-                &reserved,
-                2,
-                1,
-                &released
-            )
-            .is_none());
+        // An empty per-host token map is valid and must not disqualify a healthy host.
         let (idx, lease) = control
             .acquire(
                 0,
                 &sched.server_host,
                 &sched.host_sems,
-                |_| true,
                 &reserved,
                 2,
                 1,
@@ -6341,7 +6346,6 @@ rename, a missing hash and a new file all fall through to the normal walk"
                 0,
                 &sched.server_host,
                 &sched.host_sems,
-                |_| true,
                 &reserved,
                 2,
                 1,
@@ -6360,13 +6364,149 @@ rename, a missing hash and a new file all fall through to the normal walk"
                 0,
                 &sched.server_host,
                 &sched.host_sems,
-                |_| true,
                 &reserved,
                 2,
                 1,
                 &released
             )
             .is_none());
+    }
+
+    #[test]
+    fn backup_can_rescue_a_full_normal_window_without_exceeding_its_bounds() {
+        let servers = [
+            CContentServerDirectoryServerInfo {
+                host: "primary".into(),
+                ..Default::default()
+            },
+            CContentServerDirectoryServerInfo {
+                host: "backup".into(),
+                ..Default::default()
+            },
+        ];
+        let mut sched = FetchScheduler::new(&servers, 2);
+        let now = Instant::now();
+        sched.on_success(1, 1024, Duration::from_millis(10), now);
+        sched.on_success(1, 1024, Duration::from_millis(10), now);
+        let control = BackupControl::new(2, 2);
+        control.update(&sched, 2, true);
+        control.physical.store(2, Ordering::Relaxed);
+        let reserved = AtomicU64::new(2);
+        let released = Notify::new();
+        let (idx, lease) = control
+            .acquire(
+                0,
+                &sched.server_host,
+                &sched.host_sems,
+                &reserved,
+                2,
+                1,
+                &released,
+            )
+            .expect("one bounded backup can start when primary requests fill the normal window");
+        assert_eq!(idx, 1);
+        assert_eq!(control.physical.load(Ordering::Relaxed), 3);
+        assert_eq!(reserved.load(Ordering::Relaxed), 3);
+        assert!(control
+            .acquire(
+                0,
+                &sched.server_host,
+                &sched.host_sems,
+                &reserved,
+                2,
+                1,
+                &released
+            )
+            .is_none());
+        drop(lease);
+        assert_eq!(control.physical.load(Ordering::Relaxed), 2);
+        assert_eq!(reserved.load(Ordering::Relaxed), 2);
+        assert_eq!(sched.host_sem(1).available_permits(), 2);
+
+        control.physical.store(3, Ordering::Relaxed);
+        assert!(control
+            .acquire(
+                0,
+                &sched.server_host,
+                &sched.host_sems,
+                &reserved,
+                2,
+                1,
+                &released
+            )
+            .is_none());
+        control.physical.store(2, Ordering::Relaxed);
+        let held = sched.host_sem(1).clone().try_acquire_many_owned(2).unwrap();
+        assert!(control
+            .acquire(
+                0,
+                &sched.server_host,
+                &sched.host_sems,
+                &reserved,
+                2,
+                1,
+                &released
+            )
+            .is_none());
+        drop(held);
+        reserved.store(2 + NOMINAL_CHUNK_RESERVE_BYTES, Ordering::Relaxed);
+        assert!(control
+            .acquire(
+                0,
+                &sched.server_host,
+                &sched.host_sems,
+                &reserved,
+                2,
+                1,
+                &released
+            )
+            .is_none());
+        assert_eq!(control.physical.load(Ordering::Relaxed), 2);
+        assert_eq!(sched.host_sem(1).available_permits(), 2);
+    }
+
+    #[test]
+    fn backup_urls_support_static_empty_and_host_scoped_refreshed_tokens() {
+        let cdn = CdnClient::new("");
+        let server = CContentServerDirectoryServerInfo {
+            host: "backup.example".into(),
+            ..Default::default()
+        };
+        let tokens = Mutex::new(HashMap::new());
+        let expected_base = "http://backup.example:80/depot/7/chunk/01";
+        assert_eq!(
+            chunk_url_with_cached_token(&cdn, &server, 7, &[1], &tokens, "run-token=static").unwrap(),
+            format!("{expected_base}?run-token=static")
+        );
+        assert_eq!(
+            chunk_url_with_cached_token(&cdn, &server, 7, &[1], &tokens, "").unwrap(),
+            expected_base
+        );
+        // A primary host's refreshed token must never be attached to a different backup host.
+        tokens
+            .lock()
+            .unwrap()
+            .insert("primary.example".into(), "primary-secret".into());
+        assert_eq!(
+            chunk_url_with_cached_token(&cdn, &server, 7, &[1], &tokens, "run-token=static").unwrap(),
+            format!("{expected_base}?run-token=static")
+        );
+        tokens
+            .lock()
+            .unwrap()
+            .insert(server.host.clone(), "backup-token=fresh".into());
+        assert_eq!(
+            chunk_url_with_cached_token(&cdn, &server, 7, &[1], &tokens, "run-token=static").unwrap(),
+            format!("{expected_base}?backup-token=fresh")
+        );
+        tokens
+            .lock()
+            .unwrap()
+            .insert(server.host.clone(), String::new());
+        assert_eq!(
+            chunk_url_with_cached_token(&cdn, &server, 7, &[1], &tokens, "run-token=static").unwrap(),
+            expected_base
+        );
     }
 
     #[test]

@@ -681,7 +681,13 @@ impl AsyncCdnClient {
             });
         }
         let content_length = response.content_length();
-        let body = match read_body_capped(response, cap, Some(CHUNK_BODY_IDLE_TIMEOUT)).await {
+        let body = match read_body_capped(
+            response,
+            cap.min(MAX_WHOLE_BODY_BYTES),
+            Some(CHUNK_BODY_IDLE_TIMEOUT),
+        )
+        .await
+        {
             Ok(body) => body,
             Err(err) => return Err(err),
         };
@@ -809,6 +815,95 @@ mod tests {
     use super::*;
     use flate2::{write::DeflateEncoder, Compression};
     use std::io::Write;
+
+    #[test]
+    fn timed_chunk_fetch_cannot_raise_the_hard_response_cap() {
+        // Declare an oversized body without sending it. The client must reject the headers
+        // immediately, even when its caller supplies a larger cap.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .unwrap();
+            let mut request = [0u8; 2048];
+            let _ = stream.read(&mut request);
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                MAX_WHOLE_BODY_BYTES + 1
+            )
+            .unwrap();
+        });
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let error = rt.block_on(async {
+            let client = AsyncCdnClient {
+                client: reqwest::Client::builder().no_proxy().build().unwrap(),
+            };
+            client
+                .fetch_url_async_with_timing(
+                    &format!("http://{addr}/chunk"),
+                    Duration::from_secs(2),
+                    None,
+                    u64::MAX,
+                )
+                .await
+                .unwrap_err()
+        });
+        server.join().unwrap();
+        assert_eq!(error.kind, FetchFailKind::ServerFault);
+        assert!(
+            error.message.starts_with("response too large"),
+            "{}",
+            error.message
+        );
+    }
+
+    #[test]
+    fn timed_chunk_fetch_preserves_a_smaller_caller_cap() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .unwrap();
+            let mut request = [0u8; 2048];
+            let _ = stream.read(&mut request);
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\ndata")
+                .unwrap();
+        });
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let error = rt.block_on(async {
+            let client = AsyncCdnClient {
+                client: reqwest::Client::builder().no_proxy().build().unwrap(),
+            };
+            client
+                .fetch_url_async_with_timing(
+                    &format!("http://{addr}/chunk"),
+                    Duration::from_secs(2),
+                    None,
+                    3,
+                )
+                .await
+                .unwrap_err()
+        });
+        server.join().unwrap();
+        assert_eq!(error.kind, FetchFailKind::ServerFault);
+        assert!(
+            error.message.starts_with("response too large"),
+            "{}",
+            error.message
+        );
+    }
 
     #[test]
     fn preferred_host_dials_the_vhost_when_the_directory_sets_one() {
