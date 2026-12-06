@@ -1067,20 +1067,21 @@ abstract class BaseAppScreen {
      */
     protected fun resetContainerToDefaults(context: Context, libraryItem: LibraryItem) {
         val appId = libraryItem.appId
-        val container = ContainerUtils.getOrCreateContainer(context, appId)
-        val defaults = ContainerUtils.getDefaultContainerData().copy(drives = container.drives)
-        val isHtml5 = container.containerVariant
-            .equals(Container.CONTAINER_VARIANT_HTML5, ignoreCase = true)
-
-        if (!isHtml5) {
-            ContainerUtils.applyToContainer(context, appId, defaults)
-            SnackbarManager.show(context.getString(R.string.library_container_reset_success))
-            return
-        }
-
-        // the global default is never html5, so an html5 game keeps its variant or the reset flips it to wine.
-        val html5Defaults = defaults.copy(containerVariant = Container.CONTAINER_VARIANT_HTML5)
+        // A game with no container yet gets one created here, and that waits on the network.
         CoroutineScope(Dispatchers.IO).launch {
+            val container = ContainerUtils.getOrCreateContainer(context, appId)
+            val defaults = ContainerUtils.getDefaultContainerData().copy(drives = container.drives)
+            val isHtml5 = container.containerVariant
+                .equals(Container.CONTAINER_VARIANT_HTML5, ignoreCase = true)
+
+            if (!isHtml5) {
+                ContainerUtils.applyToContainer(context, appId, defaults)
+                SnackbarManager.show(context.getString(R.string.library_container_reset_success))
+                return@launch
+            }
+
+            // the global default is never html5, so an html5 game keeps its variant or the reset flips it to wine.
+            val html5Defaults = defaults.copy(containerVariant = Container.CONTAINER_VARIANT_HTML5)
             // re-run the install-time opt-in so reset yields a freshly fingerprinted WebViewContainer,
             // before the wine container like applyGatedVariant.
             val previous = ContainerUtils.loadWebViewContainerForAppId(appId)
@@ -1384,8 +1385,8 @@ abstract class BaseAppScreen {
         onAiDebugRun: () -> Unit,
         exportFrontendLauncher: ActivityResultLauncher<String>,
         onOpenStorePage: (() -> Unit)?,
+        isInstalled: Boolean,
     ): List<AppMenuOption> {
-        val isInstalled = isInstalled(context, libraryItem)
         val menuOptions = mutableListOf<AppMenuOption>()
 
         // Always available: Edit Container
@@ -2027,6 +2028,7 @@ abstract class BaseAppScreen {
             onAiDebugRun,
             exportFrontendLauncher,
             onOpenStorePage,
+            isInstalledState,
         )
 
         // Get download info based on game source for progress tracking
