@@ -170,8 +170,8 @@ pub fn builtin_fallback_cdn_servers() -> Vec<CContentServerDirectoryServerInfo> 
         .collect()
 }
 
-/// How long the pre-flight probe waits for one host. It bounds the whole HTTP exchange (DNS, TCP,
-/// TLS and the response headers) through the shared client, not just the TCP connect.
+/// Deadline for the whole pre-flight pass. The shared client also bounds each HTTP exchange
+/// (DNS, TCP, TLS and response headers) by this timeout.
 pub const CDN_PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// One probe target: the scheme, effective host and port the downloader will actually dial.
@@ -327,58 +327,18 @@ pub fn filter_by_reachability(
         .collect()
 }
 
-/// Whether a depot already at its installed manifest has an obviously incomplete on-disk tree (a
-/// missing regular file or one whose length differs). A verify pass over such a tree is expected to
-/// fetch repair chunks, so the pre-flight probe is worth running even though the depot itself is
-/// "installed". Corruption that keeps the correct length can only be found by the verify hash pass
-/// itself - which runs after the chunk pool is chosen, so those few repair fetches fall back to the
-/// normal host rotation/retry and the stall watchdog instead of a probe.
-fn installed_tree_needs_repair(
-    manifest: &ContentManifest,
-    install_dir: &str,
-    cancel: Option<&AtomicBool>,
-) -> bool {
-    // One resolver for the whole walk: a big verify install has ~10^5 files over a handful of
-    // directories, and per-file `resolve_existing_case` would re-list the same directories over and
-    // over before the writer's own cached planning pass even starts.
-    let mut resolver = crate::store_dl::CaseResolver::new();
-    // A plain loop, not `any` over a closure: on cancellation this must return from the SCAN
-    // immediately, not just skip the remaining files' filesystem access while still visiting them.
-    for file in &manifest.files {
-        if cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed)) {
-            return false; // the caller aborts at its next cancel check
-        }
-        let is_regular = file.linktarget.is_empty() && (file.flags & DEPOT_FILE_FLAG_DIRECTORY) == 0;
-        if !is_regular {
-            continue;
-        }
-        // Validate BEFORE touching the filesystem: a malformed manifest path must not make this
-        // preflight scan outside install_dir. The writer's own guard runs later - too late here.
-        if !crate::store_dl::rel_path_is_safe(&file.filename) {
-            continue;
-        }
-        let rel = resolver.resolve(install_dir, &file.filename);
-        let needs_repair = match fs::metadata(Path::new(install_dir).join(&rel)) {
-            Ok(meta) => !meta.is_file() || meta.len() != file.size,
-            Err(_) => true,
-        };
-        if needs_repair {
-            return true;
-        }
-    }
-    false
-}
-
-/// Whether this run's directory answer marks a mainland-China network: the content server
-/// directory returned Steam-China-only hosts, or nothing usable at all (the built-in APAC fallback
-/// path). The pre-flight reachability probe is scoped to these runs, so a normal global pool keeps
-/// the existing gn-download behaviour untouched - there the background `cdn_probe` throughput probe
-/// is already the reachability/ranking signal, and LEDBAT / the adaptive window keep owning
-/// congestion control.
-fn is_mainland_network_context(servers: &[CContentServerDirectoryServerInfo]) -> bool {
-    servers.is_empty()
-        || servers.iter().any(|server| server.steam_china_only)
-        || servers.iter().all(|server| server.host.is_empty())
+/// Endpoints explicitly marked global by the original directory answer. Only these may bypass
+/// pre-flight probing: built-in fallbacks and cache-seeded winners also default to
+/// `steam_china_only = false`, but the directory has not vouched for them. Match the effective
+/// endpoint so duplicate entries cannot probe or quarantine a known global endpoint either.
+fn global_directory_endpoints(
+    servers: &[CContentServerDirectoryServerInfo],
+) -> HashSet<ProbeEndpoint> {
+    servers
+        .iter()
+        .filter(|server| !server.host.is_empty() && !server.steam_china_only)
+        .filter_map(ProbeEndpoint::from_server)
+        .collect()
 }
 
 /// True when the existing `cdn_probe` cache covers EVERY host in the current pool and marks none of
@@ -451,7 +411,9 @@ impl PreflightProbe {
 /// Runs right before Phase 2 on purpose: manifest resolution (and a run whose depots are all
 /// installed/skipped, which never reaches Phase 2) must not pay for a probe it does not need.
 /// The caller additionally skips it for a pure verify pass - see [`needs_preflight_probe`] - and
-/// scopes it to mainland directory answers, reusing the existing `cdn_probe` cache when fresh.
+/// reuses the existing `cdn_probe` cache when it covers the pool. Endpoints explicitly marked
+/// global by the original directory answer are never probed or removed, even in a mixed pool;
+/// China-only entries, built-in fallbacks and cache-seeded winners remain eligible for probing.
 ///
 /// This is a LIVENESS check, not congestion control: the adaptive window and its LEDBAT
 /// queueing-delay signal keep deciding how much is in flight, and the background `cdn_probe`
@@ -464,9 +426,26 @@ impl PreflightProbe {
 /// A cancelled run returns the input unchanged so the caller's own cancel check reports it.
 pub fn quarantine_unreachable_cdn_hosts(
     servers: Vec<CContentServerDirectoryServerInfo>,
+    global_endpoints: &HashSet<ProbeEndpoint>,
     ca_bundle_path: &str,
     cancel: Option<&AtomicBool>,
     log: Option<crate::store_dl::steam::depot_writer::DepotLogCallback<'_>>,
+) -> PreflightProbe {
+    quarantine_unreachable_cdn_hosts_with_probe(
+        servers,
+        global_endpoints,
+        cancel,
+        log,
+        |endpoints| probe_reachable_endpoints(endpoints, ca_bundle_path, CDN_PROBE_TIMEOUT),
+    )
+}
+
+fn quarantine_unreachable_cdn_hosts_with_probe(
+    servers: Vec<CContentServerDirectoryServerInfo>,
+    global_endpoints: &HashSet<ProbeEndpoint>,
+    cancel: Option<&AtomicBool>,
+    log: Option<crate::store_dl::steam::depot_writer::DepotLogCallback<'_>>,
+    probe: impl FnOnce(&[ProbeEndpoint]) -> Vec<bool>,
 ) -> PreflightProbe {
     if servers.len() < 2 {
         return PreflightProbe::unchanged(servers);
@@ -487,13 +466,19 @@ pub fn quarantine_unreachable_cdn_hosts(
         let Some(endpoint) = endpoint else {
             continue;
         };
+        if global_endpoints.contains(endpoint) {
+            continue;
+        }
         let target = *target_index.entry(endpoint.clone()).or_insert_with(|| {
             probe_targets.push(endpoint.clone());
             probe_targets.len() - 1
         });
         server_target[index] = Some(target);
     }
-    let reachable = probe_reachable_endpoints(&probe_targets, ca_bundle_path, CDN_PROBE_TIMEOUT);
+    if probe_targets.is_empty() {
+        return PreflightProbe::unchanged(servers);
+    }
+    let reachable = probe(&probe_targets);
     if reachable.len() != probe_targets.len() {
         if let Some(log) = log {
             log("cdn-probe: probe client unavailable, keeping the full pool");
@@ -503,14 +488,19 @@ pub fn quarantine_unreachable_cdn_hosts(
     if cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed)) {
         return PreflightProbe::unchanged(servers);
     }
-    // Fan the per-endpoint answers back out onto the original server indices (servers without a
-    // hostname have no probe target and stay unreachable).
+    // Fan the per-endpoint answers back out onto the original server indices. Known global
+    // endpoints always stay in the pool and out of the quarantine set, regardless of other probes.
+    // Entries without a hostname still have no reachable endpoint.
     let reachable_by_server: Vec<bool> = server_target
         .iter()
-        .map(|target| {
-            target
-                .and_then(|index| reachable.get(index).copied())
-                .unwrap_or(false)
+        .zip(&endpoints)
+        .map(|(target, endpoint)| {
+            endpoint
+                .as_ref()
+                .is_some_and(|endpoint| global_endpoints.contains(endpoint))
+                || target
+                    .and_then(|index| reachable.get(index).copied())
+                    .unwrap_or(false)
         })
         .collect();
     let total = servers.len();
@@ -930,7 +920,7 @@ pub fn download_resolved_depots_with_cancel_progress(
     if let Err(error) = validate_resolved_download_inputs(install_dir, depots, servers) {
         return error;
     }
-    let mainland_network = is_mainland_network_context(servers);
+    let global_endpoints = global_directory_endpoints(servers);
     let usable_servers = filter_usable_cdn_servers(servers.iter().cloned());
     if usable_servers.is_empty() {
         return DepotDownloadResult::fail("download: no usable CDN server");
@@ -1121,12 +1111,12 @@ cannot be enumerated for ownership",
         }
     }
 
-    // ── Pre-flight CDN probe, deferred AND gated on actual work: manifest resolution above (and a
-    // run with nothing resolved) must not pay for a network probe, and a pure verify pass over
-    // depots already at their installed manifest only re-hashes chunks instead of fetching them, so
-    // it needs no probe either. It is additionally scoped to mainland-China directory answers
-    // (`mainland_network`) and skipped when the existing `cdn_probe` cache is still fresh - see the
-    // helpers above. This is the last point before Phase 2 can ask the CDN for bytes.
+    // ── Pre-flight CDN probe, deferred until metadata is resolved and gated on install/update or
+    // interrupted work. A verify at the installed manifest uses the writer's normal chunk-hash
+    // and repair path, without a separate filesystem scan to predict repair work. Only original
+    // directory entries explicitly marked global bypass probing; China-only entries, built-in
+    // fallbacks and cache-seeded winners are checked unless the existing `cdn_probe` cache covers
+    // the pool. This is the last point before Phase 2 can ask the CDN for bytes.
     // The existing cdn_probe cache is seeded from REAL chunk-download probes (TTFB + throughput)
     // within its 6 h TTL, so a cache that covers the whole pool already proves HTTP reachability for
     // it: reuse that signal instead of paying for a second network pre-flight. Coverage must be
@@ -1134,13 +1124,8 @@ cannot be enumerated for ownership",
     // must not slip through - and a cache invalidated by `mark_bad` fails the check, which is exactly
     // when the reachability pass below is worth running again.
     let probe_cache_covers_pool = cdn_probe_cache_covers_pool(&probe_hints, &usable_servers);
-    let needs_probe = mainland_network
-        && !probe_cache_covers_pool
-        && !resolved.is_empty()
-        && resolved.iter().any(|(depot, manifest)| {
-            needs_preflight_probe(&cfg, [*depot].into_iter())
-                || installed_tree_needs_repair(manifest, install_dir, cancel)
-        });
+    let needs_probe = !probe_cache_covers_pool
+        && needs_preflight_probe(&cfg, resolved.iter().map(|(depot, _)| *depot));
     // Effective endpoints the probe removed: the per-depot pool extension below re-adds cached
     // winners from `ProbeHints`, so it must be filtered by this set.
     let mut unreachable_endpoints: HashSet<ProbeEndpoint> = HashSet::new();
@@ -1149,7 +1134,13 @@ cannot be enumerated for ownership",
         // appends them via `probe_hints.extended_servers`, and a cached winner that is unreachable
         // would otherwise skip the pre-flight and receive chunks.
         let seeded = probe_hints.extended_servers(&usable_servers);
-        let probe = quarantine_unreachable_cdn_hosts(seeded, ca_bundle_path, cancel, log);
+        let probe = quarantine_unreachable_cdn_hosts(
+            seeded,
+            &global_endpoints,
+            ca_bundle_path,
+            cancel,
+            log,
+        );
         unreachable_endpoints.extend(probe.unreachable_endpoints);
         probe.servers
     } else {
@@ -1759,43 +1750,6 @@ mod tests {
     }
 
     #[test]
-    fn an_incomplete_installed_tree_asks_for_the_preflight_probe() {
-        use crate::store_dl::steam::content_manifest::{ContentManifest, FileMapping};
-        let dir = temp_dir("verify_repair_gate");
-        fs::create_dir_all(dir.join("Game")).unwrap();
-        let mut manifest = ContentManifest::default();
-        manifest.files = vec![FileMapping {
-            filename: "Game/game.exe".into(),
-            size: 5,
-            ..Default::default()
-        }];
-        let root = dir.to_str().unwrap();
-        // Missing file: a verify pass will fetch this chunk, so probe.
-        assert!(installed_tree_needs_repair(&manifest, root, None));
-        // Wrong length: also a repair fetch.
-        fs::write(dir.join("Game/game.exe"), b"123").unwrap();
-        assert!(installed_tree_needs_repair(&manifest, root, None));
-        // Right length: nothing to fetch on shape alone (content is the hash pass's job).
-        fs::write(dir.join("Game/game.exe"), b"12345").unwrap();
-        assert!(!installed_tree_needs_repair(&manifest, root, None));
-        // Directories/symlinks have no chunk fetches of their own.
-        manifest.files.push(FileMapping {
-            filename: "Game".into(),
-            flags: DEPOT_FILE_FLAG_DIRECTORY,
-            ..Default::default()
-        });
-        assert!(!installed_tree_needs_repair(&manifest, root, None));
-        // A path that escapes install_dir must not be stat'ed at all (the guard runs before the
-        // filesystem access); the writer validates it later.
-        manifest.files.push(FileMapping {
-            filename: "../outside.bin".into(),
-            size: 1,
-            ..Default::default()
-        });
-        assert!(!installed_tree_needs_repair(&manifest, root, None));
-    }
-
-    #[test]
     fn quarantined_cached_winner_is_filtered_from_the_depot_pool() {
         use crate::store_dl::steam::cdn_probe::{seed_from_cache, ProbeResult};
         use crate::store_dl::steam::pb::ccontentserverdirectory::CContentServerDirectoryServerInfo;
@@ -1819,24 +1773,41 @@ mod tests {
         let extended = hints.extended_servers(&assigned);
         assert_eq!(extended.len(), 3, "the per-depot extension re-adds cached winners");
 
-        // Preflight rejected the dead winner's endpoint: report it and filter the extended pool,
-        // exactly as the writer path does.
-        let dead = extended
-            .iter()
-            .find(|server| preferred_host(server) == Some("dead-winner.example"))
-            .expect("dead winner present");
-        let excluded = vec![ProbeEndpoint::from_server(dead).expect("endpoint")];
-        let unreachable: HashSet<ProbeEndpoint> = excluded.iter().cloned().collect();
-        let pool = without_unreachable_endpoints(extended, &unreachable);
-        let hosts: Vec<&str> = pool
-            .iter()
-            .map(|server| preferred_host(server).unwrap_or_default())
-            .collect();
-        assert_eq!(
-            hosts,
-            ["cache1-iad1.steamcontent.com", "live-winner.example"],
-            "a quarantined cached winner must not reach the writer"
+        assert!(extended[1..].iter().all(|server| !server.steam_china_only));
+        assert!(!cdn_probe_cache_covers_pool(&hints, &assigned));
+        let global_endpoints = global_directory_endpoints(&assigned);
+        let probe = quarantine_unreachable_cdn_hosts_with_probe(
+            extended,
+            &global_endpoints,
+            None,
+            None,
+            |targets| {
+                assert_eq!(
+                    targets.iter().map(|endpoint| endpoint.host.as_str()).collect::<Vec<_>>(),
+                    ["dead-winner.example", "live-winner.example"],
+                    "synthetic winners must be probed even though they default to global"
+                );
+                vec![false, true]
+            },
         );
+        assert_eq!(probe.unreachable_endpoints.len(), 1);
+        assert_eq!(probe.unreachable_endpoints[0].host, "dead-winner.example");
+        let unreachable: HashSet<ProbeEndpoint> = probe.unreachable_endpoints.into_iter().collect();
+        let mut pool = probe.servers;
+        for _ in 0..2 {
+            let extended = hints.extended_servers(&pool);
+            assert_eq!(extended.len(), 3, "each depot extension re-adds the dead winner");
+            pool = without_unreachable_endpoints(extended, &unreachable);
+            let hosts: Vec<&str> = pool
+                .iter()
+                .map(|server| preferred_host(server).unwrap_or_default())
+                .collect();
+            assert_eq!(
+                hosts,
+                ["cache1-iad1.steamcontent.com", "live-winner.example"],
+                "a quarantined cached winner must not reach any later depot"
+            );
+        }
         // No exclusions: the pool passes through untouched (full-pool fallback behaviour).
         assert_eq!(without_unreachable_endpoints(assigned.clone(), &HashSet::new()), assigned);
     }
@@ -1901,29 +1872,113 @@ mod tests {
     }
 
     #[test]
-    fn preflight_probe_is_scoped_to_mainland_directory_answers() {
-        let server = |host: &str, china_only: bool| CContentServerDirectoryServerInfo {
-            host: host.into(),
-            steam_china_only: china_only,
+    fn global_directory_endpoints_skip_the_preflight_entirely() {
+        let directory: Vec<_> = ["slow-global.example", "other-global.example"]
+            .into_iter()
+            .map(|host| CContentServerDirectoryServerInfo {
+                host: host.into(),
+                https_support: "mandatory".into(),
+                ..Default::default()
+            })
+            .collect();
+        let global_endpoints = global_directory_endpoints(&directory);
+        let pool = filter_usable_cdn_servers(directory);
+        let probe = quarantine_unreachable_cdn_hosts_with_probe(
+            pool.clone(),
+            &global_endpoints,
+            None,
+            None,
+            |_| panic!("global directory endpoints must never be dialed by the preflight"),
+        );
+        assert_eq!(probe.servers, pool);
+        assert!(probe.unreachable_endpoints.is_empty());
+    }
+
+    #[test]
+    fn mixed_pools_preserve_global_endpoints_when_all_other_probes_fail() {
+        let global = CContentServerDirectoryServerInfo {
+            host: "203.0.113.1".into(),
+            vhost: "shared.example".into(),
+            https_support: "mandatory".into(),
             ..Default::default()
         };
-        // A normal global pool keeps the pre-existing behaviour: no pre-flight network probe.
-        assert!(!is_mainland_network_context(&[server(
-            "cache1-iad1.steamcontent.com",
-            false
-        )]));
-        // China-only directory answer: mainland context.
-        assert!(is_mainland_network_context(&[server(
-            "cache1-hkg1.steamcontent.com",
-            true
-        )]));
-        // Empty/unusable directory (built-in APAC fallback path): mainland context.
-        assert!(is_mainland_network_context(&[]));
-        assert!(is_mainland_network_context(&[server("", false)]));
-        assert!(is_mainland_network_context(&[
-            server("cache1-iad1.steamcontent.com", false),
-            server("cache9-hkg1.steamcontent.com", true),
-        ]));
+        let duplicate = CContentServerDirectoryServerInfo {
+            host: "203.0.113.2".into(),
+            steam_china_only: true,
+            ..global.clone()
+        };
+        let plain = CContentServerDirectoryServerInfo {
+            https_support: "unavailable".into(),
+            ..duplicate.clone()
+        };
+        // Endpoint identity wins over conflicting metadata regardless of directory order. The
+        // same vhost over HTTP remains a separate probe target and can be quarantined.
+        for directory in [
+            vec![global.clone(), duplicate.clone(), plain.clone()],
+            vec![plain.clone(), duplicate.clone(), global.clone()],
+        ] {
+            let global_endpoints = global_directory_endpoints(&directory);
+            let pool = filter_usable_cdn_servers(directory);
+            let probe = quarantine_unreachable_cdn_hosts_with_probe(
+                pool,
+                &global_endpoints,
+                None,
+                None,
+                |targets| {
+                    assert_eq!(targets, &[ProbeEndpoint::from_server(&plain).unwrap()]);
+                    vec![false]
+                },
+            );
+            assert_eq!(probe.servers, [global.clone(), duplicate.clone()]);
+            assert_eq!(
+                probe.unreachable_endpoints,
+                [ProbeEndpoint::from_server(&plain).unwrap()]
+            );
+        }
+    }
+
+    #[test]
+    fn builtin_fallbacks_are_probed_even_though_they_default_to_global() {
+        let fallback = builtin_fallback_cdn_servers();
+        // Unusable directory entries do not exempt the built-in endpoint they name via vhost.
+        for directory in [
+            vec![],
+            vec![CContentServerDirectoryServerInfo {
+                vhost: fallback[0].vhost.clone(),
+                https_support: fallback[0].https_support.clone(),
+                ..Default::default()
+            }],
+        ] {
+            let global_endpoints = global_directory_endpoints(&directory);
+            assert!(global_endpoints.is_empty());
+            let pool = filter_usable_cdn_servers(directory);
+            assert_eq!(pool, fallback);
+            assert!(pool.iter().all(|server| !server.steam_china_only));
+            for answered in [false, true] {
+                let probe = quarantine_unreachable_cdn_hosts_with_probe(
+                    pool.clone(),
+                    &global_endpoints,
+                    None,
+                    None,
+                    |targets| {
+                        assert_eq!(
+                            targets,
+                            pool.iter().filter_map(ProbeEndpoint::from_server).collect::<Vec<_>>()
+                        );
+                        let mut reachable = vec![false; targets.len()];
+                        reachable[0] = answered;
+                        reachable
+                    },
+                );
+                if answered {
+                    assert_eq!(probe.servers, pool[..1]);
+                    assert_eq!(probe.unreachable_endpoints.len(), pool.len() - 1);
+                } else {
+                    assert_eq!(probe.servers, pool, "all-fail must keep the original pool");
+                    assert!(probe.unreachable_endpoints.is_empty());
+                }
+            }
+        }
     }
 
     #[test]
@@ -2442,7 +2497,13 @@ mod tests {
         let cancel = AtomicBool::new(true);
         // Pre-cancelled: no probe thread is spawned, and the caller's own cancel check decides
         // what happens next.
-        let probed = quarantine_unreachable_cdn_hosts(pool.clone(), "", Some(&cancel), None);
+        let probed = quarantine_unreachable_cdn_hosts(
+            pool.clone(),
+            &HashSet::new(),
+            "",
+            Some(&cancel),
+            None,
+        );
         assert_eq!(probed.servers, pool);
         assert!(probed.unreachable_endpoints.is_empty());
     }
