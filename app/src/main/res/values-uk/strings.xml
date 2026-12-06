@@ -2077,7 +2077,12 @@
     <string name="optimize_profile_quality_description">Зберігає вигляд гри. Стабільніше, за потреби з нижчою частотою кадрів.</string>
     <string name="optimize_profile_power_description">Менше сповільнень через нагрів і довша робота від батареї</string>
     <string name="optimize_status_not_started">Ще не розпочато</string>
-    <string name="optimize_status_measuring">Вимірюємо наступну сесію</string>
+    <plurals name="optimize_status_measuring_play">
+        <item quantity="one">Вимірюємо наступну сесію. Грайте щонайменше %1$d хвилину після запуску гри.</item>
+        <item quantity="few">Вимірюємо наступну сесію. Грайте щонайменше %1$d хвилини після запуску гри.</item>
+        <item quantity="many">Вимірюємо наступну сесію. Грайте щонайменше %1$d хвилин після запуску гри.</item>
+        <item quantity="other">Вимірюємо наступну сесію. Грайте щонайменше %1$d хвилини після запуску гри.</item>
+    </plurals>
     <string name="optimize_status_tuning_next">Налаштуємо під час наступного запуску</string>
     <string name="optimize_status_retry_next">Не вдалося застосувати останню зміну; спробуємо знову під час наступного запуску</string>
     <string name="optimize_status_trying_settings">Пробуємо змінені налаштування</string>
@@ -2134,6 +2139,8 @@
     <string name="optimize_after_worse">Ця зміна погіршила ситуацію, її скасовано</string>
     <string name="optimize_after_exhausted">Це межа для гри %1$s на цьому пристрої</string>
     <string name="optimize_after_no_rule">Для гри %1$s поки немає безпечної зміни. Ми перевіримо пізніше.</string>
+    <string name="optimize_no_rule_ask">Напишіть нам у Discord, і ми подивимося.</string>
+    <string name="optimize_tell_us_discord">Написати в Discord</string>
     <string name="optimize_keep_changes">Залишити зміни</string>
     <string name="optimize_undo_all">Скасувати все</string>
     <string name="optimize_after_done">Гра %1$s працює так, як ви хотіли</string>
@@ -2151,10 +2158,10 @@
     <string name="optimize_continue">Відновити</string>
     <string name="optimize_keep_tuning">Продовжити налаштування</string>
     <plurals name="optimize_trial_used">
-        <item quantity="one">Ви використали всі безкоштовні ігри (%1$d). Підписка включає Оптимізацію для всіх ігор.</item>
-        <item quantity="few">Ви використали всі безкоштовні ігри (%1$d). Підписка включає Оптимізацію для всіх ігор.</item>
-        <item quantity="many">Ви використали всі безкоштовні ігри (%1$d). Підписка включає Оптимізацію для всіх ігор.</item>
-        <item quantity="other">Ви використали всі безкоштовні ігри (%1$d). Підписка включає Оптимізацію для всіх ігор.</item>
+        <item quantity="one">Ви використали всі безкоштовні ігри (%1$d). %2$s</item>
+        <item quantity="few">Ви використали всі безкоштовні ігри (%1$d). %2$s</item>
+        <item quantity="many">Ви використали всі безкоштовні ігри (%1$d). %2$s</item>
+        <item quantity="other">Ви використали всі безкоштовні ігри (%1$d). %2$s</item>
     </plurals>
     <plurals name="optimize_trial_offer">
         <item quantity="one">З обліковим записом безкоштовно для %1$d гри</item>

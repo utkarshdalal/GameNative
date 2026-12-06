@@ -1992,7 +1992,12 @@ https://gamenative.app
     <string name="optimize_profile_quality_description">Сохраняет внешний вид игры. Стабильнее, при необходимости с более низкой частотой кадров.</string>
     <string name="optimize_profile_power_description">Меньше замедлений от нагрева и дольше работа от батареи</string>
     <string name="optimize_status_not_started">Ещё не начато</string>
-    <string name="optimize_status_measuring">Измеряем следующую сессию</string>
+    <plurals name="optimize_status_measuring_play">
+        <item quantity="one">Измеряем следующую сессию. Играйте хотя бы %1$d минуту после запуска игры.</item>
+        <item quantity="few">Измеряем следующую сессию. Играйте хотя бы %1$d минуты после запуска игры.</item>
+        <item quantity="many">Измеряем следующую сессию. Играйте хотя бы %1$d минут после запуска игры.</item>
+        <item quantity="other">Измеряем следующую сессию. Играйте хотя бы %1$d минуты после запуска игры.</item>
+    </plurals>
     <string name="optimize_status_tuning_next">Настроим при следующем запуске</string>
     <string name="optimize_status_retry_next">Не удалось применить последнее изменение; повторим при следующем запуске</string>
     <string name="optimize_status_trying_settings">Пробуем изменённые настройки</string>
@@ -2049,6 +2054,8 @@ https://gamenative.app
     <string name="optimize_after_worse">Это изменение ухудшило ситуацию, оно отменено</string>
     <string name="optimize_after_exhausted">Это предел для игры %1$s на этом устройстве</string>
     <string name="optimize_after_no_rule">Для игры %1$s пока нет безопасного изменения. Мы проверим позже.</string>
+    <string name="optimize_no_rule_ask">Напишите нам в Discord, и мы посмотрим.</string>
+    <string name="optimize_tell_us_discord">Написать в Discord</string>
     <string name="optimize_keep_changes">Оставить изменения</string>
     <string name="optimize_undo_all">Отменить все</string>
     <string name="optimize_after_done">Игра %1$s работает так, как вы хотели</string>
@@ -2066,10 +2073,10 @@ https://gamenative.app
     <string name="optimize_continue">Возобновить</string>
     <string name="optimize_keep_tuning">Продолжить настройку</string>
     <plurals name="optimize_trial_used">
-        <item quantity="one">Вы использовали все бесплатные игры (%1$d). Подписка включает Оптимизацию для всех игр.</item>
-        <item quantity="few">Вы использовали все бесплатные игры (%1$d). Подписка включает Оптимизацию для всех игр.</item>
-        <item quantity="many">Вы использовали все бесплатные игры (%1$d). Подписка включает Оптимизацию для всех игр.</item>
-        <item quantity="other">Вы использовали все бесплатные игры (%1$d). Подписка включает Оптимизацию для всех игр.</item>
+        <item quantity="one">Вы использовали все бесплатные игры (%1$d). %2$s</item>
+        <item quantity="few">Вы использовали все бесплатные игры (%1$d). %2$s</item>
+        <item quantity="many">Вы использовали все бесплатные игры (%1$d). %2$s</item>
+        <item quantity="other">Вы использовали все бесплатные игры (%1$d). %2$s</item>
     </plurals>
     <plurals name="optimize_trial_offer">
         <item quantity="one">С аккаунтом бесплатно для %1$d игры</item>

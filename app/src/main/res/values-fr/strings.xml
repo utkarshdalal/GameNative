@@ -2091,7 +2091,10 @@
     <string name="optimize_profile_quality_description">Conserve l\'apparence du jeu. Plus stable, avec moins d\'images par seconde si nécessaire.</string>
     <string name="optimize_profile_power_description">Moins de ralentissements dus à la chaleur et plus d\'autonomie</string>
     <string name="optimize_status_not_started">Pas encore commencé</string>
-    <string name="optimize_status_measuring">Mesure de votre prochaine session</string>
+    <plurals name="optimize_status_measuring_play">
+        <item quantity="one">Mesure de votre prochaine session. Jouez au moins %1$d minute une fois le jeu lancé.</item>
+        <item quantity="other">Mesure de votre prochaine session. Jouez au moins %1$d minutes une fois le jeu lancé.</item>
+    </plurals>
     <string name="optimize_status_tuning_next">Réglage à votre prochain lancement</string>
     <string name="optimize_status_retry_next">Impossible d\'appliquer la dernière modification ; nouvel essai au prochain lancement</string>
     <string name="optimize_status_trying_settings">Essai de réglages ajustés</string>
@@ -2146,6 +2149,8 @@
     <string name="optimize_after_worse">Cette modification a empiré les choses, elle a été annulée</string>
     <string name="optimize_after_exhausted">C\'est le maximum possible pour %1$s sur cet appareil</string>
     <string name="optimize_after_no_rule">Pas encore de modification sûre pour %1$s. Nous vérifierons de nouveau plus tard.</string>
+    <string name="optimize_no_rule_ask">Signalez-le-nous sur Discord et nous y jetterons un œil.</string>
+    <string name="optimize_tell_us_discord">Nous le dire sur Discord</string>
     <string name="optimize_keep_changes">Garder les modifications</string>
     <string name="optimize_undo_all">Tout annuler</string>
     <string name="optimize_after_done">%1$s tourne comme vous l\'avez demandé</string>
@@ -2163,8 +2168,8 @@
     <string name="optimize_continue">Reprendre</string>
     <string name="optimize_keep_tuning">Continuer à ajuster</string>
     <plurals name="optimize_trial_used">
-        <item quantity="one">Vous avez utilisé votre %1$d jeu gratuit. L\'abonnement inclut Optimiser pour tous les jeux.</item>
-        <item quantity="other">Vous avez utilisé vos %1$d jeux gratuits. L\'abonnement inclut Optimiser pour tous les jeux.</item>
+        <item quantity="one">Vous avez utilisé votre %1$d jeu gratuit. %2$s</item>
+        <item quantity="other">Vous avez utilisé vos %1$d jeux gratuits. %2$s</item>
     </plurals>
     <plurals name="optimize_trial_offer">
         <item quantity="one">Essai gratuit sur %1$d jeu avec un compte</item>
