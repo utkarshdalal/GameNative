@@ -34,6 +34,7 @@ object PreInstallSteps {
         KnownInstallScriptStep,
         DotNetFramework40Step,
         DotNetFrameworkStep,
+        XnaRedistStep,
         StoreFirstRunStep,
     )
 
