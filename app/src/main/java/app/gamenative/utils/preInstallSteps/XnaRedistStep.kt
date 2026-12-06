@@ -18,6 +18,7 @@ object XnaRedistStep : PreInstallStep {
     private const val TAG = "XnaRedistStep"
     private const val FIRST_REPLACED_MAJOR = 4
     private val INSTALLER = Regex("(?i)^xnafx(\\d)\\d_redist\\.msi$")
+    private val COMMAND_PATH = Regex("\"([^\"]+)\"|(\\S+)")
     private const val ASSEMBLY = "drive_c/windows/assembly/GAC_32/Microsoft.Xna.Framework"
 
     override val marker: Marker = Marker.XNA_REDIST_RUN
@@ -39,13 +40,23 @@ object XnaRedistStep : PreInstallStep {
         val scriptName = runCatching {
             SteamService.getAppInfoOf(ContainerUtils.extractGameIdFromContainerId(container.id))?.installScript
         }.getOrNull()
-        val step = installer(SteamInstallScriptRegistry.runProcessSteps(gameDir, scriptName))
-        if (step == null) {
+        val path = installer(steps(gameDir, scriptName), gameDir)
+        if (path == null) {
             MarkerUtils.addMarker(gameDirPath, marker)
             return null
         }
-        return "msiexec /i \"${step.path}\" /quiet /norestart"
+        return "msiexec /i \"$path\" /quiet /norestart"
     }
+
+    /** Steps of the scripts Steam would run for the game, and of the redistributable scripts beside it. */
+    private fun steps(gameDir: File, scriptName: String?): List<SteamInstallScriptRegistry.RunProcessStep> =
+        (KnownInstallScriptStep.installScripts(gameDir, scriptName) + SteamInstallScriptRegistry.findCommonRedistScripts(gameDir))
+            .distinctBy { it.absolutePath }
+            .flatMap { script ->
+                runCatching { SteamInstallScriptRegistry.parseRunProcessSteps(script.readText(), script, gameDir) }
+                    .onFailure { Timber.tag(TAG).w(it, "Failed to read ${script.absolutePath}") }
+                    .getOrDefault(emptyList())
+            }
 
     override fun beforeRun(container: Container) = InstallWatchdog.start(File(container.rootDir, ".wine"))
 
@@ -60,11 +71,20 @@ object XnaRedistStep : PreInstallStep {
         )
     }
 
-    /** The first step whose program is an XNA redistributable older than the version Wine replaces. */
-    internal fun installer(steps: List<SteamInstallScriptRegistry.RunProcessStep>): SteamInstallScriptRegistry.RunProcessStep? =
-        steps.firstOrNull { step ->
-            val file = step.file ?: return@firstOrNull false
-            val major = INSTALLER.find(file.name)?.groupValues?.get(1)?.toIntOrNull() ?: return@firstOrNull false
-            file.isFile && major < FIRST_REPLACED_MAJOR && step.requires64BitWindows != false
-        }
+    /**
+     * The Windows path of the first XNA redistributable older than the version Wine replaces. A
+     * script names it as the step's program, or as an argument of a step that runs `msiexec`.
+     */
+    internal fun installer(steps: List<SteamInstallScriptRegistry.RunProcessStep>, gameDir: File): String? =
+        steps.asSequence()
+            .filter { it.requires64BitWindows != false }
+            .flatMap { step -> sequenceOf(step.path) + commandPaths(step.command) }
+            .firstOrNull { path ->
+                val name = path.substringAfterLast('\\').substringAfterLast('/')
+                val major = INSTALLER.find(name)?.groupValues?.get(1)?.toIntOrNull() ?: return@firstOrNull false
+                major < FIRST_REPLACED_MAJOR && SteamInstallScriptRegistry.hostFileFor(gameDir, path)?.isFile == true
+            }
+
+    private fun commandPaths(command: String?): Sequence<String> =
+        COMMAND_PATH.findAll(command.orEmpty()).map { it.groupValues[1].ifEmpty { it.groupValues[2] } }
 }

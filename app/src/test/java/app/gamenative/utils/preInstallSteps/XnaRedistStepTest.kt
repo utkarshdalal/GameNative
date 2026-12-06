@@ -77,6 +77,37 @@ class XnaRedistStepTest {
     }
 
     @Test
+    fun readsAnInstallerNamedAsAnMsiexecArgument() {
+        ship("3.1", "xnafx31_redist.msi")
+        File(gameDir, "installscript.vdf").writeText(
+            """
+            "InstallScript"
+            {
+                "Run Process"
+                {
+                    "XNA 3.1"
+                    {
+                        "process 1"		"msiexec.exe"
+                        "command 1"		"/i \"%INSTALLDIR%\\_CommonRedist\\XNA\\3.1\\xnafx31_redist.msi\" /qn"
+                    }
+                }
+            }
+            """.trimIndent(),
+        )
+
+        assertEquals("msiexec /i \"A:\\_CommonRedist\\XNA\\3.1\\xnafx31_redist.msi\" /quiet /norestart", build())
+    }
+
+    @Test
+    fun aMarkerFromTheOldStepDoesNotSkipTheInstall() {
+        ship("3.1", "xnafx31_redist.msi")
+        File(gameDir, Marker.XNA_INSTALLED.fileName).writeText("")
+
+        assertTrue(XnaRedistStep.appliesTo(container, GameSource.STEAM, gameDir.absolutePath))
+        assertEquals("msiexec /i \"A:\\_CommonRedist\\XNA\\3.1\\xnafx31_redist.msi\" /quiet /norestart", build())
+    }
+
+    @Test
     fun neverRunsTheXna4Installer() {
         ship("4.0", "xnafx40_redist.msi")
 
