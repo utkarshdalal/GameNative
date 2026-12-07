@@ -29,7 +29,9 @@ object UpdateChecker {
 
     suspend fun checkForUpdate(context: Context): UpdateInfo? = withContext(Dispatchers.IO) {
         try {
-            val url = "${Constants.Misc.UPDATE_CHECK_URL}?versionCode=${BuildConfig.VERSION_CODE}&versionName=${BuildConfig.VERSION_NAME}"
+            // An XR build says so, and the server answers with the XR APK of the release.
+            val xr = if (BuildConfig.XR_BUILD) "&xr=true" else ""
+            val url = "${Constants.Misc.UPDATE_CHECK_URL}?versionCode=${BuildConfig.VERSION_CODE}&versionName=${BuildConfig.VERSION_NAME}$xr"
             val request = Request.Builder()
                 .url(url)
                 .build()
