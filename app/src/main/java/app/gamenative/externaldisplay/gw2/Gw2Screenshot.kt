@@ -67,9 +67,9 @@ object Gw2Screenshot {
             val message = try {
                 val combined = stack(game, pad)
                 val name = "GW2 " + SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.US).format(Date()) + ".png"
-                write(context, combined, folder, name)
+                val where = writeAnywhere(context, combined, folder, name)
                 combined.recycle()
-                if (game == null) "Saved (game screen couldn't be read): $folder/$name" else "Screenshot saved: $folder/$name"
+                if (game == null) "Saved (game screen couldn't be read): $where" else "Screenshot saved: $where"
             } catch (e: Exception) {
                 Timber.w(e, "GW2 pad: screenshot failed")
                 "Screenshot failed: ${e.message}"
@@ -96,6 +96,25 @@ object Gw2Screenshot {
         }
         bottom?.let { c.drawBitmap(it, null, Rect((width - it.width) / 2, y, (width + it.width) / 2, y + it.height), null) }
         return out
+    }
+
+    /**
+     * Saves to the chosen folder through Android's media store. If Android refuses (GameNative is
+     * an older-style app that may not be allowed to add files to shared folders), saves to
+     * Android/media/<app>/GW2 Pad instead, which needs no permission and still shows up in the
+     * gallery. Returns where the file went.
+     */
+    private fun writeAnywhere(context: Context, bitmap: Bitmap, folder: String, name: String): String {
+        try {
+            write(context, bitmap, folder, name)
+            return "$folder/$name"
+        } catch (e: Exception) {
+            Timber.w(e, "GW2 pad: media store refused the screenshot, using the app's media folder")
+        }
+        val file = Gw2MediaFallback.file(context, name)
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        Gw2MediaFallback.scan(context, file, "image/png")
+        return Gw2MediaFallback.describe(file)
     }
 
     private fun write(context: Context, bitmap: Bitmap, folder: String, name: String) {
@@ -128,5 +147,26 @@ object Gw2Screenshot {
             val dir = File(Environment.getExternalStorageDirectory(), folder).apply { mkdirs() }
             File(dir, name).outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
+    }
+}
+
+/** Android/media/<app>/GW2 Pad: always writable by the app and picked up by gallery apps. */
+object Gw2MediaFallback {
+    fun file(context: Context, name: String): File {
+        val base = context.externalMediaDirs.firstOrNull { it != null } ?: context.getExternalFilesDir(null)
+            ?: throw java.io.IOException("No storage available")
+        val dir = File(base, "GW2 Pad").apply { mkdirs() }
+        return File(dir, name)
+    }
+
+    fun scan(context: Context, file: File, mime: String) {
+        android.media.MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), arrayOf(mime), null)
+    }
+
+    /** Short, readable location like "Android/media/app.gamenative.gw2pad/GW2 Pad/x.png". */
+    fun describe(file: File): String {
+        val path = file.absolutePath
+        val i = path.indexOf("Android/media/")
+        return if (i >= 0) path.substring(i) else path
     }
 }

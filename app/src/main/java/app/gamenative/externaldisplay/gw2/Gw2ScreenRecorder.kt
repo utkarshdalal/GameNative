@@ -75,9 +75,11 @@ object Gw2ScreenRecorder {
             // Permission from earlier in this session is still good.
             context.startService(Intent(context, Gw2RecordService::class.java).setAction(Gw2RecordService.ACTION_START))
         } else {
-            context.startActivity(
-                Intent(context, Gw2RecordPermissionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
+            // Ask on the top screen, in its own little task, so nothing ends up covering the pad.
+            val intent = Intent(context, Gw2RecordPermissionActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+            val options = android.app.ActivityOptions.makeBasic().setLaunchDisplayId(android.view.Display.DEFAULT_DISPLAY)
+            context.applicationContext.startActivity(intent, options.toBundle())
         }
     }
 }
@@ -269,8 +271,16 @@ class Gw2RecordService : Service() {
                     v
                 }
                 if (source == null || !source.exists() || source.length() == 0L) throw IllegalStateException("empty recording")
-                saveToMovies(source, name)
-                "Saved to Movies/GW2 Pad/$name"
+                try {
+                    saveToMovies(source, name)
+                    "Saved to Movies/GW2 Pad/$name"
+                } catch (e: Exception) {
+                    Timber.w(e, "GW2 pad: media store refused the video, using the app's media folder")
+                    val out = Gw2MediaFallback.file(this, name)
+                    source.copyTo(out, overwrite = true)
+                    Gw2MediaFallback.scan(this, out, "video/mp4")
+                    "Saved to " + Gw2MediaFallback.describe(out)
+                }
             } catch (e: Exception) {
                 Timber.e(e, "GW2 pad: saving recording failed")
                 "Couldn't save the video: ${e.message}"

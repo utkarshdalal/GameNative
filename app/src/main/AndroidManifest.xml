@@ -127,7 +127,6 @@
             android:exported="true"
             android:finishOnTaskLaunch="true"
             android:launchMode="singleTop"
-            android:noHistory="true"
             android:taskAffinity=""
             android:theme="@style/Theme.Pluvia.OAuthCallback">
             <intent-filter>
@@ -215,6 +214,7 @@
             android:name=".externaldisplay.gw2.Gw2RecordPermissionActivity"
             android:exported="false"
             android:excludeFromRecents="true"
+            android:taskAffinity="app.gamenative.gw2pad.record"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <service
             android:name=".externaldisplay.gw2.Gw2RecordService"

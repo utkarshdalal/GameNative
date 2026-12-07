@@ -340,95 +340,132 @@ class Gw2PadView(
     private var editingText = ""
     private var phraseEditMode = false
 
+    /** Chat tab view: 0 = phrases and mouse, 1 = keyboard. */
+    private var chatKeyboard = false
+
     /**
-     * Chat tab: channel picker, quick phrases (tap to post), a mouse with left/right click and a
-     * scroll wheel plus a trackpad, then the keyboard. While a phrase is being edited the
-     * keyboard types into the phrase instead of the game.
+     * Chat tab. The bottom screen is too short for phrases, mouse and keyboard at once, so a
+     * switch at the top flips between "Phrases + mouse" and "Keyboard". Editing a phrase opens
+     * the keyboard view with the phrase above it; there the keyboard types into the phrase.
      */
     private fun buildChat(): View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        val keyboard = ExternalOnScreenKeyboardView(context, xServer)
+        val editIdx = editingPhrase
+        val showKeyboard = chatKeyboard || editIdx != null
+
+        addView(
+            segmented(listOf("Phrases + mouse", "Keyboard"), if (showKeyboard) 1 else 0) { pick ->
+                chatKeyboard = pick == 1
+                if (pick == 0) editingPhrase = null
+                refreshAll()
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+        )
+
+        if (showKeyboard) {
+            val keyboard = ExternalOnScreenKeyboardView(context, xServer)
+            if (editIdx != null) {
+                // Editing a phrase: text box with Save / Delete / Cancel; keys type into it.
+                val box = TextView(context).apply {
+                    setTextColor(GOLD_TEXT)
+                    typeface = SERIF_BOLD
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(10), 0, dp(10), 0)
+                    isSingleLine = true
+                    ellipsize = android.text.TextUtils.TruncateAt.START
+                    background = panelFrame(Color.rgb(15, 12, 8), GOLD)
+                    text = editingText + "\u258f"
+                }
+                addView(
+                    LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        addView(box, LinearLayout.LayoutParams(0, dp(40), 1f))
+                        addView(smallChip("Save", true) { savePhrase() }, LinearLayout.LayoutParams(dp(62), dp(40)).apply { marginStart = dp(4) })
+                        if (editIdx >= 0) {
+                            addView(
+                                smallChip("Delete", false) {
+                                    chatPrefs.phrases = chatPrefs.phrases.toMutableList().also { it.removeAt(editIdx) }
+                                    editingPhrase = null
+                                    chatKeyboard = false
+                                    refreshAll()
+                                },
+                                LinearLayout.LayoutParams(dp(62), dp(40)).apply { marginStart = dp(4) },
+                            )
+                        }
+                        addView(
+                            smallChip("Cancel", false) {
+                                editingPhrase = null
+                                chatKeyboard = false
+                                refreshAll()
+                            },
+                            LinearLayout.LayoutParams(dp(62), dp(40)).apply { marginStart = dp(4) },
+                        )
+                    },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) },
+                )
+                keyboard.localInput = { key ->
+                    when (key) {
+                        is ExternalOnScreenKeyboardView.LocalKey.Text -> if (editingText.length < 120) editingText += key.text
+                        ExternalOnScreenKeyboardView.LocalKey.Backspace -> editingText = editingText.dropLast(1)
+                        ExternalOnScreenKeyboardView.LocalKey.Enter -> savePhrase()
+                        ExternalOnScreenKeyboardView.LocalKey.Escape -> {
+                            editingPhrase = null
+                            chatKeyboard = false
+                            refreshAll()
+                        }
+                    }
+                    box.text = editingText + "\u258f"
+                }
+            } else {
+                addView(info("Keys go straight to GW2. Press Enter to open chat, type, then Enter to send."))
+            }
+            // Keyboard sits at the bottom; space above it stays empty rather than squeezing it.
+            addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
+            addView(keyboard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            return@apply
+        }
 
         // Channel row.
         val channels = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         Gw2ChatPrefs.CHANNELS.forEach { (label, cmd) ->
-            val on = chatPrefs.channel == cmd
             channels.addView(
-                smallChip(label, on) {
+                smallChip(label, chatPrefs.channel == cmd) {
                     chatPrefs.channel = cmd
                     status.text = "Phrases go to: $label"
                     refreshAll()
                 },
-                LinearLayout.LayoutParams(0, dp(30), 1f).apply { setMargins(dp(2), 0, dp(2), 0) },
+                LinearLayout.LayoutParams(0, dp(32), 1f).apply { setMargins(dp(2), 0, dp(2), 0) },
             )
         }
-        addView(channels, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        addView(channels, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
 
-        // Phrase header: label + toggles.
-        val header = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(sectionLabel(if (phraseEditMode) "EDIT PHRASES" else "QUICK PHRASES"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(
-                smallChip("Send right away: " + if (chatPrefs.sendRightAway) "ON" else "OFF", chatPrefs.sendRightAway) {
-                    chatPrefs.sendRightAway = !chatPrefs.sendRightAway
-                    refreshAll()
-                },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(28)).apply { marginEnd = dp(4) },
-            )
-            addView(
-                smallChip(if (phraseEditMode) "Done" else "Edit phrases", phraseEditMode) {
-                    phraseEditMode = !phraseEditMode
-                    editingPhrase = null
-                    status.text = if (phraseEditMode) "Tap a phrase to change it, or + New phrase" else "Phrases saved"
-                    refreshAll()
-                },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(28)),
-            )
-        }
-        addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
-
-        // While editing one phrase: the text plus Save / Delete / Cancel.
-        val editIdx = editingPhrase
-        if (phraseEditMode && editIdx != null) {
-            val box = TextView(context).apply {
-                setTextColor(GOLD_TEXT)
-                typeface = SERIF_BOLD
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(10), 0, dp(10), 0)
-                background = panelFrame(Color.rgb(15, 12, 8), GOLD)
-                text = editingText + "\u258f"
-            }
-            val editRow = LinearLayout(context).apply {
+        // Phrase header.
+        addView(
+            LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
-                addView(box, LinearLayout.LayoutParams(0, dp(38), 1f))
-                addView(smallChip("Save", true) { savePhrase() }, LinearLayout.LayoutParams(dp(64), dp(38)).apply { marginStart = dp(4) })
-                if (editIdx >= 0) {
-                    addView(
-                        smallChip("Delete", false) {
-                            chatPrefs.phrases = chatPrefs.phrases.toMutableList().also { it.removeAt(editIdx) }
-                            editingPhrase = null
-                            refreshAll()
-                        },
-                        LinearLayout.LayoutParams(dp(64), dp(38)).apply { marginStart = dp(4) },
-                    )
-                }
-                addView(smallChip("Cancel", false) { editingPhrase = null; refreshAll() }, LinearLayout.LayoutParams(dp(64), dp(38)).apply { marginStart = dp(4) })
-            }
-            addView(editRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
-            keyboard.localInput = { key ->
-                when (key) {
-                    is ExternalOnScreenKeyboardView.LocalKey.Text -> if (editingText.length < 120) editingText += key.text
-                    ExternalOnScreenKeyboardView.LocalKey.Backspace -> editingText = editingText.dropLast(1)
-                    ExternalOnScreenKeyboardView.LocalKey.Enter -> savePhrase()
-                    ExternalOnScreenKeyboardView.LocalKey.Escape -> { editingPhrase = null; refreshAll() }
-                }
-                box.text = editingText + "\u258f"
-            }
-        }
+                gravity = Gravity.CENTER_VERTICAL
+                addView(sectionHeader(if (phraseEditMode) "EDIT PHRASES" else "QUICK PHRASES"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(
+                    smallChip("Send right away: " + if (chatPrefs.sendRightAway) "ON" else "OFF", chatPrefs.sendRightAway) {
+                        chatPrefs.sendRightAway = !chatPrefs.sendRightAway
+                        refreshAll()
+                    },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)).apply { marginStart = dp(6); marginEnd = dp(4) },
+                )
+                addView(
+                    smallChip(if (phraseEditMode) "Done" else "Edit phrases", phraseEditMode) {
+                        phraseEditMode = !phraseEditMode
+                        status.text = if (phraseEditMode) "Tap a phrase to change it, or + New phrase" else "Phrases saved"
+                        refreshAll()
+                    },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)),
+                )
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) },
+        )
 
-        // Phrase grid, 4 per row, scrolls if there are many.
+        // Phrase grid: fills the space between the header and the mouse, scrolls if there are many.
         val grid = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         val items = chatPrefs.phrases.mapIndexed { i, p -> i to p } + if (phraseEditMode) listOf(-1 to "+ New phrase") else emptyList()
         items.chunked(4).forEach { rowItems ->
@@ -439,36 +476,36 @@ class Gw2PadView(
                         if (phraseEditMode) {
                             editingPhrase = i
                             editingText = if (i >= 0) phrase else ""
-                            status.text = "Type with the keyboard below, then Save"
+                            status.text = "Type the phrase, then Save"
                             refreshAll()
                         } else {
                             postPhrase(phrase)
                         }
                     },
-                    LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) },
+                    LinearLayout.LayoutParams(0, dp(42), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) },
                 )
             }
-            repeat(4 - rowItems.size) { row.addView(View(context), LinearLayout.LayoutParams(0, dp(38), 1f)) }
+            repeat(4 - rowItems.size) { row.addView(View(context), LinearLayout.LayoutParams(0, dp(42), 1f)) }
             grid.addView(row)
         }
         addView(ScrollView(context).apply { addView(grid) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(2) })
 
-        // Mouse row.
-        addView(sectionLabel("MOUSE"))
-        val mouseRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(
-                Gw2TrackpadView(context, xServer) { status.text = it }.apply { background = panelFrame(Color.rgb(16, 13, 9), BRONZE_DIM, 8) },
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 2.3f),
-            )
-            addView(
-                Gw2MouseView(context, xServer) { label -> status.text = label; buzz() },
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = dp(6) },
-            )
-        }
-        addView(mouseRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(112)))
-
-        addView(keyboard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+        // Mouse.
+        addView(sectionHeader("MOUSE"))
+        addView(
+            LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(
+                    Gw2TrackpadView(context, xServer) { status.text = it }.apply { background = panelFrame(Color.rgb(16, 13, 9), BRONZE_DIM, 8) },
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 2.3f),
+                )
+                addView(
+                    Gw2MouseView(context, xServer) { label -> status.text = label; buzz() },
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = dp(6) },
+                )
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(118)),
+        )
     }
 
     private fun savePhrase() {
@@ -481,6 +518,7 @@ class Gw2PadView(
             status.text = "Saved phrase: $text"
         }
         editingPhrase = null
+        chatKeyboard = false
         refreshAll()
     }
 
@@ -946,6 +984,8 @@ class Gw2PadView(
      * Help). Each row is a name, a short explanation, and its control on the right.
      */
     private fun showSettings() {
+        // Rebuilding after a change keeps the page where it was instead of jumping to the top.
+        val keepY = if (settingsShowing && overlay.visibility == View.VISIBLE) overlayScroll?.scrollY ?: 0 else 0
         val page = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(14))
@@ -1052,11 +1092,7 @@ class Gw2PadView(
                 settingsRow(
                     "Screenshot folder",
                     store.screenshotFolder,
-                    settingsButton("Change") {
-                        val folders = Gw2Screenshot.FOLDERS
-                        store.screenshotFolder = folders[(folders.indexOf(store.screenshotFolder) + 1) % folders.size]
-                        showSettings()
-                    },
+                    settingsButton("Change") { showFolderPicker() },
                 ),
                 settingsRow("Recordings", "Saved to Movies/GW2 Pad", null),
             ),
@@ -1088,6 +1124,60 @@ class Gw2PadView(
                     "The pad only types once GW2 says the chat box is open, so letters never trigger skills. " +
                         "Make sure Enter opens chat in GW2.",
                 ),
+            ),
+        )
+        showOverlay(page)
+        settingsShowing = true
+        overlayScroll?.let { sc -> sc.post { sc.scrollTo(0, keepY) } }
+    }
+
+    /** Pick where screenshots go; the current folder is ticked. */
+    private fun showFolderPicker() {
+        val page = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        page.addView(
+            LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(
+                    TextView(context).apply {
+                        text = "Screenshot folder"
+                        setTextColor(GOLD_TEXT)
+                        typeface = SERIF_BOLD
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
+                    },
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                )
+                addView(settingsButton("Back") { showSettings() })
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) },
+        )
+        val rows = Gw2Screenshot.FOLDERS.map { folder ->
+            val on = folder == store.screenshotFolder
+            settingsRow(
+                folder,
+                if (on) "Screenshots go here now" else null,
+                TextView(context).apply {
+                    text = if (on) "\u2714" else ""
+                    setTextColor(GOLD_TEXT)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                },
+            ).apply {
+                setOnClickListener {
+                    buzz()
+                    store.screenshotFolder = folder
+                    status.text = "Screenshots go to $folder"
+                    showSettings()
+                }
+            }
+        }
+        page.addView(settingsCard(*rows.toTypedArray()))
+        page.addView(
+            info(
+                "If Android won't let GameNative add files to that folder, screenshots and videos go to " +
+                    "Android/media/app.gamenative.gw2pad/GW2 Pad instead. They still show up in your gallery.",
             ),
         )
         showOverlay(page)
@@ -1373,7 +1463,11 @@ class Gw2PadView(
         setOnClickListener { onClick() }
     }
 
+    private var overlayScroll: ScrollView? = null
+    private var settingsShowing = false
+
     private fun showOverlay(panel: LinearLayout) {
+        settingsShowing = false
         overlay.removeAllViews()
         val scroll = ScrollView(context).apply {
             background = panelFrame(Color.rgb(24, 21, 16), GOLD, radiusDp = 6, strokeDp = 2)
@@ -1384,6 +1478,7 @@ class Gw2PadView(
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply { setMargins(dp(18), dp(18), dp(18), dp(18)) },
         )
         overlay.visibility = View.VISIBLE
+        overlayScroll = scroll
     }
 
     private fun hideOverlay() {
