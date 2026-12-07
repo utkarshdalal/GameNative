@@ -41,6 +41,11 @@ class Gw2ChatPrefs(context: Context) {
         get() = prefs.getString("chat_channel", "/m") ?: "/m"
         set(v) = prefs.edit().putString("chat_channel", v).apply()
 
+    /** Trackpad cursor speed multiplier, 0.25x to 3x. */
+    var mouseSpeed: Float
+        get() = prefs.getFloat("mouse_speed", 1f)
+        set(v) = prefs.edit().putFloat("mouse_speed", v.coerceIn(0.25f, 3f)).apply()
+
     var sendRightAway: Boolean
         get() = prefs.getBoolean("chat_send_now", true)
         set(v) = prefs.edit().putBoolean("chat_send_now", v).apply()
@@ -299,7 +304,12 @@ class Gw2MouseView(context: Context, private val xServer: XServer, private val o
 
 /** A small trackpad: drag to move GW2's cursor, quick tap to left-click. */
 @SuppressLint("ViewConstructor")
-class Gw2TrackpadView(context: Context, private val xServer: XServer, private val onAction: (String) -> Unit) : View(context) {
+class Gw2TrackpadView(
+    context: Context,
+    private val xServer: XServer,
+    private val speed: () -> Float,
+    private val onAction: (String) -> Unit,
+) : View(context) {
     private val d = resources.displayMetrics.density
     private var lastX = 0f
     private var lastY = 0f
@@ -333,7 +343,7 @@ class Gw2TrackpadView(context: Context, private val xServer: XServer, private va
                 val dx = event.x - lastX
                 val dy = event.y - lastY
                 val speed = hypot(dx, dy) / d
-                val gain = (1.4f + speed * 0.12f).coerceAtMost(4f)
+                val gain = (1.4f + speed * 0.12f).coerceAtMost(4f) * this.speed()
                 carryX += dx * gain
                 carryY += dy * gain
                 val mx = carryX.toInt()

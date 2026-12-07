@@ -64,6 +64,7 @@ class Gw2PadView(
     private var mapView: Gw2MapView? = null
     private var latestMumble: Gw2MumbleState? = null
     private val mumbleReader = Gw2MumbleReader(context) { state ->
+        updateLoadingCover(state)
         if (currentTab == Tab.WIKI) post { wikiPanel?.refreshQuickLinks() }
         val mountChanged = latestMumble?.mountIndex != state?.mountIndex
         latestMumble = state
@@ -77,10 +78,52 @@ class Gw2PadView(
         }
     }
 
+    // ---------- loading cover ----------
+    /** Shown until your character is in the world, and again on loading screens. */
+    private val loadingCover = Gw2LoadingCover(context) {
+        coverDismissed = true
+        updateLoadingCover(latestMumble)
+    }
+    private var everInWorld = false
+    private var coverDismissed = false
+    private var lostWorldAt = 0L
+    private val coverTicker = Runnable { updateLoadingCover(latestMumble) }
+
+    private fun updateLoadingCover(state: Gw2MumbleState?) {
+        removeCallbacks(coverTicker)
+        if (state != null) {
+            if (!everInWorld) status.text = "Binds: ${store.sourceLabel}"
+            everInWorld = true
+            coverDismissed = false
+            lostWorldAt = 0L
+            loadingCover.visibility = View.GONE
+            return
+        }
+        if (everInWorld && lostWorldAt == 0L) lostWorldAt = android.os.SystemClock.uptimeMillis()
+        if (coverDismissed) {
+            loadingCover.visibility = View.GONE
+            return
+        }
+        if (!everInWorld) {
+            loadingCover.setText(
+                "Waiting for your character",
+                "Log in and pick a character. The pad opens once you're in the world.",
+            )
+        } else {
+            val long = android.os.SystemClock.uptimeMillis() - lostWorldAt > LONG_LOADING_MS
+            loadingCover.setText(
+                "Loading\u2026",
+                if (long) "Taking a while. You might be back at character select." else "The pad comes back as soon as the map has loaded.",
+            )
+            if (!long) postDelayed(coverTicker, LONG_LOADING_MS)
+        }
+        loadingCover.visibility = View.VISIBLE
+        hideOverlay()
+    }
+
     // ---------- mount pictures ----------
     private val mountIcons = Gw2MountIcons(context)
     private val mountKeys = mutableListOf<PadKey>()
-    private val recordKeys = mutableListOf<PadKey>()
 
     // ---------- vibration ----------
     private val vibrator: android.os.Vibrator? = try {
@@ -109,18 +152,6 @@ class Gw2PadView(
         }
     }
 
-    // ---------- screen recording ----------
-    private val recordListener: (Boolean, String?) -> Unit = { recording, message ->
-        message?.let { status.text = it }
-        recordKeys.forEach { it.invalidate() }
-        if (recording) post(recordTicker)
-    }
-    private val recordTicker = object : Runnable {
-        override fun run() {
-            recordKeys.forEach { it.invalidate() }
-            if (Gw2ScreenRecorder.isRecording) postDelayed(this, 1000)
-        }
-    }
 
     init {
         background = Gw2Texture.drawable(resources)
@@ -174,6 +205,9 @@ class Gw2PadView(
 
         addView(column, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
+        addView(loadingCover, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        updateLoadingCover(null)
+
         overlay.visibility = View.GONE
         overlay.setBackgroundColor(Color.argb(215, 0, 0, 0))
         overlay.isClickable = true
@@ -185,14 +219,10 @@ class Gw2PadView(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         mumbleReader.start()
-        Gw2ScreenRecorder.addListener(recordListener)
-        if (Gw2ScreenRecorder.isRecording) post(recordTicker)
     }
 
     override fun onDetachedFromWindow() {
         mumbleReader.stop()
-        Gw2ScreenRecorder.removeListener(recordListener)
-        removeCallbacks(recordTicker)
         mapData.shutdown()
         mountIcons.shutdown()
         wikiPanel?.destroy()
@@ -214,7 +244,6 @@ class Gw2PadView(
         }
         content.removeAllViews()
         mountKeys.clear()
-        recordKeys.clear()
         mapView = null
         val view = when (tab) {
             Tab.MAIN -> buildMain()
@@ -370,7 +399,7 @@ class Gw2PadView(
                 LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     addView(
-                        Gw2TrackpadView(context, xServer) { status.text = it }.apply { background = panelFrame(Color.rgb(16, 13, 9), BRONZE_DIM, 8) },
+                        Gw2TrackpadView(context, xServer, { chatPrefs.mouseSpeed }) { status.text = it }.apply { background = panelFrame(Color.rgb(16, 13, 9), BRONZE_DIM, 8) },
                         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.55f),
                     )
                     addView(
@@ -379,6 +408,37 @@ class Gw2PadView(
                     )
                 },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(8) },
+            )
+            // Cursor speed: - 1.0x +
+            val speedLabel = TextView(context).apply {
+                setTextColor(GOLD_TEXT)
+                typeface = SERIF_BOLD
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                gravity = Gravity.CENTER
+                text = speedText()
+            }
+            addView(
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(sectionHeader("CURSOR SPEED"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    addView(
+                        smallChip("\u2212", false) {
+                            chatPrefs.mouseSpeed = chatPrefs.mouseSpeed - 0.25f
+                            speedLabel.text = speedText()
+                        },
+                        LinearLayout.LayoutParams(dp(52), dp(40)).apply { marginStart = dp(8) },
+                    )
+                    addView(speedLabel, LinearLayout.LayoutParams(dp(70), dp(40)))
+                    addView(
+                        smallChip("+", false) {
+                            chatPrefs.mouseSpeed = chatPrefs.mouseSpeed + 0.25f
+                            speedLabel.text = speedText()
+                        },
+                        LinearLayout.LayoutParams(dp(52), dp(40)),
+                    )
+                },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) },
             )
             return@apply
         }
@@ -508,6 +568,9 @@ class Gw2PadView(
         addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
         addView(keyboard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
     }
+
+    private fun speedText(): String =
+        String.format(java.util.Locale.US, "%.2f", chatPrefs.mouseSpeed).trimEnd('0').trimEnd('.') + "\u00d7"
 
     private fun savePhrase() {
         val idx = editingPhrase ?: return
@@ -808,7 +871,6 @@ class Gw2PadView(
 
         init {
             if (isMount) mountKeys += this
-            if (button.id == RECORD_ID) recordKeys += this
             refreshLook()
             setOnTouchListener { _, event -> handleTouch(event) }
         }
@@ -817,7 +879,7 @@ class Gw2PadView(
             val (border, color) = colorsFor(button.style)
             labelColor = color
             background = slotFrame(if (store.editMode) EDIT_BLUE else border)
-            alpha = if (button.id == SCREENSHOT_ID || button.id == RECORD_ID || store.comboFor(button) != null) 1f else 0.45f
+            alpha = if (button.id == SCREENSHOT_ID || store.comboFor(button) != null) 1f else 0.45f
             contentDescription = button.label
             invalidate()
         }
@@ -827,12 +889,7 @@ class Gw2PadView(
             val w = width.toFloat()
             val h = height.toFloat()
             val sd = resources.displayMetrics.scaledDensity
-            val recording = button.id == RECORD_ID && Gw2ScreenRecorder.isRecording
             val label = when {
-                recording -> {
-                    val sec = ((android.os.SystemClock.uptimeMillis() - Gw2ScreenRecorder.startedAt) / 1000).toInt()
-                    "Stop  %d:%02d".format(sec / 60, sec % 60)
-                }
                 store.isOverridden(button) -> "${button.label} *"
                 else -> button.label
             }
@@ -848,7 +905,6 @@ class Gw2PadView(
             val keyHint = if (showKeyHint) {
                 when (button.id) {
                     SCREENSHOT_ID -> "both screens"
-                    RECORD_ID -> "top screen"
                     else -> store.comboFor(button)?.describe() ?: "not bound"
                 }
             } else {
@@ -880,13 +936,6 @@ class Gw2PadView(
                 var hint = keyHint
                 if (hintPaint.measureText(hint) > maxW) hint = ellipsize(hint, maxW)
                 canvas.drawText(hint, cx, top + iconSide + gap + textH + hintPaint.textSize, hintPaint)
-            }
-
-            if (recording) {
-                // Red ring around the button while recording.
-                stroke.color = Color.rgb(226, 75, 74)
-                stroke.strokeWidth = dp(3).toFloat()
-                canvas.drawRoundRect(dp(2).toFloat(), dp(2).toFloat(), w - dp(2), h - dp(2), dp(5).toFloat(), dp(5).toFloat(), stroke)
             }
 
             if (isMount) {
@@ -941,7 +990,7 @@ class Gw2PadView(
                     isPressed = true
                     buzz()
                     if (store.editMode) return true
-                    if (button.id == SCREENSHOT_ID || button.id == RECORD_ID) return true
+                    if (button.id == SCREENSHOT_ID) return true
                     val combo = store.comboFor(button)
                     if (combo == null) {
                         status.text = "${button.label} isn't bound yet. See the gear menu."
@@ -961,9 +1010,6 @@ class Gw2PadView(
                         showActionPicker(button)
                     } else if (button.id == SCREENSHOT_ID && up) {
                         takeScreenshot()
-                    } else if (button.id == RECORD_ID && up) {
-                        if (!Gw2ScreenRecorder.isRecording) status.text = "Starting recording\u2026 (first time: allow it on the top screen)"
-                        Gw2ScreenRecorder.toggle(context)
                     }
                 }
             }
@@ -1094,7 +1140,6 @@ class Gw2PadView(
                     store.screenshotFolder,
                     settingsButton("Change") { showFolderPicker() },
                 ),
-                settingsRow("Recordings", "Saved to Movies/GW2 Pad", null),
             ),
         )
 
@@ -1176,7 +1221,7 @@ class Gw2PadView(
         page.addView(settingsCard(*rows.toTypedArray()))
         page.addView(
             info(
-                "If Android won't let GameNative add files to that folder, screenshots and videos go to " +
+                "If Android won't let GameNative add files to that folder, screenshots go to " +
                     "Android/media/app.gamenative.gw2pad/GW2 Pad instead. They still show up in your gallery.",
             ),
         )
@@ -1585,6 +1630,7 @@ class Gw2PadView(
         private val TEAL_TEXT = Color.rgb(143, 209, 189)
         private val EDIT_BLUE = Color.rgb(133, 183, 235)
         private const val SCREENSHOT_ID = "screenshot"
-        private const val RECORD_ID = "record"
+        /** After this long on a loading screen, mention character select. */
+        private const val LONG_LOADING_MS = 40_000L
     }
 }

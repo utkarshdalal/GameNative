@@ -122,13 +122,21 @@ class Gw2MumbleReader(context: Context, private val onUpdate: (Gw2MumbleState?) 
             if (System.currentTimeMillis() - lastUpdateAt > STALE_MS) report(null)
             return
         }
+        val firstLook = !seenTick
+        seenTick = true
         lastTick = state.tick
+        // The file can be left over from an earlier session: only trust it once the tick moves.
+        if (firstLook) {
+            if (System.currentTimeMillis() - lastUpdateAt > STALE_MS) report(null)
+            return
+        }
         lastUpdateAt = System.currentTimeMillis()
         reportedNull = false
         main.post { onUpdate(state) }
     }
 
     private var reportedNull = false
+    private var seenTick = false
     private fun report(state: Gw2MumbleState?) {
         if (state == null) {
             if (reportedNull) return

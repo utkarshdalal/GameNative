@@ -73,7 +73,6 @@ object Gw2PadLayouts {
         ),
         "CAPTURE" to listOf(
             b("screenshot", "Screenshot", "Screenshot", Gw2PadStyle.GRAY),
-            b("record", "Record", "Screen Record", Gw2PadStyle.GRAY),
         ),
     )
 
