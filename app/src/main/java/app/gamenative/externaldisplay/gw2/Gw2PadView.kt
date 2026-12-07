@@ -45,7 +45,7 @@ class Gw2PadView(
 ) : FrameLayout(context) {
 
     private enum class Tab(val title: String) {
-        MAIN("Main"), SKILLS("Skills"), MAP("Map"), WORLD("World"),
+        MAIN("Main"), MENU("Menu"), MAP("Map"), WORLD("World"),
         MOUNTS("Mounts"), BOSSES("Bosses"), CHAT("Chat"), WIKI("Wiki"),
     }
 
@@ -218,7 +218,7 @@ class Gw2PadView(
         mapView = null
         val view = when (tab) {
             Tab.MAIN -> buildMain()
-            Tab.SKILLS -> buildSkills()
+            Tab.MENU -> buildMenu()
             Tab.MAP -> buildMapPanel(compact = false)
             Tab.WORLD -> buildWorld()
             Tab.MOUNTS -> buildMounts()
@@ -289,23 +289,41 @@ class Gw2PadView(
         )
     }
 
-    private fun buildSkills(): View = rows(
-        0.9f to row(Gw2PadLayouts.profession),
-        1.1f to row(Gw2PadLayouts.weapon),
-        1.1f to row(listOf(Gw2PadLayouts.heal) + Gw2PadLayouts.utilities + listOf(Gw2PadLayouts.elite)),
-        1f to row(
-            listOf(
-                Gw2PadLayouts.swap, Gw2PadLayouts.dodge, Gw2PadLayouts.special,
-                Gw2PadLayouts.nearestEnemy, Gw2PadLayouts.nearestAlly, Gw2PadLayouts.aboutFace,
-            ),
-        ),
-        1f to row(Gw2PadLayouts.skillsExtra),
-    )
+    /** Menu tab: GW2's windows grouped by kind, each button showing the key it presses. */
+    private fun buildMenu(): View = ScrollView(context).apply {
+        isVerticalScrollBarEnabled = false
+        addView(
+            LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                Gw2PadLayouts.menu.forEachIndexed { i, (title, items) ->
+                    addView(
+                        sectionHeader(title),
+                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = if (i == 0) 0 else dp(6) },
+                    )
+                    val padded = items + List(4 - items.size) { null }
+                    addView(
+                        LinearLayout(context).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            padded.forEachIndexed { k, item ->
+                                val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { if (k > 0) marginStart = dp(6) }
+                                addView(if (item != null) PadKey(context, item) else View(context), lp)
+                            }
+                        },
+                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(74)).apply { topMargin = dp(3) },
+                    )
+                }
+            },
+        )
+    }
 
     private fun buildWorld(): View = rows(
         *(
             Gw2PadLayouts.world.map { 1f to row(it) } +
-                listOf(0.3f to sectionLabel("SQUAD MARKERS"), 0.8f to row(Gw2PadLayouts.squadMarkers))
+                listOf(
+                    1f to row(Gw2PadLayouts.targeting),
+                    0.3f to sectionLabel("SQUAD MARKERS"),
+                    0.8f to row(Gw2PadLayouts.squadMarkers),
+                )
             ).toTypedArray(),
     )
 
@@ -657,6 +675,26 @@ class Gw2PadView(
         bossTicker = null
     }
 
+    /** Gold section title with a thin rule running to the right edge. */
+    private fun sectionHeader(title: String): View = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(2), dp(4), 0, dp(4))
+        addView(
+            TextView(context).apply {
+                text = title
+                setTextColor(GOLD)
+                typeface = Typeface.SERIF
+                letterSpacing = 0.12f
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            },
+        )
+        addView(
+            View(context).apply { setBackgroundColor(Color.rgb(61, 47, 27)) },
+            LinearLayout.LayoutParams(0, dp(1), 1f).apply { marginStart = dp(8) },
+        )
+    }
+
     private fun sectionLabel(textValue: String): View = TextView(context).apply {
         text = textValue
         setTextColor(MUTED)
@@ -723,6 +761,12 @@ class Gw2PadView(
         }
         private val imagePaint = Paint(Paint.FILTER_BITMAP_FLAG)
         private val imageRect = RectF()
+        private val showKeyHint = Gw2PadLayouts.menu.any { (_, items) -> items.any { it.id == button.id } }
+        private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.MONOSPACE
+            textAlign = Paint.Align.CENTER
+            color = MUTED
+        }
 
         init {
             if (isMount) mountKeys += this
@@ -762,10 +806,23 @@ class Gw2PadView(
             while (labelPaint.measureText(label) > maxW && labelPaint.textSize > 8.5f * sd) labelPaint.textSize -= 0.5f * sd
             val shown = if (labelPaint.measureText(label) <= maxW) label else ellipsize(label, maxW)
 
+            // Menu buttons also show the key they press, small, under the name.
+            val keyHint = if (showKeyHint) {
+                when (button.id) {
+                    SCREENSHOT_ID -> "both screens"
+                    RECORD_ID -> "top screen"
+                    else -> store.comboFor(button)?.describe() ?: "not bound"
+                }
+            } else {
+                null
+            }
+            hintPaint.textSize = 9.5f * sd
+            val hintH = if (keyHint != null) hintPaint.textSize * 1.3f else 0f
+
             val textH = labelPaint.textSize * 1.25f
             val gap = dp(3)
-            val iconSide = minOf(w * 0.62f, h - textH - gap - dp(8)).coerceAtLeast(0f)
-            val blockH = iconSide + gap + textH
+            val iconSide = minOf(w * 0.62f, h - textH - hintH - gap - dp(8)).coerceAtLeast(0f)
+            val blockH = iconSide + gap + textH + hintH
             val top = (h - blockH) / 2
             val cx = w / 2
             val iconCy = top + iconSide / 2
@@ -781,6 +838,11 @@ class Gw2PadView(
                 Gw2Icons.draw(canvas, symbol, cx, iconCy, iconSide * 0.86f, stroke, fill)
             }
             canvas.drawText(shown, cx, top + iconSide + gap + labelPaint.textSize, labelPaint)
+            if (keyHint != null) {
+                var hint = keyHint
+                if (hintPaint.measureText(hint) > maxW) hint = ellipsize(hint, maxW)
+                canvas.drawText(hint, cx, top + iconSide + gap + textH + hintPaint.textSize, hintPaint)
+            }
 
             if (recording) {
                 // Red ring around the button while recording.
@@ -879,82 +941,285 @@ class Gw2PadView(
 
     // ---------- settings ----------
 
+    /**
+     * Settings page: a title bar with Close, then grouped cards (Keybinds, Buttons, Feel, Capture,
+     * Help). Each row is a name, a short explanation, and its control on the right.
+     */
     private fun showSettings() {
-        val panel = panel("Pad settings")
-        panel.addView(info("Binds in use: ${store.sourceLabel} (${store.binds.size} actions)"))
-        panel.addView(
-            info(
-                "GW2 keeps keybinds per installation. To use these binds in the game, open GW2's Options > " +
-                    "Control Options, press Load, and pick \"${Gw2BindingStore.GAME_BINDS_FILE_NAME}\".",
+        val page = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        page.addView(
+            LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(
+                    TextView(context).apply {
+                        text = "Settings"
+                        setTextColor(GOLD_TEXT)
+                        typeface = SERIF_BOLD
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
+                    },
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+                )
+                addView(settingsButton("Close") { hideOverlay() })
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(4) },
+        )
+
+        // Keybinds.
+        page.addView(sectionHeader("KEYBINDS"))
+        page.addView(
+            settingsCard(
+                settingsRow(
+                    "Using: ${store.sourceLabel}",
+                    "${store.binds.size} actions",
+                    TextView(context).apply {
+                        text = "\u25cf active"
+                        setTextColor(Color.rgb(151, 196, 89))
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    },
+                ),
+                settingsRow(
+                    "Load the newest binds saved in GW2",
+                    "Use this after changing keys in GW2's Control Options",
+                    settingsButton("Load") {
+                        status.text = store.loadNewestFromGame()
+                        refreshAll()
+                        showSettings()
+                    },
+                ),
+                settingsRow(
+                    "Go back to built-in binds",
+                    "Your v4 controller file, built into the pad",
+                    settingsButton("Use built-in") {
+                        status.text = store.useBuiltIn()
+                        refreshAll()
+                        showSettings()
+                    },
+                ),
             ),
         )
-        panel.addView(
-            actionButton("Load newest binds saved in GW2") {
-                status.text = store.loadNewestFromGame()
-                refreshAll()
-                showSettings()
-            },
-        )
-        panel.addView(
-            actionButton("Use built-in binds") {
-                status.text = store.useBuiltIn()
-                refreshAll()
-                showSettings()
-            },
-        )
-        panel.addView(
-            actionButton(if (store.editMode) "Edit buttons: ON (tap to finish)" else "Edit buttons: OFF") {
-                store.editMode = !store.editMode
-                status.text = if (store.editMode) "Edit mode: tap any button to change what it does" else "Edit mode off"
-                hideOverlay()
-                refreshAll()
-            },
-        )
-        panel.addView(
-            actionButton("Vibration: " + listOf("off", "light", "medium", "strong")[store.vibration] + "  (tap to change)") {
-                store.vibration = (store.vibration + 1) % 4
-                buzz()
-                showSettings()
-            },
-        )
-        panel.addView(
-            actionButton("Screenshot folder: ${store.screenshotFolder}") {
-                val folders = Gw2Screenshot.FOLDERS
-                store.screenshotFolder = folders[(folders.indexOf(store.screenshotFolder) + 1) % folders.size]
-                showSettings()
-            },
-        )
-        panel.addView(
-            actionButton("Reset all button changes") {
-                store.clearOverrides()
-                status.text = "Button changes reset"
-                refreshAll()
-                hideOverlay()
-            },
-        )
-        panel.addView(
-            info(
-                "Dimmed buttons have no key yet (mounts, zoom, markers and so on). Bind them in GW2 under " +
-                    "Options > Control Options, save your binds, then press \"Load newest binds\". If a button " +
-                    "still stays dim, turn on edit mode, tap it and pick the matching action.",
+
+        // Buttons.
+        page.addView(sectionHeader("BUTTONS"))
+        page.addView(
+            settingsCard(
+                settingsRow(
+                    "Edit buttons",
+                    "Tap any button to change its action or set exact keys",
+                    switchView(store.editMode) {
+                        store.editMode = it
+                        status.text = if (it) "Edit mode: tap any button to change what it does" else "Edit mode off"
+                        refreshAll()
+                        if (it) hideOverlay() else showSettings()
+                    },
+                ),
+                settingsRow(
+                    "Reset all button changes",
+                    "Puts every button back to its default action",
+                    settingsButton("Reset", danger = true) {
+                        store.clearOverrides()
+                        status.text = "Button changes reset"
+                        refreshAll()
+                        showSettings()
+                    },
+                ),
             ),
         )
-        panel.addView(
-            info(
-                "Mounts tab: each mount sends Ctrl+Alt+1 to 9 (Raptor 1, Springer 2, Skimmer 3, Jackal 4, " +
-                    "Griffon 5, Roller Beetle 6, Warclaw 7, Skyscale 8, Siege Turtle 9). In GW2's Control " +
-                    "Options, click the key slot for a mount, then tap that mount here to bind it. A mount " +
-                    "that doesn't come out is marked LOCKED; it clears as soon as you ride it.",
+
+        // Feel.
+        page.addView(sectionHeader("FEEL"))
+        page.addView(
+            settingsCard(
+                settingsRow(
+                    "Vibration",
+                    null,
+                    segmented(listOf("Off", "Light", "Medium", "Strong"), store.vibration) {
+                        store.vibration = it
+                        buzz()
+                        showSettings()
+                    },
+                ),
             ),
         )
-        panel.addView(
-            info(
-                "If any button sends the wrong thing: turn on edit mode, tap the button, then \"Set exact keys\" " +
-                    "and pick the same keys GW2 shows for that action.",
+
+        // Capture.
+        page.addView(sectionHeader("CAPTURE"))
+        page.addView(
+            settingsCard(
+                settingsRow(
+                    "Screenshot folder",
+                    store.screenshotFolder,
+                    settingsButton("Change") {
+                        val folders = Gw2Screenshot.FOLDERS
+                        store.screenshotFolder = folders[(folders.indexOf(store.screenshotFolder) + 1) % folders.size]
+                        showSettings()
+                    },
+                ),
+                settingsRow("Recordings", "Saved to Movies/GW2 Pad", null),
             ),
         )
-        panel.addView(actionButton("Close") { hideOverlay() })
-        showOverlay(panel)
+
+        // Help.
+        page.addView(sectionHeader("HELP"))
+        page.addView(
+            settingsCard(
+                helpItem(
+                    "Using these binds in GW2",
+                    "GW2 keeps keybinds per install. In GW2 open Options > Control Options, press Load, and pick " +
+                        "\"${Gw2BindingStore.GAME_BINDS_FILE_NAME}\".",
+                ),
+                helpItem(
+                    "Binding the mount buttons",
+                    "Each mount sends Ctrl+Alt+1 to 9 (Raptor 1, Springer 2, Skimmer 3, Jackal 4, Griffon 5, " +
+                        "Roller Beetle 6, Warclaw 7, Skyscale 8, Siege Turtle 9). In GW2's Control Options, click a " +
+                        "mount's key slot, then tap that mount on the pad. A mount that doesn't come out is marked " +
+                        "LOCKED until you ride it.",
+                ),
+                helpItem(
+                    "A button sends the wrong thing",
+                    "Turn on Edit buttons, tap the button, then \"Set exact keys\" and pick the keys GW2 shows for " +
+                        "that action. Dimmed buttons have no key yet.",
+                ),
+                helpItem(
+                    "Chat phrases don't type",
+                    "The pad only types once GW2 says the chat box is open, so letters never trigger skills. " +
+                        "Make sure Enter opens chat in GW2.",
+                ),
+            ),
+        )
+        showOverlay(page)
+    }
+
+    private fun settingsCard(vararg rows: View): View = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(12), dp(2), dp(12), dp(2))
+        background = panelFrame(STONE, Color.rgb(61, 47, 27), radiusDp = 8)
+        rows.forEachIndexed { i, row ->
+            if (i > 0) addView(View(context).apply { setBackgroundColor(Color.rgb(42, 33, 20)) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
+            addView(row)
+        }
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+    }
+
+    private fun settingsRow(title: String, subtitle: String?, control: View?): View = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(0, dp(9), 0, dp(9))
+        addView(
+            LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(
+                    TextView(context).apply {
+                        text = title
+                        setTextColor(PARCHMENT)
+                        typeface = Typeface.SERIF
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+                    },
+                )
+                if (subtitle != null) {
+                    addView(
+                        TextView(context).apply {
+                            text = subtitle
+                            setTextColor(MUTED)
+                            typeface = Typeface.SERIF
+                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                            setPadding(0, dp(2), 0, 0)
+                        },
+                    )
+                }
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        if (control != null) {
+            addView(control, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(10) })
+        }
+    }
+
+    private fun settingsButton(label: String, danger: Boolean = false, onClick: () -> Unit): View = TextView(context).apply {
+        text = label
+        setTextColor(if (danger) Color.rgb(240, 149, 149) else PARCHMENT)
+        typeface = SERIF_BOLD
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        gravity = Gravity.CENTER
+        minWidth = dp(64)
+        setPadding(dp(12), dp(8), dp(12), dp(8))
+        background = panelFrame(Color.rgb(34, 27, 17), if (danger) Color.rgb(163, 45, 45) else BRONZE_DIM, radiusDp = 6, strokeDp = 2)
+        setOnClickListener {
+            buzz()
+            onClick()
+        }
+    }
+
+    /** On/off switch drawn in the pad's bronze and gold. */
+    private fun switchView(on: Boolean, onChange: (Boolean) -> Unit): View = object : View(context) {
+        private val track = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val knob = Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(dp(48), dp(28))
+        override fun onDraw(canvas: Canvas) {
+            val h = height.toFloat()
+            track.color = if (on) Color.rgb(107, 82, 48) else Color.rgb(61, 47, 27)
+            canvas.drawRoundRect(0f, 0f, width.toFloat(), h, h / 2, h / 2, track)
+            knob.color = if (on) GOLD_TEXT else MUTED
+            val r = h / 2 - dp(3)
+            canvas.drawCircle(if (on) width - h / 2 else h / 2, h / 2, r, knob)
+        }
+    }.apply {
+        setOnClickListener {
+            buzz()
+            onChange(!on)
+        }
+    }
+
+    /** A row of options where exactly one is picked. */
+    private fun segmented(options: List<String>, selected: Int, onPick: (Int) -> Unit): View = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        background = panelFrame(Color.rgb(28, 25, 18), BRONZE_DIM, radiusDp = 6, strokeDp = 2)
+        setPadding(dp(2), dp(2), dp(2), dp(2))
+        options.forEachIndexed { i, label ->
+            addView(
+                TextView(context).apply {
+                    text = label
+                    setTextColor(if (i == selected) GOLD_TEXT else PARCHMENT)
+                    typeface = if (i == selected) SERIF_BOLD else Typeface.SERIF
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+                    gravity = Gravity.CENTER
+                    setPadding(dp(9), dp(6), dp(9), dp(6))
+                    if (i == selected) background = panelFrame(Color.rgb(74, 58, 30), Color.rgb(74, 58, 30), radiusDp = 4)
+                    setOnClickListener { onPick(i) }
+                },
+            )
+        }
+    }
+
+    /** A help tip: tap the title to show or hide the text under it. */
+    private fun helpItem(title: String, body: String): View = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(0, dp(8), 0, dp(8))
+        val text = TextView(context).apply {
+            this.text = body
+            setTextColor(Color.rgb(180, 178, 169))
+            typeface = Typeface.SERIF
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setLineSpacing(0f, 1.15f)
+            setPadding(dp(14), dp(5), 0, 0)
+            visibility = View.GONE
+        }
+        val head = TextView(context).apply {
+            this.text = "\u25b8  $title"
+            setTextColor(PARCHMENT)
+            typeface = Typeface.SERIF
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setOnClickListener {
+                val open = text.visibility != View.VISIBLE
+                text.visibility = if (open) View.VISIBLE else View.GONE
+                this.text = (if (open) "\u25be  " else "\u25b8  ") + title
+            }
+        }
+        addView(head)
+        addView(text)
     }
 
     private fun showActionPicker(button: Gw2PadButton) {

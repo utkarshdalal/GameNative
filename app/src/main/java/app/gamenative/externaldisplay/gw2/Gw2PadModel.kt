@@ -34,7 +34,7 @@ object Gw2PadLayouts {
     val swap = b("swap", "Swap", "Swap Weapons", Gw2PadStyle.GRAY)
     val special = b("special", "Special", "Special Action", Gw2PadStyle.GRAY)
     val nearestEnemy = b("enemy", "Enemy", "Nearest Enemy", Gw2PadStyle.GRAY)
-    val nearestAlly = b("ally", "Ally", "Nearest Ally", Gw2PadStyle.GRAY)
+    val nearestAlly = b("ally", "Nearest ally", "Nearest Ally", Gw2PadStyle.GRAY)
     val aboutFace = b("aboutface", "About face", "About Face", Gw2PadStyle.GRAY)
     val fullMap = b("fullmap", "Full map", "Map", Gw2PadStyle.GOLD)
     val interact = b("maininteract", "Interact", "Interact", Gw2PadStyle.GRAY)
@@ -45,15 +45,49 @@ object Gw2PadLayouts {
     val mount = b("mainmount", "Mount", "Mount/Dismount", Gw2PadStyle.TEAL)
 
     /** Extra combat and camera controls on the Skills tab. */
-    val skillsExtra = listOf(
-        b("nextenemy", "Next enemy", "Next Enemy", Gw2PadStyle.GRAY),
-        b("prevenemy", "Prev enemy", "Previous Enemy", Gw2PadStyle.GRAY),
-        b("zoomin", "Zoom in", "Zoom In", Gw2PadStyle.GRAY),
-        b("zoomout", "Zoom out", "Zoom Out", Gw2PadStyle.GRAY),
-        b("hideui", "Hide UI", "Toggle UI", Gw2PadStyle.GRAY),
-        b("screenshot", "Screenshot", "Screenshot", Gw2PadStyle.GRAY),
-        b("record", "Record", "Screen Record", Gw2PadStyle.GRAY),
+    /** Menu tab: GW2's windows and panels, grouped. */
+    val menu: List<Pair<String, List<Gw2PadButton>>> = listOf(
+        "CHARACTER" to listOf(
+            b("menu_hero", "Hero", "Hero Dialog", Gw2PadStyle.GOLD),
+            b("menu_inventory", "Inventory", "Inventory Dialog", Gw2PadStyle.GOLD),
+            b("menu_vault", "Wizard's Vault", "Wizard's Vault Dialog", Gw2PadStyle.GOLD),
+            b("menu_pet", "Pet", "Pet Dialog", Gw2PadStyle.GOLD),
+        ),
+        "SOCIAL" to listOf(
+            b("menu_contacts", "Contacts", "Contacts Dialog", Gw2PadStyle.TEAL),
+            b("menu_party", "Party", "Party Dialog", Gw2PadStyle.TEAL),
+            b("menu_guild", "Guild", "Guild Dialog", Gw2PadStyle.TEAL),
+            b("menu_mail", "Mail", "Mail Dialog", Gw2PadStyle.TEAL),
+        ),
+        "TRADE AND MODES" to listOf(
+            b("menu_trading", "Black Lion Trading", "Black Lion Trading Dialog", Gw2PadStyle.GOLD),
+            b("menu_map", "Full map", "Map", Gw2PadStyle.GOLD),
+            b("menu_wvw", "WvW / Scores", "Scoreboard", Gw2PadStyle.GOLD),
+            b("menu_pvp", "PvP panel", "PvP Panel", Gw2PadStyle.GOLD),
+        ),
+        "SYSTEM" to listOf(
+            b("menu_options", "Game options", "Options Dialog", Gw2PadStyle.GRAY),
+            b("hideui", "Hide UI", "Toggle UI", Gw2PadStyle.GRAY),
+            b("menu_chat", "Show/hide chat", "Chat Show/Hide", Gw2PadStyle.GRAY),
+            b("menu_logout", "Log out", "Log Out", Gw2PadStyle.GRAY),
+        ),
+        "CAPTURE" to listOf(
+            b("screenshot", "Screenshot", "Screenshot", Gw2PadStyle.GRAY),
+            b("record", "Record", "Screen Record", Gw2PadStyle.GRAY),
+        ),
     )
+
+    /** World tab row for targeting and the camera (moved from the old Skills tab). */
+    val targeting: List<Gw2PadButton> by lazy {
+        listOf(
+            b("nextenemy", "Next enemy", "Next Enemy", Gw2PadStyle.GRAY),
+            b("prevenemy", "Prev enemy", "Previous Enemy", Gw2PadStyle.GRAY),
+            nearestAlly,
+            aboutFace,
+            b("zoomin", "Zoom in", "Zoom In", Gw2PadStyle.GRAY),
+            b("zoomout", "Zoom out", "Zoom Out", Gw2PadStyle.GRAY),
+        )
+    }
 
     val mounts: List<List<Gw2PadButton>> = listOf(
         listOf("Raptor", "Springer", "Skimmer", "Jackal", "Griffon")
@@ -80,13 +114,6 @@ object Gw2PadLayouts {
             b("jadebot", "Jade bot", "Set Jade Bot Waypoint", Gw2PadStyle.TEAL),
             b("rift", "Scan rift", "Scan for Rift", Gw2PadStyle.TEAL),
             b("walk", "Walk", "Walk", Gw2PadStyle.GRAY),
-        ),
-        listOf(
-            b("inventory", "Inventory", "Inventory Dialog", Gw2PadStyle.GOLD),
-            b("hero", "Hero", "Hero Dialog", Gw2PadStyle.GOLD),
-            b("mail", "Mail", "Mail Dialog", Gw2PadStyle.GOLD),
-            b("worldmap", "Full map", "Map", Gw2PadStyle.GOLD),
-            b("actioncam", "Action cam", "Toggle Action Camera", Gw2PadStyle.GRAY),
         ),
     )
 
@@ -118,6 +145,19 @@ object Gw2PadLayouts {
         put("Next Enemy", Gw2KeyCombo(XKeycode.KEY_TAB))
         put("Toggle UI", Gw2KeyCombo(XKeycode.KEY_H, shift = true, ctrl = true))
         put("Screenshot", Gw2KeyCombo(XKeycode.KEY_PRTSCN))
+        // GW2's default keys for its windows, used when your binds file doesn't list them.
+        put("Hero Dialog", Gw2KeyCombo(XKeycode.KEY_H))
+        put("Inventory Dialog", Gw2KeyCombo(XKeycode.KEY_I))
+        put("Wizard's Vault Dialog", Gw2KeyCombo(XKeycode.KEY_H, shift = true))
+        put("Pet Dialog", Gw2KeyCombo(XKeycode.KEY_K))
+        put("Contacts Dialog", Gw2KeyCombo(XKeycode.KEY_Y))
+        put("Party Dialog", Gw2KeyCombo(XKeycode.KEY_P))
+        put("Guild Dialog", Gw2KeyCombo(XKeycode.KEY_G))
+        put("Black Lion Trading Dialog", Gw2KeyCombo(XKeycode.KEY_O))
+        put("Scoreboard", Gw2KeyCombo(XKeycode.KEY_B))
+        put("Options Dialog", Gw2KeyCombo(XKeycode.KEY_F11))
+        put("Chat Show/Hide", Gw2KeyCombo(XKeycode.KEY_BACKSLASH))
+        put("Log Out", Gw2KeyCombo(XKeycode.KEY_F12))
         // GW2's per-mount keys are unbound by default. The pad uses Ctrl+Alt+1-9; bind each one in
         // GW2 by clicking the mount's key slot and tapping the matching button on the pad.
         MOUNT_ORDER.forEachIndexed { i, name ->

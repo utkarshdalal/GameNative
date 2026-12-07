@@ -15,7 +15,7 @@ object Gw2Icons {
 
     enum class Symbol {
         SWORD, HEART, BOLT, STAR, SPARK, DODGE, SWAP, FLARE, TARGET, ALLY, TURN, ZOOM_IN, ZOOM_OUT,
-        EYE, CAMERA, RECORD, MOUNT, RUN, HAND, BAG, USER, MAIL, MAP, JUMP, WALK, HOOK, BOAT, GEM, RADAR, WING, DOOR,
+        EYE, CAMERA, RECORD, COINS, USERS, SHIELD, BOOK, PAW, GEAR, CHAT, EXIT, TROPHY, SWORDS, VAULT, MOUNT, RUN, HAND, BAG, USER, MAIL, MAP, JUMP, WALK, HOOK, BOAT, GEM, RADAR, WING, DOOR,
         M_ARROW, M_CIRCLE, M_HEART, M_SQUARE, M_STAR, M_SPIRAL, M_TRIANGLE, M_X,
     }
 
@@ -36,6 +36,21 @@ object Gw2Icons {
         id == "zoomout" -> Symbol.ZOOM_OUT
         id == "hideui" -> Symbol.EYE
         id == "record" -> Symbol.RECORD
+        id == "menu_hero" -> Symbol.USER
+        id == "menu_inventory" -> Symbol.BAG
+        id == "menu_vault" -> Symbol.VAULT
+        id == "menu_pet" -> Symbol.PAW
+        id == "menu_contacts" -> Symbol.BOOK
+        id == "menu_party" -> Symbol.USERS
+        id == "menu_guild" -> Symbol.SHIELD
+        id == "menu_mail" -> Symbol.MAIL
+        id == "menu_trading" -> Symbol.COINS
+        id == "menu_map" -> Symbol.MAP
+        id == "menu_wvw" -> Symbol.SWORDS
+        id == "menu_pvp" -> Symbol.TROPHY
+        id == "menu_options" -> Symbol.GEAR
+        id == "menu_chat" -> Symbol.CHAT
+        id == "menu_logout" -> Symbol.EXIT
         id == "screenshot" || id == "actioncam" || id == "mainactioncam" -> Symbol.CAMERA
         id.startsWith("mount") || id == "mainmount" -> Symbol.MOUNT
         id == "autorun" -> Symbol.RUN
@@ -174,6 +189,90 @@ object Gw2Icons {
             Symbol.HAND -> {
                 canvas.drawCircle(cx, cy, h * 0.8f, stroke)
                 canvas.drawCircle(cx, cy, h * 0.22f, fill)
+            }
+            Symbol.COINS -> {
+                oval.set(cx - h * 0.8f, cy - h * 0.1f, cx + h * 0.4f, cy + h * 0.35f)
+                canvas.drawOval(oval, stroke)
+                oval.set(cx - h * 0.8f, cy + h * 0.25f, cx + h * 0.4f, cy + h * 0.7f)
+                canvas.drawOval(oval, stroke)
+                canvas.drawCircle(cx + h * 0.35f, cy - h * 0.45f, h * 0.45f, stroke)
+            }
+            Symbol.USERS -> {
+                canvas.drawCircle(cx - h * 0.35f, cy - h * 0.35f, h * 0.3f, stroke)
+                arcUp(canvas, cx - h * 0.35f, cy + h * 0.8f, h * 0.6f, stroke)
+                canvas.drawCircle(cx + h * 0.4f, cy - h * 0.45f, h * 0.27f, stroke)
+                arcUp(canvas, cx + h * 0.4f, cy + h * 0.6f, h * 0.5f, stroke)
+            }
+            Symbol.SHIELD -> {
+                path.moveTo(cx, cy - h * 0.9f)
+                path.lineTo(cx + h * 0.75f, cy - h * 0.6f)
+                path.quadTo(cx + h * 0.75f, cy + h * 0.55f, cx, cy + h * 0.95f)
+                path.quadTo(cx - h * 0.75f, cy + h * 0.55f, cx - h * 0.75f, cy - h * 0.6f)
+                path.close()
+                canvas.drawPath(path, stroke)
+            }
+            Symbol.BOOK -> {
+                oval.set(cx - h * 0.65f, cy - h * 0.85f, cx + h * 0.65f, cy + h * 0.85f)
+                canvas.drawRoundRect(oval, h * 0.12f, h * 0.12f, stroke)
+                canvas.drawCircle(cx, cy - h * 0.2f, h * 0.22f, stroke)
+                line(canvas, cx - h * 0.35f, cy + h * 0.45f, cx + h * 0.35f, cy + h * 0.45f, stroke)
+            }
+            Symbol.PAW -> {
+                oval.set(cx - h * 0.45f, cy, cx + h * 0.45f, cy + h * 0.8f)
+                canvas.drawOval(oval, fill)
+                canvas.drawCircle(cx - h * 0.6f, cy - h * 0.2f, h * 0.17f, fill)
+                canvas.drawCircle(cx - h * 0.22f, cy - h * 0.55f, h * 0.17f, fill)
+                canvas.drawCircle(cx + h * 0.22f, cy - h * 0.55f, h * 0.17f, fill)
+                canvas.drawCircle(cx + h * 0.6f, cy - h * 0.2f, h * 0.17f, fill)
+            }
+            Symbol.GEAR -> {
+                canvas.drawCircle(cx, cy, h * 0.3f, stroke)
+                for (k in 0 until 8) {
+                    val a = Math.PI * k / 4
+                    line(
+                        canvas,
+                        cx + (Math.cos(a) * h * 0.55f).toFloat(), cy + (Math.sin(a) * h * 0.55f).toFloat(),
+                        cx + (Math.cos(a) * h * 0.9f).toFloat(), cy + (Math.sin(a) * h * 0.9f).toFloat(), stroke,
+                    )
+                }
+                canvas.drawCircle(cx, cy, h * 0.6f, stroke)
+            }
+            Symbol.CHAT -> {
+                oval.set(cx - h * 0.9f, cy - h * 0.7f, cx + h * 0.9f, cy + h * 0.4f)
+                canvas.drawRoundRect(oval, h * 0.25f, h * 0.25f, stroke)
+                line(canvas, cx - h * 0.4f, cy + h * 0.4f, cx - h * 0.6f, cy + h * 0.85f, stroke)
+                line(canvas, cx - h * 0.6f, cy + h * 0.85f, cx, cy + h * 0.4f, stroke)
+            }
+            Symbol.EXIT -> {
+                path.moveTo(cx + h * 0.1f, cy - h * 0.85f)
+                path.lineTo(cx - h * 0.75f, cy - h * 0.85f)
+                path.lineTo(cx - h * 0.75f, cy + h * 0.85f)
+                path.lineTo(cx + h * 0.1f, cy + h * 0.85f)
+                canvas.drawPath(path, stroke)
+                line(canvas, cx - h * 0.25f, cy, cx + h * 0.9f, cy, stroke)
+                line(canvas, cx + h * 0.55f, cy - h * 0.35f, cx + h * 0.9f, cy, stroke)
+                line(canvas, cx + h * 0.55f, cy + h * 0.35f, cx + h * 0.9f, cy, stroke)
+            }
+            Symbol.TROPHY -> {
+                path.moveTo(cx - h * 0.55f, cy - h * 0.85f)
+                path.lineTo(cx + h * 0.55f, cy - h * 0.85f)
+                path.quadTo(cx + h * 0.55f, cy + h * 0.15f, cx, cy + h * 0.2f)
+                path.quadTo(cx - h * 0.55f, cy + h * 0.15f, cx - h * 0.55f, cy - h * 0.85f)
+                canvas.drawPath(path, stroke)
+                line(canvas, cx, cy + h * 0.2f, cx, cy + h * 0.65f, stroke)
+                line(canvas, cx - h * 0.45f, cy + h * 0.85f, cx + h * 0.45f, cy + h * 0.85f, stroke)
+            }
+            Symbol.SWORDS -> {
+                line(canvas, cx - h * 0.8f, cy - h * 0.8f, cx + h * 0.7f, cy + h * 0.7f, stroke)
+                line(canvas, cx + h * 0.8f, cy - h * 0.8f, cx - h * 0.7f, cy + h * 0.7f, stroke)
+                line(canvas, cx + h * 0.3f, cy + h * 0.75f, cx + h * 0.75f, cy + h * 0.3f, stroke)
+                line(canvas, cx - h * 0.3f, cy + h * 0.75f, cx - h * 0.75f, cy + h * 0.3f, stroke)
+            }
+            Symbol.VAULT -> {
+                oval.set(cx - h * 0.85f, cy - h * 0.7f, cx + h * 0.85f, cy + h * 0.8f)
+                canvas.drawRoundRect(oval, h * 0.15f, h * 0.15f, stroke)
+                canvas.drawCircle(cx, cy + h * 0.05f, h * 0.35f, stroke)
+                star(canvas, cx, cy + h * 0.05f, h * 0.2f, fill)
             }
             Symbol.BAG -> {
                 oval.set(cx - h * 0.75f, cy - h * 0.35f, cx + h * 0.75f, cy + h * 0.9f)
