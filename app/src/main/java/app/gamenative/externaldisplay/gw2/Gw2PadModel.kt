@@ -224,9 +224,11 @@ class Gw2BindingStore(
             users.filter { it.isDirectory && File(it, "Documents").isDirectory }.forEach { user ->
                 val dir = File(user, "Documents/Guild Wars 2/InputBinds")
                 val target = File(dir, GAME_BINDS_FILE_NAME)
-                if (target.isFile) return@forEach
+                val wanted = appContext.assets.open(BUILT_IN_ASSET).use { it.readBytes() }
+                // Keep the pad's own file up to date when a new version of the app changes it.
+                if (target.isFile && target.readBytes().contentEquals(wanted)) return@forEach
                 dir.mkdirs()
-                appContext.assets.open(BUILT_IN_ASSET).use { input -> target.outputStream().use { input.copyTo(it) } }
+                target.writeBytes(wanted)
             }
         } catch (e: Exception) {
             Timber.w(e, "GW2 pad: could not place the binds file for GW2")

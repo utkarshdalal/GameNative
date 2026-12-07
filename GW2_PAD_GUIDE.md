@@ -130,7 +130,7 @@ GW2 only lets you load keybind files that are inside its own `InputBinds` folder
 
 ### Option A: automatic (easiest)
 
-The first time you launch GW2 with the pad turned on, the app copies its built-in keybind file into GW2's `InputBinds` folder as **"AYN Thor GW2 Controller (v4).xml"**. You only need to load it in GW2:
+When you launch GW2 with the pad turned on, the app copies its built-in keybind file into GW2's `InputBinds` folder as **"AYN Thor GW2 Controller (v4).xml"**. It's the same file as the download above. You only need to load it in GW2:
 
 1. In GW2, open **Options (F11) → Control Options**.
 2. At the bottom, click **Load** (the folder icon).
@@ -145,13 +145,15 @@ Use this to install the downloadable file above, or a keybind file of your own.
 3. On the pad, open **⚙ → Keybinds → Install a keybind file from Download → Install**. The pad copies the newest GW2 keybind file from Download into the container at `C:\users\xuser\Documents\Guild Wars 2\InputBinds\`, and starts using it for its own buttons too.
 4. In GW2, open **Options → Control Options → Load** and pick the file.
 
+> **After an app update**, load **AYN Thor GW2 Controller (v4)** in GW2 again. Updates can change the file, and GW2 only reads it when you load it.
+
 > If the pad says it can't read Download, open Android **Settings → Apps → GameNative GW2 → Permissions** and allow access to files.
 
 ### Keeping the pad in sync
 
 - **After changing keys in GW2:** open the pad's **⚙ → Keybinds → Load** to use the newest binds GW2 saved.
 - **To fix one button:** turn on **⚙ → Edit buttons**, tap the button, then pick another action or use **Set exact keys** to choose Ctrl/Shift/Alt plus any key.
-- **Menus that aren't in the keybind file** use GW2's default keys, for example O for Black Lion Trading and Y for Contacts. The PvP panel has no default key, so give it one with **Set exact keys**.
+- **Menus that aren't in the keybind file** use GW2's default keys, for example M for the map, O for Black Lion Trading and Y for Contacts. The PvP panel has no default key, so give it one with **Set exact keys**.
 
 ---
 
