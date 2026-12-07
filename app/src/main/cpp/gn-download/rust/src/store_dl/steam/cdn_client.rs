@@ -2,7 +2,8 @@ use crate::store_dl::steam::pb::ccontentserverdirectory::CContentServerDirectory
 use flate2::read::{DeflateDecoder, GzDecoder};
 use std::fs;
 use std::io::Read;
-use std::time::Duration;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 pub const USER_AGENT: &str = "Valve/Steam HTTP Client 1.0";
 
@@ -434,6 +435,34 @@ impl CdnClient {
     }
 }
 
+/// Build the bounded blocking client used by the pre-flight CDN reachability probe.
+///
+/// reqwest's blocking client resolves DNS, connects, negotiates TLS and reads the response headers
+/// on its own runtime, and the per-request timeout bounds that whole exchange: a host that
+/// swallows packets or whose DNS lookup hangs inside `getaddrinfo` can burn the timeout but cannot
+/// stall the caller (the raw `TcpStream` + `ToSocketAddrs` probe this replaced could hang in the
+/// resolver indefinitely). A single client is `Send + Sync + Clone`, so every probe thread shares
+/// it; CA-bundle handling mirrors [`CdnClient::http_client`].
+pub fn probe_http_client(
+    ca_bundle_path: &str,
+    timeout: Duration,
+) -> Result<reqwest::blocking::Client, String> {
+    let mut builder = reqwest::blocking::Client::builder()
+        .user_agent(USER_AGENT)
+        .connect_timeout(timeout)
+        // Reachability is the first answer: never chase a redirect onto another host.
+        .redirect(reqwest::redirect::Policy::none());
+    if !ca_bundle_path.is_empty() {
+        let pem = fs::read(ca_bundle_path).map_err(|err| format!("read CA bundle: {err}"))?;
+        let certs = reqwest::Certificate::from_pem_bundle(&pem)
+            .map_err(|err| format!("parse CA bundle: {err}"))?;
+        for cert in certs {
+            builder = builder.add_root_certificate(cert);
+        }
+    }
+    builder.build().map_err(|err| format!("http client: {err}"))
+}
+
 struct HttpResponse {
     http_status: i32,
     content_length: Option<u64>,
@@ -498,12 +527,9 @@ pub struct AsyncFetchError {
 pub(crate) const MAX_WHOLE_BODY_BYTES: u64 = 128 * 1024 * 1024;
 
 /// Max silence between body pieces on a chunk fetch before the connection is declared dead.
-/// reqwest's per-request timeout stops once headers arrive, so WITHOUT this a host that stalls
-/// mid-body (the google2 freeze seen on-device: zero bytes for 90+ s, no error) hangs the request
-/// forever — and worse, its speed-ranking EWMA never updates, so the scheduler keeps feeding it.
-/// 8 s is still far above real jitter (RTT spikes to ~5 s at full window on-device) but halves
-/// the post-blip permit lockup: after a link-wide stall every dead connection errors out, cools
-/// down, and its chunks rotate elsewhere within one probe cycle instead of two.
+/// This complements reqwest's whole-request deadline: a stalled body can rotate sooner than the
+/// full request timeout, while continuously arriving pieces keep resetting this idle timer.
+/// Eight seconds leaves room for the multi-second RTT spikes seen on a busy link.
 pub(crate) const CHUNK_BODY_IDLE_TIMEOUT: std::time::Duration =
     std::time::Duration::from_secs(8);
 
@@ -610,6 +636,19 @@ impl AsyncCdnClient {
         url: &str,
         timeout: Duration,
     ) -> Result<Vec<u8>, AsyncFetchError> {
+        self.fetch_url_async_with_timing(url, timeout, None, MAX_WHOLE_BODY_BYTES)
+            .await
+    }
+
+    /// Optional phase timing for diagnosing a slow Steam chunk without logging its signed URL.
+    pub async fn fetch_url_async_with_timing(
+        &self,
+        url: &str,
+        timeout: Duration,
+        headers_elapsed: Option<&AtomicU64>,
+        cap: u64,
+    ) -> Result<Vec<u8>, AsyncFetchError> {
+        let started = Instant::now();
         let response = match self.client.get(url).timeout(timeout).send().await {
             Ok(response) => response,
             Err(err) => {
@@ -628,6 +667,12 @@ impl AsyncCdnClient {
                 });
             }
         };
+        if let Some(elapsed) = headers_elapsed {
+            elapsed.store(
+                started.elapsed().as_millis().max(1).min(u64::MAX as u128) as u64,
+                Ordering::Relaxed,
+            );
+        }
         let status = response.status().as_u16() as i32;
         if status != 200 {
             return Err(AsyncFetchError {
@@ -636,13 +681,16 @@ impl AsyncCdnClient {
             });
         }
         let content_length = response.content_length();
-        let body =
-            match read_body_capped(response, MAX_WHOLE_BODY_BYTES, Some(CHUNK_BODY_IDLE_TIMEOUT))
-                .await
-            {
-                Ok(body) => body,
-                Err(err) => return Err(err),
-            };
+        let body = match read_body_capped(
+            response,
+            cap.min(MAX_WHOLE_BODY_BYTES),
+            Some(CHUNK_BODY_IDLE_TIMEOUT),
+        )
+        .await
+        {
+            Ok(body) => body,
+            Err(err) => return Err(err),
+        };
         if let Some(expected) = content_length {
             if body.len() as u64 != expected {
                 return Err(AsyncFetchError {
@@ -714,7 +762,11 @@ pub fn hex_encode(bytes: &[u8]) -> String {
     out
 }
 
-fn preferred_host(server: &CContentServerDirectoryServerInfo) -> Option<&str> {
+/// The hostname a CDN request actually dials: `vhost` when non-empty, else `host`.
+///
+/// The URL builders and the pre-flight probe must agree on this rule; probing `host` while the
+/// download requests `vhost` (or the other way round) would measure a different machine.
+pub fn preferred_host(server: &CContentServerDirectoryServerInfo) -> Option<&str> {
     if !server.vhost.is_empty() {
         Some(&server.vhost)
     } else if !server.host.is_empty() {
@@ -763,6 +815,114 @@ mod tests {
     use super::*;
     use flate2::{write::DeflateEncoder, Compression};
     use std::io::Write;
+
+    #[test]
+    fn timed_chunk_fetch_cannot_raise_the_hard_response_cap() {
+        // Declare an oversized body without sending it. The client must reject the headers
+        // immediately, even when its caller supplies a larger cap.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .unwrap();
+            let mut request = [0u8; 2048];
+            let _ = stream.read(&mut request);
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                MAX_WHOLE_BODY_BYTES + 1
+            )
+            .unwrap();
+        });
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let error = rt.block_on(async {
+            let client = AsyncCdnClient {
+                client: reqwest::Client::builder().no_proxy().build().unwrap(),
+            };
+            client
+                .fetch_url_async_with_timing(
+                    &format!("http://{addr}/chunk"),
+                    Duration::from_secs(2),
+                    None,
+                    u64::MAX,
+                )
+                .await
+                .unwrap_err()
+        });
+        server.join().unwrap();
+        assert_eq!(error.kind, FetchFailKind::ServerFault);
+        assert!(
+            error.message.starts_with("response too large"),
+            "{}",
+            error.message
+        );
+    }
+
+    #[test]
+    fn timed_chunk_fetch_preserves_a_smaller_caller_cap() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .unwrap();
+            let mut request = [0u8; 2048];
+            let _ = stream.read(&mut request);
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\ndata")
+                .unwrap();
+        });
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let error = rt.block_on(async {
+            let client = AsyncCdnClient {
+                client: reqwest::Client::builder().no_proxy().build().unwrap(),
+            };
+            client
+                .fetch_url_async_with_timing(
+                    &format!("http://{addr}/chunk"),
+                    Duration::from_secs(2),
+                    None,
+                    3,
+                )
+                .await
+                .unwrap_err()
+        });
+        server.join().unwrap();
+        assert_eq!(error.kind, FetchFailKind::ServerFault);
+        assert!(
+            error.message.starts_with("response too large"),
+            "{}",
+            error.message
+        );
+    }
+
+    #[test]
+    fn preferred_host_dials_the_vhost_when_the_directory_sets_one() {
+        let mut server = CContentServerDirectoryServerInfo::default();
+        assert_eq!(preferred_host(&server), None, "no hostname to dial");
+        server.host = "cache9-hkg1.steamcontent.com".to_string();
+        assert_eq!(
+            preferred_host(&server),
+            Some("cache9-hkg1.steamcontent.com")
+        );
+        // A directory entry can name a vhost (the TLS/HTTP name) over a different host (the
+        // address). Requests go to the vhost, so the probe must dial and report the same name.
+        server.vhost = "steam.china-partner.example".to_string();
+        assert_eq!(
+            preferred_host(&server),
+            Some("steam.china-partner.example"),
+            "vhost wins over host"
+        );
+    }
 
     #[test]
     fn classifies_rejected_status_for_retry_policy() {

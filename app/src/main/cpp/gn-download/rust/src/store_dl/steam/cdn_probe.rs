@@ -444,6 +444,8 @@ struct ProbeState {
 /// update is applied exactly once.
 #[derive(Debug)]
 pub struct ProbeHints {
+    /// Cache identity of the assigned pool before any preflight filtering.
+    assigned_key: String,
     state: Mutex<ProbeState>,
     generation: AtomicU64,
     /// True until a fresh ranking (cache or probe) has landed; the background probe only runs
@@ -454,6 +456,7 @@ pub struct ProbeHints {
 impl Default for ProbeHints {
     fn default() -> Self {
         Self {
+            assigned_key: String::new(),
             state: Mutex::new(ProbeState::default()),
             generation: AtomicU64::new(0),
             needs_probe: AtomicBool::new(true),
@@ -490,6 +493,17 @@ impl ProbeHints {
         })
     }
 
+    /// Test-only seeding of a ranking/bad/winners set without a live probe or cache file.
+    #[cfg(test)]
+    pub(crate) fn publish_for_test(
+        &self,
+        results: Vec<ProbeResult>,
+        bad: Vec<String>,
+        winners: Vec<ProbeResult>,
+    ) {
+        self.publish(results, bad, winners);
+    }
+
     fn publish(&self, results: Vec<ProbeResult>, bad: Vec<String>, winners: Vec<ProbeResult>) {
         {
             let mut state = self.state.lock().expect("probe hints poisoned");
@@ -499,6 +513,29 @@ impl ProbeHints {
         }
         self.generation.fetch_add(1, Ordering::Relaxed);
         self.needs_probe.store(false, Ordering::Relaxed);
+    }
+
+    /// Persist a usable ranking under the original pool's key and publish live ranking hints.
+    fn publish_probe_results(&self, install_dir: &str, candidates: &[String], results: Vec<ProbeResult>) {
+        if !results_usable(&results) {
+            return;
+        }
+
+        let path = cache_path(install_dir);
+        let mut bad = load_cache(&path).map(|cache| cache.bad).unwrap_or_default();
+        bad.retain(|host| results.iter().any(|result| &result.host == host));
+        let winners = gated_winners(&results, &bad, candidates);
+        save_cache(
+            &path,
+            &ProbeCache {
+                version: CACHE_VERSION,
+                key: self.assigned_key.clone(),
+                probed_at: now_secs(),
+                results: results.clone(),
+                bad: bad.clone(),
+            },
+        );
+        self.publish(results, bad, winners);
     }
 
     /// `servers` plus synthetic directory entries for the currently promoted foreign caches
@@ -542,12 +579,11 @@ pub fn seed_from_cache(
     servers: &[CContentServerDirectoryServerInfo],
 ) -> Arc<ProbeHints> {
     let hints = Arc::new(ProbeHints {
-        needs_probe: AtomicBool::new(true),
+        assigned_key: cache_key(servers),
         ..Default::default()
     });
     let path = cache_path(install_dir);
-    let key = cache_key(servers);
-    if let Some(cache) = load_cache(&path).filter(|c| cache_usable(c, &key)) {
+    if let Some(cache) = load_cache(&path).filter(|c| cache_usable(c, &hints.assigned_key)) {
         let assigned = probe_candidates(servers);
         let winners = gated_winners(&cache.results, &cache.bad, &assigned);
         hints.publish(cache.results, cache.bad, winners);
@@ -592,7 +628,6 @@ pub fn spawn_background_probe(
     let candidates = probe_candidates(servers);
     let mut all_candidates = candidates.clone();
     all_candidates.extend(predicted_candidates(servers));
-    let key = cache_key(servers);
     std::thread::spawn(move || {
         let results = run_probe(
             &ca_bundle_path,
@@ -601,33 +636,7 @@ pub fn spawn_background_probe(
             None,
             Some(PROBE_TOTAL_DEADLINE),
         );
-        if results.is_empty() {
-            return; // keep needs_probe set: the NEXT download tries again
-        }
-        if results_usable(&results) {
-            // Keep the old bad list: a host marked bad mid-download stays bad until it
-            // re-proves itself (it's IN this fresh result set only if it served a chunk).
-            let path = cache_path(&install_dir);
-            let bad = load_cache(&path).map(|c| c.bad).unwrap_or_default();
-            let bad: Vec<String> = bad
-                .into_iter()
-                .filter(|h| results.iter().any(|r| &r.host == h))
-                .collect();
-            save_cache(
-                &path,
-                &ProbeCache {
-                    version: CACHE_VERSION,
-                    key,
-                    probed_at: now_secs(),
-                    results: results.clone(),
-                    bad: bad.clone(),
-                },
-            );
-            let winners = gated_winners(&results, &bad, &candidates);
-            hints.publish(results, bad, winners);
-        }
-        // Congested run (or nothing above the floor): discard — needs_probe stays set so the
-        // NEXT download re-probes rather than trusting or persisting the noise.
+        hints.publish_probe_results(&install_dir, &candidates, results);
     });
 }
 
@@ -697,6 +706,31 @@ mod tests {
         let mut vhosted = srv("cache9-hkg1.steamcontent.com");
         vhosted.vhost = "edge.example.net".into();
         assert_eq!(probe_candidates(&[vhosted]), vec!["edge.example.net"]);
+    }
+
+    #[test]
+    fn cache_written_for_a_filtered_sample_seeds_the_original_pool() {
+        let dir = std::env::temp_dir().join(format!("cdn-probe-test-{}-filtered", std::process::id()));
+        let install_dir = dir.to_str().unwrap();
+        let assigned = [srv("working.example"), srv("silent.example")];
+        let sampled = probe_candidates(&assigned[..1]);
+        let hints = seed_from_cache(install_dir, &assigned);
+        hints.publish_probe_results(
+            install_dir,
+            &sampled,
+            vec![
+                result("winner.example", 8 * 1024 * 1024),
+                result("working.example", 4 * 1024 * 1024),
+            ],
+        );
+
+        let restored = seed_from_cache(install_dir, &assigned);
+        assert_eq!(restored.best_server_index(&assigned), Some(0));
+        let extended = restored.extended_servers(&assigned);
+        assert_eq!(extended.len(), 3);
+        assert_eq!(server_addr(&extended[2]), "winner.example");
+        assert!(seed_from_cache(install_dir, &assigned[..1]).take_update(0).is_none());
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
