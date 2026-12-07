@@ -46,7 +46,7 @@ class Gw2PadView(
 
     private enum class Tab(val title: String) {
         MAIN("Main"), MENU("Menu"), MAP("Map"), WORLD("World"),
-        MOUNTS("Mounts"), BOSSES("Bosses"), CHAT("Chat"), WIKI("Wiki"),
+        MOUNTS("Mounts"), BOSSES("Bosses"), INPUT("Input"), WIKI("Wiki"),
     }
 
     private val store = Gw2BindingStore(context, containerRootProvider)
@@ -223,7 +223,7 @@ class Gw2PadView(
             Tab.WORLD -> buildWorld()
             Tab.MOUNTS -> buildMounts()
             Tab.BOSSES -> buildBosses()
-            Tab.CHAT -> buildChat()
+            Tab.INPUT -> buildInput()
             Tab.WIKI -> wiki()
         }
         content.addView(view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -340,138 +340,146 @@ class Gw2PadView(
     private var editingText = ""
     private var phraseEditMode = false
 
-    /** Chat tab view: 0 = phrases and mouse, 1 = keyboard. */
+    /** Input tab view: false = mouse, true = keyboard and chat. */
     private var chatKeyboard = false
 
     /**
-     * Chat tab. The bottom screen is too short for phrases, mouse and keyboard at once, so a
-     * switch at the top flips between "Phrases + mouse" and "Keyboard". Editing a phrase opens
-     * the keyboard view with the phrase above it; there the keyboard types into the phrase.
+     * Input tab, two views picked at the top:
+     * - Mouse: a big trackpad and a big mouse (left/right click, scroll wheel).
+     * - Keyboard and chat: chat channel, quick phrases in one sideways-scrolling row, and a
+     *   compact keyboard. Editing a phrase swaps the channel and phrase rows for an edit box,
+     *   and the keyboard then types into the phrase instead of the game.
      */
-    private fun buildChat(): View = LinearLayout(context).apply {
+    private fun buildInput(): View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         val editIdx = editingPhrase
         val showKeyboard = chatKeyboard || editIdx != null
 
         addView(
-            segmented(listOf("Phrases + mouse", "Keyboard"), if (showKeyboard) 1 else 0) { pick ->
+            segmented(listOf("Mouse", "Keyboard and chat"), if (showKeyboard) 1 else 0) { pick ->
                 chatKeyboard = pick == 1
                 if (pick == 0) editingPhrase = null
                 refreshAll()
             },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT),
         )
 
-        if (showKeyboard) {
-            val keyboard = ExternalOnScreenKeyboardView(context, xServer)
-            if (editIdx != null) {
-                // Editing a phrase: text box with Save / Delete / Cancel; keys type into it.
-                val box = TextView(context).apply {
-                    setTextColor(GOLD_TEXT)
-                    typeface = SERIF_BOLD
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(10), 0, dp(10), 0)
-                    isSingleLine = true
-                    ellipsize = android.text.TextUtils.TruncateAt.START
-                    background = panelFrame(Color.rgb(15, 12, 8), GOLD)
-                    text = editingText + "\u258f"
-                }
-                addView(
-                    LinearLayout(context).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        addView(box, LinearLayout.LayoutParams(0, dp(40), 1f))
-                        addView(smallChip("Save", true) { savePhrase() }, LinearLayout.LayoutParams(dp(62), dp(40)).apply { marginStart = dp(4) })
-                        if (editIdx >= 0) {
-                            addView(
-                                smallChip("Delete", false) {
-                                    chatPrefs.phrases = chatPrefs.phrases.toMutableList().also { it.removeAt(editIdx) }
-                                    editingPhrase = null
-                                    chatKeyboard = false
-                                    refreshAll()
-                                },
-                                LinearLayout.LayoutParams(dp(62), dp(40)).apply { marginStart = dp(4) },
-                            )
-                        }
+        if (!showKeyboard) {
+            // ---- Mouse view: trackpad and mouse fill the tab ----
+            addView(
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    addView(
+                        Gw2TrackpadView(context, xServer) { status.text = it }.apply { background = panelFrame(Color.rgb(16, 13, 9), BRONZE_DIM, 8) },
+                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.55f),
+                    )
+                    addView(
+                        Gw2MouseView(context, xServer) { label -> status.text = label; buzz() },
+                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = dp(8) },
+                    )
+                },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(8) },
+            )
+            return@apply
+        }
+
+        // ---- Keyboard and chat view ----
+        val keyboard = ExternalOnScreenKeyboardView(context, xServer, keyHeightDp = 38)
+        if (editIdx != null) {
+            val box = TextView(context).apply {
+                setTextColor(GOLD_TEXT)
+                typeface = SERIF_BOLD
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), 0, dp(10), 0)
+                isSingleLine = true
+                ellipsize = android.text.TextUtils.TruncateAt.START
+                background = panelFrame(Color.rgb(15, 12, 8), GOLD)
+                text = editingText + "\u258f"
+            }
+            addView(
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    addView(box, LinearLayout.LayoutParams(0, dp(40), 1f))
+                    addView(smallChip("Save", true) { savePhrase() }, LinearLayout.LayoutParams(dp(62), dp(40)).apply { marginStart = dp(4) })
+                    if (editIdx >= 0) {
                         addView(
-                            smallChip("Cancel", false) {
+                            smallChip("Delete", false) {
+                                chatPrefs.phrases = chatPrefs.phrases.toMutableList().also { it.removeAt(editIdx) }
                                 editingPhrase = null
-                                chatKeyboard = false
                                 refreshAll()
                             },
                             LinearLayout.LayoutParams(dp(62), dp(40)).apply { marginStart = dp(4) },
                         )
-                    },
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) },
-                )
-                keyboard.localInput = { key ->
-                    when (key) {
-                        is ExternalOnScreenKeyboardView.LocalKey.Text -> if (editingText.length < 120) editingText += key.text
-                        ExternalOnScreenKeyboardView.LocalKey.Backspace -> editingText = editingText.dropLast(1)
-                        ExternalOnScreenKeyboardView.LocalKey.Enter -> savePhrase()
-                        ExternalOnScreenKeyboardView.LocalKey.Escape -> {
-                            editingPhrase = null
-                            chatKeyboard = false
-                            refreshAll()
-                        }
                     }
-                    box.text = editingText + "\u258f"
-                }
-            } else {
-                addView(info("Keys go straight to GW2. Press Enter to open chat, type, then Enter to send."))
-            }
-            // Keyboard sits at the bottom; space above it stays empty rather than squeezing it.
-            addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
-            addView(keyboard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            return@apply
-        }
-
-        // Channel row.
-        val channels = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        Gw2ChatPrefs.CHANNELS.forEach { (label, cmd) ->
-            channels.addView(
-                smallChip(label, chatPrefs.channel == cmd) {
-                    chatPrefs.channel = cmd
-                    status.text = "Phrases go to: $label"
-                    refreshAll()
+                    addView(
+                        smallChip("Cancel", false) {
+                            editingPhrase = null
+                            refreshAll()
+                        },
+                        LinearLayout.LayoutParams(dp(62), dp(40)).apply { marginStart = dp(4) },
+                    )
                 },
-                LinearLayout.LayoutParams(0, dp(32), 1f).apply { setMargins(dp(2), 0, dp(2), 0) },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) },
             )
-        }
-        addView(channels, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
-
-        // Phrase header.
-        addView(
-            LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(sectionHeader(if (phraseEditMode) "EDIT PHRASES" else "QUICK PHRASES"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                addView(
-                    smallChip("Send right away: " + if (chatPrefs.sendRightAway) "ON" else "OFF", chatPrefs.sendRightAway) {
-                        chatPrefs.sendRightAway = !chatPrefs.sendRightAway
+            addView(info("Type the phrase below, then Save."))
+            keyboard.localInput = { key ->
+                when (key) {
+                    is ExternalOnScreenKeyboardView.LocalKey.Text -> if (editingText.length < 120) editingText += key.text
+                    ExternalOnScreenKeyboardView.LocalKey.Backspace -> editingText = editingText.dropLast(1)
+                    ExternalOnScreenKeyboardView.LocalKey.Enter -> savePhrase()
+                    ExternalOnScreenKeyboardView.LocalKey.Escape -> {
+                        editingPhrase = null
+                        refreshAll()
+                    }
+                }
+                box.text = editingText + "\u258f"
+            }
+        } else {
+            // Channel row.
+            val channels = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            Gw2ChatPrefs.CHANNELS.forEach { (label, cmd) ->
+                channels.addView(
+                    smallChip(label, chatPrefs.channel == cmd) {
+                        chatPrefs.channel = cmd
+                        status.text = "Phrases go to: $label"
                         refreshAll()
                     },
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)).apply { marginStart = dp(6); marginEnd = dp(4) },
+                    LinearLayout.LayoutParams(0, dp(32), 1f).apply { setMargins(dp(2), 0, dp(2), 0) },
                 )
-                addView(
-                    smallChip(if (phraseEditMode) "Done" else "Edit phrases", phraseEditMode) {
-                        phraseEditMode = !phraseEditMode
-                        status.text = if (phraseEditMode) "Tap a phrase to change it, or + New phrase" else "Phrases saved"
-                        refreshAll()
-                    },
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)),
-                )
-            },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) },
-        )
+            }
+            addView(channels, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
 
-        // Phrase grid: fills the space between the header and the mouse, scrolls if there are many.
-        val grid = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        val items = chatPrefs.phrases.mapIndexed { i, p -> i to p } + if (phraseEditMode) listOf(-1 to "+ New phrase") else emptyList()
-        items.chunked(4).forEach { rowItems ->
-            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-            rowItems.forEach { (i, phrase) ->
-                row.addView(
+            // Phrase header.
+            addView(
+                LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(sectionHeader(if (phraseEditMode) "EDIT PHRASES" else "QUICK PHRASES"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    addView(
+                        smallChip("Send right away: " + if (chatPrefs.sendRightAway) "ON" else "OFF", chatPrefs.sendRightAway) {
+                            chatPrefs.sendRightAway = !chatPrefs.sendRightAway
+                            refreshAll()
+                        },
+                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)).apply { marginStart = dp(6); marginEnd = dp(4) },
+                    )
+                    addView(
+                        smallChip(if (phraseEditMode) "Done" else "Edit phrases", phraseEditMode) {
+                            phraseEditMode = !phraseEditMode
+                            status.text = if (phraseEditMode) "Tap a phrase to change it, or + New phrase" else "Phrases saved"
+                            refreshAll()
+                        },
+                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)),
+                    )
+                },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) },
+            )
+
+            // Phrases: one row, swipe sideways for more.
+            val strip = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            val items = chatPrefs.phrases.mapIndexed { i, p -> i to p } + if (phraseEditMode) listOf(-1 to "+ New phrase") else emptyList()
+            items.forEach { (i, phrase) ->
+                strip.addView(
                     phraseChip(if (phraseEditMode && i >= 0) "$phrase  \u270e" else phrase, phraseEditMode) {
                         if (phraseEditMode) {
                             editingPhrase = i
@@ -481,31 +489,24 @@ class Gw2PadView(
                         } else {
                             postPhrase(phrase)
                         }
+                    }.apply {
+                        (this as TextView).maxLines = 1
+                        setPadding(dp(14), 0, dp(14), 0)
                     },
-                    LinearLayout.LayoutParams(0, dp(42), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)).apply { marginEnd = dp(5) },
                 )
             }
-            repeat(4 - rowItems.size) { row.addView(View(context), LinearLayout.LayoutParams(0, dp(42), 1f)) }
-            grid.addView(row)
+            addView(
+                android.widget.HorizontalScrollView(context).apply {
+                    isHorizontalScrollBarEnabled = false
+                    addView(strip)
+                },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) },
+            )
         }
-        addView(ScrollView(context).apply { addView(grid) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(2) })
-
-        // Mouse.
-        addView(sectionHeader("MOUSE"))
-        addView(
-            LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                addView(
-                    Gw2TrackpadView(context, xServer) { status.text = it }.apply { background = panelFrame(Color.rgb(16, 13, 9), BRONZE_DIM, 8) },
-                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 2.3f),
-                )
-                addView(
-                    Gw2MouseView(context, xServer) { label -> status.text = label; buzz() },
-                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = dp(6) },
-                )
-            },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(118)),
-        )
+        // Keyboard at the bottom; any spare space stays above it.
+        addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
+        addView(keyboard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
     }
 
     private fun savePhrase() {
@@ -518,7 +519,6 @@ class Gw2PadView(
             status.text = "Saved phrase: $text"
         }
         editingPhrase = null
-        chatKeyboard = false
         refreshAll()
     }
 

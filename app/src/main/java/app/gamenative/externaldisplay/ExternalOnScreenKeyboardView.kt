@@ -19,6 +19,8 @@ import kotlin.math.roundToInt
 class ExternalOnScreenKeyboardView(
     context: Context,
     private val xServer: XServer,
+    /** Height of each key; smaller values make a compact keyboard. */
+    private val keyHeightDp: Int = 48,
 ) : LinearLayout(context) {
 
     private enum class ShiftState { OFF, ON, CAPS }
@@ -66,7 +68,7 @@ class ExternalOnScreenKeyboardView(
     init {
         orientation = VERTICAL
         setMotionEventSplittingEnabled(true)
-        val padding = dp(8)
+        val padding = if (keyHeightDp < 48) dp(4) else dp(8)
         setPadding(padding, padding, padding, padding)
         setBackgroundColor(keyboardBackgroundColor)
         buildLayout()
@@ -167,14 +169,18 @@ class ExternalOnScreenKeyboardView(
             )
         }
 
-        val margin = dp(3)
-        val height = dp(48)
+        val margin = if (keyHeightDp < 48) dp(2) else dp(3)
+        val height = dp(keyHeightDp)
 
         keys.forEach { spec ->
             val button = Button(context).apply {
                 isAllCaps = false
                 setTextColor(keyColor)
-                setTextSize(16f)
+                setTextSize(if (keyHeightDp < 48) 15f else 16f)
+                minHeight = 0
+                minimumHeight = 0
+                minWidth = 0
+                minimumWidth = 0
                 typeface = Typeface.DEFAULT_BOLD
                 text = spec.normalLabel
                 background = createKeyBackground(normal = true)

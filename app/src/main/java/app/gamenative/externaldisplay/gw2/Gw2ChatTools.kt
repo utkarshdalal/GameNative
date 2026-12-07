@@ -192,10 +192,11 @@ class Gw2MouseView(context: Context, private val xServer: XServer, private val o
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val h = height.toFloat() - 4 * d
-        val w = minOf(width.toFloat() - 4 * d, h * 0.72f)
+        // Keep a mouse shape (about 0.72 wide per 1 tall) and make it as big as the space allows.
+        val h = minOf(height.toFloat() - 4 * d, (width.toFloat() - 4 * d) / 0.72f)
+        val w = h * 0.72f
         val l = (width - w) / 2
-        val t = 2 * d
+        val t = (height - h) / 2
         bounds.set(l, t, l + w, t + h)
         val split = t + h * 0.42f
         val cx = l + w / 2
@@ -239,10 +240,10 @@ class Gw2MouseView(context: Context, private val xServer: XServer, private val o
             line.strokeWidth = d
             canvas.drawRoundRect(r, 3 * d, 3 * d, line)
         }
-        text.textSize = 13 * d
+        text.textSize = (h * 0.07f).coerceIn(13 * d, 22 * d)
         canvas.drawText("L", l + w * 0.24f, t + h * 0.3f, text)
         canvas.drawText("R", l + w * 0.76f, t + h * 0.3f, text)
-        text.textSize = 9.5f * d
+        text.textSize = (h * 0.04f).coerceIn(9.5f * d, 14 * d)
         text.color = Color.rgb(140, 122, 88)
         canvas.drawText("scroll", cx, t + h * 0.62f, text)
         text.color = Color.rgb(244, 213, 138)

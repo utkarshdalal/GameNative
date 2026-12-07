@@ -38,7 +38,7 @@ class Gw2WikiPanel(
     private val search: TextView
     private val quickRow = LinearLayout(context).apply { orientation = HORIZONTAL }
     private val web: WebView
-    private val keyboard = ExternalOnScreenKeyboardView(context, xServer)
+    private val keyboard = ExternalOnScreenKeyboardView(context, xServer, keyHeightDp = 38)
     private var lastLinks: List<Pair<String, String>> = emptyList()
 
     init {
