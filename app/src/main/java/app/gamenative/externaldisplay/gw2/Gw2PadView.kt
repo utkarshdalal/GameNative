@@ -88,6 +88,8 @@ class Gw2PadView(
     private var everInWorld = false
     private var coverDismissed = false
     private var lostWorldAt = 0L
+    /** Name of the map you were on when the loading screen started. */
+    private var leavingMap: String? = null
     private val coverTicker = Runnable { updateLoadingCover(latestMumble) }
 
     private fun updateLoadingCover(state: Gw2MumbleState?) {
@@ -101,7 +103,10 @@ class Gw2PadView(
             loadingCover.visibility = View.GONE
             return
         }
-        if (everInWorld && lostWorldAt == 0L) lostWorldAt = android.os.SystemClock.uptimeMillis()
+        if (everInWorld && lostWorldAt == 0L) {
+            lostWorldAt = android.os.SystemClock.uptimeMillis()
+            leavingMap = latestMumble?.let { mapData.mapInfo(it.mapId)?.name }
+        }
         if (coverDismissed) {
             loadingCover.visibility = View.GONE
             return
@@ -114,9 +119,14 @@ class Gw2PadView(
             )
         } else {
             val long = android.os.SystemClock.uptimeMillis() - lostWorldAt > LONG_LOADING_MS
+            val from = leavingMap
             loadingCover.setText(
-                "Loading\u2026",
-                if (long) "Taking a while. You might be back at character select." else "The pad comes back as soon as the map has loaded.",
+                "Travelling\u2026",
+                when {
+                    long -> "Taking a while. You might be back at character select."
+                    from != null -> "Leaving $from. The pad comes back as soon as you arrive."
+                    else -> "The pad comes back as soon as you arrive."
+                },
             )
             if (!long) postDelayed(coverTicker, LONG_LOADING_MS)
         }

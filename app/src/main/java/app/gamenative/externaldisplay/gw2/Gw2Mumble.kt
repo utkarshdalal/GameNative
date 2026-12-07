@@ -150,7 +150,8 @@ class Gw2MumbleReader(context: Context, private val onUpdate: (Gw2MumbleState?) 
     companion object {
         /** Read often: the helper writes ~50 times a second, and every sample makes the arrow glide better. */
         private const val POLL_MS = 20L
-        private const val STALE_MS = 5_000L
+        /** GW2 stops updating the link on loading screens; this long without a new frame counts as one. */
+        private const val STALE_MS = 2_000L
 
         /** Byte offsets in GW2's LinkedMem struct; the context block starts at 1108. */
         private const val OFF_TICK = 4
