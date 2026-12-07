@@ -118,11 +118,11 @@ sealed class OptimizeStatus {
 
         /**
          * Whether the dialog shows the status sentence under the header: not when its short form is the header's
-         * status words already (Measuring, Tuning on the next launch, Paused), so the same state is said once.
+         * status words already (Tuning on the next launch, Paused), so the same state is said once. Measuring always
+         * shows it: the sentence says how long to play for the session to be measured.
          */
         fun showsSentence(status: OptimizeStatus): Boolean {
             val short = when (status) {
-                Measuring -> R.string.optimize_pill_measuring
                 TuningNext -> R.string.optimize_pill_tuning
                 Paused -> R.string.optimize_status_paused
                 else -> return true

@@ -283,7 +283,7 @@ object SteamInstallScriptRegistry {
         return steps
     }
 
-    private fun hostFileFor(gameDir: File, windowsPath: String): File? {
+    internal fun hostFileFor(gameDir: File, windowsPath: String): File? {
         val relative = when {
             windowsPath.startsWith(GAME_DRIVE_ROOT, ignoreCase = true) -> windowsPath.substring(GAME_DRIVE_ROOT.length)
             windowsPath.length >= 2 && windowsPath[1] == ':' -> return null

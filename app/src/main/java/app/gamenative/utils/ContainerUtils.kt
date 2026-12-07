@@ -8,6 +8,7 @@ import app.gamenative.MainActivity
 import app.gamenative.PrefManager
 import app.gamenative.data.GameSource
 import app.gamenative.display.GamescopeSettings
+import app.gamenative.neuralscale.NeuralscaleSettings
 import app.gamenative.enums.Marker
 import app.gamenative.html5.Html5OptInService
 import app.gamenative.html5.savesync.Html5SaveSyncService
@@ -164,6 +165,7 @@ object ContainerUtils {
             dxwrapperConfig = PrefManager.dxWrapperConfig,
             audioDriver = PrefManager.audioDriver,
             pulseaudioLowLatency = PrefManager.pulseaudioLowLatency,
+            gnaudioLowLatency = PrefManager.gnaudioLowLatency,
             micEnabled = PrefManager.micEnabled,
             wincomponents = PrefManager.winComponents,
             drives = PrefManager.drives,
@@ -191,7 +193,6 @@ object ContainerUtils {
             unpackFiles = PrefManager.unpackFiles,
             suspendPolicy = PrefManager.suspendPolicy,
             fasterExternalLoading = PrefManager.fasterExternalLoading,
-            disableLibredirect = PrefManager.disableLibredirect,
             wineVersion = PrefManager.wineVersion,
             emulator = PrefManager.emulator,
             fexcoreVersion = PrefManager.fexcoreVersion,
@@ -210,6 +211,12 @@ object ContainerUtils {
             hdrEnabled = PrefManager.hdrEnabled,
             gamescopeOutputResolution = PrefManager.gamescopeOutputResolution,
             gamescopeGuestGl = PrefManager.gamescopeGuestGl,
+            neuralscaleBackend = PrefManager.neuralscaleBackend,
+            neuralscaleSync = PrefManager.neuralscaleSync,
+            neuralscaleSharpness = PrefManager.neuralscaleSharpness,
+            neuralscaleSpoof = PrefManager.neuralscaleSpoof,
+            neuralscalePower = PrefManager.neuralscalePower,
+            neuralscaleUltraPerf = PrefManager.neuralscaleUltraPerf,
             useSteamInput = PrefManager.useSteamInput,
             enableXInput = PrefManager.xinputEnabled,
 			enableDInput = PrefManager.dinputEnabled,
@@ -246,6 +253,7 @@ object ContainerUtils {
         PrefManager.dxWrapperConfig = containerData.dxwrapperConfig
         PrefManager.audioDriver = containerData.audioDriver
         PrefManager.pulseaudioLowLatency = containerData.pulseaudioLowLatency
+        PrefManager.gnaudioLowLatency = containerData.gnaudioLowLatency
         PrefManager.micEnabled = containerData.micEnabled
         PrefManager.winComponents = containerData.wincomponents
         PrefManager.drives = containerData.drives
@@ -271,6 +279,12 @@ object ContainerUtils {
         PrefManager.hdrEnabled = containerData.hdrEnabled
         PrefManager.gamescopeOutputResolution = containerData.gamescopeOutputResolution
         PrefManager.gamescopeGuestGl = containerData.gamescopeGuestGl
+        PrefManager.neuralscaleBackend = containerData.neuralscaleBackend
+        PrefManager.neuralscaleSync = containerData.neuralscaleSync
+        PrefManager.neuralscaleSharpness = containerData.neuralscaleSharpness
+        PrefManager.neuralscaleSpoof = containerData.neuralscaleSpoof
+        PrefManager.neuralscalePower = containerData.neuralscalePower
+        PrefManager.neuralscaleUltraPerf = containerData.neuralscaleUltraPerf
         PrefManager.disableMouseInput = containerData.disableMouseInput
         PrefManager.externalDisplayInputMode = containerData.externalDisplayMode
         PrefManager.externalDisplaySwap = containerData.externalDisplaySwap
@@ -299,7 +313,6 @@ object ContainerUtils {
         PrefManager.unpackFiles = containerData.unpackFiles
         PrefManager.suspendPolicy = containerData.suspendPolicy
         PrefManager.fasterExternalLoading = containerData.fasterExternalLoading
-        PrefManager.disableLibredirect = containerData.disableLibredirect
         PrefManager.portraitMode = containerData.portraitMode
         PrefManager.portraitBelowCutout = containerData.portraitBelowCutout
         PrefManager.sharpnessEffect = containerData.sharpnessEffect
@@ -377,14 +390,17 @@ object ContainerUtils {
             dxwrapperConfig = container.dxWrapperConfig,
             audioDriver = container.audioDriver,
             pulseaudioLowLatency = container.getPulseaudioLowLatency(),
+            gnaudioLowLatency = container.getGnaudioLowLatency(),
             micEnabled = container.getMicEnabled(),
             wincomponents = container.winComponents,
             drives = container.drives,
             execArgs = container.execArgs,
             executablePath = container.executablePath,
             showFPS = false,
-            launchRealSteam = container.isLaunchRealSteam,
-            launchBionicSteam = container.isLaunchBionicSteam,
+            launchRealSteam = container.isLaunchRealSteamSetting,
+            launchBionicSteam = container.isLaunchBionicSteamSetting,
+            enableAnticheat = container.isEnableAnticheat,
+            anticheatUserSet = container.isAnticheatUserSet,
             allowSteamUpdates = container.isAllowSteamUpdates,
             steamType = container.getSteamType(),
             cpuList = container.cpuList,
@@ -404,7 +420,6 @@ object ContainerUtils {
             language = container.language,
             sdlControllerAPI = container.isSdlControllerAPI,
             fasterExternalLoading = container.isFasterExternalLoading,
-            disableLibredirect = container.isDisableLibredirect,
             useSteamInput = useSteamInput,
             forceDlc = container.isForceDlc,
             localSavesOnly = container.isLocalSavesOnly,
@@ -442,6 +457,31 @@ object ContainerUtils {
                 GamescopeSettings.EXTRA_GUEST_GL,
                 GamescopeSettings.GUEST_GL_DEFAULT,
             ),
+            neuralscaleBackend = container.getExtra(
+                NeuralscaleSettings.EXTRA_BACKEND,
+                NeuralscaleSettings.BACKEND_DEFAULT,
+            ),
+            neuralscaleSync = container.getExtra(
+                NeuralscaleSettings.EXTRA_SYNC,
+                NeuralscaleSettings.SYNC_DEFAULT,
+            ),
+            neuralscaleSharpness = container.getExtra(
+                NeuralscaleSettings.EXTRA_SHARPNESS,
+                NeuralscaleSettings.SHARPNESS_DEFAULT.toString(),
+            ).toIntOrNull() ?: NeuralscaleSettings.SHARPNESS_DEFAULT,
+            neuralscaleSpoof = container.getExtra(
+                NeuralscaleSettings.EXTRA_SPOOF,
+                NeuralscaleSettings.SPOOF_DEFAULT,
+            ),
+            neuralscalePower = container.getExtra(
+                NeuralscaleSettings.EXTRA_POWER,
+                NeuralscaleSettings.POWER_DEFAULT,
+            ),
+            neuralscaleUltraPerf = container.getExtra(
+                NeuralscaleSettings.EXTRA_ULTRAPERF,
+                "0",
+            ) == "1",
+            neuralscaleGameApis = NeuralscaleSettings.gameApisCsv(container),
             videoMemorySize = videoMemorySize,
             mouseWarpOverride = mouseWarpOverride,
             sharpnessEffect = container.getExtra("sharpnessEffect", "None"),
@@ -712,6 +752,11 @@ object ContainerUtils {
                 "wincomponents" -> value?.let { updatedData.copy(wincomponents = it as? String ?: updatedData.wincomponents) } ?: updatedData
                 "videoMemorySize" -> value?.let { updatedData.copy(videoMemorySize = it as? String ?: updatedData.videoMemorySize) } ?: updatedData
                 "launchBionicSteam" -> value?.let { updatedData.copy(launchBionicSteam = it as? Boolean ?: updatedData.launchBionicSteam) } ?: updatedData
+                // a known config only offers the x86-64 switch; the user's own choice stays
+                "enableAnticheat" -> (value as? Boolean)
+                    ?.takeUnless { updatedData.anticheatUserSet }
+                    ?.let { updatedData.copy(enableAnticheat = it) }
+                    ?: updatedData
                 "launchRealSteam" -> value?.let { updatedData.copy(launchRealSteam = it as? Boolean ?: updatedData.launchRealSteam) } ?: updatedData
                 "steamType" -> value?.let { updatedData.copy(steamType = (it as? String)?.takeIf { s -> s.isNotBlank() } ?: updatedData.steamType) } ?: updatedData
                 "displayServer" -> value?.let { updatedData.copy(displayServer = it as? String ?: updatedData.displayServer) } ?: updatedData
@@ -769,8 +814,9 @@ object ContainerUtils {
         val previousSteamOfflineMode: Boolean = container.isSteamOfflineMode()
 
         val previousUnpackFiles: Boolean = container.isUnpackFiles
-        val previousLaunchBionicSteam: Boolean = container.isLaunchBionicSteam
-        val previousLaunchRealSteam: Boolean = container.isLaunchRealSteam
+        val previousLaunchBionicSteam: Boolean = container.isLaunchBionicSteamSetting
+        val previousLaunchRealSteam: Boolean = container.isLaunchRealSteamSetting
+        val previousAnticheat: Boolean = container.isAnticheatEnabled
         val userRegFile = File(container.rootDir, ".wine/user.reg")
         WineRegistryEditor(userRegFile).use { registryEditor ->
             registryEditor.setStringValue("Software\\Wine\\Direct3D", "renderer", containerData.renderer)
@@ -805,6 +851,7 @@ object ContainerUtils {
         container.dxWrapperConfig = containerData.dxwrapperConfig
         container.audioDriver = containerData.audioDriver
         container.setPulseaudioLowLatency(containerData.pulseaudioLowLatency)
+        container.setGnaudioLowLatency(containerData.gnaudioLowLatency)
         container.setMicEnabled(containerData.micEnabled)
         container.winComponents = containerData.wincomponents
         container.drives = containerData.drives
@@ -816,8 +863,11 @@ object ContainerUtils {
         container.isShowFPS = false
         container.isLaunchRealSteam = containerData.launchRealSteam
         container.isLaunchBionicSteam = containerData.launchBionicSteam
+        container.isEnableAnticheat = containerData.enableAnticheat
+        container.isAnticheatUserSet = containerData.anticheatUserSet
         if (previousLaunchBionicSteam != containerData.launchBionicSteam ||
-            previousLaunchRealSteam != containerData.launchRealSteam) {
+            previousLaunchRealSteam != containerData.launchRealSteam ||
+            previousAnticheat != container.isAnticheatEnabled) {
             container.setNeedsUnpacking(true)
         }
         container.isAllowSteamUpdates = containerData.allowSteamUpdates
@@ -832,7 +882,6 @@ object ContainerUtils {
         container.box64Preset = containerData.box64Preset
         container.isSdlControllerAPI = containerData.sdlControllerAPI
         container.isFasterExternalLoading = containerData.fasterExternalLoading
-        container.isDisableLibredirect = containerData.disableLibredirect
         container.putExtra("useSteamInput", containerData.useSteamInput)
         container.desktopTheme = containerData.desktopTheme
         container.graphicsDriverVersion = containerData.graphicsDriverVersion
@@ -866,6 +915,12 @@ object ContainerUtils {
         container.putExtra("sharpnessEffect", containerData.sharpnessEffect)
         container.putExtra(GamescopeSettings.EXTRA_OUTPUT_RESOLUTION, containerData.gamescopeOutputResolution)
         container.putExtra(GamescopeSettings.EXTRA_GUEST_GL, containerData.gamescopeGuestGl)
+        container.putExtra(NeuralscaleSettings.EXTRA_BACKEND, containerData.neuralscaleBackend)
+        container.putExtra(NeuralscaleSettings.EXTRA_SYNC, containerData.neuralscaleSync)
+        container.putExtra(NeuralscaleSettings.EXTRA_SHARPNESS, containerData.neuralscaleSharpness.toString())
+        container.putExtra(NeuralscaleSettings.EXTRA_SPOOF, containerData.neuralscaleSpoof)
+        container.putExtra(NeuralscaleSettings.EXTRA_POWER, containerData.neuralscalePower)
+        container.putExtra(NeuralscaleSettings.EXTRA_ULTRAPERF, if (containerData.neuralscaleUltraPerf) "1" else "0")
         container.putExtra("sharpnessLevel", containerData.sharpnessLevel.toString())
         container.putExtra("sharpnessDenoise", containerData.sharpnessDenoise.toString())
         container.putExtra("vibrationIntensity", containerData.vibrationIntensity.coerceIn(0, 100).toString())
@@ -1263,6 +1318,7 @@ object ContainerUtils {
                 dxwrapperConfig = PrefManager.dxWrapperConfig,
                 audioDriver = PrefManager.audioDriver,
                 pulseaudioLowLatency = PrefManager.pulseaudioLowLatency,
+                gnaudioLowLatency = PrefManager.gnaudioLowLatency,
                 micEnabled = PrefManager.micEnabled,
                 wincomponents = PrefManager.winComponents,
                 drives = drives,
@@ -1295,6 +1351,12 @@ object ContainerUtils {
                 hdrEnabled = PrefManager.hdrEnabled,
                 gamescopeOutputResolution = PrefManager.gamescopeOutputResolution,
                 gamescopeGuestGl = PrefManager.gamescopeGuestGl,
+                neuralscaleBackend = PrefManager.neuralscaleBackend,
+                neuralscaleSync = PrefManager.neuralscaleSync,
+                neuralscaleSharpness = PrefManager.neuralscaleSharpness,
+                neuralscaleSpoof = PrefManager.neuralscaleSpoof,
+                neuralscalePower = PrefManager.neuralscalePower,
+                neuralscaleUltraPerf = PrefManager.neuralscaleUltraPerf,
                 videoMemorySize = PrefManager.videoMemorySize,
                 mouseWarpOverride = PrefManager.mouseWarpOverride,
                 enableXInput = PrefManager.xinputEnabled,
@@ -1309,7 +1371,6 @@ object ContainerUtils {
                 unpackFiles = PrefManager.unpackFiles,
                 suspendPolicy = PrefManager.suspendPolicy,
                 fasterExternalLoading = PrefManager.fasterExternalLoading,
-                disableLibredirect = PrefManager.disableLibredirect,
                 portraitMode = PrefManager.portraitMode,
                 portraitBelowCutout = PrefManager.portraitBelowCutout,
                 externalDisplayMode = PrefManager.externalDisplayInputMode,
@@ -1601,6 +1662,12 @@ object ContainerUtils {
         }.onFailure {
             Timber.tag("ContainerUtils").w(it, "html5 page profile cleanup failed appId=%s", appId)
         }
+        // or in the default profile, where WebView has no profiles.
+        runCatching {
+            app.gamenative.html5.host.Html5DefaultProfilePages.clear(context, appId, uninstall = true)
+        }.onFailure {
+            Timber.tag("ContainerUtils").w(it, "html5 default-profile page cleanup failed appId=%s", appId)
+        }
 
         runCatching {
             deleteHtml5ControlsProfileIfOrphan(context, appId)
@@ -1640,9 +1707,28 @@ object ContainerUtils {
         }.onFailure {
             Timber.tag("ContainerUtils").w(it, "LS purge enqueue failed appId=%s", appId)
         }
+        deleteOriginFiles(context, origin)
+        // inbound-gate marker: a reinstall's cloud restore writes backdated mtimes that look older than a
+        // stale marker, so launch-sync would skip and stale OPFS would win.
+        runCatching {
+            app.gamenative.html5.savesync.Html5SaveSyncService.clearSyncState(context, appId)
+        }.onFailure {
+            Timber.tag("ContainerUtils").w(it, "sync-state marker cleanup failed appId=%s", appId)
+        }
+        // fs-authoritative marker. permanent otherwise, so a reinstall (or a different build of the
+        // title) keeps skipping chromium LS/IDB sync from a decision made on the old install.
+        runCatching {
+            app.gamenative.html5.savesync.Html5FsAuthoritative.clear(context, appId)
+        }.onFailure {
+            Timber.tag("ContainerUtils").w(it, "fs-authoritative marker cleanup failed appId=%s", appId)
+        }
+    }
+
+    // an origin's IndexedDB and OPFS files in the default profile.
+    internal fun deleteOriginFiles(context: Context, origin: String) {
         val defaultDir = File(context.dataDir, "app_webview/Default")
         val idbDir = File(defaultDir, "IndexedDB")
-        val prefix = app.gamenative.html5.host.WebViewOrigin.levelDbPrefix(appId)
+        val prefix = app.gamenative.html5.savesync.OriginCodec.filenameFromUrl(origin)
         for (suffix in listOf("indexeddb.leveldb", "indexeddb.blob")) {
             val target = File(idbDir, "$prefix.$suffix")
             runCatching {
@@ -1666,20 +1752,6 @@ object ContainerUtils {
             }
         }.onFailure {
             Timber.tag("ContainerUtils").w(it, "OPFS bucket cleanup failed origin=%s", origin)
-        }
-        // inbound-gate marker: a reinstall's cloud restore writes backdated mtimes that look older than a
-        // stale marker, so launch-sync would skip and stale OPFS would win.
-        runCatching {
-            app.gamenative.html5.savesync.Html5SaveSyncService.clearSyncState(context, appId)
-        }.onFailure {
-            Timber.tag("ContainerUtils").w(it, "sync-state marker cleanup failed appId=%s", appId)
-        }
-        // fs-authoritative marker. permanent otherwise, so a reinstall (or a different build of the
-        // title) keeps skipping chromium LS/IDB sync from a decision made on the old install.
-        runCatching {
-            app.gamenative.html5.savesync.Html5FsAuthoritative.clear(context, appId)
-        }.onFailure {
-            Timber.tag("ContainerUtils").w(it, "fs-authoritative marker cleanup failed appId=%s", appId)
         }
     }
 

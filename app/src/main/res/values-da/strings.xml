@@ -594,6 +594,7 @@
     <string name="pulseaudio_suspend_behavior_thread">Suspender via tråd (Standard)</string>
     <string name="pulseaudio_suspend_behavior_pactl">Suspender via Pactl (Strømbesparelse)</string>
     <string name="pulseaudio_low_latency">PulseAudio lav latenstilstand</string>
+    <string name="gnaudio_low_latency">GNAudio lav latenstilstand</string>
     <string name="microphone_input">Mikrofoninput</string>
     <string name="microphone_input_description">Gør enhedens mikrofon tilgængelig for Wine/Proton som en optageenhed. Kræver mikrofontilladelse.</string>
     <string name="show_fps">Vis FPS</string>
@@ -619,7 +620,18 @@
     <string name="achievement_position_top_right">Øverst til højre</string>
     <string name="achievement_position_bottom_left">Nederst til venstre</string>
     <string name="achievement_position_bottom_right">Nederst til højre</string>
-    <string name="launch_steam_client_description">Headless anbefales\nPåkrævet til EA, Rockstar, Ubisoft og andre launchere\nAktiverer multiplayer og løser DRM- og controllerproblemer</string>
+    <string name="launch_steam_client_description">Headless anbefales\nPåkrævet til EA, Rockstar, Ubisoft og andre launchere\nAktiverer multiplayer og løser DRM- og controllerproblemer\nKræves også til Anti-Cheat</string>
+    <string name="anticheat_title">Aktivér Anti-Cheat</string>
+    <string name="anticheat_description">Aktiverer Anti-Cheat for spil, der har tilvalgt understøttelse af Proton (Steam Deck)</string>
+    <string name="anticheat_wine_unsupported">Denne Wine-version kan ikke køre spil med Anti-Cheat. Vælg Proton 11.0-3 eller nyere i containerindstillingerne.</string>
+    <string name="anticheat_download_failed">Download af Anti-Cheat-filerne mislykkedes. Tjek din forbindelse, og prøv igen.</string>
+    <string name="anticheat_steam_sign_in">Log ind på Steam for at spille dette spil med Anti-Cheat, og prøv igen.</string>
+    <string name="anticheat_runtime_download_failed">Anti-Cheat-runtimen kunne ikke hentes fra Steam. Prøv igen.</string>
+    <string name="anticheat_incomplete">Anti-Cheat-filerne er ufuldstændige. Prøv igen.</string>
+    <string name="anticheat_warning_title">Dette spil bruger Anti-Cheat</string>
+    <string name="anticheat_warning_message">GameNative kan køre dette spil med de samme Anti-Cheat-komponenter, som Steam Deck bruger. Spillet understøtter ikke officielt denne enhed, så din konto kan blive udelukket. GameNative påtager sig intet ansvar for udelukkelser eller andre handlinger mod din konto.\n\nDu kan også spille uden Anti-Cheat. Onlinespil vil sandsynligvis ikke virke.</string>
+    <string name="anticheat_warning_accept">Jeg forstår risikoen og accepterer den</string>
+    <string name="anticheat_warning_play_without">Spil uden Anti-Cheat</string>
     <string name="steam_starting">Starter Steam…</string>
     <string name="steam_logging_in">Logger ind på Steam…</string>
     <string name="steam_connecting">Forbinder til Steam-servere… dette kan tage et minut på et langsomt netværk</string>
@@ -1038,8 +1050,8 @@
     <string name="settings_emulation_default_config_dialog_title">Standard containerkonfiguration</string>
     <string name="settings_emulation_auto_apply_known_config_title">Anvend kendt konfiguration automatisk</string>
     <string name="settings_emulation_auto_apply_known_config_subtitle">Anvend automatisk anbefalede indstillinger for Steam-spil ved første start</string>
-    <string name="settings_emulation_fex_code_map_upload_title">Upload FEX-kodekort</string>
-    <string name="settings_emulation_fex_code_map_upload_subtitle">Sender hvilke kodeblokke i et spils programfiler der blev kørt, ingen personlige data. Normalt under 1 MB pr. spil.</string>
+    <string name="settings_emulation_fex_code_map_upload_title">Upload FEX-kodedata</string>
+    <string name="settings_emulation_fex_code_map_upload_subtitle">Sender hvilke kodeblokke i et spils programfiler der blev kørt, og den kode FEX oversatte for dem, ingen personlige data. Sender også hvilke kodesider spillet ændrede, mens det kørte, hvordan kørslen kom ind i et kodeområde, og hvilke dele af koden der blev kørt. Normalt under 5 MB pr. spil.</string>
     <string name="settings_emulation_fex_code_cache_use_title">Brug FEX-kodecaches (eksperimentel)</string>
     <string name="settings_emulation_fex_code_cache_use_subtitle">Kan gøre opstart hurtigere og reducere CPU-forbruget, kan bruge et par hundrede MB pr. spil og tilføjer et ekstra trin, når spil startes</string>
     <string name="settings_emulation_box64_presets_title">Box64-forudindstillinger</string>
@@ -1229,6 +1241,8 @@
 
     <!-- Settings: Interface Group -->
     <string name="settings_interface_title">Grænseflade</string>
+    <string name="settings_interface_network_connectivity_title">Forbindelsesnotifikation i launcheren</string>
+    <string name="settings_interface_network_connectivity_subtitle">Slå forbindelsesnotifikationen i hovedlauncheren til eller fra, når Steam afbryder eller genopretter forbindelsen.</string>
     <string name="settings_interface_external_links_title">Åbn weblinks eksternt</string>
     <string name="settings_interface_external_links_subtitle">Links åbnes med din primære webbrowser</string>
     <string name="settings_interface_hide_statusbar_title">Skjul statuslinje når ikke i spillet</string>
@@ -1934,7 +1948,10 @@
     <string name="optimize_profile_quality_description">Bevarer spillets udseende. Mere stabilt, om nødvendigt ved en lavere billedhastighed.</string>
     <string name="optimize_profile_power_description">Færre opbremsninger pga. varme og længere batteritid</string>
     <string name="optimize_status_not_started">Ikke startet endnu</string>
-    <string name="optimize_status_measuring">Måler din næste session</string>
+    <plurals name="optimize_status_measuring_play">
+        <item quantity="one">Måler din næste session. Spil i mindst %1$d minut, når spillet kører.</item>
+        <item quantity="other">Måler din næste session. Spil i mindst %1$d minutter, når spillet kører.</item>
+    </plurals>
     <string name="optimize_status_tuning_next">Justeres ved din næste start</string>
     <string name="optimize_status_retry_next">Den sidste ændring kunne ikke anvendes; prøver igen ved næste start</string>
     <string name="optimize_status_trying_settings">Prøver justerede indstillinger</string>
@@ -1989,6 +2006,9 @@
     <string name="optimize_after_worse">Den ændring gjorde det værre, den er blevet fortrudt</string>
     <string name="optimize_after_exhausted">Længere kan %1$s ikke komme på denne enhed</string>
     <string name="optimize_after_no_rule">Ingen sikker ændring for %1$s endnu. Vi tjekker igen senere.</string>
+    <string name="optimize_no_rule_ask">Fortæl os om det på Discord eller via e-mail, så kigger vi på det.</string>
+    <string name="optimize_tell_us_discord">Fortæl os på Discord</string>
+    <string name="optimize_email_us">Send os en e-mail</string>
     <string name="optimize_keep_changes">Behold ændringer</string>
     <string name="optimize_undo_all">Fortryd alle</string>
     <string name="optimize_after_done">%1$s kører, som du bad om</string>
@@ -2006,8 +2026,8 @@
     <string name="optimize_continue">Genoptag</string>
     <string name="optimize_keep_tuning">Bliv ved med at justere</string>
     <plurals name="optimize_trial_used">
-        <item quantity="one">Du har brugt dit %1$d gratis spil. Medlemskab inkluderer Optimer for alle spil.</item>
-        <item quantity="other">Du har brugt dine %1$d gratis spil. Medlemskab inkluderer Optimer for alle spil.</item>
+        <item quantity="one">Du har brugt dit %1$d gratis spil. %2$s</item>
+        <item quantity="other">Du har brugt dine %1$d gratis spil. %2$s</item>
     </plurals>
     <plurals name="optimize_trial_offer">
         <item quantity="one">Gratis at prøve på %1$d spil med en konto</item>
@@ -3077,8 +3097,6 @@
     <string name="nexus_placement_rule_range">Placeringsregler %1$d–%2$d af %3$d</string>
     <string name="faster_external_loading_title">Hurtigere indlæsning fra eksternt lager</string>
     <string name="faster_external_loading_subtitle">Kan gøre spilstart fra eksternt lager markant hurtigere, men kan give problemer i nogle spil</string>
-    <string name="disable_libredirect_title">Deaktiver libredirect</string>
-    <string name="disable_libredirect_subtitle">Kan forbedre ydeevnen, men kan også give uventede problemer</string>
     <string name="disable_epic_overlay_title">Deaktiver Epic-overlay</string>
     <string name="disable_epic_overlay_subtitle">Deaktiverer EOS-overlayet og CEF-rendereren for at forhindre nedbrud pga. hukommelsesmangel i visse spil</string>
     <string name="binding_mode_simultaneous">Samtidig</string>
@@ -3404,4 +3422,51 @@
     <string name="html5_diagnostic_log_full">Diagnostiklog roteret — ældre spor arkiveret.</string>
     <string name="html5_diagnostic_write_error">Skrivning af diagnostiklog mislykkedes.</string>
     <string name="html5_electron_missing_product_name">HTML5-profil: Electron-titel mangler productName/name i package.json</string>
+    <string name="neuralscale_upscaler">Upscaler i spillet</string>
+    <string name="graphics_section_driver">Driver</string>
+    <string name="graphics_section_display">Skærm</string>
+    <string name="graphics_section_translation">Oversættelse</string>
+    <string name="graphics_section_upscaling">Opskalering</string>
+    <string name="graphics_section_frame_gen">Billedgenerering</string>
+    <string name="graphics_section_advanced">Avanceret</string>
+    <string name="neuralscale_backend_off">Fra</string>
+    <string name="neuralscale_backend_auto">Automatisk</string>
+    <string name="neuralscale_backend_fsr3">FSR 3.1 (GPU)</string>
+    <string name="neuralscale_backend_sgsr2">SGSR 2 (GPU)</string>
+    <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
+    <string name="neuralscale_backend_gpu_full">FSR 4.1 Full (GPU)</string>
+    <string name="neuralscale_backend_npu">FSR 4.1 Lite (NPU)</string>
+    <string name="neuralscale_backend_npu_full">FSR 4.1 Full (NPU)</string>
+    <string name="neuralscale_npu_unavailable">Denne enhed kan ikke nå en Hexagon-beregningsnode, så NPU-mulighederne er skjult.</string>
+    <string name="neuralscale_full_gpu_withdrawn">FSR 4.1 Full er trukket tilbage på denne enhed, så FSR 4.1 Lite bruges i stedet.</string>
+    <string name="neuralscale_no_game_api">Der blev ikke fundet noget DLSS-, XeSS- eller FSR-kald, så den indbyggede upscaler kan ikke bruges til dette spil.</string>
+    <string name="neuralscale_no_resolution">FSR 4 renderer i en fast %1$s, så det er ikke med i listen ved denne skærmstørrelse.</string>
+    <string name="neuralscale_sync">NPU-synkronisering</string>
+    <string name="neuralscale_sync_async">Asynkron</string>
+    <string name="neuralscale_sync_sync">Synkron</string>
+    <string name="neuralscale_sync_description">Venter på hver AI-inferens i stedet for at køre et billede foran.</string>
+    <string name="neuralscale_sharpness">Skarphed</string>
+    <string name="neuralscale_spoof">Rapporteret GPU</string>
+    <string name="neuralscale_spoof_off">Enhed (ingen efterligning)</string>
+    <string name="neuralscale_spoof_dlss">RTX 2060 (DLSS-spil)</string>
+    <string name="neuralscale_spoof_rdna4">RX 9070 XT (native FSR 4)</string>
+    <string name="neuralscale_power">NPU-strøm</string>
+    <string name="neuralscale_power_turbo">Turbo</string>
+    <string name="neuralscale_power_balanced">Balanceret</string>
+    <string name="neuralscale_power_low">Lav</string>
+    <string name="neuralscale_power_burst">Burst (benchmark)</string>
+    <string name="neuralscale_ultraperf">Ultra-ydeevne (3x)</string>
+    <string name="neuralscale_anti_throttle">Køl når varmt</string>
+    <string name="neuralscale_anti_throttle_description">Kun i Automatisk og med en FPS-grænse: sænker upscaler\'en før enheden throttler, og hæver den igen når den er kølet af.</string>
+    <string name="neuralscale_tab_title">Upscaler</string>
+    <string name="neuralscale_next_launch">Anvendes ved næste start</string>
+    <string name="neuralscale_status">Status</string>
+    <string name="neuralscale_status_none">Ingen rapport endnu — laget offentliggør en, når spillet opretter sin enhed.</string>
+    <string name="neuralscale_status_backend">Backend</string>
+    <string name="neuralscale_status_frame">Billede</string>
+    <string name="neuralscale_status_gpu">GPU</string>
+    <string name="neuralscale_status_npu">NPU</string>
+    <string name="neuralscale_status_dispatches">Udsendelser</string>
+    <string name="neuralscale_status_reason">Tilstand</string>
+    <string name="neuralscale_status_idle">Inaktiv</string>
 </resources>

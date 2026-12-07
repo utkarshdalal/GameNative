@@ -240,7 +240,8 @@ class EntitlementLineTest {
     fun statusSentenceIsShownOnlyWhenItSaysMoreThanTheHeader() {
         assertFalse(OptimizeStatus.showsSentence(OptimizeStatus.TuningNext))
         assertFalse(OptimizeStatus.showsSentence(OptimizeStatus.Paused))
-        assertFalse(OptimizeStatus.showsSentence(OptimizeStatus.Measuring))
+        // Measuring's sentence says how long to play, which the Measuring pill does not.
+        assertTrue(OptimizeStatus.showsSentence(OptimizeStatus.Measuring))
         assertTrue(OptimizeStatus.showsSentence(OptimizeStatus.Trying(null)))
         assertTrue(OptimizeStatus.showsSentence(OptimizeStatus.RetryNext))
         assertTrue(OptimizeStatus.showsSentence(OptimizeStatus.NotStarted))

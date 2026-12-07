@@ -803,6 +803,7 @@
     <string name="pulseaudio_suspend_behavior_thread">Suspender vía Thread (Predeterminado)</string>
     <string name="pulseaudio_suspend_behavior_pactl">Suspender vía Pactl (Ahorro de energía)</string>
     <string name="pulseaudio_low_latency">Modo de baja latencia PulseAudio</string>
+    <string name="gnaudio_low_latency">Modo de baja latencia GNAudio</string>
     <string name="microphone_input">Entrada de micrófono</string>
     <string name="microphone_input_description">Expone el micrófono del dispositivo a Wine/Proton como dispositivo de grabación. Requiere el permiso de micrófono.</string>
     <string name="show_fps">Mostrar FPS</string>
@@ -823,7 +824,18 @@
     <string name="local_saves_only">Solo guardados locales</string>
     <string name="local_saves_only_description">Desactiva la sincronización de guardados en la nube para este juego y mantén las partidas solo en el dispositivo</string>
     <string name="launch_steam_client_beta">Iniciar cliente de Steam</string>
-    <string name="launch_steam_client_description">Se recomienda Headless\nNecesario para EA, Rockstar, Ubisoft y otros lanzadores\nActiva el multijugador y corrige problemas de DRM y de mando</string>
+    <string name="launch_steam_client_description">Se recomienda Headless\nNecesario para EA, Rockstar, Ubisoft y otros lanzadores\nActiva el multijugador y corrige problemas de DRM y de mando\nTambién es necesario para el Anti-Cheat</string>
+    <string name="anticheat_title">Activar Anti-Cheat</string>
+    <string name="anticheat_description">Activa el Anti-Cheat en los juegos que han habilitado la compatibilidad con Proton (Steam Deck)</string>
+    <string name="anticheat_wine_unsupported">Esta versión de Wine no puede ejecutar juegos con Anti-Cheat. Elige Proton 11.0-3 o posterior en los ajustes del contenedor.</string>
+    <string name="anticheat_download_failed">La descarga de los archivos de Anti-Cheat ha fallado. Comprueba tu conexión e inténtalo de nuevo.</string>
+    <string name="anticheat_steam_sign_in">Inicia sesión en Steam para jugar a este juego con Anti-Cheat y vuelve a intentarlo.</string>
+    <string name="anticheat_runtime_download_failed">No se pudo descargar de Steam el runtime de Anti-Cheat. Inténtalo de nuevo.</string>
+    <string name="anticheat_incomplete">Los archivos de Anti-Cheat están incompletos. Inténtalo de nuevo.</string>
+    <string name="anticheat_warning_title">Este juego usa Anti-Cheat</string>
+    <string name="anticheat_warning_message">GameNative puede ejecutar este juego con los mismos componentes Anti-Cheat que usa la Steam Deck. El juego no es compatible oficialmente con este dispositivo, por lo que tu cuenta podría ser baneada. GameNative no se hace responsable de baneos ni de otras medidas contra tu cuenta.\n\nTambién puedes jugar sin Anti-Cheat. Es probable que el juego en línea no funcione.</string>
+    <string name="anticheat_warning_accept">Entiendo el riesgo y lo acepto</string>
+    <string name="anticheat_warning_play_without">Jugar sin Anti-Cheat</string>
     <string name="steam_starting">Iniciando Steam…</string>
     <string name="steam_logging_in">Iniciando sesión en Steam…</string>
     <string name="steam_connecting">Conectando con los servidores de Steam… puede tardar un minuto en una red lenta</string>
@@ -1228,8 +1240,8 @@
     <string name="settings_emulation_default_config_dialog_title">Configuración por defecto del contenedor</string>
     <string name="settings_emulation_auto_apply_known_config_title">Aplicar configuración conocida automáticamente</string>
     <string name="settings_emulation_auto_apply_known_config_subtitle">Aplica automáticamente la configuración recomendada para juegos de Steam al iniciarlos por primera vez.</string>
-    <string name="settings_emulation_fex_code_map_upload_title">Subir mapas de código de FEX</string>
-    <string name="settings_emulation_fex_code_map_upload_subtitle">Envía qué bloques de código de los ejecutables de un juego se ejecutaron, sin datos personales. Normalmente menos de 1 MB por juego.</string>
+    <string name="settings_emulation_fex_code_map_upload_title">Subir datos de código de FEX</string>
+    <string name="settings_emulation_fex_code_map_upload_subtitle">Envía qué bloques de código de los ejecutables de un juego se ejecutaron y el código que FEX tradujo para ellos, sin datos personales. También envía qué páginas de código cambió el juego mientras se ejecutaba, cómo se entró en una región de código y qué partes de ese código se ejecutaron. Normalmente menos de 5 MB por juego.</string>
     <string name="settings_emulation_fex_code_cache_use_title">Usar cachés de código de FEX (experimental)</string>
     <string name="settings_emulation_fex_code_cache_use_subtitle">Puede acelerar los inicios y reducir el uso de CPU, puede ocupar unos cientos de MB por juego y añade un paso adicional al iniciar juegos</string>
     <string name="settings_emulation_box64_presets_title">Preajustes de Box64</string>
@@ -1421,6 +1433,8 @@
 
     <!-- Settings: Interface Group -->
     <string name="settings_interface_title">Interfaz</string>
+    <string name="settings_interface_network_connectivity_title">Notificación de conexión del launcher</string>
+    <string name="settings_interface_network_connectivity_subtitle">Activa o desactiva la notificación de conexión en el launcher principal cuando Steam se desconecta o se reconecta.</string>
     <string name="settings_interface_external_links_title">Abrir enlaces web externamente</string>
     <string name="settings_interface_external_links_subtitle">Los enlaces se abrirán en tu navegador web principal.</string>
     <string name="settings_interface_hide_statusbar_title">Ocultar barra de estado fuera del juego</string>
@@ -2062,7 +2076,10 @@
     <string name="optimize_profile_quality_description">Mantiene el aspecto del juego. Más estable, con menos fotogramas si hace falta.</string>
     <string name="optimize_profile_power_description">Menos bajones por calor y más batería</string>
     <string name="optimize_status_not_started">Aún no ha empezado</string>
-    <string name="optimize_status_measuring">Midiendo tu próxima sesión</string>
+    <plurals name="optimize_status_measuring_play">
+        <item quantity="one">Midiendo tu próxima sesión. Juega al menos %1$d minuto con el juego en marcha.</item>
+        <item quantity="other">Midiendo tu próxima sesión. Juega al menos %1$d minutos con el juego en marcha.</item>
+    </plurals>
     <string name="optimize_status_tuning_next">Se ajustará en tu próximo inicio</string>
     <string name="optimize_status_retry_next">No se pudo aplicar el último cambio; se volverá a intentar en el próximo inicio</string>
     <string name="optimize_status_trying_settings">Probando ajustes de configuración</string>
@@ -2117,6 +2134,9 @@
     <string name="optimize_after_worse">Ese cambio empeoró las cosas y se ha deshecho</string>
     <string name="optimize_after_exhausted">Esto es lo máximo que se puede conseguir con %1$s en este dispositivo</string>
     <string name="optimize_after_no_rule">Aún no hay un cambio seguro para %1$s. Lo volveremos a comprobar más tarde.</string>
+    <string name="optimize_no_rule_ask">Cuéntanoslo en Discord o por correo y le echaremos un vistazo.</string>
+    <string name="optimize_tell_us_discord">Avísanos en Discord</string>
+    <string name="optimize_email_us">Escríbenos un correo</string>
     <string name="optimize_keep_changes">Mantener cambios</string>
     <string name="optimize_undo_all">Deshacer todo</string>
     <string name="optimize_after_done">%1$s funciona como pediste</string>
@@ -2134,8 +2154,8 @@
     <string name="optimize_continue">Continuar</string>
     <string name="optimize_keep_tuning">Seguir ajustando</string>
     <plurals name="optimize_trial_used">
-        <item quantity="one">Has usado tu %1$d juego gratis. La membresía incluye Optimizar para todos los juegos.</item>
-        <item quantity="other">Has usado tus %1$d juegos gratis. La membresía incluye Optimizar para todos los juegos.</item>
+        <item quantity="one">Has usado tu %1$d juego gratis. %2$s</item>
+        <item quantity="other">Has usado tus %1$d juegos gratis. %2$s</item>
     </plurals>
     <plurals name="optimize_trial_offer">
         <item quantity="one">Pruébalo gratis en %1$d juego con una cuenta</item>
@@ -3205,8 +3225,6 @@
     <string name="nexus_placement_rule_range">Reglas de ubicación %1$d–%2$d de %3$d</string>
     <string name="faster_external_loading_title">Carga más rápida desde almacenamiento externo</string>
     <string name="faster_external_loading_subtitle">Puede acelerar considerablemente el inicio de juegos desde almacenamiento externo, pero puede causar problemas en algunos juegos</string>
-    <string name="disable_libredirect_title">Desactivar libredirect</string>
-    <string name="disable_libredirect_subtitle">Puede mejorar el rendimiento, pero también puede causar problemas inesperados</string>
     <string name="disable_epic_overlay_title">Desactivar superposición de Epic</string>
     <string name="disable_epic_overlay_subtitle">Desactiva la superposición de EOS y el renderizador CEF para evitar cierres por agotamiento de memoria en ciertos juegos</string>
     <string name="binding_mode_simultaneous">Simultáneo</string>
@@ -3532,4 +3550,51 @@
     <string name="html5_diagnostic_log_full">Registro de diagnóstico rotado — la traza anterior se archivó.</string>
     <string name="html5_diagnostic_write_error">Error al escribir el registro de diagnóstico.</string>
     <string name="html5_electron_missing_product_name">Perfil HTML5: el título Electron carece de productName/name en package.json</string>
+    <string name="neuralscale_upscaler">Escalador en el juego</string>
+    <string name="graphics_section_driver">Controlador</string>
+    <string name="graphics_section_display">Pantalla</string>
+    <string name="graphics_section_translation">Traducción</string>
+    <string name="graphics_section_upscaling">Escalado</string>
+    <string name="graphics_section_frame_gen">Generación de fotogramas</string>
+    <string name="graphics_section_advanced">Avanzado</string>
+    <string name="neuralscale_backend_off">Desactivado</string>
+    <string name="neuralscale_backend_auto">Automático</string>
+    <string name="neuralscale_backend_fsr3">FSR 3.1 (GPU)</string>
+    <string name="neuralscale_backend_sgsr2">SGSR 2 (GPU)</string>
+    <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
+    <string name="neuralscale_backend_gpu_full">FSR 4.1 Full (GPU)</string>
+    <string name="neuralscale_backend_npu">FSR 4.1 Lite (NPU)</string>
+    <string name="neuralscale_backend_npu_full">FSR 4.1 Full (NPU)</string>
+    <string name="neuralscale_npu_unavailable">Este dispositivo no puede alcanzar un nodo de cómputo Hexagon, por lo que las opciones de NPU están ocultas.</string>
+    <string name="neuralscale_full_gpu_withdrawn">FSR 4.1 Full se ha retirado en este dispositivo, por lo que se usa FSR 4.1 Lite en su lugar.</string>
+    <string name="neuralscale_no_game_api">No se encontró ninguna llamada a DLSS, XeSS o FSR, así que el escalador nativo no se puede usar en este juego.</string>
+    <string name="neuralscale_no_resolution">FSR 4 renderiza a un %1$s fijo, así que no aparece en esta resolución de pantalla.</string>
+    <string name="neuralscale_sync">Sincronización de NPU</string>
+    <string name="neuralscale_sync_async">Asíncrono</string>
+    <string name="neuralscale_sync_sync">Síncrono</string>
+    <string name="neuralscale_sync_description">Espera cada inferencia de IA en lugar de ir un fotograma por delante.</string>
+    <string name="neuralscale_sharpness">Nitidez</string>
+    <string name="neuralscale_spoof">GPU notificada</string>
+    <string name="neuralscale_spoof_off">Dispositivo (sin suplantación)</string>
+    <string name="neuralscale_spoof_dlss">RTX 2060 (juegos con DLSS)</string>
+    <string name="neuralscale_spoof_rdna4">RX 9070 XT (FSR 4 nativo)</string>
+    <string name="neuralscale_power">Energía de la NPU</string>
+    <string name="neuralscale_power_turbo">Turbo</string>
+    <string name="neuralscale_power_balanced">Equilibrado</string>
+    <string name="neuralscale_power_low">Bajo</string>
+    <string name="neuralscale_power_burst">Burst (benchmark)</string>
+    <string name="neuralscale_ultraperf">Rendimiento ultra (3x)</string>
+    <string name="neuralscale_anti_throttle">Enfriar si hace calor</string>
+    <string name="neuralscale_anti_throttle_description">Solo en Automático y con un límite de FPS: baja el upscaler antes de que el dispositivo se limite y vuelve a subir al enfriarse.</string>
+    <string name="neuralscale_tab_title">Escalador</string>
+    <string name="neuralscale_next_launch">Se aplica en el próximo inicio</string>
+    <string name="neuralscale_status">Estado</string>
+    <string name="neuralscale_status_none">Aún no hay informe — la capa publica uno cuando el juego crea su dispositivo.</string>
+    <string name="neuralscale_status_backend">Backend</string>
+    <string name="neuralscale_status_frame">Fotograma</string>
+    <string name="neuralscale_status_gpu">GPU</string>
+    <string name="neuralscale_status_npu">NPU</string>
+    <string name="neuralscale_status_dispatches">Envíos</string>
+    <string name="neuralscale_status_reason">Estado</string>
+    <string name="neuralscale_status_idle">Inactivo</string>
 </resources>

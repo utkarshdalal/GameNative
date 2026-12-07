@@ -82,10 +82,12 @@ data class PendingRung(
     val skippedOps: Int? = null,
     /** When a game session started with this step on trial; cleared once a session is judged. Set means judging never ran. */
     val trialStartedAt: Long? = null,
-    /** Trial launches in a row that were never judged and left no sign of a crash. */
+    /** Kept for state written by earlier builds; [noWindowStarts] now counts unjudged launches too. */
     val unjudged: Int = 0,
-    /** Judged trial starts in a row that never showed the game's window. */
+    /** Trial launches in a row that reached no gameplay: no window, a window without gameplay, or never judged. */
     val noWindowStarts: Int = 0,
+    /** The apply report's optional fields (skipped_reasons, files, skipped_keys), sent with the judged outcome. */
+    val applyDetail: JSONObject? = null,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("rung", rung.raw)
@@ -99,6 +101,7 @@ data class PendingRung(
         trialStartedAt?.let { put("trial_started_at", it) }
         if (unjudged > 0) put("unjudged", unjudged)
         if (noWindowStarts > 0) put("no_window_starts", noWindowStarts)
+        applyDetail?.let { put("apply_detail", it) }
     }
 
     fun toKept(newBaseline: Metrics?): KeptRung = KeptRung(
@@ -131,6 +134,7 @@ data class PendingRung(
                 trialStartedAt = o.optLongOrNull("trial_started_at"),
                 unjudged = o.optInt("unjudged", 0),
                 noWindowStarts = o.optInt("no_window_starts", 0),
+                applyDetail = o.optJSONObject("apply_detail"),
             )
         }
     }
@@ -195,6 +199,10 @@ data class ProfileLadder(
     val lastStatus: String? = null,
     /** Rungs the server offered that were not applied and never will be; the next request lists them. */
     val skipped: List<SkippedRung> = emptyList(),
+    /** Asked again after a step's settings file was missing: an end answer shows no second end card. */
+    val quietEnd: Boolean = false,
+    /** An ended ladder with a file_missing step already asked again once after a played session. */
+    val filesRechecked: Boolean = false,
 ) {
     val hasApplied: Boolean get() = pending != null || kept.any { it.applied }
 
@@ -203,17 +211,19 @@ data class ProfileLadder(
 
     /** Why [rung] repeats a change this ladder already kept or tried, or null when it is new. */
     fun repeatReason(rung: Rung): String? {
-        if (rung.version.isNotEmpty() && (kept.any { it.version == rung.version } || tried.any { it.version == rung.version })) {
+        // A step whose files were not there was never applied: the server may offer it again once they can be.
+        val done = this.tried.filter { it.result != OptimizeJudge.FILE_MISSING }
+        if (rung.version.isNotEmpty() && (kept.any { it.version == rung.version } || done.any { it.version == rung.version })) {
             return "version ${rung.version} already kept/tried"
         }
         if (kept.any { it.rungId == rung.rungId }) return "already kept"
-        if (tried.any { it.rungId == rung.rungId }) return "already tried"
+        if (done.any { it.rungId == rung.rungId }) return "already tried"
         if (skipped.any { it.rungId == rung.rungId }) return "already skipped"
         // A step number is one level of the game's settings ladder whatever the phase: each level is tried once.
         val step = settingsStep(rung.rungId, rung.raw)?.takeUnless { rung.recovery }
         if (step != null) {
             if (kept.any { settingsStep(it.rungId, it.rung) == step }) return "step $step already kept"
-            if (tried.any { settingsStep(it.rungId, null) == step }) return "step $step already tried"
+            if (done.any { settingsStep(it.rungId, null) == step }) return "step $step already tried"
             if (skipped.any { settingsStep(it.rungId, null) == step }) return "step $step already skipped"
         }
         val levers = canonicalJson(rung.raw.optJSONArray("levers"))
@@ -229,6 +239,8 @@ data class ProfileLadder(
         put("baseline_override", baselineOverride?.toJson() ?: JSONObject.NULL)
         lastStatus?.let { put("last_status", it) }
         if (skipped.isNotEmpty()) put("skipped", JSONArray().apply { skipped.forEach { put(it.toJson()) } })
+        if (quietEnd) put("quiet_end", true)
+        if (filesRechecked) put("files_rechecked", true)
     }
 
     companion object {
@@ -241,11 +253,14 @@ data class ProfileLadder(
             baselineOverride = Metrics.fromJson(o.optJSONObject("baseline_override")),
             lastStatus = o.optStringOrNull("last_status"),
             skipped = o.optJSONArray("skipped").objects().mapNotNull { SkippedRung.fromJson(it) },
+            quietEnd = o.optBoolean("quiet_end", false),
+            filesRechecked = o.optBoolean("files_rechecked", false),
         )
     }
 }
 
 private val SETTINGS_STEP = Regex("""\.s(\d+)$""")
+
 
 /** The step number of a settings rung, from its raw step or else its id; null for other rungs. */
 internal fun settingsStep(rungId: String, raw: JSONObject?): Int? {
@@ -292,7 +307,7 @@ data class PrefetchedRung(
             this.profile == profile &&
             this.key == key &&
             kept == keptIds(ladder) &&
-            ladder.tried.none { it.rungId == rung.rungId && it.version == rung.version } &&
+            ladder.tried.none { it.rungId == rung.rungId && it.version == rung.version && it.result != OptimizeJudge.FILE_MISSING } &&
             !ladder.repeats(rung)
 
     fun toJson(): JSONObject = JSONObject().apply {

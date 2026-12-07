@@ -28,15 +28,15 @@ import timber.log.Timber
 sealed class ApplyOutcome {
     /**
      * [appliedOps] and [skippedOps] count file keys and registry values; a relative rung skips those already lower (a step with a distance: those with nowhere to go),
-     * any rung the only_existing keys its file lacks.
+     * any rung the only_existing keys its file lacks. [detail] says why each key was skipped ([OptimizeApplier.OpCount.detail]).
      */
-    data class Applied(val levers: List<JSONObject>, val appliedOps: Int = 0, val skippedOps: Int = 0) : ApplyOutcome()
+    data class Applied(val levers: List<JSONObject>, val appliedOps: Int = 0, val skippedOps: Int = 0, val detail: JSONObject? = null) : ApplyOutcome()
 
     /**
      * Every key was already at or below its target, or absent from its file with only_existing, or its file was not
      * there ([missingFiles] of the rung's files): nothing was written.
      */
-    data class NoOp(val skippedOps: Int, val missingFiles: Int = 0) : ApplyOutcome()
+    data class NoOp(val skippedOps: Int, val missingFiles: Int = 0, val detail: JSONObject? = null) : ApplyOutcome()
 
     data class Failed(val leversOk: Int, val failedIndex: Int, val reason: String) : ApplyOutcome()
 
@@ -52,7 +52,63 @@ object OptimizeApplier {
 
     private class LeverFailure(message: String) : Exception(message)
 
-    internal class OpCount(var applied: Int = 0, var skipped: Int = 0, var missing: Int = 0)
+    const val SKIP_ABSENT = "absent"
+    const val SKIP_NOT_LOWER = "not_lower"
+    const val SKIP_AT_FLOOR = "at_floor"
+    const val SKIP_UNREADABLE = "unreadable"
+    const val SKIP_UNWRITABLE = "unwritable"
+    const val SKIP_NO_FILE = "no_file"
+    const val SKIP_UNSUPPORTED = "unsupported"
+
+    const val MAX_SKIPPED_KEYS = 64
+
+    /** Keys written and skipped, why each skipped one was, and per file or registry lever what was found and done. */
+    internal class OpCount(var applied: Int = 0, var skipped: Int = 0, var missing: Int = 0) {
+        val reasons = LinkedHashMap<String, Int>()
+        val files = JSONArray()
+        val skippedKeys = JSONArray()
+
+        fun skip(lever: Int, section: String?, key: String, reason: String) {
+            skipped++
+            reasons[reason] = (reasons[reason] ?: 0) + 1
+            if (skippedKeys.length() < MAX_SKIPPED_KEYS) {
+                skippedKeys.put(
+                    JSONObject().put("lever", lever).put("section", section ?: JSONObject.NULL).put("key", key).put("reason", reason),
+                )
+            }
+        }
+
+        /**
+         * [path] is the lever's served path, [candidate] the index in its served candidate order of the one that led to
+         * the file and [foundPath] that served candidate, both null when there is none. Paths are the served templates,
+         * never resolved.
+         */
+        fun file(
+            lever: Int,
+            found: Boolean,
+            created: Boolean,
+            applied: Int,
+            skipped: Int,
+            candidate: Int? = null,
+            path: String? = null,
+            foundPath: String? = null,
+        ) {
+            files.put(
+                JSONObject().put("lever", lever).put("found", found).put("created", created).put("applied", applied).put("skipped", skipped).apply {
+                    if (path != null) put("path", path)
+                    if (candidate != null) put("candidate", candidate)
+                    if (foundPath != null) put("found_path", foundPath)
+                },
+            )
+        }
+
+        /** The outcome's optional apply fields: skipped_reasons, files and skipped_keys; null when there is nothing to say. */
+        fun detail(): JSONObject? = JSONObject().apply {
+            if (reasons.isNotEmpty()) put("skipped_reasons", JSONObject().apply { reasons.forEach { (k, v) -> put(k, v) } })
+            if (files.length() > 0) put("files", files)
+            if (skippedKeys.length() > 0) put("skipped_keys", skippedKeys)
+        }.takeIf { it.length() > 0 }
+    }
 
     /** A kept lever checked before a launch: the [record] to keep, how many keys the game had [reset], and whether its file is kept read-only. */
     data class Reverified(val record: JSONObject, val reset: Int, val readOnly: Boolean)
@@ -83,11 +139,12 @@ object OptimizeApplier {
         rungDir.mkdirs()
         val applied = mutableListOf<JSONObject>()
         val count = OpCount()
+        val dirs = mutableMapOf<Int, File>()
         withContext(NonCancellable) {
             for ((i, lever) in rung.levers.withIndex()) {
                 try {
                     applied += when (lever) {
-                        is Lever.EngineFile -> applyFile(i, lever, roots, rungDir, rung.relative, count) ?: continue
+                        is Lever.EngineFile -> applyFile(i, lever, roots, rungDir, rung.relative, count, dirs) ?: continue
                         is Lever.Registry -> applyRegistry(i, lever, container, rung.relative, count) ?: continue
                         is Lever.ContainerSet -> applyContainer(i, lever, context, container, onProgress)
                         // The bionic Turnip and wrapper are built without driconf files; Mesa still reads each option
@@ -112,58 +169,142 @@ object OptimizeApplier {
             }
             if (applied.isEmpty() && (count.skipped > 0 || count.missing > 0)) {
                 rungDir.deleteRecursively()
-                ApplyOutcome.NoOp(count.skipped, count.missing)
+                ApplyOutcome.NoOp(count.skipped, count.missing, count.detail())
             } else {
-                ApplyOutcome.Applied(applied, count.applied, count.skipped)
+                ApplyOutcome.Applied(applied, count.applied, count.skipped, count.detail())
             }
         }
     }
 
     /**
-     * The file a lever writes: the first of its path and its alternatives that leads to an existing file, else (when it
-     * may create the file) the first that resolves at all. Null when none does.
+     * The file a lever writes: the first of its path and its alternatives that leads to an existing file (the newest of
+     * those with [Lever.EngineFile.pickNewest]), else (when it may create the file) the first that leads to a missing
+     * file in a folder that exists. [dirs] holds the folders of the files earlier levers of the rung resolved to. Null when none does.
      */
-    internal fun leverFile(roots: PathRoots, lever: Lever.EngineFile): File? {
-        val resolved = lever.candidates.mapNotNull { OptimizePaths.resolve(roots, it, lever.createIfMissing) }
-        return resolved.firstOrNull { it.isFile } ?: resolved.firstOrNull().takeIf { lever.createIfMissing }
+    internal fun leverFile(roots: PathRoots, lever: Lever.EngineFile, dirs: Map<Int, File> = emptyMap()): File? = leverTarget(roots, lever, dirs)?.file
+
+    /** The file [leverFile] picks and the index of the candidate it came from. */
+    internal data class LeverTarget(val file: File, val candidate: Int)
+
+    internal fun leverTarget(roots: PathRoots, lever: Lever.EngineFile, dirs: Map<Int, File> = emptyMap()): LeverTarget? {
+        var toCreate: LeverTarget? = null
+        var newest: LeverTarget? = null
+        for ((i, candidate) in lever.candidates.withIndex()) {
+            val file = OptimizePaths.resolve(roots, candidate, lever.createIfMissing, dirs) ?: continue
+            val creatable = lever.createIfMissing && !file.exists() && file.parentFile?.isDirectory == true && OptimizePaths.creatable(file)
+            if (!file.isFile && !creatable) continue
+            if (creatable) {
+                if (toCreate == null) toCreate = LeverTarget(file, i)
+            } else if (!lever.pickNewest) {
+                return LeverTarget(file, i)
+            } else if (newest == null || file.lastModified() > newest.file.lastModified()) {
+                newest = LeverTarget(file, i)
+            }
+        }
+        return newest ?: toCreate
+    }
+
+    /** Why a relative op with a distance has nothing to write: its value is off the ladder and not above the target, or there is no level to go to. */
+    private fun stepSkip(current: String?, ladder: List<String?>, lowerIs: String?, down: Int): String =
+        if (down != 0 && current != null && OptimizeRelative.levelOf(current, ladder, lowerIs) == null) SKIP_NOT_LOWER else SKIP_AT_FLOOR
+
+    private fun quoted(s: String) = s.length >= 2 && s.startsWith('"') && s.endsWith('"')
+
+    /**
+     * An ini value the file keeps in double quotes (`speed="1.000000"`) is compared without them and written with them,
+     * unless the op's value carries its own quotes.
+     */
+    private fun inQuotes(format: ConfigFormat, current: String?, op: FileOp): Boolean {
+        val value = op.value ?: return false
+        return format === IniFormat && current != null && quoted(current) && !quoted(value) && '"' !in value
+    }
+
+    /** [op] with its value in quotes when the file keeps that key's value in quotes. */
+    private fun quotedLike(format: ConfigFormat, text: String, op: FileOp): FileOp =
+        if (inQuotes(format, if (text.isBlank()) null else format.read(text, op), op)) op.copy(value = "\"${op.value}\"") else op
+
+    /** The op to write for [op] (retargeted for a distance), or null and why it is skipped. */
+    private fun decide(format: ConfigFormat, text: String, op: FileOp, relative: Boolean): Pair<FileOp?, String?> {
+        val distance = op.down?.takeIf { !op.isDelete && op.ladder != null }
+        if (!op.onlyExisting && distance == null && (!relative || op.isDelete)) return op to null
+        val read = if (text.isBlank()) null else format.read(text, op)
+        val present = read != null || (text.isNotBlank() && format.has(text, op))
+        // A relative step never adds a key to a JSON file unless the op says so: a key that is not there is not
+        // where the game reads its settings.
+        val existingOnly = op.onlyExisting || (relative && format === JsonFormat && !op.create && !op.isDelete)
+        if (!present && existingOnly) return null to SKIP_ABSENT
+        if (op.isDelete) return op to null
+        if (present && read == null) return null to SKIP_UNREADABLE
+        val current = (if (inQuotes(format, read, op)) read!!.substring(1, read.length - 1) else read) ?: op.default
+        return when {
+            distance != null -> {
+                val ladder = op.ladder!!
+                OptimizeRelative.retarget(current, op.value!!, ladder, op.lowerIs, distance)?.let { op.copy(value = it) to null }
+                    ?: (null to stepSkip(current, ladder, op.lowerIs, distance))
+            }
+            !relative -> op to null
+            OptimizeRelative.shouldApply(current, op.value!!, op.ladder, op.lowerIs) -> op to null
+            else -> null to SKIP_NOT_LOWER
+        }
     }
 
     /**
      * Null when nothing was written: every op was skipped (relative or only_existing), or the file is not there and the
      * lever may not create it (its ops count as skipped and the file as missing, so the rung reports nothing to write
-     * rather than failing).
+     * rather than failing). Each skipped op is counted with its reason in [count]. The folder of the file found or to
+     * be created goes into [dirs] under [index], for the levers after it.
      */
-    internal fun applyFile(index: Int, lever: Lever.EngineFile, roots: PathRoots, rungDir: File, relative: Boolean, count: OpCount): JSONObject? {
+    internal fun applyFile(
+        index: Int,
+        lever: Lever.EngineFile,
+        roots: PathRoots,
+        rungDir: File,
+        relative: Boolean,
+        count: OpCount,
+        dirs: MutableMap<Int, File> = mutableMapOf(),
+    ): JSONObject? {
         val format = ConfigFormats.forName(lever.format) ?: throw LeverFailure("unknown format ${lever.format}")
-        val file = leverFile(roots, lever)
-        if (file == null || (!file.isFile && !lever.createIfMissing)) {
+        val target = leverTarget(roots, lever, dirs)
+        if (target == null || (!target.file.isFile && (!lever.createIfMissing || target.file.parentFile?.isDirectory != true))) {
             count.missing++
-            count.skipped += lever.ops.size
+            lever.ops.forEach { count.skip(index, it.section, it.key, SKIP_NO_FILE) }
+            count.file(index, found = false, created = false, applied = 0, skipped = lever.ops.size, path = lever.path)
+            Timber.tag("Optimize").i("Lever $index: no file at ${lever.candidates.joinToString()}; ${lever.ops.size} ops skipped (no_file)")
             return null
         }
+        val file = target.file
         if (file.isDirectory) throw LeverFailure("path is a folder")
+        file.parentFile?.let { dirs[index] = it }
         val existed = file.isFile
         val wasWritable = !existed || file.canWrite()
         val bytes = if (existed) file.readBytes() else ByteArray(0)
         val codec = if (existed) TextCodecs.codecFor(bytes, lever.encoding) else TextCodecs.forNewFile(lever.encoding)
         val text = TextCodecs.decode(bytes, codec)
-        // An op that carries a distance is written as the value that far from the key's current one. A relative step
-        // never adds a key to a JSON file: a key that is not there is not where the game reads its settings.
-        val ops = lever.ops.mapNotNull { op ->
-            val distance = op.down?.takeIf { !op.isDelete && op.ladder != null }
-            if (!op.onlyExisting && distance == null && (!relative || op.isDelete)) return@mapNotNull op
-            val current = if (text.isBlank()) null else format.read(text, op)
-            val existingOnly = op.onlyExisting || (relative && format === JsonFormat && !op.create && !op.isDelete)
+        // A served ini value may carry the file's comment ("1 ; on (1) or off (0)"): it is compared and written bare.
+        val served = if (format === IniFormat) lever.ops.map { IniFormat.bareOp(it) } else lever.ops
+        val decided = served.map { op ->
+            val (kept, reason) = decide(format, text, op, relative)
+            op to (kept?.let { quotedLike(format, text, it) } to reason)
+        }
+        val ops = ConfigFormats.writableOps(format, text, decided.mapNotNull { it.second.first })
+        val skips = decided.mapNotNull { (op, d) ->
+            val (kept, reason) = d
             when {
-                existingOnly && current == null -> null
-                op.isDelete -> op
-                distance != null -> OptimizeRelative.retarget(current, op.value!!, op.ladder!!, op.lowerIs, distance)?.let { op.copy(value = it) }
-                !relative -> op
-                else -> op.takeIf { OptimizeRelative.shouldApply(current, op.value!!, op.ladder, op.lowerIs) }
+                kept == null -> op to (reason ?: SKIP_UNWRITABLE)
+                ops.none { it === kept } -> op to if (text.isNotBlank() && format.has(text, kept)) SKIP_UNWRITABLE else SKIP_ABSENT
+                else -> null
             }
-        }.let { ConfigFormats.writableOps(format, text, it) }
+        }
+        skips.forEach { (op, reason) -> count.skip(index, op.section, op.key, reason) }
         count.applied += ops.size
-        count.skipped += lever.ops.size - ops.size
+        val created = !existed && ops.isNotEmpty()
+        val chosen = target.candidate.takeIf { existed || created }
+        count.file(
+            index, found = existed, created = created, applied = ops.size, skipped = skips.size,
+            candidate = chosen, path = lever.path, foundPath = chosen?.let { lever.candidates[it] },
+        )
+        val why = skips.groupingBy { it.second }.eachCount().entries.joinToString { "${it.key} ${it.value}" }
+        Timber.tag("Optimize").i("Lever $index: ${file.absolutePath} exists=$existed, ${ops.size} applied, ${skips.size} skipped${if (why.isEmpty()) "" else " ($why)"}")
         if (ops.isEmpty()) return null
         val keys = JSONArray()
         ops.distinctBy { it.section to it.key }.forEach { op ->
@@ -176,6 +317,11 @@ object OptimizeApplier {
                     put("prior", prior ?: JSONObject.NULL)
                     put("op", last.op)
                     put("value", last.value ?: JSONObject.NULL)
+                    if (format === IniFormat && !last.isDelete && op.section.isNotEmpty() && op.section != IniFormat.ANY_SECTION &&
+                        !IniFormat.hasSection(text, op.section)
+                    ) {
+                        put("created_section", true)
+                    }
                 },
             )
         }
@@ -321,7 +467,7 @@ object OptimizeApplier {
     ): JSONObject? {
         val steps = lever.steps.filterKeys { it in domains }
         if (steps.isEmpty()) {
-            count.skipped++
+            count.skip(index, null, lever.steps.keys.sorted().joinToString(","), SKIP_UNSUPPORTED)
             return null
         }
         val prior = container.getExtra(PowerCap.EXTRA, "").takeIf { it.isNotEmpty() }
@@ -354,20 +500,33 @@ object OptimizeApplier {
                 if (v.delete) return@mapNotNull v
                 val current = now[v.name]?.let { OptimizeFiles.decodeRegistryValue(v.type!!, it) }
                 val distance = v.down?.takeIf { v.ladder != null }
-                when {
-                    distance != null -> OptimizeRelative.retarget(current, v.data!!, v.ladder!!, v.lowerIs, distance)?.let { v.copy(data = it) }
-                    !relative -> v
-                    else -> v.takeIf { OptimizeRelative.shouldApply(current, v.data!!, v.ladder, v.lowerIs) }
+                val (kept, reason) = when {
+                    distance != null -> {
+                        val ladder = v.ladder!!
+                        OptimizeRelative.retarget(current, v.data!!, ladder, v.lowerIs, distance)?.let { v.copy(data = it) to null }
+                            ?: (null to stepSkip(current, ladder, v.lowerIs, distance))
+                    }
+                    !relative -> v to null
+                    OptimizeRelative.shouldApply(current, v.data!!, v.ladder, v.lowerIs) -> v to null
+                    else -> null to SKIP_NOT_LOWER
                 }
+                if (kept == null) count.skip(index, null, v.name, reason ?: SKIP_NOT_LOWER)
+                kept
             }
         }
         count.applied += values.size
-        count.skipped += lever.values.size - values.size
-        if (values.isEmpty()) return null
+        val skippedHere = lever.values.size - values.size
+        if (values.isEmpty()) {
+            count.file(index, found = true, created = false, applied = 0, skipped = skippedHere)
+            Timber.tag("Optimize").i("Lever $index: registry ${lever.key}, 0 applied, $skippedHere skipped")
+            return null
+        }
         val changes = values.map { v ->
             WineRegistryText.Change(v.name, if (v.delete) null else OptimizeFiles.encodeRegistryValue(v.type!!, v.data!!))
         }
         val merged = WineRegistryText.merge(OptimizeFiles.readHive(hive), lever.key, changes, System.currentTimeMillis())
+        count.file(index, found = merged.sectionExisted, created = !merged.sectionExisted, applied = values.size, skipped = skippedHere)
+        Timber.tag("Optimize").i("Lever $index: registry ${lever.key}, ${values.size} applied, $skippedHere skipped")
         val record = JSONObject().apply {
             put("type", Lever.TYPE_REGISTRY)
             put("index", index)

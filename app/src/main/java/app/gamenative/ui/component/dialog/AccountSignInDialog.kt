@@ -37,6 +37,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -51,9 +52,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.gamenative.PrefManager
 import app.gamenative.R
 import app.gamenative.api.AccountApi
 import app.gamenative.api.ApiResult
+import app.gamenative.api.PendingCheckout
 import app.gamenative.ui.component.FocusOnOpen
 import app.gamenative.ui.component.focusRing
 import app.gamenative.ui.screen.login.QrCodeImage
@@ -61,6 +64,7 @@ import app.gamenative.ui.theme.PluviaTheme
 import app.gamenative.ui.theme.ThemedDialogSurface
 import app.gamenative.ui.util.SnackbarManager
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import timber.log.Timber
 
 private sealed class SignInState {
@@ -139,6 +143,19 @@ fun AccountSignInDialog(
 
     LaunchedEffect(attempt) {
         noBrowser = false
+        // A checkout paid while signed out waits on its own code: sign in with that one, so the
+        // payment and the account meet.
+        snapshotFlow { PendingCheckout.loaded.value }.first { it }
+        PendingCheckout.latest()?.let { paid ->
+            pending = null
+            state = SignInState.Waiting(paid)
+            snapshotFlow { PrefManager.gameNativeSignedIn.value || !PendingCheckout.isPending(paid.deviceCode) }
+                .first { it }
+            if (PrefManager.gameNativeSignedIn.value) {
+                currentOnSignedIn()
+                return@LaunchedEffect
+            }
+        }
         val current = pending?.takeIf { SystemClock.elapsedRealtime() < it.deadline } ?: run {
             pending = null
             state = SignInState.Starting

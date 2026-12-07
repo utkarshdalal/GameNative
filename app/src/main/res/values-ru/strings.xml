@@ -98,6 +98,7 @@
     <string name="pulseaudio_suspend_behavior_thread">Приостановка через поток (По умолчанию)</string>
     <string name="pulseaudio_suspend_behavior_pactl">Приостановка через Pactl (Энергосбережение)</string>
     <string name="pulseaudio_low_latency">Режим низкой задержки PulseAudio</string>
+    <string name="gnaudio_low_latency">Режим низкой задержки GNAudio</string>
     <string name="microphone_input">Микрофонный вход</string>
     <string name="microphone_input_description">Предоставляет микрофон устройства Wine/Proton как устройство записи. Требуется разрешение на микрофон.</string>
     <string name="auth_webview_title">Авторизация</string>
@@ -716,7 +717,18 @@
     <string name="launch_dependency_failed_message">Ошибка загрузки требуемого компонента. Пожалуйста, попробуйте позже.</string>
     <string name="launch_dependency_failed_title">Ошибка загрузки зависимости запуска</string>
     <string name="launch_steam_client_beta">Запустить Steam Client</string>
-    <string name="launch_steam_client_description">Рекомендуется Headless\nТребуется для EA, Rockstar, Ubisoft и других лаунчеров\nВключает мультиплеер и устраняет проблемы с DRM и контроллером</string>
+    <string name="launch_steam_client_description">Рекомендуется Headless\nТребуется для EA, Rockstar, Ubisoft и других лаунчеров\nВключает мультиплеер и устраняет проблемы с DRM и контроллером\nТакже требуется для Античита</string>
+    <string name="anticheat_title">Включить Античит</string>
+    <string name="anticheat_description">Включает Античит в играх, которые включили поддержку Proton (Steam Deck)</string>
+    <string name="anticheat_wine_unsupported">Эта версия Wine не может запускать игры с Античитом. Выберите Proton 11.0-3 или новее в настройках контейнера.</string>
+    <string name="anticheat_download_failed">Не удалось загрузить файлы Античита. Проверьте подключение и повторите попытку.</string>
+    <string name="anticheat_steam_sign_in">Войдите в Steam, чтобы играть в эту игру с Античитом, затем повторите попытку.</string>
+    <string name="anticheat_runtime_download_failed">Не удалось загрузить из Steam среду выполнения Античита. Повторите попытку.</string>
+    <string name="anticheat_incomplete">Файлы Античита неполные. Повторите попытку.</string>
+    <string name="anticheat_warning_title">Эта игра использует Античит</string>
+    <string name="anticheat_warning_message">GameNative может запустить эту игру с теми же компонентами Античита, которые использует Steam Deck. Игра официально не поддерживает это устройство, поэтому ваш аккаунт могут заблокировать. GameNative не несёт ответственности за блокировки и другие меры в отношении вашего аккаунта.\n\nМожно играть и без Античита. Сетевая игра тогда, скорее всего, работать не будет.</string>
+    <string name="anticheat_warning_accept">Я понимаю риск и принимаю его</string>
+    <string name="anticheat_warning_play_without">Играть без Античита</string>
     <string name="steam_starting">Запуск Steam…</string>
     <string name="steam_logging_in">Вход в Steam…</string>
     <string name="steam_connecting">Подключение к серверам Steam… в медленной сети это может занять минуту</string>
@@ -1217,8 +1229,8 @@ https://gamenative.app
     <string name="settings_download_speed">Скорость загрузки</string>
     <string name="settings_downloads_title">Загрузки</string>
     <string name="settings_emulation_auto_apply_known_config_subtitle">Автоматически применять рекомендуемые настройки для игр Steam при первом запуске</string>
-	<string name="settings_emulation_fex_code_map_upload_title">Отправлять карты кода FEX</string>
-	<string name="settings_emulation_fex_code_map_upload_subtitle">Отправляет сведения о том, какие блоки кода исполняемых файлов игры выполнялись, без личных данных. Обычно менее 1 МБ на игру.</string>
+	<string name="settings_emulation_fex_code_map_upload_title">Отправлять данные кода FEX</string>
+	<string name="settings_emulation_fex_code_map_upload_subtitle">Отправляет сведения о том, какие блоки кода исполняемых файлов игры выполнялись, и код, который FEX для них транслировал, без личных данных. Также отправляет, какие страницы кода игра изменила во время работы, как выполнялся вход в область кода и какие части этого кода выполнялись. Обычно менее 5 МБ на игру.</string>
 	<string name="settings_emulation_fex_code_cache_use_title">Использовать кэш кода FEX (экспериментально)</string>
 	<string name="settings_emulation_fex_code_cache_use_subtitle">Может ускорить запуск и снизить нагрузку на процессор, может занимать несколько сотен МБ на игру и добавляет дополнительный шаг при запуске игр</string>
     <string name="settings_emulation_auto_apply_known_config_title">Автоматически применять известную конфигурацию</string>
@@ -1585,6 +1597,8 @@ https://gamenative.app
     </plurals>
 
     <string name="settings_interface_title">Интерфейс</string>
+    <string name="settings_interface_network_connectivity_title">Уведомление о подключении в лаунчере</string>
+    <string name="settings_interface_network_connectivity_subtitle">Включает или выключает уведомление о подключении в главном лаунчере, когда Steam отключается или переподключается.</string>
     <string name="settings_interface_wifi_only_subtitle">Предотвратить загрузки по сотовым данным</string>
     <string name="settings_interface_wifi_only_title">Загружать только через Wi-Fi/LAN</string>
     <string name="settings_language">Язык</string>
@@ -1983,7 +1997,12 @@ https://gamenative.app
     <string name="optimize_profile_quality_description">Сохраняет внешний вид игры. Стабильнее, при необходимости с более низкой частотой кадров.</string>
     <string name="optimize_profile_power_description">Меньше замедлений от нагрева и дольше работа от батареи</string>
     <string name="optimize_status_not_started">Ещё не начато</string>
-    <string name="optimize_status_measuring">Измеряем следующую сессию</string>
+    <plurals name="optimize_status_measuring_play">
+        <item quantity="one">Измеряем следующую сессию. Играйте хотя бы %1$d минуту после запуска игры.</item>
+        <item quantity="few">Измеряем следующую сессию. Играйте хотя бы %1$d минуты после запуска игры.</item>
+        <item quantity="many">Измеряем следующую сессию. Играйте хотя бы %1$d минут после запуска игры.</item>
+        <item quantity="other">Измеряем следующую сессию. Играйте хотя бы %1$d минуты после запуска игры.</item>
+    </plurals>
     <string name="optimize_status_tuning_next">Настроим при следующем запуске</string>
     <string name="optimize_status_retry_next">Не удалось применить последнее изменение; повторим при следующем запуске</string>
     <string name="optimize_status_trying_settings">Пробуем изменённые настройки</string>
@@ -2040,6 +2059,9 @@ https://gamenative.app
     <string name="optimize_after_worse">Это изменение ухудшило ситуацию, оно отменено</string>
     <string name="optimize_after_exhausted">Это предел для игры %1$s на этом устройстве</string>
     <string name="optimize_after_no_rule">Для игры %1$s пока нет безопасного изменения. Мы проверим позже.</string>
+    <string name="optimize_no_rule_ask">Напишите нам в Discord или на почту, и мы посмотрим.</string>
+    <string name="optimize_tell_us_discord">Написать в Discord</string>
+    <string name="optimize_email_us">Написать на почту</string>
     <string name="optimize_keep_changes">Оставить изменения</string>
     <string name="optimize_undo_all">Отменить все</string>
     <string name="optimize_after_done">Игра %1$s работает так, как вы хотели</string>
@@ -2057,10 +2079,10 @@ https://gamenative.app
     <string name="optimize_continue">Возобновить</string>
     <string name="optimize_keep_tuning">Продолжить настройку</string>
     <plurals name="optimize_trial_used">
-        <item quantity="one">Вы использовали все бесплатные игры (%1$d). Подписка включает Оптимизацию для всех игр.</item>
-        <item quantity="few">Вы использовали все бесплатные игры (%1$d). Подписка включает Оптимизацию для всех игр.</item>
-        <item quantity="many">Вы использовали все бесплатные игры (%1$d). Подписка включает Оптимизацию для всех игр.</item>
-        <item quantity="other">Вы использовали все бесплатные игры (%1$d). Подписка включает Оптимизацию для всех игр.</item>
+        <item quantity="one">Вы использовали все бесплатные игры (%1$d). %2$s</item>
+        <item quantity="few">Вы использовали все бесплатные игры (%1$d). %2$s</item>
+        <item quantity="many">Вы использовали все бесплатные игры (%1$d). %2$s</item>
+        <item quantity="other">Вы использовали все бесплатные игры (%1$d). %2$s</item>
     </plurals>
     <plurals name="optimize_trial_offer">
         <item quantity="one">С аккаунтом бесплатно для %1$d игры</item>
@@ -3158,8 +3180,6 @@ https://gamenative.app
     <string name="nexus_placement_rule_range">Правила размещения %1$d–%2$d из %3$d</string>
     <string name="faster_external_loading_title">Быстрая загрузка с внешнего накопителя</string>
     <string name="faster_external_loading_subtitle">Может значительно ускорить запуск игр с внешнего накопителя, но может вызывать проблемы в некоторых играх</string>
-    <string name="disable_libredirect_title">Отключить libredirect</string>
-    <string name="disable_libredirect_subtitle">Может повысить производительность, но также может вызвать непредвиденные проблемы</string>
     <string name="disable_epic_overlay_title">Отключить оверлей Epic</string>
     <string name="disable_epic_overlay_subtitle">Отключает оверлей EOS и рендерер CEF, чтобы предотвратить вылеты из-за нехватки памяти в некоторых играх</string>
     <string name="binding_mode_simultaneous">Одновременно</string>
@@ -3503,4 +3523,51 @@ https://gamenative.app
     <string name="html5_diagnostic_log_full">Журнал диагностики ротирован — старая трассировка заархивирована.</string>
     <string name="html5_diagnostic_write_error">Не удалось записать журнал диагностики.</string>
     <string name="html5_electron_missing_product_name">Профиль HTML5: в Electron-игре отсутствует productName/name в package.json</string>
+    <string name="neuralscale_upscaler">Апскейлер в игре</string>
+    <string name="graphics_section_driver">Драйвер</string>
+    <string name="graphics_section_display">Дисплей</string>
+    <string name="graphics_section_translation">Перевод</string>
+    <string name="graphics_section_upscaling">Масштабирование</string>
+    <string name="graphics_section_frame_gen">Генерация кадров</string>
+    <string name="graphics_section_advanced">Дополнительно</string>
+    <string name="neuralscale_backend_off">Выкл.</string>
+    <string name="neuralscale_backend_auto">Автоматически</string>
+    <string name="neuralscale_backend_fsr3">FSR 3.1 (GPU)</string>
+    <string name="neuralscale_backend_sgsr2">SGSR 2 (GPU)</string>
+    <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
+    <string name="neuralscale_backend_gpu_full">FSR 4.1 Full (GPU)</string>
+    <string name="neuralscale_backend_npu">FSR 4.1 Lite (NPU)</string>
+    <string name="neuralscale_backend_npu_full">FSR 4.1 Full (NPU)</string>
+    <string name="neuralscale_npu_unavailable">Это устройство не может подключиться к вычислительному узлу Hexagon, поэтому параметры NPU скрыты.</string>
+    <string name="neuralscale_full_gpu_withdrawn">FSR 4.1 Full отозван на этом устройстве, поэтому вместо него используется FSR 4.1 Lite.</string>
+    <string name="neuralscale_no_game_api">Вызов DLSS, XeSS или FSR не найден, поэтому встроенный апскейлер недоступен в этой игре.</string>
+    <string name="neuralscale_no_resolution">FSR 4 работает в фиксированном %1$s, поэтому при этом размере экрана он не предлагается.</string>
+    <string name="neuralscale_sync">Синхронизация NPU</string>
+    <string name="neuralscale_sync_async">Асинхронно</string>
+    <string name="neuralscale_sync_sync">Синхронно</string>
+    <string name="neuralscale_sync_description">Ожидает каждый вывод ИИ вместо работы на кадр вперёд.</string>
+    <string name="neuralscale_sharpness">Резкость</string>
+    <string name="neuralscale_spoof">Сообщаемый GPU</string>
+    <string name="neuralscale_spoof_off">Устройство (без подмены)</string>
+    <string name="neuralscale_spoof_dlss">RTX 2060 (игры с DLSS)</string>
+    <string name="neuralscale_spoof_rdna4">RX 9070 XT (нативный FSR 4)</string>
+    <string name="neuralscale_power">Питание NPU</string>
+    <string name="neuralscale_power_turbo">Турбо</string>
+    <string name="neuralscale_power_balanced">Сбалансированный</string>
+    <string name="neuralscale_power_low">Низкий</string>
+    <string name="neuralscale_power_burst">Burst (тест)</string>
+    <string name="neuralscale_ultraperf">Ультрапроизводительность (3x)</string>
+    <string name="neuralscale_anti_throttle">Охлаждать при нагреве</string>
+    <string name="neuralscale_anti_throttle_description">Только в автоматическом режиме и при ограничении FPS: снижает апскейлер до того, как устройство начнёт троттлить, и возвращает после остывания.</string>
+    <string name="neuralscale_tab_title">Апскейлер</string>
+    <string name="neuralscale_next_launch">Применяется при следующем запуске</string>
+    <string name="neuralscale_status">Статус</string>
+    <string name="neuralscale_status_none">Отчёта пока нет — слой опубликует его, когда игра создаст своё устройство.</string>
+    <string name="neuralscale_status_backend">Бэкенд</string>
+    <string name="neuralscale_status_frame">Кадр</string>
+    <string name="neuralscale_status_gpu">GPU</string>
+    <string name="neuralscale_status_npu">NPU</string>
+    <string name="neuralscale_status_dispatches">Вызовы</string>
+    <string name="neuralscale_status_reason">Состояние</string>
+    <string name="neuralscale_status_idle">Простой</string>
 </resources>

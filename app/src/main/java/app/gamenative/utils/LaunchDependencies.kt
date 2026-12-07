@@ -4,9 +4,12 @@ import android.content.Context
 import app.gamenative.R
 import app.gamenative.data.GameSource
 import app.gamenative.utils.launchdependencies.BionicDefaultProtonDependency
+import app.gamenative.utils.launchdependencies.DotNetFramework40Dependency
 import app.gamenative.utils.launchdependencies.EpicOverlayDependency
 import app.gamenative.utils.launchdependencies.EpicSdkRestoreDependency
 import app.gamenative.utils.launchdependencies.GogScriptInterpreterDependency
+import app.gamenative.utils.launchdependencies.HybridAcRuntimesDependency
+import app.gamenative.utils.launchdependencies.HybridX64FilesDependency
 import app.gamenative.utils.launchdependencies.LaunchDependencyCallbacks
 import app.gamenative.utils.launchdependencies.LaunchDependency
 import app.gamenative.utils.launchdependencies.BionicSteamAssetsDependency
@@ -33,6 +36,9 @@ class LaunchDependencies {
             BionicSteamAssetsDependency,
             RockstarHelperDependency,
             UbisoftHelperDependency,
+            HybridX64FilesDependency,
+            HybridAcRuntimesDependency,
+            DotNetFramework40Dependency,
         )
 
         private var dependenciesProvider: () -> List<LaunchDependency> = { launchDependencies }

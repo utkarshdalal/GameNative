@@ -14,6 +14,7 @@ import app.gamenative.enums.Marker
 import app.gamenative.events.AndroidEvent
 import app.gamenative.service.download.GameDownloadService
 import app.gamenative.service.download.NativeTreeDelete
+import app.gamenative.service.ea.EaInstallerData
 import app.gamenative.ui.util.SnackbarManager
 import app.gamenative.utils.LocaleHelper
 import app.gamenative.utils.MarkerUtils
@@ -69,6 +70,8 @@ object StoreGames {
         if (appContext != null) return
         appContext = context.applicationContext
         scope.launch {
+            runCatching { dao().clearUnsupportedReasons(GameSource.EA.name, EaInstallerData.RETIRED_REFUSALS) }
+                .onFailure { Timber.tag(TAG).w(it, "Could not clear retired install refusals") }
             dao().observeAll().collect { games ->
                 byAppId = games.associateBy { it.appId }
                 _all.value = games
@@ -95,7 +98,7 @@ object StoreGames {
 
     private val _helperFailures = MutableStateFlow<Set<GameSource>>(emptySet())
 
-    /** Stores whose helper archive could not be fetched or turned out unable to serve them in this run. */
+    /** Stores whose fetched helper archive turned out unable to serve them in this run. */
     val helperFailures: StateFlow<Set<GameSource>> = _helperFailures.asStateFlow()
 
     /** Local only: what the extracted helper says, or [Availability.NOT_CHECKED] before it is extracted. */
@@ -119,9 +122,13 @@ object StoreGames {
             Availability.UNAVAILABLE -> return Result.failure(StoreUnavailableException(adapter.source))
             Availability.NOT_CHECKED -> Unit
         }
-        val fetched = runCatching { adapter.prepareHelper(context) }
-            .onFailure { if (it is CancellationException) throw it; Timber.tag(TAG).w(it, "${adapter.displayName} helper unavailable") }
-        if (fetched.isSuccess && runCatching { adapter.helperServesStore(context) }.getOrNull() == true) return Result.success(Unit)
+        // A failed download is not a verdict on the helper: the next attempt fetches it again
+        runCatching { adapter.prepareHelper(context) }.onFailure {
+            if (it is CancellationException) throw it
+            Timber.tag(TAG).w(it, "${adapter.displayName} helper could not be fetched")
+            return Result.failure(it)
+        }
+        if (runCatching { adapter.helperServesStore(context) }.getOrNull() == true) return Result.success(Unit)
         Timber.tag(TAG).i("${adapter.displayName} is not served by the pinned helper")
         _helperFailures.update { it + adapter.source }
         return Result.failure(StoreUnavailableException(adapter.source))

@@ -761,6 +761,7 @@
 	<string name="pulseaudio_suspend_behavior_thread">Suspendare prin Thread (Implicit)</string>
 	<string name="pulseaudio_suspend_behavior_pactl">Suspendare prin Pactl (Economisire energie)</string>
 	<string name="pulseaudio_low_latency">Mod latență redusă PulseAudio</string>
+	<string name="gnaudio_low_latency">Mod latență redusă GNAudio</string>
 	<string name="microphone_input">Intrare microfon</string>
 	<string name="microphone_input_description">Expune microfonul dispozitivului către Wine/Proton ca dispozitiv de înregistrare. Necesită permisiunea pentru microfon.</string>
 	<string name="show_fps">Afișează FPS</string>
@@ -791,7 +792,18 @@
 	<string name="achievement_position_top_right">Dreapta sus</string>
 	<string name="achievement_position_bottom_left">Stânga jos</string>
 	<string name="achievement_position_bottom_right">Dreapta jos</string>
-	<string name="launch_steam_client_description">Headless este recomandat\nNecesar pentru EA, Rockstar, Ubisoft și alte launchere\nActivează modul multiplayer și rezolvă problemele de DRM și controler</string>
+	<string name="launch_steam_client_description">Headless este recomandat\nNecesar pentru EA, Rockstar, Ubisoft și alte launchere\nActivează modul multiplayer și rezolvă problemele de DRM și controler\nNecesar și pentru Anti-Cheat</string>
+	<string name="anticheat_title">Activează Anti-Cheat</string>
+	<string name="anticheat_description">Activează Anti-Cheat pentru jocurile care au activat suportul pentru Proton (Steam Deck)</string>
+	<string name="anticheat_wine_unsupported">Această versiune de Wine nu poate rula jocuri cu Anti-Cheat. Alege Proton 11.0-3 sau mai nou în setările containerului.</string>
+	<string name="anticheat_download_failed">Descărcarea fișierelor Anti-Cheat a eșuat. Verifică conexiunea și încearcă din nou.</string>
+	<string name="anticheat_steam_sign_in">Conectează-te la Steam pentru a juca acest joc cu Anti-Cheat, apoi încearcă din nou.</string>
+	<string name="anticheat_runtime_download_failed">Runtime-ul Anti-Cheat nu a putut fi descărcat de pe Steam. Încearcă din nou.</string>
+	<string name="anticheat_incomplete">Fișierele Anti-Cheat sunt incomplete. Încearcă din nou.</string>
+	<string name="anticheat_warning_title">Acest joc folosește Anti-Cheat</string>
+	<string name="anticheat_warning_message">GameNative poate rula acest joc cu aceleași componente Anti-Cheat pe care le folosește Steam Deck. Jocul nu acceptă oficial acest dispozitiv, așa că contul tău ar putea fi banat. GameNative nu își asumă nicio răspundere pentru banări sau alte măsuri luate împotriva contului tău.\n\nPoți juca și fără Anti-Cheat. Jocul online probabil nu va funcționa.</string>
+	<string name="anticheat_warning_accept">Înțeleg riscul și îl accept</string>
+	<string name="anticheat_warning_play_without">Joacă fără Anti-Cheat</string>
 	<string name="steam_starting">Se pornește Steam…</string>
 	<string name="steam_logging_in">Se autentifică în Steam…</string>
 	<string name="steam_connecting">Se conectează la serverele Steam… poate dura un minut pe o rețea lentă</string>
@@ -1225,8 +1237,8 @@
 	<string name="settings_emulation_default_config_dialog_title">Config container implicit</string>
 	<string name="settings_emulation_auto_apply_known_config_title">Aplică automat configurația cunoscută</string>
 	<string name="settings_emulation_auto_apply_known_config_subtitle">Aplică automat setările recomandate pentru jocurile Steam la prima lansare</string>
-	<string name="settings_emulation_fex_code_map_upload_title">Încarcă hărțile de cod FEX</string>
-	<string name="settings_emulation_fex_code_map_upload_subtitle">Trimite ce blocuri de cod din executabilele unui joc au rulat, fără date personale. De obicei sub 1 MB per joc.</string>
+	<string name="settings_emulation_fex_code_map_upload_title">Încarcă datele de cod FEX</string>
+	<string name="settings_emulation_fex_code_map_upload_subtitle">Trimite ce blocuri de cod din executabilele unui joc au rulat și codul pe care FEX l-a tradus pentru ele, fără date personale. Trimite și ce pagini de cod a modificat jocul în timp ce rula, cum s-a intrat într-o regiune de cod și ce părți din acel cod au rulat. De obicei sub 5 MB per joc.</string>
 	<string name="settings_emulation_fex_code_cache_use_title">Folosește memoria cache de cod FEX (experimental)</string>
 	<string name="settings_emulation_fex_code_cache_use_subtitle">Poate accelera pornirile și reduce utilizarea procesorului, poate ocupa câteva sute de MB per joc și adaugă un pas suplimentar la pornirea jocurilor</string>
 	<string name="settings_emulation_box64_presets_title">Presetări Box64</string>
@@ -1419,6 +1431,8 @@
 
 	<!-- Settings: Interface Group -->
 	<string name="settings_interface_title">Interfață</string>
+	<string name="settings_interface_network_connectivity_title">Notificare de conexiune în launcher</string>
+	<string name="settings_interface_network_connectivity_subtitle">Activează sau dezactivează notificarea de conexiune din launcherul principal când Steam se deconectează sau se reconectează.</string>
 	<string name="settings_interface_external_links_title">Deschide linkurile web extern</string>
 	<string name="settings_interface_external_links_subtitle">Linkurile se deschid în browserul principal</string>
 	<string name="settings_interface_hide_statusbar_title">Ascunde bara de stare în afara jocului</string>
@@ -2029,7 +2043,11 @@
     <string name="optimize_profile_quality_description">Păstrează aspectul jocului. Mai stabil, cu o rată de cadre mai mică dacă e nevoie.</string>
     <string name="optimize_profile_power_description">Mai puține încetiniri din cauza căldurii și baterie mai durabilă</string>
     <string name="optimize_status_not_started">Încă nu a început</string>
-    <string name="optimize_status_measuring">Se măsoară următoarea sesiune</string>
+    <plurals name="optimize_status_measuring_play">
+        <item quantity="one">Se măsoară următoarea sesiune. Joacă cel puțin %1$d minut după ce jocul pornește.</item>
+        <item quantity="few">Se măsoară următoarea sesiune. Joacă cel puțin %1$d minute după ce jocul pornește.</item>
+        <item quantity="other">Se măsoară următoarea sesiune. Joacă cel puțin %1$d de minute după ce jocul pornește.</item>
+    </plurals>
     <string name="optimize_status_tuning_next">Se ajustează la următoarea lansare</string>
     <string name="optimize_status_retry_next">Ultima modificare nu a putut fi aplicată; se reîncearcă la următoarea lansare</string>
     <string name="optimize_status_trying_settings">Se încearcă ajustări ale setărilor</string>
@@ -2085,6 +2103,9 @@
     <string name="optimize_after_worse">Modificarea a înrăutățit lucrurile și a fost anulată</string>
     <string name="optimize_after_exhausted">Acesta este maximul pentru %1$s pe acest dispozitiv</string>
     <string name="optimize_after_no_rule">Încă nu există o modificare sigură pentru %1$s. Vom verifica din nou mai târziu.</string>
+    <string name="optimize_no_rule_ask">Spune-ne pe Discord sau prin e-mail și ne uităm.</string>
+    <string name="optimize_tell_us_discord">Spune-ne pe Discord</string>
+    <string name="optimize_email_us">Trimite-ne un e-mail</string>
     <string name="optimize_keep_changes">Păstrează modificările</string>
     <string name="optimize_undo_all">Anulează tot</string>
     <string name="optimize_after_done">%1$s rulează așa cum ai cerut</string>
@@ -2102,9 +2123,9 @@
     <string name="optimize_continue">Reia</string>
     <string name="optimize_keep_tuning">Continuă reglarea</string>
     <plurals name="optimize_trial_used">
-        <item quantity="one">Ai folosit %1$d joc gratuit. Abonamentul include Optimizare pentru fiecare joc.</item>
-        <item quantity="few">Ai folosit cele %1$d jocuri gratuite. Abonamentul include Optimizare pentru fiecare joc.</item>
-        <item quantity="other">Ai folosit cele %1$d de jocuri gratuite. Abonamentul include Optimizare pentru fiecare joc.</item>
+        <item quantity="one">Ai folosit %1$d joc gratuit. %2$s</item>
+        <item quantity="few">Ai folosit cele %1$d jocuri gratuite. %2$s</item>
+        <item quantity="other">Ai folosit cele %1$d de jocuri gratuite. %2$s</item>
     </plurals>
     <plurals name="optimize_trial_offer">
         <item quantity="one">Gratuit de încercat pe %1$d joc cu un cont</item>
@@ -3188,8 +3209,6 @@
     <string name="nexus_placement_rule_range">Reguli de plasare %1$d–%2$d din %3$d</string>
     <string name="faster_external_loading_title">Încărcare mai rapidă de pe stocarea externă</string>
     <string name="faster_external_loading_subtitle">Poate accelera semnificativ pornirea jocurilor de pe stocarea externă, dar poate cauza probleme în unele jocuri</string>
-    <string name="disable_libredirect_title">Dezactivează libredirect</string>
-    <string name="disable_libredirect_subtitle">Poate îmbunătăți performanța, dar poate cauza și probleme neașteptate</string>
     <string name="disable_epic_overlay_title">Dezactivează overlay-ul Epic</string>
     <string name="disable_epic_overlay_subtitle">Dezactivează overlay-ul EOS și motorul de randare CEF pentru a preveni blocările cauzate de epuizarea memoriei în anumite jocuri</string>
     <string name="binding_mode_simultaneous">Simultan</string>
@@ -3564,4 +3583,51 @@
     <string name="html5_diagnostic_log_full">Jurnalul de diagnosticare a fost rotit — urmărirea mai veche a fost arhivată.</string>
     <string name="html5_diagnostic_write_error">Scrierea jurnalului de diagnosticare a eșuat.</string>
     <string name="html5_electron_missing_product_name">Profil HTML5: titlul Electron nu are productName/name în package.json</string>
+    <string name="neuralscale_upscaler">Upscaler în joc</string>
+    <string name="graphics_section_driver">Driver</string>
+    <string name="graphics_section_display">Afișaj</string>
+    <string name="graphics_section_translation">Traducere</string>
+    <string name="graphics_section_upscaling">Scalare</string>
+    <string name="graphics_section_frame_gen">Generare de cadre</string>
+    <string name="graphics_section_advanced">Avansat</string>
+    <string name="neuralscale_backend_off">Oprit</string>
+    <string name="neuralscale_backend_auto">Automat</string>
+    <string name="neuralscale_backend_fsr3">FSR 3.1 (GPU)</string>
+    <string name="neuralscale_backend_sgsr2">SGSR 2 (GPU)</string>
+    <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
+    <string name="neuralscale_backend_gpu_full">FSR 4.1 Full (GPU)</string>
+    <string name="neuralscale_backend_npu">FSR 4.1 Lite (NPU)</string>
+    <string name="neuralscale_backend_npu_full">FSR 4.1 Full (NPU)</string>
+    <string name="neuralscale_npu_unavailable">Acest dispozitiv nu poate accesa un nod de calcul Hexagon, așa că opțiunile NPU sunt ascunse.</string>
+    <string name="neuralscale_full_gpu_withdrawn">FSR 4.1 Full a fost retras pe acest dispozitiv, așa că se folosește FSR 4.1 Lite.</string>
+    <string name="neuralscale_no_game_api">Nu s-a găsit niciun apel DLSS, XeSS sau FSR, deci upscalerul nativ nu poate fi folosit în acest joc.</string>
+    <string name="neuralscale_no_resolution">FSR 4 randează la un %1$s fix, așa că nu apare la această dimensiune a ecranului.</string>
+    <string name="neuralscale_sync">Sincronizare NPU</string>
+    <string name="neuralscale_sync_async">Asincron</string>
+    <string name="neuralscale_sync_sync">Sincron</string>
+    <string name="neuralscale_sync_description">Așteaptă fiecare inferență AI în loc să ruleze un cadru înainte.</string>
+    <string name="neuralscale_sharpness">Claritate</string>
+    <string name="neuralscale_spoof">GPU raportat</string>
+    <string name="neuralscale_spoof_off">Dispozitiv (fără mascare)</string>
+    <string name="neuralscale_spoof_dlss">RTX 2060 (jocuri DLSS)</string>
+    <string name="neuralscale_spoof_rdna4">RX 9070 XT (FSR 4 nativ)</string>
+    <string name="neuralscale_power">Putere NPU</string>
+    <string name="neuralscale_power_turbo">Turbo</string>
+    <string name="neuralscale_power_balanced">Echilibrat</string>
+    <string name="neuralscale_power_low">Scăzut</string>
+    <string name="neuralscale_power_burst">Burst (benchmark)</string>
+    <string name="neuralscale_ultraperf">Performanță ultra (3x)</string>
+    <string name="neuralscale_anti_throttle">Răcire când e cald</string>
+    <string name="neuralscale_anti_throttle_description">Doar în Automat și cu un plafon de FPS: coboară upscalerul înainte ca dispozitivul să limiteze și urcă la loc după ce se răcește.</string>
+    <string name="neuralscale_tab_title">Upscaler</string>
+    <string name="neuralscale_next_launch">Se aplică la următoarea pornire</string>
+    <string name="neuralscale_status">Stare</string>
+    <string name="neuralscale_status_none">Încă niciun raport — stratul publică unul când jocul își creează dispozitivul.</string>
+    <string name="neuralscale_status_backend">Backend</string>
+    <string name="neuralscale_status_frame">Cadru</string>
+    <string name="neuralscale_status_gpu">GPU</string>
+    <string name="neuralscale_status_npu">NPU</string>
+    <string name="neuralscale_status_dispatches">Apeluri</string>
+    <string name="neuralscale_status_reason">Stare</string>
+    <string name="neuralscale_status_idle">Inactiv</string>
 </resources>

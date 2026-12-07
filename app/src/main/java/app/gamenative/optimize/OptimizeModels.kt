@@ -426,7 +426,8 @@ internal fun JSONArray?.strings(): List<String> =
  * [ladder] is the key's values from lowest to highest quality and [lowerIs] which way lower quality goes; [onlyExisting]
  * ops are skipped when the file does not have the key. [down] is how many levels of [ladder] below the key's current
  * value the op goes (negative: back up; 0: nowhere); null from servers that send only [value]. [create] lets a relative
- * step add the key to a JSON file that does not have it.
+ * step add the key to a JSON file that does not have it. [default] is the value the game uses while the key is absent:
+ * a relative step compares against it and adds the key.
  */
 data class FileOp(
     val op: String,
@@ -438,6 +439,7 @@ data class FileOp(
     val onlyExisting: Boolean = false,
     val down: Int? = null,
     val create: Boolean = false,
+    val default: String? = null,
 ) {
     val isDelete: Boolean get() = op == "delete"
 
@@ -459,6 +461,7 @@ data class FileOp(
                 op, o.optStringOrNull("section").orEmpty(), key, if (op == "set") value else null,
                 ladderOf(o), o.optStringOrNull("lower_is"), o.optBoolean("only_existing", false), o.optIntOrNull("down"),
                 o.optBoolean("create", false),
+                if (o.has("default") && !o.isNull("default")) o.opt("default").toString() else null,
             )
         }
     }
@@ -494,6 +497,8 @@ sealed class Lever {
         val readOnly: Boolean = false,
         /** Other places the same file can be, tried in order when [path] does not lead to it. */
         val pathAlternatives: List<String> = emptyList(),
+        /** Of the candidates that lead to an existing file, the most recently written one is used rather than the first. */
+        val pickNewest: Boolean = false,
     ) : Lever() {
         override val type: String get() = TYPE_ENGINE_FILE
 
@@ -527,6 +532,7 @@ sealed class Lever {
         const val TYPE_CONTAINER = "container"
         const val TYPE_DRIRC = "drirc"
         const val TYPE_POWER_CAP = "power_cap"
+        const val PICK_NEWEST = "newest"
 
         private val DRIRC_OPTION = Regex("^[A-Za-z0-9_]{1,64}$")
         private val CONTROL = Regex("[\\x00-\\x1f\\x7f]")
@@ -550,6 +556,7 @@ sealed class Lever {
                         ops = ops,
                         readOnly = payload.optBoolean("read_only", false),
                         pathAlternatives = payload.optJSONArray("path_alternatives").strings().filter { it.isNotBlank() },
+                        pickNewest = payload.optString("pick") == PICK_NEWEST,
                     )
                 }
                 TYPE_REGISTRY -> {

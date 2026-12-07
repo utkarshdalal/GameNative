@@ -7,8 +7,8 @@ import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
 
 /**
- * A game's DiP manifest (`__Installer/installerdata.xml`): version, launchers and touchup installer.
- * Port of Maxima's core/manifest/dip.rs (ArmchairDevelopers/Maxima, GPL-3.0).
+ * A game's installer manifest (`__Installer/installerdata.xml`): version, launchers and touchup installer.
+ * Port of Maxima's core/manifest/dip.rs and pre_dip.rs (ArmchairDevelopers/Maxima, GPL-3.0).
  */
 data class EaInstallerData(
     val version: String?,
@@ -26,6 +26,10 @@ data class EaInstallerData(
 
     companion object {
         const val RELATIVE_PATH = "__Installer/installerdata.xml"
+        const val NO_EXECUTABLE = "no_executable"
+
+        /** Refusal reasons older builds stored for installs that are now supported. */
+        val RETIRED_REFUSALS = listOf("pre_dip", "no_installer_data")
 
         private val OPTIONS = setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
         private val DIP_ROOT = Regex("<DiPManifest[\\s>/]", RegexOption.IGNORE_CASE)
@@ -33,6 +37,9 @@ data class EaInstallerData(
         private val RUNTIME = Regex("<runtime\\b[^>]*>(.*?)</runtime\\s*>", OPTIONS)
         private val LAUNCHER = Regex("<launcher\\b[^>]*>(.*?)</launcher\\s*>", OPTIONS)
         private val TOUCHUP = Regex("<touchup\\b[^>]*>(.*?)</touchup\\s*>", OPTIONS)
+        private val ROOT = Regex("<(?![?!])[^\\s/>]+([^>]*)>")
+        private val ROOT_GAME_VERSION = Regex("\\bgameVersion\\s*=\\s*([\"'])(.*?)\\1", RegexOption.IGNORE_CASE)
+        private val EXECUTABLE = Regex("<executable\\b[^>]*>(.*?)</executable\\s*>", OPTIONS)
         private val CONTENT_ID = Regex("<contentID>\\s*([^<\\s]+)\\s*</contentID>")
         private val GAME_TITLE = Regex("<gameTitle[^>]*>([^<]+)</gameTitle>")
         private val CDATA = Regex("<!\\[CDATA\\[(.*?)]]>", RegexOption.DOT_MATCHES_ALL)
@@ -51,7 +58,7 @@ data class EaInstallerData(
 
         fun parse(bytes: ByteArray): EaInstallerData? {
             val xml = decode(bytes) ?: return null
-            if (!DIP_ROOT.containsMatchIn(xml)) return null
+            if (!DIP_ROOT.containsMatchIn(xml)) return parsePreDip(xml)
 
             val version = GAME_VERSION.find(xml)?.groupValues?.get(2)?.let(::unescape)?.trim()?.ifEmpty { null }
             val runtime = RUNTIME.find(xml)?.groupValues?.get(1).orEmpty()
@@ -72,6 +79,30 @@ data class EaInstallerData(
                 gameTitle = GAME_TITLE.find(xml)?.groupValues?.get(1)?.let(::unescape),
             )
         }
+
+        /**
+         * The older format (Maxima's pre_dip.rs): a root carrying gameVersion and one executable,
+         * which is the touchup installer. It names no launcher; the offer's executePathOverride does.
+         */
+        private fun parsePreDip(xml: String): EaInstallerData? {
+            val rootAttributes = ROOT.find(xml)?.groupValues?.get(1).orEmpty()
+            val version = ROOT_GAME_VERSION.find(rootAttributes)?.groupValues?.get(2)?.let(::unescape)?.trim()?.ifEmpty { null }
+            val executable = EXECUTABLE.find(xml)?.groupValues?.get(1)
+            val touchupPath = executable?.let { element(it, "filePath") }?.trimStart('/')?.ifEmpty { null }
+            if (version == null && touchupPath == null) return null
+            return EaInstallerData(
+                version = version,
+                launchers = emptyList(),
+                touchupPath = touchupPath,
+                touchupParameters = executable?.let { element(it, "parameters") },
+                contentIds = CONTENT_ID.findAll(xml).map { it.groupValues[1] }.distinct().toList(),
+                gameTitle = GAME_TITLE.find(xml)?.groupValues?.get(1)?.let(::unescape),
+            )
+        }
+
+        /** Why an install is refused, or null when the manifest or the offer names a launcher. */
+        fun installRefusal(manifest: EaInstallerData?, executePathOverride: String): String? =
+            if (manifest?.launchers?.isNotEmpty() == true || executePathOverride.isNotBlank()) null else NO_EXECUTABLE
 
         /** "[HKEY_...\\Install Dir]Game\\x.exe" -> "Game\\x.exe"; leading slashes removed; uses '\\' separators. */
         fun relativePath(raw: String): String {

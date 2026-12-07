@@ -70,6 +70,7 @@ import app.gamenative.utils.Net
 import app.gamenative.utils.SteamUtils
 import app.gamenative.utils.asyncIsolated
 import app.gamenative.utils.CURRENT_UFS_PARSE_VERSION
+import app.gamenative.utils.UFS_PATH_LOGIC_PARSE_VERSION
 import app.gamenative.utils.generateSteamApp
 import app.gamenative.workshop.WorkshopManager
 import com.winlator.container.Container
@@ -5675,7 +5676,8 @@ class SteamService : Service(), IChallengeUrlChanged {
                 lastChangeNumber = app.changeNumber,
                 licenseFlags = packageFromDb?.licenseFlags ?: EnumSet.noneOf(ELicenseFlags::class.java),
             )
-            if (ufsParseVersionOutdated && newApp.ufs.saveFilePatterns.any { it.uploadRoot != it.root || it.uploadPath != it.path }) {
+            val ufsPathLogicOutdated = appFromDb != null && appFromDb.ufsParseVersion < UFS_PATH_LOGIC_PARSE_VERSION
+            if (ufsPathLogicOutdated && newApp.ufs.saveFilePatterns.any { it.uploadRoot != it.root || it.uploadPath != it.path }) {
                 // UFS path logic changed and this app has rootoverrides: store 0 to force one
                 // full cloud query while preserving the local sync snapshot.
                 changeNumbersDao.insert(app.id, 0L)

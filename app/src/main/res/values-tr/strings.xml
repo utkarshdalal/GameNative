@@ -250,8 +250,6 @@
     <string name="processor_affinity">İşlemci yakınlığı</string>
     <string name="faster_external_loading_title">Harici depolamadan daha hızlı yükleme</string>
     <string name="faster_external_loading_subtitle">Oyunun harici depolamadan açılışını belirgin şekilde hızlandırabilir, ancak bazı oyunlarda sorun çıkarabilir</string>
-    <string name="disable_libredirect_title">libredirect’i kapat</string>
-    <string name="disable_libredirect_subtitle">Performansı artırabilir ancak beklenmedik sorunlara da yol açabilir</string>
     <string name="disable_epic_overlay_title">Epic yer paylaşımını kapat</string>
     <string name="disable_epic_overlay_subtitle">Bazı oyunlardaki bellek tükenmesi çökmelerini önlemek için EOS yer paylaşımını ve CEF oluşturucusunu kapatır</string>
     <string name="bring_to_front">Öne getir</string>
@@ -845,6 +843,7 @@
     <string name="pulseaudio_suspend_behavior_thread">İş parçacığıyla askıya al (varsayılan)</string>
     <string name="pulseaudio_suspend_behavior_pactl">Pactl ile askıya al (güç tasarrufu)</string>
     <string name="pulseaudio_low_latency">PulseAudio düşük gecikme modu</string>
+    <string name="gnaudio_low_latency">GNAudio düşük gecikme modu</string>
     <string name="microphone_input">Mikrofon girişi</string>
     <string name="microphone_input_description">Cihaz mikrofonunu Wine/Proton’a kayıt aygıtı olarak sunar. Mikrofon izni gerekir.</string>
     <string name="show_fps">FPS göster</string>
@@ -863,7 +862,18 @@
     <string name="local_saves_only">Yalnızca yerel kayıtlar</string>
     <string name="local_saves_only_description">Bu oyun için bulut kayıt eşitlemesini kapatır ve kayıtları yalnızca cihazda tutar</string>
     <string name="launch_steam_client_beta">Steam istemcisini başlat</string>
-    <string name="launch_steam_client_description">Headless önerilir\nEA, Rockstar, Ubisoft ve diğer başlatıcılar için gereklidir\nÇok oyunculuyu açar, DRM ve kontrolcü sorunlarını düzeltir</string>
+    <string name="launch_steam_client_description">Headless önerilir\nEA, Rockstar, Ubisoft ve diğer başlatıcılar için gereklidir\nÇok oyunculuyu açar, DRM ve kontrolcü sorunlarını düzeltir\nHile Koruması için de gereklidir</string>
+    <string name="anticheat_title">Hile Korumasını etkinleştir</string>
+    <string name="anticheat_description">Proton (Steam Deck) desteğini etkinleştirmiş oyunlarda Hile Korumasını etkinleştirir</string>
+    <string name="anticheat_wine_unsupported">Bu Wine sürümü hile korumalı oyunları çalıştıramaz. Kapsayıcı ayarlarından Proton 11.0-3 veya daha yenisini seçin.</string>
+    <string name="anticheat_download_failed">Hile Koruması dosyaları indirilemedi. Bağlantınızı kontrol edip tekrar deneyin.</string>
+    <string name="anticheat_steam_sign_in">Bu oyunu Hile Korumasıyla oynamak için Steam\u2019de oturum açın, sonra tekrar deneyin.</string>
+    <string name="anticheat_runtime_download_failed">Hile Koruması çalışma zamanı Steam\u2019den indirilemedi. Tekrar deneyin.</string>
+    <string name="anticheat_incomplete">Hile Koruması dosyaları eksik. Tekrar deneyin.</string>
+    <string name="anticheat_warning_title">Bu oyun Hile Koruması kullanıyor</string>
+    <string name="anticheat_warning_message">GameNative bu oyunu Steam Deck\u2019in kullandığı Hile Koruması bileşenleriyle çalıştırabilir. Oyun bu cihazı resmi olarak desteklemediği için hesabınız yasaklanabilir. GameNative, yasaklamalar veya hesabınıza yönelik diğer işlemler için hiçbir sorumluluk kabul etmez.\n\nHile Koruması olmadan da oynayabilirsiniz. Bu durumda çevrimiçi oyun büyük olasılıkla çalışmaz.</string>
+    <string name="anticheat_warning_accept">Riski anlıyorum ve kabul ediyorum</string>
+    <string name="anticheat_warning_play_without">Hile Koruması olmadan oyna</string>
     <string name="steam_starting">Steam başlatılıyor…</string>
     <string name="steam_logging_in">Steam’de oturum açılıyor…</string>
     <string name="steam_connecting">Steam sunucularına bağlanılıyor… yavaş bir ağda bu bir dakika sürebilir</string>
@@ -1282,8 +1292,8 @@
     <string name="settings_emulation_default_config_dialog_title">Varsayılan konteyner yapılandırması</string>
     <string name="settings_emulation_auto_apply_known_config_title">Bilinen yapılandırmayı otomatik uygula</string>
     <string name="settings_emulation_auto_apply_known_config_subtitle">Steam oyunları ilk başlatmada önerilen ayarları otomatik uygular</string>
-	<string name="settings_emulation_fex_code_map_upload_title">FEX kod haritalarını yükle</string>
-	<string name="settings_emulation_fex_code_map_upload_subtitle">Bir oyunun yürütülebilir dosyalarındaki hangi kod bloklarının çalıştığını gönderir, kişisel veri içermez. Genellikle oyun başına 1 MB\'tan az.</string>
+	<string name="settings_emulation_fex_code_map_upload_title">FEX kod verilerini yükle</string>
+	<string name="settings_emulation_fex_code_map_upload_subtitle">Bir oyunun yürütülebilir dosyalarındaki hangi kod bloklarının çalıştığını ve FEX\'in bunlar için çevirdiği kodu gönderir, kişisel veri içermez. Ayrıca oyunun çalışırken hangi kod sayfalarını değiştirdiğini, bir kod bölgesine nasıl girildiğini ve bu kodun hangi bölümlerinin çalıştığını gönderir. Genellikle oyun başına 5 MB\'tan az.</string>
 	<string name="settings_emulation_fex_code_cache_use_title">FEX kod önbelleklerini kullan (deneysel)</string>
 	<string name="settings_emulation_fex_code_cache_use_subtitle">Başlatmaları hızlandırabilir ve CPU kullanımını azaltabilir, oyun başına birkaç yüz MB yer kaplayabilir ve oyunları başlatırken ek bir adım ekler</string>
     <string name="settings_emulation_box64_presets_title">Box64 hazır ayarları</string>
@@ -1497,6 +1507,8 @@
     </plurals>
 
     <string name="settings_interface_title">Arayüz</string>
+    <string name="settings_interface_network_connectivity_title">Başlatıcı bağlantı bildirimi</string>
+    <string name="settings_interface_network_connectivity_subtitle">Steam bağlantısı kesildiğinde veya yeniden bağlandığında ana başlatıcıdaki bağlantı bildirimini açar veya kapatır.</string>
     <string name="settings_interface_external_links_title">Web bağlantılarını dışarıda aç</string>
     <string name="settings_interface_external_links_subtitle">Bağlantılar ana web tarayıcınızla açılır</string>
     <string name="settings_interface_hide_statusbar_title">Oyun dışındayken durum çubuğunu gizle</string>
@@ -2104,7 +2116,10 @@
     <string name="optimize_profile_quality_description">Oyunun görünümünü korur. Daha dengeli, gerekirse daha düşük kare hızıyla.</string>
     <string name="optimize_profile_power_description">Isıdan kaynaklı daha az yavaşlama ve daha uzun pil ömrü</string>
     <string name="optimize_status_not_started">Henüz başlamadı</string>
-    <string name="optimize_status_measuring">Sonraki oturumunuz ölçülüyor</string>
+    <plurals name="optimize_status_measuring_play">
+        <item quantity="one">Sonraki oturumunuz ölçülüyor. Oyun açıldıktan sonra en az %1$d dakika oynayın.</item>
+        <item quantity="other">Sonraki oturumunuz ölçülüyor. Oyun açıldıktan sonra en az %1$d dakika oynayın.</item>
+    </plurals>
     <string name="optimize_status_tuning_next">Bir sonraki açılışta ayarlanacak</string>
     <string name="optimize_status_retry_next">Son değişiklik uygulanamadı; bir sonraki açılışta yeniden denenecek</string>
     <string name="optimize_status_trying_settings">Ayar değişiklikleri deneniyor</string>
@@ -2159,6 +2174,9 @@
     <string name="optimize_after_worse">Bu değişiklik durumu kötüleştirdi, geri alındı</string>
     <string name="optimize_after_exhausted">Bu cihazda %1$s için gidilebilecek en son nokta bu</string>
     <string name="optimize_after_no_rule">%1$s için henüz güvenli bir değişiklik yok. Daha sonra tekrar kontrol edeceğiz.</string>
+    <string name="optimize_no_rule_ask">Discord\'da ya da e-postayla bize bildirin, bir göz atalım.</string>
+    <string name="optimize_tell_us_discord">Discord\'da bildir</string>
+    <string name="optimize_email_us">E-posta gönder</string>
     <string name="optimize_keep_changes">Değişiklikleri koru</string>
     <string name="optimize_undo_all">Tümünü geri al</string>
     <string name="optimize_after_done">%1$s istediğiniz gibi çalışıyor</string>
@@ -2176,8 +2194,8 @@
     <string name="optimize_continue">Sürdür</string>
     <string name="optimize_keep_tuning">Ayarlamaya devam et</string>
     <plurals name="optimize_trial_used">
-        <item quantity="one">%1$d ücretsiz oyununuzu kullandınız. Üyelik her oyun için Optimize et özelliğini içerir.</item>
-        <item quantity="other">%1$d ücretsiz oyununuzu kullandınız. Üyelik her oyun için Optimize et özelliğini içerir.</item>
+        <item quantity="one">%1$d ücretsiz oyununuzu kullandınız. %2$s</item>
+        <item quantity="other">%1$d ücretsiz oyununuzu kullandınız. %2$s</item>
     </plurals>
     <plurals name="optimize_trial_offer">
         <item quantity="one">Bir hesapla %1$d oyunda ücretsiz deneyin</item>
@@ -3393,4 +3411,51 @@
     <string name="html5_diagnostic_log_full">Tanılama günlüğü döndürüldü — eski kayıtlar arşivlendi.</string>
     <string name="html5_diagnostic_write_error">Tanılama günlüğü yazılamadı.</string>
     <string name="html5_electron_missing_product_name">HTML5 profili: Electron oyununun package.json dosyasında productName/name eksik</string>
+    <string name="neuralscale_upscaler">Oyun İçi Ölçekleyici</string>
+    <string name="graphics_section_driver">Sürücü</string>
+    <string name="graphics_section_display">Ekran</string>
+    <string name="graphics_section_translation">Çeviri</string>
+    <string name="graphics_section_upscaling">Ölçekleme</string>
+    <string name="graphics_section_frame_gen">Kare Oluşturma</string>
+    <string name="graphics_section_advanced">Gelişmiş</string>
+    <string name="neuralscale_backend_off">Kapalı</string>
+    <string name="neuralscale_backend_auto">Otomatik</string>
+    <string name="neuralscale_backend_fsr3">FSR 3.1 (GPU)</string>
+    <string name="neuralscale_backend_sgsr2">SGSR 2 (GPU)</string>
+    <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
+    <string name="neuralscale_backend_gpu_full">FSR 4.1 Full (GPU)</string>
+    <string name="neuralscale_backend_npu">FSR 4.1 Lite (NPU)</string>
+    <string name="neuralscale_backend_npu_full">FSR 4.1 Full (NPU)</string>
+    <string name="neuralscale_npu_unavailable">Bu cihaz bir Hexagon hesaplama düğümüne ulaşamıyor, bu yüzden NPU seçenekleri gizleniyor.</string>
+    <string name="neuralscale_full_gpu_withdrawn">FSR 4.1 Full bu cihazda geri çekildi, bu yüzden yerine FSR 4.1 Lite kullanılıyor.</string>
+    <string name="neuralscale_no_game_api">DLSS, XeSS veya FSR çağrısı bulunamadı, bu yüzden yerleşik ölçekleyici bu oyunda kullanılamıyor.</string>
+    <string name="neuralscale_no_resolution">FSR 4 sabit %1$s değerinde işlediği için bu ekran boyutunda listelenmez.</string>
+    <string name="neuralscale_sync">NPU Eşitleme</string>
+    <string name="neuralscale_sync_async">Eşzamansız</string>
+    <string name="neuralscale_sync_sync">Eşzamanlı</string>
+    <string name="neuralscale_sync_description">Bir kare önde çalışmak yerine her AI çıkarımını bekler.</string>
+    <string name="neuralscale_sharpness">Keskinlik</string>
+    <string name="neuralscale_spoof">Bildirilen GPU</string>
+    <string name="neuralscale_spoof_off">Cihaz (taklit yok)</string>
+    <string name="neuralscale_spoof_dlss">RTX 2060 (DLSS oyunları)</string>
+    <string name="neuralscale_spoof_rdna4">RX 9070 XT (yerel FSR 4)</string>
+    <string name="neuralscale_power">NPU Gücü</string>
+    <string name="neuralscale_power_turbo">Turbo</string>
+    <string name="neuralscale_power_balanced">Dengeli</string>
+    <string name="neuralscale_power_low">Düşük</string>
+    <string name="neuralscale_power_burst">Burst (kıyaslama)</string>
+    <string name="neuralscale_ultraperf">Ultra Performans (3x)</string>
+    <string name="neuralscale_anti_throttle">Sıcaksa soğut</string>
+    <string name="neuralscale_anti_throttle_description">Yalnızca Otomatik modda ve FPS sınırı varken: cihaz kısıtlamadan önce upscaler\'ı düşürür, soğuyunca geri yükseltir.</string>
+    <string name="neuralscale_tab_title">Ölçekleyici</string>
+    <string name="neuralscale_next_launch">Bir sonraki başlatmada uygulanır</string>
+    <string name="neuralscale_status">Durum</string>
+    <string name="neuralscale_status_none">Henüz rapor yok — oyun aygıtını oluşturduğunda katman bir rapor yayınlar.</string>
+    <string name="neuralscale_status_backend">Arka uç</string>
+    <string name="neuralscale_status_frame">Kare</string>
+    <string name="neuralscale_status_gpu">GPU</string>
+    <string name="neuralscale_status_npu">NPU</string>
+    <string name="neuralscale_status_dispatches">Gönderim</string>
+    <string name="neuralscale_status_reason">Durum</string>
+    <string name="neuralscale_status_idle">Boşta</string>
 </resources>

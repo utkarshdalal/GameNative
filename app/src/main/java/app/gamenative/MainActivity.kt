@@ -84,6 +84,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         private val nxmIntentMutex = Mutex()
 
+        private const val IMAGE_LOAD_PARALLELISM = 16
+
         private var totalIndex = 0
 
         private var currentOrientationChangeValue: Int = 0
@@ -313,6 +315,9 @@ class MainActivity : ComponentActivity() {
                     .memoryCache(memoryCache)
                     .diskCachePolicy(CachePolicy.ENABLED)
                     .diskCache(diskCache)
+                    // Coil's default is Dispatchers.IO itself: a library full of slow image downloads took all
+                    // 64 of its threads, and every other IO call in the app waited behind them.
+                    .dispatcher(Dispatchers.IO.limitedParallelism(IMAGE_LOAD_PARALLELISM))
                     .components {
                         // serve cached images when device has no internet
                         add(Interceptor { chain ->
@@ -589,6 +594,7 @@ class MainActivity : ComponentActivity() {
                     PluviaApp.activeWebView?.let { webView ->
                         runCatching { webView.onResume() }.onFailure { Timber.w(it, "webView.onResume failed") }
                         webView.evaluateJavascript(RESUME_MEDIA_JS, null)
+                        SteamService.onGameProcessesResumed()
                     }
                     Timber.d("Game resumed")
                 }
@@ -633,6 +639,7 @@ class MainActivity : ComponentActivity() {
                     PluviaApp.activeWebView?.let { webView ->
                         webView.evaluateJavascript(PAUSE_MEDIA_JS, null)
                         runCatching { webView.onPause() }.onFailure { Timber.w(it, "webView.onPause failed") }
+                        SteamService.onGameProcessesSuspended()
                     }
                     if (PluviaApp.isManualSuspendMode()) {
                         PluviaApp.isOverlayPaused = true

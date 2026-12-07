@@ -27,6 +27,7 @@ import timber.log.Timber;
 public final class FEXCoreManager {
 
     private static final String[] APP_CONFIG_EXE_NAMES = {
+        "AssettoCorsa.exe",
         "RockstarService.exe",
         "RockstarSteamHelper.exe",
         "SocialClubHelper.exe",
@@ -34,6 +35,12 @@ public final class FEXCoreManager {
         "steamservice.exe",
         "steamwebhelper.exe",
         "steam.exe",
+    };
+
+    // Embedded browser helpers: no code map and no code cache.
+    private static final String[] EMBEDDED_BROWSER_EXE_NAMES = {
+        "UplayWebCore.exe",
+        "steamwebhelper.exe",
     };
 
     private static final String[][] APP_CONFIG_OPTIONS = {
@@ -45,19 +52,41 @@ public final class FEXCoreManager {
         {"HalfBarrierTSOEnabled", "1"},
         {"MonoHacks", "0"},
         {"EnableCodeCachingWIP", "0"},
+        {"EnableCodeMap", "0"},
+        {"CodeMapIndirectBranches", "0"},
+        {"CodeMapExtensions", "0"},
     };
 
-    static final String APP_CONFIG_CONTENT = appConfigContent();
+    static final String APP_CONFIG_CONTENT = appConfigContent(null, false, false, 0);
 
     private static final String CONTAINER_CONFIG_PATH = ".fex-emu/Config.json";
 
     FEXCoreManager() {
     }
 
-    private static String appConfigContent() {
+    /**
+     * Per-program Config.json content. Code caching stays off for every listed program. With code-map
+     * capture on, all of them except the embedded browser helpers write a code map (EnableCodeMap, which
+     * does not turn on code caching) with the session's code map options; a FEX without EnableCodeMap
+     * ignores the key.
+     */
+    static String appConfigContent(String exeName, boolean codeMap, boolean indirectBranches, int extensions) {
         EnvVars options = new EnvVars();
         for (String[] option : APP_CONFIG_OPTIONS) options.put(envName(option[0]), option[1]);
+        if (codeMap && !isEmbeddedBrowser(exeName)) {
+            options.put(envName("EnableCodeMap"), "1");
+            options.put(envName("CodeMapIndirectBranches"), indirectBranches ? "1" : "0");
+            options.put(envName("CodeMapExtensions"), String.valueOf(extensions));
+        }
         return containerConfigContent(options);
+    }
+
+    private static boolean isEmbeddedBrowser(String exeName) {
+        if (exeName == null) return false;
+        for (String name : EMBEDDED_BROWSER_EXE_NAMES) {
+            if (name.equalsIgnoreCase(exeName)) return true;
+        }
+        return false;
     }
 
     private static String envName(String option) {
@@ -105,6 +134,11 @@ public final class FEXCoreManager {
     }
 
     public static File ensureAppConfigOverrides(Context context) {
+        return writeAppConfigOverrides(context, false, false, 0);
+    }
+
+    /** Writes the per-program files with the session's code-map capture settings (see appConfigContent). */
+    public static File writeAppConfigOverrides(Context context, boolean codeMap, boolean indirectBranches, int extensions) {
         try {
             ImageFs imageFs = ImageFs.find(context);
             File rootDir = imageFs.getRootDir();
@@ -113,7 +147,7 @@ public final class FEXCoreManager {
 
             for (String exeName : APP_CONFIG_EXE_NAMES) {
                 File appConfigFile = new File(appConfigDir, exeName + ".json");
-                FileUtils.writeString(appConfigFile, APP_CONFIG_CONTENT);
+                FileUtils.writeString(appConfigFile, appConfigContent(exeName, codeMap, indirectBranches, extensions));
             }
 
             return baseDir;

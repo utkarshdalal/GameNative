@@ -69,7 +69,6 @@ object FexCodeCaches {
     // A cache is rebuilt once its image recorded this many percent more blocks than it was built from.
     private const val REBUILD_GROWTH_PERCENT = 10
     private const val MAX_INBOX_FILES = 20
-    private const val MAX_MAP_BYTES = 8L * 1024 * 1024
     private const val STALE_IMAGE_MS = 60L * 24 * 60 * 60 * 1000
     private const val LOG_TAIL_LINES = 12
 
@@ -100,6 +99,10 @@ object FexCodeCaches {
     @Volatile
     private var captureLauncher: BionicProgramLauncherComponent? = null
 
+    // The launcher of a container's first session with run counts: no code cache is built or loaded.
+    @Volatile
+    private var uncachedLauncher: BionicProgramLauncherComponent? = null
+
     private class Mode(val beforeLaunch: Boolean, val stopRequested: () -> String?, val onProgress: (done: Int, total: Int) -> Unit)
 
     private class Outcome(val images: Int, val produced: Int, val ended: String?)
@@ -113,6 +116,7 @@ object FexCodeCaches {
     private fun mapsDir(container: Container) = File(workDir(container), "maps")
     private fun stagingDir(container: Container) = File(workDir(container), "staging")
     private fun logsDir(container: Container) = File(workDir(container), "logs")
+    private fun heldDir(container: Container) = File(workDir(container), "held-caches")
 
     /**
      * Called by the launcher when it starts, before the pre-launch steps: stops a compile still
@@ -126,10 +130,15 @@ object FexCodeCaches {
             stopForLaunch("a game is starting")
             synchronized(lock) { sessionLauncher = launcher }
             captureLauncher = null
-            // A prerequisite installer can run with other FEX settings; only the game's own start may judge the caches.
-            if (!gameStart) return
+            uncachedLauncher = null
             val container = launcher.container ?: return
             if (!FexCodeMaps.supportsCodeMaps(context, contentsManager, container)) return
+            if (PrefManager.fexCodeMapUploadEnabled) {
+                FexCodeMaps.writeSessionConfig(container, launcher.fexCorePreset, buildOf(context, container, launcher).second)
+            }
+            // A prerequisite installer can run with other FEX settings; only the game's own start may judge the caches.
+            if (!gameStart) return
+            restoreHeldCaches(container)
             val state = readState(container)
             val changed = if (PrefManager.fexCodeCacheUseEnabled) {
                 invalidateIfBuildChanged(container, state, buildId(context, container, launcher))
@@ -137,7 +146,14 @@ object FexCodeCaches {
                 deleteCachesWhileOff(container, state)
             }
             if (changed) writeState(container, state)
-            if (PrefManager.fexCodeMapUploadEnabled) captureLauncher = launcher
+            if (PrefManager.fexCodeMapUploadEnabled) {
+                captureLauncher = launcher
+                // Once per container, marked as the launch starts whatever happens in the session.
+                if (FexCodeMaps.runCountsEnabled() && FexCodeMaps.markFirstRunCountLaunch(container) && PrefManager.fexCodeCacheUseEnabled) {
+                    holdCaches(container)
+                    uncachedLauncher = launcher
+                }
+            }
         } catch (e: Exception) {
             Timber.tag(TAG).w(e, "Code cache check before launch failed")
         }
@@ -149,6 +165,10 @@ object FexCodeCaches {
         try {
             if (launcher !== captureLauncher) return
             val container = launcher.container ?: return
+            if (launcher === uncachedLauncher) {
+                Timber.tag(TAG).i("Launch without code caches for ${container.id}: first session with run counts")
+                return
+            }
             val caches = cacheDir(container).listFiles { f -> f.isFile }.orEmpty()
             if (caches.isEmpty()) {
                 Timber.tag(TAG).i("Launch with no code caches for ${container.id}")
@@ -200,10 +220,13 @@ object FexCodeCaches {
     /**
      * Called once the session's environment is down, with the launcher [endSession] returned. Links this
      * session's maps into the inbox (the upload deletes the originals) and starts the background compile;
-     * returns at once. Does nothing while code caches are off.
+     * returns at once. First puts back caches held aside for a session without them. Does nothing
+     * else while code caches are off.
      */
     fun afterSession(context: Context, container: Container, launcher: BionicProgramLauncherComponent?) {
         try {
+            if (launcher != null && launcher === uncachedLauncher) uncachedLauncher = null
+            restoreHeldCaches(container)
             if (!PrefManager.fexCodeCacheUseEnabled) return
             if (!FexCodeMaps.captureEnabled(context, container)) {
                 Timber.tag(TAG).i("Skip compile for ${container.id}: FEX code map recording is off or the FEX pack has no offline compiler")
@@ -276,7 +299,7 @@ object FexCodeCaches {
      */
     @JvmStatic
     fun buildBeforeLaunch(context: Context, launcher: BionicProgramLauncherComponent, isCancelled: () -> Boolean) {
-        if (launcher !== captureLauncher || !PrefManager.fexCodeCacheUseEnabled) return
+        if (launcher !== captureLauncher || launcher === uncachedLauncher || !PrefManager.fexCodeCacheUseEnabled) return
         val container = launcher.container ?: return
         val skipped = AtomicBoolean(false)
         val started = SystemClock.elapsedRealtime()
@@ -373,7 +396,7 @@ object FexCodeCaches {
         Timber.tag(TAG).i("Skip compile for ${container.id}: $reason")
     }
 
-    private class Offsets {
+    internal class Offsets {
         var values = IntArray(1024)
         var size = 0
 
@@ -399,6 +422,8 @@ object FexCodeCaches {
      * Folds every inbox map into the cumulative map of each image it touched, adding the blocks the
      * upload ledger holds for those images (maps uploaded before this existed were deleted after
      * upload). Builtin Wine images and processes FEX runs with their own app config are left out.
+     * Only blocks and library records go into the per-image maps: indirect branch and extension
+     * records are skipped, because the offline compiler reads those maps.
      */
     private fun mergeInbox(container: Container, state: JSONObject) {
         val files = inboxDir(container).listFiles { f -> f.isFile && f.name.endsWith(".bin") }.orEmpty().sortedBy { it.name }
@@ -407,7 +432,7 @@ object FexCodeCaches {
         var builtins = 0
         for (file in files) {
             try {
-                val info = if (file.length() <= MAX_MAP_BYTES) FexCodeMaps.readInfo(file) else null
+                val info = FexCodeMaps.readInfo(file)
                 if (info == null) {
                     Timber.tag(TAG).w("Ignoring unreadable code map ${file.name} (${file.length()} B)")
                     continue
@@ -429,6 +454,7 @@ object FexCodeCaches {
                 for ((fileId, record) in libraries) {
                     val offsets = blocks[fileId] ?: continue
                     val path = recordPath(record)
+                    if (RuntimeCapture.isRecorder(path)) continue
                     if (isWineBuiltin(path)) {
                         builtins++
                         continue
@@ -479,7 +505,7 @@ object FexCodeCaches {
     }
 
     /** The path in a library-load record: after the 12-byte entry and the 8-byte file id, up to the NUL. */
-    private fun recordPath(record: ByteArray): String {
+    internal fun recordPath(record: ByteArray): String {
         val start = FexCodeMaps.ENTRY_BYTES + 8
         var end = start
         while (end < record.size && record[end] != 0.toByte()) end++
@@ -487,9 +513,9 @@ object FexCodeCaches {
     }
 
     // Wine substitutes its own builtins for these at load time, so a cache compiled from the file is invalid.
-    private fun isWineBuiltin(path: String): Boolean = path.lowercase(Locale.ROOT).contains(":\\windows\\")
+    internal fun isWineBuiltin(path: String): Boolean = path.lowercase(Locale.ROOT).contains(":\\windows\\")
 
-    private fun imageName(path: String): String = path.substringAfterLast('\\').substringAfterLast('/')
+    internal fun imageName(path: String): String = path.substringAfterLast('\\').substringAfterLast('/')
 
     private fun fileIdHex(fileId: Long) = "%016x".format(fileId)
 
@@ -590,7 +616,8 @@ object FexCodeCaches {
             put("FEX_APP_CONFIG_LOCATION", "$WIN_WORK_DIR\\")
             put("WINEDEBUG", "+err")
         }
-        val unset = arrayOf("FEX_ENABLECODECACHINGWIP")
+        // The compiler takes CodeMapExtensions from Config.json, as the game does from the launch.
+        val unset = arrayOf("FEX_ENABLECODECACHINGWIP", "FEX_CODEMAPEXTENSIONS") + FexCodeMaps.captureOptions().keys
         val run = scope.async { launcher.execShellCommand("wine cmd /c $WIN_WORK_DIR\\compile.bat", true, env, unset) }
         var ended: String? = null
         var shown = 0
@@ -765,6 +792,9 @@ object FexCodeCaches {
         val env = FEXCorePresetManager.getEnvVars(context, launcher.fexCorePreset)
         launcher.envVars?.let { env.putAll(it) }
         for (name in env) CODEGEN_OPTIONS[name.uppercase(Locale.ROOT)]?.let { config[it] = env.get(name) }
+        if (FexCodeMaps.indirectBranchesEnabled()) config["CodeMapIndirectBranches"] = "1"
+        // Caches are compiled without block markers: code in a cache was recorded by the session that
+        // first translated it, so only newly translated code records and cached code costs nothing.
         val digest = MessageDigest.getInstance("SHA-256").digest(config.entries.joinToString(";").toByteArray())
         return "${container.fexCoreVersion}/${digest.take(8).joinToString("") { "%02x".format(it) }}" to config
     }
@@ -818,6 +848,48 @@ object FexCodeCaches {
         }
         Timber.tag(TAG).i("Code caches are off: deleted $deleted caches (${mb(bytes)}) for ${container.id}")
         return marked.isNotEmpty()
+    }
+
+    /** Moves the caches out of FEX's cache folder for one session; the marks of what was built stay. */
+    private fun holdCaches(container: Container) {
+        val caches = cacheDir(container).listFiles { f -> f.isFile }.orEmpty()
+        val held = heldDir(container)
+        held.mkdirs()
+        val moved = caches.count { it.renameTo(File(held, it.name)) }
+        Timber.tag(TAG).i("Holding $moved code caches aside for one session of ${container.id}")
+    }
+
+    /** Puts held caches back; a cache already in the folder is kept over the held copy. Never throws. */
+    private fun restoreHeldCaches(container: Container) {
+        try {
+            val held = heldDir(container)
+            val files = held.listFiles { f -> f.isFile }.orEmpty()
+            if (files.isEmpty() && !held.exists()) return
+            val target = cacheDir(container)
+            target.mkdirs()
+            val restored = files.count { f ->
+                val to = File(target, f.name)
+                if (to.exists()) {
+                    f.delete()
+                    false
+                } else {
+                    f.renameTo(to)
+                }
+            }
+            held.delete()
+            if (files.isNotEmpty()) Timber.tag(TAG).i("Restored $restored held code caches for ${container.id}")
+        } catch (e: Exception) {
+            Timber.tag(TAG).w(e, "Could not restore the held code caches")
+        }
+    }
+
+    /** Windows paths of the images this container has cumulative maps for, by file id. */
+    internal fun imagePaths(container: Container): Map<Long, String> {
+        val images = imagesOf(readState(container))
+        return images.keys().asSequence().mapNotNull { key ->
+            val path = images.optJSONObject(key)?.optString("path").orEmpty()
+            key.toULongOrNull(16)?.toLong()?.takeIf { path.isNotEmpty() }?.let { it to path }
+        }.toMap()
     }
 
     private fun imagesOf(state: JSONObject): JSONObject =

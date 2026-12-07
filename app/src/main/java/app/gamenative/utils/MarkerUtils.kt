@@ -14,8 +14,11 @@ object MarkerUtils {
         Marker.PHYSX_INSTALLED,
         Marker.OPENAL_INSTALLED,
         Marker.XNA_INSTALLED,
+        Marker.XNA_REDIST_RUN,
         Marker.UBISOFT_CONNECT_INSTALLED,
         Marker.KNOWN_INSTALL_SCRIPT_RUN,
+        Marker.DOTNET_FRAMEWORK_40_RUN,
+        Marker.DOTNET_FRAMEWORK_RUN,
         Marker.STORE_FIRST_RUN_DONE,
     )
 

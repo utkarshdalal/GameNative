@@ -751,6 +751,7 @@
     <string name="pulseaudio_suspend_behavior_thread">透過執行緒暫停（預設）</string>
     <string name="pulseaudio_suspend_behavior_pactl">透過 Pactl 暫停（省電）</string>
     <string name="pulseaudio_low_latency">PulseAudio 低延遲模式</string>
+    <string name="gnaudio_low_latency">GNAudio 低延遲模式</string>
     <string name="microphone_input">麥克風輸入</string>
     <string name="microphone_input_description">將裝置麥克風作為錄音裝置提供給 Wine/Proton。需要麥克風權限。</string>
     <string name="show_fps">顯示幀率</string>
@@ -779,7 +780,18 @@
     <string name="achievement_position_top_right">右上</string>
     <string name="achievement_position_bottom_left">左下</string>
     <string name="achievement_position_bottom_right">右下</string>
-    <string name="launch_steam_client_description">建議使用 Headless\nEA、Rockstar、Ubisoft 等啟動器必需\n啟用多人遊戲並修復 DRM 和控制器問題</string>
+    <string name="launch_steam_client_description">建議使用 Headless\nEA、Rockstar、Ubisoft 等啟動器必需\n啟用多人遊戲並修復 DRM 和控制器問題\n反作弊也需要啟用此項</string>
+    <string name="anticheat_title">啟用反作弊</string>
+    <string name="anticheat_description">為已啟用 Proton（Steam Deck）支援的遊戲啟用反作弊</string>
+    <string name="anticheat_wine_unsupported">此 Wine 版本無法執行帶有反作弊的遊戲。請在容器設定中選擇 Proton 11.0-3 或更新版本。</string>
+    <string name="anticheat_download_failed">反作弊檔案下載失敗。請檢查網路連線後再試一次。</string>
+    <string name="anticheat_steam_sign_in">請登入 Steam 以使用反作弊遊玩此遊戲，然後再試一次。</string>
+    <string name="anticheat_runtime_download_failed">無法從 Steam 下載反作弊執行環境。請再試一次。</string>
+    <string name="anticheat_incomplete">反作弊檔案不完整。請再試一次。</string>
+    <string name="anticheat_warning_title">此遊戲使用反作弊</string>
+    <string name="anticheat_warning_message">GameNative 可以使用與 Steam Deck 相同的反作弊元件執行此遊戲。此遊戲並未正式支援本裝置，因此您的帳號可能會遭到封鎖。對於封鎖或針對您帳號的其他處置，GameNative 概不負責。\n\n您也可以不使用反作弊進行遊戲，但線上遊玩很可能無法運作。</string>
+    <string name="anticheat_warning_accept">我了解並接受此風險</string>
+    <string name="anticheat_warning_play_without">不使用反作弊進行遊戲</string>
     <string name="steam_starting">正在啟動 Steam…</string>
     <string name="steam_logging_in">正在登入 Steam…</string>
     <string name="steam_connecting">正在連線至 Steam 伺服器… 網路較慢時可能需要一分鐘</string>
@@ -1208,8 +1220,8 @@
     <string name="settings_emulation_default_config_dialog_title">預設容器設定</string>
     <string name="settings_emulation_auto_apply_known_config_title">自動套用預設配置</string>
     <string name="settings_emulation_auto_apply_known_config_subtitle">首次執行 Steam 遊戲時，自動載入並套用社群推薦的最佳設定</string>
-	<string name="settings_emulation_fex_code_map_upload_title">上傳 FEX 程式碼對應</string>
-	<string name="settings_emulation_fex_code_map_upload_subtitle">傳送遊戲執行檔中執行過的程式碼區塊資訊，不含個人資料。每款遊戲通常不到 1 MB。</string>
+	<string name="settings_emulation_fex_code_map_upload_title">上傳 FEX 程式碼資料</string>
+	<string name="settings_emulation_fex_code_map_upload_subtitle">傳送遊戲執行檔中執行過的程式碼區塊資訊，以及 FEX 為其轉譯的程式碼，不含個人資料。也會傳送遊戲執行時變更了哪些程式碼頁面、程式碼區域是如何進入的，以及這些程式碼中哪些部分執行過。每款遊戲通常不到 5 MB。</string>
 	<string name="settings_emulation_fex_code_cache_use_title">使用 FEX 程式碼快取（實驗性）</string>
 	<string name="settings_emulation_fex_code_cache_use_subtitle">可加快啟動速度並降低 CPU 使用率，每款遊戲可能占用數百 MB，且啟動遊戲時會多一個步驟</string>
     <string name="settings_emulation_box64_presets_title">Box64 預設集</string>
@@ -1400,6 +1412,8 @@
 
     <!-- Settings: Interface Group -->
     <string name="settings_interface_title">介面</string>
+    <string name="settings_interface_network_connectivity_title">啟動器連線通知</string>
+    <string name="settings_interface_network_connectivity_subtitle">在 Steam 中斷連線或重新連接時，開啟或關閉主啟動器中的連線通知。</string>
     <string name="settings_interface_external_links_title">在外部開啟網頁連結</string>
     <string name="settings_interface_external_links_subtitle">連結將以您的主要網頁瀏覽器開啟</string>
     <string name="settings_interface_hide_statusbar_title">在非遊戲狀態時隱藏狀態列</string>
@@ -2025,7 +2039,9 @@
     <string name="optimize_profile_quality_description">維持遊戲畫面不變。更穩定，必要時降低影格率。</string>
     <string name="optimize_profile_power_description">減少因發熱造成的降速，延長電池續航力</string>
     <string name="optimize_status_not_started">尚未開始</string>
-    <string name="optimize_status_measuring">正在測量你的下一次遊戲</string>
+    <plurals name="optimize_status_measuring_play">
+        <item quantity="other">正在測量你的下一次遊戲。遊戲開始執行後請至少玩 %1$d 分鐘。</item>
+    </plurals>
     <string name="optimize_status_tuning_next">將在你下次啟動時調整</string>
     <string name="optimize_status_retry_next">無法套用上一項變更；將在下次啟動時重試</string>
     <string name="optimize_status_trying_settings">正在嘗試設定微調</string>
@@ -2079,6 +2095,9 @@
     <string name="optimize_after_worse">這項變更讓情況變差，已復原</string>
     <string name="optimize_after_exhausted">在此裝置上，%1$s 只能最佳化到這裡</string>
     <string name="optimize_after_no_rule">%1$s 暫時沒有安全的變更。我們稍後會再檢查。</string>
+    <string name="optimize_no_rule_ask">在 Discord 上或透過電子郵件告訴我們，我們會看看。</string>
+    <string name="optimize_tell_us_discord">在 Discord 上告訴我們</string>
+    <string name="optimize_email_us">寄電子郵件告訴我們</string>
     <string name="optimize_keep_changes">保留變更</string>
     <string name="optimize_undo_all">全部復原</string>
     <string name="optimize_after_done">%1$s 正依你的要求執行</string>
@@ -2096,7 +2115,7 @@
     <string name="optimize_continue">恢復</string>
     <string name="optimize_keep_tuning">繼續調整</string>
     <plurals name="optimize_trial_used">
-        <item quantity="other">你已用完 %1$d 款免費遊戲。會員可在所有遊戲中使用最佳化。</item>
+        <item quantity="other">你已用完 %1$d 款免費遊戲。%2$s</item>
     </plurals>
     <plurals name="optimize_trial_offer">
         <item quantity="other">登入帳戶即可免費試用 %1$d 款遊戲</item>
@@ -3196,8 +3215,6 @@
     <string name="nexus_placement_rule_range">放置規則 %1$d–%2$d，共 %3$d 條</string>
     <string name="faster_external_loading_title">從外部儲存空間更快載入</string>
     <string name="faster_external_loading_subtitle">可顯著加快從外部儲存空間啟動遊戲的速度，但可能導致部分遊戲出現問題</string>
-    <string name="disable_libredirect_title">停用 libredirect</string>
-    <string name="disable_libredirect_subtitle">可能提升效能，但也可能導致意外問題</string>
     <string name="disable_epic_overlay_title">停用 Epic 疊加層</string>
     <string name="disable_epic_overlay_subtitle">停用 EOS 疊加層和 CEF 轉譯器，以防止某些遊戲因記憶體耗盡而當機</string>
     <string name="binding_mode_simultaneous">同時</string>
@@ -3514,4 +3531,51 @@
     <string name="html5_diagnostic_log_full">診斷記錄已輪替 — 較舊的追蹤紀錄已封存。</string>
     <string name="html5_diagnostic_write_error">診斷記錄寫入失敗。</string>
     <string name="html5_electron_missing_product_name">HTML5 設定檔：Electron 標題在 package.json 中缺少 productName/name</string>
+    <string name="neuralscale_upscaler">遊戲內超解析度</string>
+    <string name="graphics_section_driver">驅動程式</string>
+    <string name="graphics_section_display">顯示</string>
+    <string name="graphics_section_translation">轉譯</string>
+    <string name="graphics_section_upscaling">超解析度</string>
+    <string name="graphics_section_frame_gen">影格生成</string>
+    <string name="graphics_section_advanced">進階</string>
+    <string name="neuralscale_backend_off">關閉</string>
+    <string name="neuralscale_backend_auto">自動</string>
+    <string name="neuralscale_backend_fsr3">FSR 3.1 (GPU)</string>
+    <string name="neuralscale_backend_sgsr2">SGSR 2 (GPU)</string>
+    <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
+    <string name="neuralscale_backend_gpu_full">FSR 4.1 Full (GPU)</string>
+    <string name="neuralscale_backend_npu">FSR 4.1 Lite (NPU)</string>
+    <string name="neuralscale_backend_npu_full">FSR 4.1 Full (NPU)</string>
+    <string name="neuralscale_npu_unavailable">此裝置無法存取 Hexagon 運算節點，因此 NPU 選項已隱藏。</string>
+    <string name="neuralscale_full_gpu_withdrawn">此裝置已撤下 FSR 4.1 Full，因此改用 FSR 4.1 Lite。</string>
+    <string name="neuralscale_no_game_api">未偵測到 DLSS、XeSS 或 FSR 呼叫，因此此遊戲無法使用原生超解析度。</string>
+    <string name="neuralscale_no_resolution">FSR 4 以固定 %1$s 渲染，因此此螢幕尺寸下不會列出。</string>
+    <string name="neuralscale_sync">NPU 同步</string>
+    <string name="neuralscale_sync_async">非同步</string>
+    <string name="neuralscale_sync_sync">同步</string>
+    <string name="neuralscale_sync_description">等待每次 AI 推論完成，而不是提前一個影格執行。</string>
+    <string name="neuralscale_sharpness">銳化</string>
+    <string name="neuralscale_spoof">回報的 GPU</string>
+    <string name="neuralscale_spoof_off">裝置（不偽裝）</string>
+    <string name="neuralscale_spoof_dlss">RTX 2060（DLSS 遊戲）</string>
+    <string name="neuralscale_spoof_rdna4">RX 9070 XT（原生 FSR 4）</string>
+    <string name="neuralscale_power">NPU 功耗</string>
+    <string name="neuralscale_power_turbo">渦輪</string>
+    <string name="neuralscale_power_balanced">平衡</string>
+    <string name="neuralscale_power_low">低</string>
+    <string name="neuralscale_power_burst">推力模式（執行績效）</string>
+    <string name="neuralscale_ultraperf">極致效能（3x）</string>
+    <string name="neuralscale_anti_throttle">過熱時降級</string>
+    <string name="neuralscale_anti_throttle_description">僅限自動模式且已設定 FPS 上限：在裝置降頻前先降低放大等級，降溫後再升回。</string>
+    <string name="neuralscale_tab_title">超解析度</string>
+    <string name="neuralscale_next_launch">下次啟動時生效</string>
+    <string name="neuralscale_status">狀態</string>
+    <string name="neuralscale_status_none">尚無回報 — 遊戲建立其裝置後，圖層會發布一份回報。</string>
+    <string name="neuralscale_status_backend">後端</string>
+    <string name="neuralscale_status_frame">影格</string>
+    <string name="neuralscale_status_gpu">GPU</string>
+    <string name="neuralscale_status_npu">NPU</string>
+    <string name="neuralscale_status_dispatches">調度次數</string>
+    <string name="neuralscale_status_reason">狀態</string>
+    <string name="neuralscale_status_idle">閒置</string>
 </resources>

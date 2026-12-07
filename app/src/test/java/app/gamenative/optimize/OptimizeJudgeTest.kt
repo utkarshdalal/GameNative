@@ -73,23 +73,11 @@ class OptimizeJudgeTest {
 
     @Test
     fun aStartWithoutTheWindowCountsAgainstTheStepOnlyWhenItRepeats() {
-        val failed = session(gameplay = 60, reason = "force_close", window = false)
-        assertEquals(
-            OptimizeJudge.Decision.NoWindow(1),
-            OptimizeJudge.judge(failed, session(), isFpsCap = false, shortSessions = 0, windowWithoutStep = true),
-        )
+        val failed = session(gameplay = 60, reason = "quick_menu", window = false)
+        assertEquals(OptimizeJudge.Decision.NoWindow(1), OptimizeJudge.judge(failed, session(), isFpsCap = false, shortSessions = 0))
         assertEquals(
             OptimizeJudge.Decision.Final(OptimizeJudge.CRASH, OptimizeJudge.REASON_NO_WINDOW),
-            OptimizeJudge.judge(failed, session(), isFpsCap = false, shortSessions = 0, noWindowStarts = 1, windowWithoutStep = true),
-        )
-        // Starts without a step on trial fail too: the step is not blamed.
-        assertEquals(
-            OptimizeJudge.Decision.NoWindow(2),
-            OptimizeJudge.judge(failed, session(), isFpsCap = false, shortSessions = 0, noWindowStarts = 1, windowWithoutStep = false),
-        )
-        assertEquals(
-            OptimizeJudge.Decision.Final(OptimizeJudge.NOT_COMPARABLE, OptimizeJudge.REASON_NO_WINDOW),
-            OptimizeJudge.judge(failed, session(), isFpsCap = false, shortSessions = 0, noWindowStarts = 2, windowWithoutStep = false),
+            OptimizeJudge.judge(failed, session(), isFpsCap = false, shortSessions = 0, noWindowStarts = 1),
         )
         // A crash after the window was seen is still a crash.
         assertEquals(
@@ -106,11 +94,8 @@ class OptimizeJudgeTest {
             OptimizeJudge.judge(session(gameplay = 30, reason = "guest_terminated"), session(), isFpsCap = false, shortSessions = 0),
         )
         assertEquals(
-            OptimizeJudge.Decision.TooShort,
-            OptimizeJudge.judge(
-                session(gameplay = 0, reason = "force_close", window = false), session(), isFpsCap = false, shortSessions = 0,
-                noWindowStarts = 1, windowWithoutStep = true,
-            ),
+            OptimizeJudge.Decision.Crash,
+            OptimizeJudge.judge(session(gameplay = 0, reason = "force_close", window = false), session(), isFpsCap = false, shortSessions = 0),
         )
         val short = session(gameplay = OptimizeJudge.COMPARABLE_GAMEPLAY_SEC - 1)
         assertEquals(OptimizeJudge.Decision.TooShort, OptimizeJudge.judge(short, null, isFpsCap = false, shortSessions = 2))
@@ -126,17 +111,6 @@ class OptimizeJudgeTest {
         val sec = SessionVerdict.WARMUP_SEC + OptimizeJudge.COMPARABLE_GAMEPLAY_SEC
         assertTrue(OptimizeJudge.PLAY_MINUTES * 60 >= sec)
         assertTrue((OptimizeJudge.PLAY_MINUTES - 1) * 60 < sec)
-    }
-
-    @Test
-    fun theWindowCheckReadsTheNewestSessionWithoutAStepOnTrial() {
-        fun run(step: String?, window: Boolean) = JSONObject().apply {
-            put("optimize_state", JSONObject().apply { step?.let { put("template_id", it) } })
-            if (window) put("main_window_class", "game")
-        }
-        assertEquals(true, OptimizeJudge.windowWithoutStep(sequenceOf(run("cfg.g.performance.c.s6", false), run(null, true), run(null, false))))
-        assertEquals(false, OptimizeJudge.windowWithoutStep(sequenceOf(run(null, false), run(null, true))))
-        assertNull(OptimizeJudge.windowWithoutStep(sequenceOf(run("cfg.g.performance.c.s6", true))))
     }
 
     @Test
@@ -410,6 +384,50 @@ class OptimizeJudgeTest {
         // A hotter run: clock and fps fell together, work per frame fell with them.
         assertEquals(OptimizeJudge.NO_CHANGE, OptimizeJudge.compare(gpuSession(50.0, 12.0), gpuSession(43.0, 11.0), isFpsCap = false))
         assertEquals(OptimizeJudge.NO_CHANGE, OptimizeJudge.compare(gpuSession(50.0, 12.0), gpuSession(48.0, 12.0), isFpsCap = false))
+    }
+
+    @Test
+    fun largeFpsGainStandsAgainstAnyStutterRise() {
+        assertEquals(OptimizeJudge.HELPED, OptimizeJudge.compare(session(fps = 20.0, stutter = 0.005), session(fps = 30.0, stutter = 0.08), isFpsCap = false))
+        assertEquals(OptimizeJudge.WORSE, OptimizeJudge.compare(session(fps = 20.0, stutter = 0.005), session(fps = 29.0, stutter = 0.08), isFpsCap = false))
+        // A clear gain with stutter within Quality's target.
+        assertEquals(OptimizeJudge.HELPED, OptimizeJudge.compare(session(fps = 32.8, stutter = 0.0032), session(fps = 42.3, stutter = 0.01), isFpsCap = false))
+        assertEquals(OptimizeJudge.WORSE, OptimizeJudge.compare(session(fps = 40.0, stutter = 0.005), session(fps = 48.0, stutter = 0.03), isFpsCap = false))
+    }
+
+    @Test
+    fun sessionAtTheFrameTimeClampHasNoMeasuredStutter() {
+        // Every frame of the session before at 200 ms: 3.8 fps to 17.4 fps with GPU work per frame down 88 %.
+        assertEquals(
+            OptimizeJudge.Verdict(OptimizeJudge.HELPED, OptimizeJudge.REASON_GPU_WORK),
+            OptimizeJudge.verdict(
+                gpuSession(3.8, 191.0, stutter = 0.0).copy(frameTimeP50Ms = 200.0),
+                gpuSession(17.4, 22.24, cls = "none", stutter = 0.1001),
+                false,
+            ),
+        )
+        // A median of 67 ms or more leaves no frame under the clamp that can be a stutter: the rise is not a regression.
+        assertEquals(
+            OptimizeJudge.NO_CHANGE,
+            OptimizeJudge.compare(session(fps = 13.0, stutter = 0.0).copy(frameTimeP50Ms = 70.0), session(fps = 13.2, stutter = 0.05), isFpsCap = false),
+        )
+        assertEquals(
+            OptimizeJudge.WORSE,
+            OptimizeJudge.compare(session(fps = 15.5, stutter = 0.0).copy(frameTimeP50Ms = 66.0), session(fps = 15.6, stutter = 0.05), isFpsCap = false),
+        )
+        // A share above 0 is a measurement, whatever the median.
+        assertEquals(
+            OptimizeJudge.WORSE,
+            OptimizeJudge.compare(session(fps = 13.0, stutter = 0.02).copy(frameTimeP50Ms = 70.0), session(fps = 13.2, stutter = 0.10), isFpsCap = false),
+        )
+        // A low average with a short median is measured: long frames among fast ones are stutter.
+        assertEquals(
+            OptimizeJudge.WORSE,
+            OptimizeJudge.compare(session(fps = 3.9, stutter = 0.02).copy(frameTimeP50Ms = 60.0), session(fps = 3.9, stutter = 0.10), isFpsCap = false),
+        )
+        assertEquals(OptimizeJudge.HELPED, OptimizeJudge.compare(session(fps = 3.8, stutter = 0.0), session(fps = 17.4, stutter = 0.1001), isFpsCap = false))
+        assertEquals(OptimizeJudge.NO_CHANGE, OptimizeJudge.compare(session(fps = 4.0, stutter = 0.0), session(fps = 4.1, stutter = 0.05), isFpsCap = false))
+        assertEquals(OptimizeJudge.WORSE, OptimizeJudge.compare(session(fps = 6.0, stutter = 0.0), session(fps = 6.1, stutter = 0.05), isFpsCap = false))
     }
 
     @Test

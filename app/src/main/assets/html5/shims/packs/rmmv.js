@@ -126,10 +126,15 @@
     //
     // wrapping the ORIGINAL initialize survives games reassigning `Graphics = class extends Graphics`
     // (e.g. OMORI): the subclass inherits the wrapper and `this` is the live object.
+    //
+    // measures clientWidth/Height, NOT innerWidth/Height: a canvas wider than the screen (Ark's Wonder Dungeon,
+    // 1104px vs ~833 CSS px) overflows before the first fit, the layout viewport grows to contain it, and
+    // innerWidth reports that grown width -- the fit then keeps the canvas oversized and cropped.
     function minFitRealScale() {
         var w = this._width || 0, h = this._height || 0;
-        var sw = window.innerWidth || document.documentElement.clientWidth || 0;
-        var sh = window.innerHeight || document.documentElement.clientHeight || 0;
+        var de = document.documentElement;
+        var sw = (de && de.clientWidth) || window.innerWidth || 0;
+        var sh = (de && de.clientHeight) || window.innerHeight || 0;
         this._realScale = (w > 0 && h > 0 && sw > 0 && sh > 0) ? Math.min(sw / w, sh / h) : 1;
     }
     function reassertStretchFit(G) {
@@ -243,6 +248,80 @@
     patchWhenReady(function () {
         if (!window.AudioManager) return false;
         AudioManager.audioFileExt = function () { return '.ogg'; };
+        return true;
+    }, 100);
+
+    // --- RMMZ: stream BGM/BGS through the engine's own VorbisDecoder ---
+    // MZ only uses js/libs/vorbisdecoder.js when the browser can't play Ogg; otherwise it decodes the WHOLE file
+    // with decodeAudioData before anything plays. on slow decoders (RG557) a long BGM took 23s to start. the
+    // worker decoder hands back 5s chunks, so playback starts after the first one. same total speed on Odin.
+    // SE/ME stay native: short, and one worker serves every instance.
+    // the choice is pinned per instance at load start -- _shouldUseDecoder is re-asked throughout a load, and
+    // flipping mid-load leaves the sound with no decoder. a streamed load that errors reloads ONCE natively:
+    // an Ogg stb_vorbis rejects would otherwise surface as the engine's load-error screen.
+    patchWhenReady(function () {
+        if (!window.WebAudio) return false;
+        var proto = WebAudio.prototype;
+        // MV has no decoder path.
+        if (typeof proto._shouldUseDecoder !== 'function' || typeof proto._startLoading !== 'function' ||
+            typeof proto._onError !== 'function' || typeof proto._onFetch !== 'function') return true;
+        var origShould = proto._shouldUseDecoder;
+        var origStart = proto._startLoading;
+        var origError = proto._onError;
+        var origFetch = proto._onFetch;
+        // the engine's fetch reader is a closure we can't reach; keep it so the native reload can cancel it.
+        proto._onFetch = function (response) {
+            var self = this;
+            try {
+                var body = response && response.body;
+                var getReader = body && body.getReader;
+                if (typeof getReader === 'function') {
+                    body.getReader = function () {
+                        var r = getReader.apply(body, arguments);
+                        self.__gnReader = r;
+                        return r;
+                    };
+                }
+            } catch (_e) {}
+            return origFetch.apply(this, arguments);
+        };
+        proto._startLoading = function () {
+            this.__gnStream = origShould.call(this) || (!this.__gnStreamFailed &&
+                typeof VorbisDecoder === 'function' && /(^|\/)audio\/(bgm|bgs)\//.test(this._url || ''));
+            return origStart.apply(this, arguments);
+        };
+        proto._shouldUseDecoder = function () {
+            return this.__gnStream === undefined ? origShould.call(this) : this.__gnStream;
+        };
+        proto._onError = function () {
+            if (this.__gnStream && !this.__gnStreamFailed && !origShould.call(this)) {
+                this.__gnStreamFailed = true;
+                try { console.warn('[rmmv] streamed decode failed, reloading natively: ' + this._url); } catch (_e) {}
+                // same shape as the engine's retry(). chunks already decoded would otherwise sit in front of the
+                // native buffer; play() on a not-ready sound waits for the load.
+                // the old reader would keep appending to _fetchedData under the reload. cancelling settles its
+                // pending read as done, which runs before the new request can deliver a chunk and finds nothing to
+                // concatenate once _fetchedSize is reset below.
+                if (this.__gnReader) {
+                    try { this.__gnReader.cancel().catch(function () {}); } catch (_e) {}
+                    this.__gnReader = null;
+                }
+                var wasPlaying = this._isPlaying;
+                // a non-looping sound's end timer would stop() it and drop the play() queued below.
+                if (typeof this._removeEndTimer === 'function') this._removeEndTimer();
+                this._stopSourceNode();
+                this._sourceNodes = [];
+                this._buffers = [];
+                this._totalTime = 0;
+                this._data = null;
+                this._fetchedData = [];
+                this._fetchedSize = 0;
+                this._startLoading();
+                if (wasPlaying) this.play(this._loop, 0);
+                return;
+            }
+            return origError.apply(this, arguments);
+        };
         return true;
     }, 100);
 

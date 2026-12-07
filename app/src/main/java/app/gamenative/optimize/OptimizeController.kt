@@ -23,6 +23,7 @@ import app.gamenative.utils.AppExitRecorder
 import app.gamenative.utils.ContainerUtils
 import app.gamenative.utils.HardwareUtils
 import app.gamenative.utils.OptimizeState
+import app.gamenative.utils.SessionReport
 import app.gamenative.utils.SessionSeries
 import com.winlator.container.Container
 import com.winlator.core.GPUInformation
@@ -482,6 +483,7 @@ object OptimizeController {
         appliedOps: Int? = null,
         skippedOps: Int? = null,
         missingFiles: Int? = null,
+        applyDetail: JSONObject? = null,
         judgeReason: String? = null,
         excludedWindows: List<Int> = emptyList(),
         gpuWorkScaling: Double? = null,
@@ -510,6 +512,7 @@ object OptimizeController {
                 appliedOps?.let { put("applied_ops", it) }
                 skippedOps?.let { put("skipped_ops", it) }
                 missingFiles?.takeIf { it > 0 }?.let { put("missing_files", it) }
+                applyDetail?.let { detail -> detail.keys().forEach { put(it, detail.get(it)) } }
             },
         )
         put(
@@ -943,11 +946,24 @@ object OptimizeController {
                                     }
                                     response.hasNothing || response.status == NextRungResponse.STATUS_EXHAUSTED || capChoice == OptimizeCards.UnaskedCap.END -> {
                                         if (unaskedCap != null) Timber.tag(TAG).i("Optimize: the cap ${unaskedCap.rungId} is offered and the game is set to never; the ladder ends here")
+                                        // A ladder asked again after a step's settings file was missing already showed its end card.
+                                        val quiet = ladder.quietEnd
+                                        if (quiet) ladder = ladder.copy(quietEnd = false)
                                         val endKind = if (response.hasNothing) OptimizeCard.NO_RULE else OptimizeCards.endCard(ladder)
-                                        if (endKind == OptimizeCard.EXHAUSTED) {
+                                        if (endKind == OptimizeCard.EXHAUSTED && response.retryAfterSec != null && unaskedCap == null) {
+                                            // Nothing yet, but the server will have a step again (one waiting for a played session):
+                                            // the ladder waits instead of ending, and the end card is shown once.
+                                            val hold = NoRuleHold.of(response, at)
+                                            Timber.tag(TAG).i("Optimize: exhausted for now; asking again after ${hold.untilMillis}")
+                                            val card = !quiet && previousStatus != NextRungResponse.STATUS_EXHAUSTED
+                                            ladder = ladder.copy(state = LadderState.WAITING, lastStatus = NextRungResponse.STATUS_EXHAUSTED)
+                                            state = state.copy(noRule = hold)
+                                            if (card) state = state.copy(card = OptimizeCard(OptimizeCard.EXHAUSTED, at, gameName(appId), profile))
+                                            event(appId, OptimizeEvents.EXHAUSTED, state, profile, baseline?.cls, OptimizeCard.EXHAUSTED.takeIf { card })
+                                        } else if (endKind == OptimizeCard.EXHAUSTED) {
                                             ladder = ladder.copy(state = LadderState.EXHAUSTED, lastStatus = NextRungResponse.STATUS_EXHAUSTED)
-                                            state = state.copy(card = OptimizeCard(OptimizeCard.EXHAUSTED, at, gameName(appId), profile))
-                                            event(appId, OptimizeEvents.EXHAUSTED, state, profile, baseline?.cls, OptimizeCard.EXHAUSTED)
+                                            if (!quiet) state = state.copy(card = OptimizeCard(OptimizeCard.EXHAUSTED, at, gameName(appId), profile))
+                                            event(appId, OptimizeEvents.EXHAUSTED, state, profile, baseline?.cls, OptimizeCard.EXHAUSTED.takeIf { !quiet })
                                         } else {
                                             val hold = if (unaskedCap != null) {
                                                 NoRuleHold(at + NoRuleHold.DEFAULT_RETRY_SEC * 1000L, response.effectiveRulesVersion, NextRungResponse.STATUS_EXHAUSTED)
@@ -957,7 +973,7 @@ object OptimizeController {
                                             Timber.tag(TAG).i("Optimize: nothing to try (${hold.status}); not asking again before ${hold.untilMillis} or new rules")
                                             ladder = ladder.copy(state = LadderState.WAITING, lastStatus = hold.status)
                                             state = state.copy(noRule = hold)
-                                            if (previousStatus !in NOTHING_STATUSES) {
+                                            if (previousStatus !in NOTHING_STATUSES && !quiet) {
                                                 state = state.copy(card = OptimizeCard(OptimizeCard.NO_RULE, at, gameName(appId), profile, cls = baseline?.cls))
                                             }
                                         }
@@ -972,7 +988,7 @@ object OptimizeController {
                                         ladder = ladder.copy(lastStatus = response.status)
                                     }
                                     else -> {
-                                        ladder = ladder.copy(lastStatus = response.status)
+                                        ladder = ladder.copy(lastStatus = response.status, quietEnd = false)
                                         val offered = response.rung
                                         val rung = offered?.takeUnless { ladder.repeats(it) }
                                         if (offered != null && rung == null) {
@@ -995,7 +1011,7 @@ object OptimizeController {
                                                     ladder = ladder.copy(
                                                         pending = PendingRung(
                                                             rung, System.currentTimeMillis(), baseline, 0, outcome.levers,
-                                                            appliedOps = outcome.appliedOps, skippedOps = outcome.skippedOps,
+                                                            appliedOps = outcome.appliedOps, skippedOps = outcome.skippedOps, applyDetail = outcome.detail,
                                                         ),
                                                         baselineOverride = null,
                                                     )
@@ -1014,7 +1030,7 @@ object OptimizeController {
                                                         outcomeBody(
                                                             appId, profile, rung.rungId, rung.version, baseline, null, OptimizeJudge.NO_OP,
                                                             0, emptyList(), appliedOps = 0, skippedOps = outcome.skippedOps,
-                                                            missingFiles = outcome.missingFiles,
+                                                            missingFiles = outcome.missingFiles, applyDetail = outcome.detail,
                                                         ),
                                                     )
                                                     Timber.tag(TAG).i(
@@ -1137,20 +1153,22 @@ object OptimizeController {
         } else {
             null
         }
-        return when (val lost = OptimizeJudge.lostSession(pending.unjudged, run, hardExit)) {
+        return when (val lost = OptimizeJudge.lostSession(pending.noWindowStarts, run, hardExit)) {
             is OptimizeJudge.Lost.Crash -> {
                 Timber.tag(TAG).w(
                     "Optimize: the trial session of ${pending.rung.rungId} was never judged (${lost.after.exitReason}, app exit ${hardExit ?: "none"}); treating it as a crash",
                 )
-                val cleared = pending.copy(trialStartedAt = null, unjudged = 0)
+                val cleared = pending.copy(trialStartedAt = null, unjudged = 0, noWindowStarts = 0)
                 finish(
-                    appId, state, profile, ladder.copy(pending = cleared), cleared, OptimizeJudge.CRASH, null, lost.after,
+                    appId, state, profile, ladder.copy(pending = cleared), cleared, OptimizeJudge.CRASH, lost.reason, lost.after,
                     refreshHz(context), userFpsLimit(container, ladder), fpsLimit(container),
                 )
             }
             is OptimizeJudge.Lost.Again -> {
-                Timber.tag(TAG).i("Optimize: the trial session of ${pending.rung.rungId} was never judged; trying it again (${lost.unjudged} unjudged)")
-                state.withLadder(profile, ladder.copy(pending = pending.copy(trialStartedAt = null, unjudged = lost.unjudged)))
+                Timber.tag(TAG).i(
+                    "Optimize: the trial session of ${pending.rung.rungId} was never judged (app exit ${hardExit ?: "none"}); it stays on trial (${lost.failedStarts} launches in a row without gameplay)",
+                )
+                state.withLadder(profile, ladder.copy(pending = pending.copy(trialStartedAt = null, unjudged = 0, noWindowStarts = lost.failedStarts)))
             }
         }
     }
@@ -1368,13 +1386,12 @@ object OptimizeController {
                         val decision = OptimizeJudge.judge(
                             after, pending.baseline, pending.rung.isFpsCap, pending.shortSessions, fpsTarget,
                             noWindowStarts = pending.noWindowStarts,
-                            windowWithoutStep = OptimizeJudge.windowWithoutStep(runsNewestFirst(container)) ?: pending.baseline?.windowSeen,
                         )
                         state = when (decision) {
                             OptimizeJudge.Decision.TooShort -> {
                                 // No result: the step stays on trial, nothing is reported, and the card says how long to play.
                                 Timber.tag(TAG).i("Optimize: ${after.gameplaySec} s of gameplay is too short to judge ${pending.rung.rungId}; it stays on trial")
-                                state.withLadder(profile, ladder.copy(pending = pending))
+                                state.withLadder(profile, ladder.copy(pending = pending.copy(noWindowStarts = 0)))
                                     .copy(card = OptimizeCard(OptimizeCard.SHORT, now, gameName(appId), profile, rungId = pending.rung.rungId, metrics = after))
                             }
                             is OptimizeJudge.Decision.NoWindow -> {
@@ -1416,6 +1433,11 @@ object OptimizeController {
                         }
                     }
                     capCard(appId, state, after, userFpsLimit(container, state.ladder(profile)), now, refresh)?.let {
+                        state = it
+                        store.write(state)
+                    }
+                    OptimizeLadders.recheckMissingFiles(state, profile, after.gameplaySec)?.let {
+                        Timber.tag(TAG).i("Optimize: a step of this game had no settings file; asking again after a played session")
                         state = it
                         store.write(state)
                     }
@@ -1583,6 +1605,7 @@ object OptimizeController {
             crash = after.takeIf { result == OptimizeJudge.CRASH },
             appliedOps = pending.appliedOps,
             skippedOps = pending.skippedOps,
+            applyDetail = pending.applyDetail,
             judgeReason = settled.reason,
             excludedWindows = excludedWindows,
             gpuWorkScaling = scaling,
@@ -1718,7 +1741,7 @@ object OptimizeController {
         cardRequest.value = CardRequest(appId, card, shownEntitlement(state))
     }
 
-    enum class ChangeResult { DONE, GAME_RUNNING, NO_CONTAINER, FAILED }
+    enum class ChangeResult { DONE, GAME_RUNNING, NO_CONTAINER, FAILED, NOT_PLAYED }
 
     /** Runs [block] on the game's state under the lock; it returns the new state and whether everything worked. */
     private suspend fun change(
@@ -1788,10 +1811,13 @@ object OptimizeController {
      * No profile's ladder is reset. [OptimizeProfile.OFF] takes everything off and keeps every ladder.
      * The goal picked reads as tuning on the next launch; whether it is already met is judged at that launch.
      */
-    suspend fun setProfile(context: Context, appId: String, profile: OptimizeProfile): ChangeResult =
-        change(context, appId, touchesFiles = true, what = "changing the profile") { container, store, state ->
+    suspend fun setProfile(context: Context, appId: String, profile: OptimizeProfile): ChangeResult {
+        // A goal is only picked once the game has run in its container, so its settings files are there.
+        if (profile != OptimizeProfile.OFF && !withContext(Dispatchers.IO) { SessionReport.hasRun(context, appId) }) return ChangeResult.NOT_PLAYED
+        return change(context, appId, touchesFiles = true, what = "changing the profile") { container, store, state ->
             switchTo(context, appId, container, store, state, profile.takeIf { it != OptimizeProfile.OFF }, doneCard = false, doneAtPick = false)
         }
+    }
 
     /**
      * Takes the active profile's changes off and forgets what it kept, and the profile stays active. What it tried stays,
@@ -1899,7 +1925,7 @@ object OptimizeController {
             when (answerCard(appContext, appId, card, action, profile)) {
                 ChangeResult.GAME_RUNNING -> SnackbarManager.show(appContext.getString(R.string.optimize_game_running))
                 ChangeResult.FAILED -> SnackbarManager.show(appContext.getString(R.string.optimize_undo_failed))
-                ChangeResult.DONE, ChangeResult.NO_CONTAINER -> Unit
+                ChangeResult.DONE, ChangeResult.NO_CONTAINER, ChangeResult.NOT_PLAYED -> Unit
             }
         }
     }

@@ -3,6 +3,7 @@ package com.winlator.container
 import androidx.compose.runtime.saveable.mapSaver
 import app.gamenative.PluviaApp
 import app.gamenative.display.GamescopeSettings
+import app.gamenative.neuralscale.NeuralscaleSettings
 import com.winlator.box86_64.Box86_64Preset
 import com.winlator.core.DefaultVersion
 import com.winlator.core.WineInfo
@@ -28,6 +29,7 @@ data class ContainerData(
     val dxwrapperConfig: String = "",
     val audioDriver: String = Container.DEFAULT_AUDIO_DRIVER,
     val pulseaudioLowLatency: Boolean = false,
+    val gnaudioLowLatency: Boolean = false,
     val micEnabled: Boolean = false,
     val wincomponents: String = Container.DEFAULT_WINCOMPONENTS,
     val drives: String = Container.DEFAULT_DRIVES,
@@ -37,6 +39,8 @@ data class ContainerData(
     val showFPS: Boolean = false,
     val launchRealSteam: Boolean = false,
     val launchBionicSteam: Boolean = false,
+    val enableAnticheat: Boolean = false,
+    val anticheatUserSet: Boolean = false,
     val allowSteamUpdates: Boolean = false,
     val steamType: String = Container.STEAM_TYPE_HEADLESS,
     val cpuList: String = Container.getFallbackCPUList(),
@@ -73,13 +77,19 @@ data class ContainerData(
     /** Gamescope output (`-W`/`-H`) resolution; [GamescopeSettings.OUTPUT_RESOLUTION_OFF] follows the container's General-tab screen size. */
     val gamescopeOutputResolution: String = GamescopeSettings.OUTPUT_RESOLUTION_DEFAULT,
     val gamescopeGuestGl: String = GamescopeSettings.GUEST_GL_DEFAULT,
+    val neuralscaleBackend: String = NeuralscaleSettings.BACKEND_DEFAULT,
+    val neuralscaleSync: String = NeuralscaleSettings.SYNC_DEFAULT,
+    val neuralscaleSharpness: Int = NeuralscaleSettings.SHARPNESS_DEFAULT,
+    val neuralscaleSpoof: String = NeuralscaleSettings.SPOOF_DEFAULT,
+    val neuralscalePower: String = NeuralscaleSettings.POWER_DEFAULT,
+    val neuralscaleUltraPerf: Boolean = false,
+    val neuralscaleGameApis: String = "",
     val videoMemorySize: String = "2048",
     val mouseWarpOverride: String = "disable",
     val shaderBackend: String = "glsl",
     val useGLSL: String = "enabled",
     val sdlControllerAPI: Boolean = true,
     val fasterExternalLoading: Boolean = false,
-    val disableLibredirect: Boolean = false,
     /** Enable Steam Input **/
     val useSteamInput: Boolean = false,
     /** Enable XInput API **/
@@ -150,6 +160,7 @@ data class ContainerData(
                     "dxwrapperConfig" to state.dxwrapperConfig,
                     "audioDriver" to state.audioDriver,
                     "pulseaudioLowLatency" to state.pulseaudioLowLatency,
+                    "gnaudioLowLatency" to state.gnaudioLowLatency,
                     "micEnabled" to state.micEnabled,
                     "wincomponents" to state.wincomponents,
                     "drives" to state.drives,
@@ -159,6 +170,8 @@ data class ContainerData(
                     "showFPS" to state.showFPS,
                     "launchRealSteam" to state.launchRealSteam,
                     "launchBionicSteam" to state.launchBionicSteam,
+                    "enableAnticheat" to state.enableAnticheat,
+                    "anticheatUserSet" to state.anticheatUserSet,
                     "allowSteamUpdates" to state.allowSteamUpdates,
                     "steamType" to state.steamType,
                     "cpuList" to state.cpuList,
@@ -180,7 +193,6 @@ data class ContainerData(
                     "fexcorePreset" to state.fexcorePreset,
                     "sdlControllerAPI" to state.sdlControllerAPI,
                     "fasterExternalLoading" to state.fasterExternalLoading,
-                    "disableLibredirect" to state.disableLibredirect,
                     "useSteamInput" to state.useSteamInput,
                     "enableXInput" to state.enableXInput,
                     "enableDInput" to state.enableDInput,
@@ -197,6 +209,12 @@ data class ContainerData(
                     "hdrEnabled" to state.hdrEnabled,
                     "gamescopeOutputResolution" to state.gamescopeOutputResolution,
                     "gamescopeGuestGl" to state.gamescopeGuestGl,
+                    "neuralscaleBackend" to state.neuralscaleBackend,
+                    "neuralscaleSync" to state.neuralscaleSync,
+                    "neuralscaleSharpness" to state.neuralscaleSharpness,
+                    "neuralscaleSpoof" to state.neuralscaleSpoof,
+                    "neuralscalePower" to state.neuralscalePower,
+                    "neuralscaleUltraPerf" to state.neuralscaleUltraPerf,
                     "language" to state.language,
                     "forceDlc" to state.forceDlc,
                     "localSavesOnly" to state.localSavesOnly,
@@ -237,6 +255,7 @@ data class ContainerData(
                     dxwrapperConfig = savedMap["dxwrapperConfig"] as String,
                     audioDriver = savedMap["audioDriver"] as String,
                     pulseaudioLowLatency = (savedMap["pulseaudioLowLatency"] as? Boolean) ?: false,
+                    gnaudioLowLatency = (savedMap["gnaudioLowLatency"] as? Boolean) ?: false,
                     micEnabled = (savedMap["micEnabled"] as? Boolean) ?: false,
                     wincomponents = savedMap["wincomponents"] as String,
                     drives = savedMap["drives"] as String,
@@ -246,6 +265,8 @@ data class ContainerData(
                     showFPS = savedMap["showFPS"] as Boolean,
                     launchRealSteam = savedMap["launchRealSteam"] as Boolean,
                     launchBionicSteam = (savedMap["launchBionicSteam"] as? Boolean) ?: false,
+                    enableAnticheat = (savedMap["enableAnticheat"] as? Boolean) ?: false,
+                    anticheatUserSet = (savedMap["anticheatUserSet"] as? Boolean) ?: false,
                     allowSteamUpdates = savedMap["allowSteamUpdates"] as Boolean,
                     steamType = (savedMap["steamType"] as? String) ?: Container.STEAM_TYPE_HEADLESS,
                     cpuList = savedMap["cpuList"] as String,
@@ -267,7 +288,6 @@ data class ContainerData(
                     fexcorePreset = (savedMap["fexcorePreset"] as? String) ?: FEXCorePreset.INTERMEDIATE,
                     sdlControllerAPI = savedMap["sdlControllerAPI"] as Boolean,
                     fasterExternalLoading = (savedMap["fasterExternalLoading"] as? Boolean) ?: false,
-                    disableLibredirect = (savedMap["disableLibredirect"] as? Boolean) ?: false,
                     useSteamInput = (savedMap["useSteamInput"] as? Boolean) ?: false,
                     enableXInput = savedMap["enableXInput"] as Boolean,
                     enableDInput = savedMap["enableDInput"] as Boolean,
@@ -286,6 +306,17 @@ data class ContainerData(
                         ?: GamescopeSettings.OUTPUT_RESOLUTION_DEFAULT,
                     gamescopeGuestGl = (savedMap["gamescopeGuestGl"] as? String)
                         ?: GamescopeSettings.GUEST_GL_DEFAULT,
+                    neuralscaleBackend = (savedMap["neuralscaleBackend"] as? String)
+                        ?: NeuralscaleSettings.BACKEND_DEFAULT,
+                    neuralscaleSync = (savedMap["neuralscaleSync"] as? String)
+                        ?: NeuralscaleSettings.SYNC_DEFAULT,
+                    neuralscaleSharpness = (savedMap["neuralscaleSharpness"] as? Int)
+                        ?: NeuralscaleSettings.SHARPNESS_DEFAULT,
+                    neuralscaleSpoof = (savedMap["neuralscaleSpoof"] as? String)
+                        ?: NeuralscaleSettings.SPOOF_DEFAULT,
+                    neuralscalePower = (savedMap["neuralscalePower"] as? String)
+                        ?: NeuralscaleSettings.POWER_DEFAULT,
+                    neuralscaleUltraPerf = (savedMap["neuralscaleUltraPerf"] as? Boolean) ?: false,
                     language = (savedMap["language"] as? String) ?: "english",
                     forceDlc = (savedMap["forceDlc"] as? Boolean) ?: false,
                     localSavesOnly = (savedMap["localSavesOnly"] as? Boolean) ?: false,

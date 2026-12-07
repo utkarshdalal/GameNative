@@ -118,6 +118,7 @@ import app.gamenative.ui.component.dialog.state.MessageDialogState
 import app.gamenative.ui.components.BootingSplash
 import app.gamenative.ui.enums.AppOptionMenuType
 import app.gamenative.ui.enums.ConnectionState
+import app.gamenative.launch.AnticheatGate
 import app.gamenative.launch.LaunchReadiness
 import app.gamenative.launch.SteamAgreementGate
 import app.gamenative.ui.enums.DialogType
@@ -206,7 +207,7 @@ private var workshopUpdateDeferred: CompletableDeferred<Boolean>? = null
 private var steamUpdateDeferred: CompletableDeferred<Boolean>? = null
 
 /** Valve Windows client tree (build 1788652215, 2026-09-03) + headless steam.exe for Real Steam mode; see extractSteamFiles. */
-const val REAL_STEAM_CLIENT_ARCHIVE = "steamhost-20261119.tzst"
+const val REAL_STEAM_CLIENT_ARCHIVE = "steamhost-20261204.tzst"
 
 /** gbe_fork release-2026_09_27 experimental steamclient + ColdClientLoader, plus StubDRM64; see SteamUtils.replaceSteamclientDll. */
 const val STEAM_EMULATOR_ARCHIVE = "experimental-drm-20261029.tzst"
@@ -570,7 +571,8 @@ fun PluviaMain(
         if (SteamService.keepAlive && requestedGameId != null && ActiveGameRegistry.get()?.appId == requestedGameId) {
             Timber.i("[PluviaMain]: Game $resolvedAppId already running; bringing XServer screen forward")
             viewModel.setLoadingDialogVisible(false)
-            if (navController.currentDestination?.route != PluviaScreen.XServer.route) {
+            val currentRoute = navController.currentDestination?.route
+            if (currentRoute != PluviaScreen.XServer.route && currentRoute != PluviaScreen.WebView.route) {
                 navController.navigate(PluviaScreen.XServer.route)
             }
         } else {
@@ -1665,6 +1667,7 @@ fun PluviaMain(
             )
 
             SteamAgreementGate.Prompt()
+            AnticheatGate.Prompt()
 
             val scope = rememberCoroutineScope()
             var containerConfigForDialog by remember(openContainerConfigForAppId) { mutableStateOf<ContainerData?>(null) }
@@ -2151,7 +2154,7 @@ fun PluviaMain(
 
             // Connection status banner (overlay) - dismissible so users can access navigation
             if (state.currentScreen != PluviaScreen.LoginUser && !connectionBannerDismissed && initialConnectDone && !state.isSteamConnected &&
-                SteamUtils.hasStoredCredentials()) {
+                SteamUtils.hasStoredCredentials() && PrefManager.enable_network_launcher_connectivity_notification) {
                 Box(modifier = Modifier.zIndex(5f)) {
                     ConnectionStatusBanner(
                         connectionState = state.connectionState,
@@ -2904,6 +2907,15 @@ fun preLaunchApp(
 
         // set up Ubuntu file system — download required files and install
         SplitCompat.install(context)
+
+        if (!bootToContainer && !AnticheatGate.confirm(context, container, gameSource, useTemporaryOverride, setLoadingDialogVisible)) {
+            if (useTemporaryOverride) {
+                IntentLaunchManager.restoreOriginalConfiguration(context, appId)
+                IntentLaunchManager.clearTemporaryOverride(appId)
+            }
+            setLoadingDialogVisible(false)
+            return@launch
+        }
 
         try {
             LaunchDependencies().ensureLaunchDependencies(

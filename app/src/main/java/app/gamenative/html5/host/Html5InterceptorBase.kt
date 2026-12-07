@@ -33,6 +33,11 @@ abstract class Html5InterceptorBase(
         return true
     }
 
+    override fun onPageCommitVisible(view: WebView, url: String) {
+        val uri = Uri.parse(url)
+        if (uri.scheme?.lowercase() != "about" && isGameDocument(uri)) PluviaApp.events.emit(AndroidEvent.WebViewGameContent)
+    }
+
     // the js bridges are visible to every frame, so no document from outside the game's loopback origin may
     // load. main frame: http(s) links the player taps open in the browser, anything else is dropped. subframes
     // never reach this for http(s); DOCUMENT_POLICY on every served html document covers them.

@@ -755,6 +755,7 @@
     <string name="pulseaudio_suspend_behavior_thread">Призупинення через потік (За замовчуванням)</string>
     <string name="pulseaudio_suspend_behavior_pactl">Призупинення через Pactl (Енергозбереження)</string>
     <string name="pulseaudio_low_latency">Режим низької затримки PulseAudio</string>
+    <string name="gnaudio_low_latency">Режим низької затримки GNAudio</string>
     <string name="microphone_input">Мікрофонний вхід</string>
     <string name="microphone_input_description">Надає мікрофон пристрою Wine/Proton як пристрій запису. Потрібен дозвіл на мікрофон.</string>
     <string name="show_fps">Показати FPS</string>
@@ -785,7 +786,18 @@
     <string name="achievement_position_top_right">Правий верхній</string>
     <string name="achievement_position_bottom_left">Лівий нижній</string>
     <string name="achievement_position_bottom_right">Правий нижній</string>
-    <string name="launch_steam_client_description">Рекомендовано Headless\nПотрібно для EA, Rockstar, Ubisoft та інших лаунчерів\nВмикає мультиплеєр і виправляє проблеми з DRM та контролером</string>
+    <string name="launch_steam_client_description">Рекомендовано Headless\nПотрібно для EA, Rockstar, Ubisoft та інших лаунчерів\nВмикає мультиплеєр і виправляє проблеми з DRM та контролером\nТакож потрібно для Античиту</string>
+    <string name="anticheat_title">Увімкнути Античит</string>
+    <string name="anticheat_description">Вмикає Античит в іграх, які ввімкнули підтримку Proton (Steam Deck)</string>
+    <string name="anticheat_wine_unsupported">Ця версія Wine не може запускати ігри з Античитом. Виберіть Proton 11.0-3 або новіший у налаштуваннях контейнера.</string>
+    <string name="anticheat_download_failed">Не вдалося завантажити файли Античиту. Перевірте з\u2019єднання та спробуйте ще раз.</string>
+    <string name="anticheat_steam_sign_in">Увійдіть у Steam, щоб грати в цю гру з Античитом, і спробуйте ще раз.</string>
+    <string name="anticheat_runtime_download_failed">Не вдалося завантажити зі Steam середовище виконання Античиту. Спробуйте ще раз.</string>
+    <string name="anticheat_incomplete">Файли Античиту неповні. Спробуйте ще раз.</string>
+    <string name="anticheat_warning_title">Ця гра використовує Античит</string>
+    <string name="anticheat_warning_message">GameNative може запустити цю гру з тими самими компонентами Античиту, які використовує Steam Deck. Гра офіційно не підтримує цей пристрій, тому ваш обліковий запис можуть заблокувати. GameNative не несе відповідальності за блокування чи інші заходи щодо вашого облікового запису.\n\nМожна грати й без Античиту. Мережева гра тоді, найімовірніше, не працюватиме.</string>
+    <string name="anticheat_warning_accept">Я розумію ризик і приймаю його</string>
+    <string name="anticheat_warning_play_without">Грати без Античиту</string>
     <string name="steam_starting">Запуск Steam…</string>
     <string name="steam_logging_in">Вхід у Steam…</string>
     <string name="steam_connecting">Підключення до серверів Steam… у повільній мережі це може зайняти хвилину</string>
@@ -1221,8 +1233,8 @@
     <string name="settings_emulation_default_config_dialog_title">Стандартні налаштування контейнера</string>
     <string name="settings_emulation_auto_apply_known_config_title">Автоматично застосовувати відому конфігурацію</string>
     <string name="settings_emulation_auto_apply_known_config_subtitle">Автоматично застосовувати рекомендовані налаштування для ігор Steam при першому запуску</string>
-	<string name="settings_emulation_fex_code_map_upload_title">Надсилати карти коду FEX</string>
-	<string name="settings_emulation_fex_code_map_upload_subtitle">Надсилає відомості про те, які блоки коду виконуваних файлів гри виконувалися, без особистих даних. Зазвичай менше 1 МБ на гру.</string>
+	<string name="settings_emulation_fex_code_map_upload_title">Надсилати дані коду FEX</string>
+	<string name="settings_emulation_fex_code_map_upload_subtitle">Надсилає відомості про те, які блоки коду виконуваних файлів гри виконувалися, і код, який FEX для них транслював, без особистих даних. Також надсилає, які сторінки коду гра змінила під час роботи, як виконувався вхід в область коду і які частини цього коду виконувалися. Зазвичай менше 5 МБ на гру.</string>
 	<string name="settings_emulation_fex_code_cache_use_title">Використовувати кеш коду FEX (експериментально)</string>
 	<string name="settings_emulation_fex_code_cache_use_subtitle">Може пришвидшити запуск і зменшити навантаження на процесор, може займати кілька сотень МБ на гру та додає додатковий крок під час запуску ігор</string>
     <string name="settings_emulation_box64_presets_title">Box64 Пресети</string>
@@ -1416,6 +1428,8 @@
 
     <!-- Settings: Interface Group -->
     <string name="settings_interface_title">Інтерфейс</string>
+    <string name="settings_interface_network_connectivity_title">Сповіщення про підключення в лаунчері</string>
+    <string name="settings_interface_network_connectivity_subtitle">Вмикає або вимикає сповіщення про підключення в головному лаунчері, коли Steam відключається або повторно підключається.</string>
     <string name="settings_interface_external_links_title">Відкривати вебпосилання у зовнішньому браузері</string>
     <string name="settings_interface_external_links_subtitle">Посилання відкриваються у вашому основному браузері</string>
     <string name="settings_interface_hide_statusbar_title">Приховувати рядок стану, коли гра не запущена</string>
@@ -2068,7 +2082,12 @@
     <string name="optimize_profile_quality_description">Зберігає вигляд гри. Стабільніше, за потреби з нижчою частотою кадрів.</string>
     <string name="optimize_profile_power_description">Менше сповільнень через нагрів і довша робота від батареї</string>
     <string name="optimize_status_not_started">Ще не розпочато</string>
-    <string name="optimize_status_measuring">Вимірюємо наступну сесію</string>
+    <plurals name="optimize_status_measuring_play">
+        <item quantity="one">Вимірюємо наступну сесію. Грайте щонайменше %1$d хвилину після запуску гри.</item>
+        <item quantity="few">Вимірюємо наступну сесію. Грайте щонайменше %1$d хвилини після запуску гри.</item>
+        <item quantity="many">Вимірюємо наступну сесію. Грайте щонайменше %1$d хвилин після запуску гри.</item>
+        <item quantity="other">Вимірюємо наступну сесію. Грайте щонайменше %1$d хвилини після запуску гри.</item>
+    </plurals>
     <string name="optimize_status_tuning_next">Налаштуємо під час наступного запуску</string>
     <string name="optimize_status_retry_next">Не вдалося застосувати останню зміну; спробуємо знову під час наступного запуску</string>
     <string name="optimize_status_trying_settings">Пробуємо змінені налаштування</string>
@@ -2125,6 +2144,9 @@
     <string name="optimize_after_worse">Ця зміна погіршила ситуацію, її скасовано</string>
     <string name="optimize_after_exhausted">Це межа для гри %1$s на цьому пристрої</string>
     <string name="optimize_after_no_rule">Для гри %1$s поки немає безпечної зміни. Ми перевіримо пізніше.</string>
+    <string name="optimize_no_rule_ask">Напишіть нам у Discord або на пошту, і ми подивимося.</string>
+    <string name="optimize_tell_us_discord">Написати в Discord</string>
+    <string name="optimize_email_us">Написати на пошту</string>
     <string name="optimize_keep_changes">Залишити зміни</string>
     <string name="optimize_undo_all">Скасувати все</string>
     <string name="optimize_after_done">Гра %1$s працює так, як ви хотіли</string>
@@ -2142,10 +2164,10 @@
     <string name="optimize_continue">Відновити</string>
     <string name="optimize_keep_tuning">Продовжити налаштування</string>
     <plurals name="optimize_trial_used">
-        <item quantity="one">Ви використали всі безкоштовні ігри (%1$d). Підписка включає Оптимізацію для всіх ігор.</item>
-        <item quantity="few">Ви використали всі безкоштовні ігри (%1$d). Підписка включає Оптимізацію для всіх ігор.</item>
-        <item quantity="many">Ви використали всі безкоштовні ігри (%1$d). Підписка включає Оптимізацію для всіх ігор.</item>
-        <item quantity="other">Ви використали всі безкоштовні ігри (%1$d). Підписка включає Оптимізацію для всіх ігор.</item>
+        <item quantity="one">Ви використали всі безкоштовні ігри (%1$d). %2$s</item>
+        <item quantity="few">Ви використали всі безкоштовні ігри (%1$d). %2$s</item>
+        <item quantity="many">Ви використали всі безкоштовні ігри (%1$d). %2$s</item>
+        <item quantity="other">Ви використали всі безкоштовні ігри (%1$d). %2$s</item>
     </plurals>
     <plurals name="optimize_trial_offer">
         <item quantity="one">З обліковим записом безкоштовно для %1$d гри</item>
@@ -3243,8 +3265,6 @@
     <string name="nexus_placement_rule_range">Правила розміщення %1$d–%2$d із %3$d</string>
     <string name="faster_external_loading_title">Швидше завантаження із зовнішнього накопичувача</string>
     <string name="faster_external_loading_subtitle">Може значно пришвидшити запуск ігор із зовнішнього накопичувача, але може спричиняти проблеми в деяких іграх</string>
-    <string name="disable_libredirect_title">Вимкнути libredirect</string>
-    <string name="disable_libredirect_subtitle">Може підвищити продуктивність, але також може спричинити неочікувані проблеми</string>
     <string name="disable_epic_overlay_title">Вимкнути оверлей Epic</string>
     <string name="disable_epic_overlay_subtitle">Вимикає оверлей EOS і рендерер CEF, щоб запобігти вильотам через вичерпання пам\'яті в деяких іграх</string>
     <string name="binding_mode_simultaneous">Одночасно</string>
@@ -3588,4 +3608,51 @@
     <string name="html5_diagnostic_log_full">Діагностичний журнал ротовано — старіший трас заархівовано.</string>
     <string name="html5_diagnostic_write_error">Не вдалося записати діагностичний журнал.</string>
     <string name="html5_electron_missing_product_name">Профіль HTML5: у грі Electron відсутнє productName/name у package.json</string>
+    <string name="neuralscale_upscaler">Апскейлер у грі</string>
+    <string name="graphics_section_driver">Драйвер</string>
+    <string name="graphics_section_display">Дисплей</string>
+    <string name="graphics_section_translation">Переклад</string>
+    <string name="graphics_section_upscaling">Масштабування</string>
+    <string name="graphics_section_frame_gen">Генерація кадрів</string>
+    <string name="graphics_section_advanced">Додатково</string>
+    <string name="neuralscale_backend_off">Вимк.</string>
+    <string name="neuralscale_backend_auto">Автоматично</string>
+    <string name="neuralscale_backend_fsr3">FSR 3.1 (GPU)</string>
+    <string name="neuralscale_backend_sgsr2">SGSR 2 (GPU)</string>
+    <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
+    <string name="neuralscale_backend_gpu_full">FSR 4.1 Full (GPU)</string>
+    <string name="neuralscale_backend_npu">FSR 4.1 Lite (NPU)</string>
+    <string name="neuralscale_backend_npu_full">FSR 4.1 Full (NPU)</string>
+    <string name="neuralscale_npu_unavailable">Цей пристрій не може підключитися до обчислювального вузла Hexagon, тому параметри NPU приховано.</string>
+    <string name="neuralscale_full_gpu_withdrawn">FSR 4.1 Full відкликано на цьому пристрої, тому натомість використовується FSR 4.1 Lite.</string>
+    <string name="neuralscale_no_game_api">Виклику DLSS, XeSS або FSR не знайдено, тому вбудований апскейлер недоступний у цій грі.</string>
+    <string name="neuralscale_no_resolution">FSR 4 працює у фіксованому %1$s, тому за цього розміру екрана він не показується.</string>
+    <string name="neuralscale_sync">Синхронізація NPU</string>
+    <string name="neuralscale_sync_async">Асинхронно</string>
+    <string name="neuralscale_sync_sync">Синхронно</string>
+    <string name="neuralscale_sync_description">Очікує кожен висновок ШІ замість роботи на кадр уперед.</string>
+    <string name="neuralscale_sharpness">Різкість</string>
+    <string name="neuralscale_spoof">Заявлений GPU</string>
+    <string name="neuralscale_spoof_off">Пристрій (без підміни)</string>
+    <string name="neuralscale_spoof_dlss">RTX 2060 (ігри з DLSS)</string>
+    <string name="neuralscale_spoof_rdna4">RX 9070 XT (нативний FSR 4)</string>
+    <string name="neuralscale_power">Живлення NPU</string>
+    <string name="neuralscale_power_turbo">Турбо</string>
+    <string name="neuralscale_power_balanced">Збалансований</string>
+    <string name="neuralscale_power_low">Низький</string>
+    <string name="neuralscale_power_burst">Burst (тест)</string>
+    <string name="neuralscale_ultraperf">Ультрапродуктивність (3x)</string>
+    <string name="neuralscale_anti_throttle">Охолодження при нагріві</string>
+    <string name="neuralscale_anti_throttle_description">Лише в автоматичному режимі та за наявності обмеження FPS: знижує апскейлер до того, як пристрій почне тротлити, і повертає після охолодження.</string>
+    <string name="neuralscale_tab_title">Апскейлер</string>
+    <string name="neuralscale_next_launch">Застосовується під час наступного запуску</string>
+    <string name="neuralscale_status">Статус</string>
+    <string name="neuralscale_status_none">Звіту ще немає — шар опублікує його, коли гра створить свій пристрій.</string>
+    <string name="neuralscale_status_backend">Бекенд</string>
+    <string name="neuralscale_status_frame">Кадр</string>
+    <string name="neuralscale_status_gpu">GPU</string>
+    <string name="neuralscale_status_npu">NPU</string>
+    <string name="neuralscale_status_dispatches">Виклики</string>
+    <string name="neuralscale_status_reason">Стан</string>
+    <string name="neuralscale_status_idle">Простій</string>
 </resources>

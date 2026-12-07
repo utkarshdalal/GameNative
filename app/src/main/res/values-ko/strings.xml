@@ -765,6 +765,7 @@
     <string name="pulseaudio_suspend_behavior_thread">스레드를 통한 일시 중단 (기본값)</string>
     <string name="pulseaudio_suspend_behavior_pactl">Pactl을 통한 일시 중단 (절전)</string>
     <string name="pulseaudio_low_latency">PulseAudio 저지연 모드</string>
+    <string name="gnaudio_low_latency">GNAudio 저지연 모드</string>
     <string name="microphone_input">마이크 입력</string>
     <string name="microphone_input_description">기기 마이크를 Wine/Proton에 녹음 장치로 노출합니다. 마이크 권한이 필요합니다.</string>
     <string name="show_fps">FPS 표시</string>
@@ -793,7 +794,18 @@
     <string name="achievement_position_top_right">우측 상단</string>
     <string name="achievement_position_bottom_left">좌측 하단</string>
     <string name="achievement_position_bottom_right">우측 하단</string>
-    <string name="launch_steam_client_description">Headless 권장\nEA, Rockstar, Ubisoft 및 기타 런처에 필요\n멀티플레이를 활성화하고 DRM 및 컨트롤러 문제를 해결</string>
+    <string name="launch_steam_client_description">Headless 권장\nEA, Rockstar, Ubisoft 및 기타 런처에 필요\n멀티플레이를 활성화하고 DRM 및 컨트롤러 문제를 해결\n안티 치트에도 필요합니다</string>
+    <string name="anticheat_title">안티 치트 사용</string>
+    <string name="anticheat_description">Proton(Steam Deck) 지원을 활성화한 게임에서 안티 치트를 사용합니다</string>
+    <string name="anticheat_wine_unsupported">이 Wine 버전은 안티 치트 게임을 실행할 수 없습니다. 컨테이너 설정에서 Proton 11.0-3 이상을 선택하세요.</string>
+    <string name="anticheat_download_failed">안티 치트 파일 다운로드에 실패했습니다. 연결을 확인하고 다시 시도하세요.</string>
+    <string name="anticheat_steam_sign_in">이 게임을 안티 치트와 함께 플레이하려면 Steam에 로그인한 후 다시 시도하세요.</string>
+    <string name="anticheat_runtime_download_failed">안티 치트 런타임을 Steam에서 다운로드할 수 없습니다. 다시 시도하세요.</string>
+    <string name="anticheat_incomplete">안티 치트 파일이 불완전합니다. 다시 시도하세요.</string>
+    <string name="anticheat_warning_title">이 게임은 안티 치트를 사용합니다</string>
+    <string name="anticheat_warning_message">GameNative는 Steam Deck이 사용하는 것과 동일한 안티 치트 구성 요소로 이 게임을 실행할 수 있습니다. 이 게임은 이 기기를 공식적으로 지원하지 않으므로 계정이 정지될 수 있습니다. GameNative는 정지 또는 계정에 대한 기타 조치에 대해 어떠한 책임도 지지 않습니다.\n\n안티 치트 없이 플레이할 수도 있습니다. 이 경우 온라인 플레이는 작동하지 않을 가능성이 큽니다.</string>
+    <string name="anticheat_warning_accept">위험을 이해하며 이에 동의합니다</string>
+    <string name="anticheat_warning_play_without">안티 치트 없이 플레이</string>
     <string name="steam_starting">Steam 시작 중…</string>
     <string name="steam_logging_in">Steam에 로그인하는 중…</string>
     <string name="steam_connecting">Steam 서버에 연결하는 중… 느린 네트워크에서는 1분 정도 걸릴 수 있습니다</string>
@@ -1405,6 +1417,8 @@
 
     <!-- Settings: Interface Group -->
     <string name="settings_interface_title">인터페이스</string>
+    <string name="settings_interface_network_connectivity_title">런처 연결 알림</string>
+    <string name="settings_interface_network_connectivity_subtitle">Steam 연결이 끊기거나 다시 연결될 때 메인 런처의 연결 알림을 켜거나 끕니다.</string>
     <string name="settings_interface_external_links_title">웹 링크를 외부에서 열기</string>
     <string name="settings_interface_external_links_subtitle">링크가 기본 웹 브라우저로 열립니다</string>
     <string name="settings_interface_hide_statusbar_title">게임이 아닐 때 상태 표시줄 숨기기</string>
@@ -2025,7 +2039,9 @@
     <string name="optimize_profile_quality_description">게임의 그래픽은 그대로 유지합니다. 필요하면 프레임 속도를 낮춰 더 안정적으로 실행합니다.</string>
     <string name="optimize_profile_power_description">발열로 인한 느려짐 감소 및 배터리 사용 시간 증가</string>
     <string name="optimize_status_not_started">아직 시작하지 않음</string>
-    <string name="optimize_status_measuring">다음 세션을 측정하는 중</string>
+    <plurals name="optimize_status_measuring_play">
+        <item quantity="other">다음 세션을 측정하는 중입니다. 게임이 실행된 후 최소 %1$d분 동안 플레이하세요.</item>
+    </plurals>
     <string name="optimize_status_tuning_next">다음 실행 때 조정합니다</string>
     <string name="optimize_status_retry_next">마지막 변경 사항을 적용하지 못했습니다. 다음 실행 시 다시 시도합니다</string>
     <string name="optimize_status_trying_settings">설정 조정을 시험하는 중</string>
@@ -2079,6 +2095,9 @@
     <string name="optimize_after_worse">그 변경으로 더 나빠져서 되돌렸습니다</string>
     <string name="optimize_after_exhausted">이 기기에서 %1$s은(는) 여기까지입니다</string>
     <string name="optimize_after_no_rule">%1$s에 적용할 안전한 변경이 아직 없습니다. 나중에 다시 확인합니다.</string>
+    <string name="optimize_no_rule_ask">Discord나 이메일로 알려 주시면 확인해 보겠습니다.</string>
+    <string name="optimize_tell_us_discord">Discord에서 알리기</string>
+    <string name="optimize_email_us">이메일로 알리기</string>
     <string name="optimize_keep_changes">변경 사항 유지</string>
     <string name="optimize_undo_all">모두 되돌리기</string>
     <string name="optimize_after_done">%1$s이(가) 원하는 대로 실행되고 있습니다</string>
@@ -2096,7 +2115,7 @@
     <string name="optimize_continue">계속</string>
     <string name="optimize_keep_tuning">계속 조정</string>
     <plurals name="optimize_trial_used">
-        <item quantity="other">무료 게임 %1$d개를 모두 사용했습니다. 멤버십에는 모든 게임의 최적화가 포함됩니다.</item>
+        <item quantity="other">무료 게임 %1$d개를 모두 사용했습니다. %2$s</item>
     </plurals>
     <plurals name="optimize_trial_offer">
         <item quantity="other">계정이 있으면 게임 %1$d개까지 무료로 사용해 볼 수 있습니다</item>
@@ -2293,8 +2312,8 @@
     <string name="renderer_present_modes">렌더러 프레젠트 모드</string>
     <string name="settings_emulation_auto_apply_known_config_title">알려진 설정 자동 적용</string>
     <string name="settings_emulation_auto_apply_known_config_subtitle">Steam 게임을 처음 실행할 때 권장 설정을 자동으로 적용합니다</string>
-    <string name="settings_emulation_fex_code_map_upload_title">FEX 코드 맵 업로드</string>
-    <string name="settings_emulation_fex_code_map_upload_subtitle">게임 실행 파일에서 실행된 코드 블록 정보를 보냅니다. 개인 데이터는 포함되지 않습니다. 보통 게임당 1MB 미만.</string>
+    <string name="settings_emulation_fex_code_map_upload_title">FEX 코드 데이터 업로드</string>
+    <string name="settings_emulation_fex_code_map_upload_subtitle">게임 실행 파일에서 실행된 코드 블록 정보와 FEX가 이를 위해 변환한 코드를 보냅니다. 개인 데이터는 포함되지 않습니다. 게임 실행 중에 변경된 코드 페이지, 코드 영역에 진입한 방식, 그 코드의 어느 부분이 실행되었는지도 보냅니다. 보통 게임당 5MB 미만.</string>
     <string name="settings_emulation_fex_code_cache_use_title">FEX 코드 캐시 사용 (실험적)</string>
     <string name="settings_emulation_fex_code_cache_use_subtitle">실행 속도를 높이고 CPU 사용량을 줄일 수 있지만, 게임당 수백 MB를 사용할 수 있으며 게임 실행 시 추가 단계가 생깁니다</string>
     <string name="download_no_wifi">Wi-Fi 또는 LAN에 연결되어 있지 않습니다</string>
@@ -3185,8 +3204,6 @@
     <string name="nexus_placement_rule_range">배치 규칙 %1$d~%2$d / %3$d</string>
     <string name="faster_external_loading_title">외부 저장소에서 더 빠른 로딩</string>
     <string name="faster_external_loading_subtitle">외부 저장소에서의 게임 부팅 속도를 크게 높일 수 있지만 일부 게임에서 문제가 발생할 수 있습니다</string>
-    <string name="disable_libredirect_title">libredirect 비활성화</string>
-    <string name="disable_libredirect_subtitle">성능이 향상될 수 있지만 예기치 않은 문제가 발생할 수도 있습니다</string>
     <string name="disable_epic_overlay_title">Epic 오버레이 비활성화</string>
     <string name="disable_epic_overlay_subtitle">EOS 오버레이와 CEF 렌더러를 비활성화하여 일부 게임에서 메모리 부족으로 인한 충돌을 방지합니다</string>
     <string name="binding_mode_simultaneous">동시</string>
@@ -3503,4 +3520,51 @@
     <string name="html5_diagnostic_log_full">진단 로그가 순환되었습니다 — 이전 추적이 보관되었습니다.</string>
     <string name="html5_diagnostic_write_error">진단 로그 쓰기에 실패했습니다.</string>
     <string name="html5_electron_missing_product_name">HTML5 프로필: Electron 타이틀의 package.json에 productName/name이 없습니다</string>
+    <string name="neuralscale_upscaler">게임 내 업스케일러</string>
+    <string name="graphics_section_driver">드라이버</string>
+    <string name="graphics_section_display">디스플레이</string>
+    <string name="graphics_section_translation">변환</string>
+    <string name="graphics_section_upscaling">업스케일링</string>
+    <string name="graphics_section_frame_gen">프레임 생성</string>
+    <string name="graphics_section_advanced">고급</string>
+    <string name="neuralscale_backend_off">끔</string>
+    <string name="neuralscale_backend_auto">자동</string>
+    <string name="neuralscale_backend_fsr3">FSR 3.1 (GPU)</string>
+    <string name="neuralscale_backend_sgsr2">SGSR 2 (GPU)</string>
+    <string name="neuralscale_backend_gpu_lite">FSR 4.1 Lite (GPU)</string>
+    <string name="neuralscale_backend_gpu_full">FSR 4.1 Full (GPU)</string>
+    <string name="neuralscale_backend_npu">FSR 4.1 Lite (NPU)</string>
+    <string name="neuralscale_backend_npu_full">FSR 4.1 Full (NPU)</string>
+    <string name="neuralscale_npu_unavailable">이 기기는 Hexagon 컴퓨트 노드에 접근할 수 없어 NPU 옵션이 숨겨집니다.</string>
+    <string name="neuralscale_full_gpu_withdrawn">이 기기에서는 FSR 4.1 Full이 철회되어 대신 FSR 4.1 Lite를 사용합니다.</string>
+    <string name="neuralscale_no_game_api">DLSS, XeSS 또는 FSR 호출을 찾을 수 없어 이 게임에서는 네이티브 업스케일러를 사용할 수 없습니다.</string>
+    <string name="neuralscale_no_resolution">FSR 4는 %1$s 고정으로 렌더링하므로 이 화면 크기에서는 목록에 표시되지 않습니다.</string>
+    <string name="neuralscale_sync">NPU 동기화</string>
+    <string name="neuralscale_sync_async">비동기</string>
+    <string name="neuralscale_sync_sync">동기</string>
+    <string name="neuralscale_sync_description">한 프레임 앞서 실행하는 대신 각 AI 추론을 기다립니다.</string>
+    <string name="neuralscale_sharpness">샤프니스</string>
+    <string name="neuralscale_spoof">보고되는 GPU</string>
+    <string name="neuralscale_spoof_off">기기 (스푸핑 없음)</string>
+    <string name="neuralscale_spoof_dlss">RTX 2060 (DLSS 게임)</string>
+    <string name="neuralscale_spoof_rdna4">RX 9070 XT (네이티브 FSR 4)</string>
+    <string name="neuralscale_power">NPU 전력</string>
+    <string name="neuralscale_power_turbo">터보</string>
+    <string name="neuralscale_power_balanced">균형</string>
+    <string name="neuralscale_power_low">낮음</string>
+    <string name="neuralscale_power_burst">버스트 (벤치마크)</string>
+    <string name="neuralscale_ultraperf">울트라 성능 (3x)</string>
+    <string name="neuralscale_anti_throttle">뜼거우면 냉각</string>
+    <string name="neuralscale_anti_throttle_description">자동 모드이며 FPS 제한이 있을 때만: 기기가 스로틀링하기 전에 업스케일러를 낮추고, 식으면 다시 올립니다.</string>
+    <string name="neuralscale_tab_title">업스케일러</string>
+    <string name="neuralscale_next_launch">다음 실행 시 적용</string>
+    <string name="neuralscale_status">상태</string>
+    <string name="neuralscale_status_none">아직 보고가 없습니다 — 게임이 장치를 만들면 레이어가 보고서를 게시합니다.</string>
+    <string name="neuralscale_status_backend">백엔드</string>
+    <string name="neuralscale_status_frame">프레임</string>
+    <string name="neuralscale_status_gpu">GPU</string>
+    <string name="neuralscale_status_npu">NPU</string>
+    <string name="neuralscale_status_dispatches">디스패치 수</string>
+    <string name="neuralscale_status_reason">상태</string>
+    <string name="neuralscale_status_idle">대기</string>
 </resources>

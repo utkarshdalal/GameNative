@@ -1,7 +1,6 @@
 package app.gamenative.ui.screen.settings
 
 import android.content.res.Configuration
-import android.os.Environment
 import android.os.storage.StorageManager
 import app.gamenative.ui.component.ThemedSlider
 import java.io.File
@@ -139,6 +138,7 @@ fun SettingsGroupInterface(
     val context = LocalContext.current
 
     var openWebLinks by rememberSaveable { mutableStateOf(PrefManager.openWebLinksExternally) }
+    var enableNetworkConnectivityNotification by rememberSaveable { mutableStateOf(PrefManager.enable_network_launcher_connectivity_notification) }
 
     var openAppThemeDialog by rememberSaveable { mutableStateOf(false) }
     var openAppPaletteDialog by rememberSaveable { mutableStateOf(false) }
@@ -303,6 +303,17 @@ fun SettingsGroupInterface(
             onCheckedChange = {
                 openWebLinks = it
                 PrefManager.openWebLinksExternally = it
+            },
+        )
+
+        SettingsSwitch(
+            colors = settingsTileColorsAlt(),
+            title = { Text(text = stringResource(R.string.settings_interface_network_connectivity_title)) },
+            subtitle = { Text(text = stringResource(R.string.settings_interface_network_connectivity_subtitle)) },
+            state = enableNetworkConnectivityNotification,
+            onCheckedChange = {
+                enableNetworkConnectivityNotification = it
+                PrefManager.enable_network_launcher_connectivity_notification = it
             },
         )
 
@@ -686,16 +697,14 @@ fun SettingsGroupInterface(
         val externalStorageFallbackLabel = stringResource(R.string.storage_external)
         val dirs by produceState(initialValue = emptyList<File>(), ctx) {
             value = withContext(Dispatchers.IO) {
-                StorageUtils.getAllExternalFilesDirs(ctx)
-                    .filter { Environment.getExternalStorageState(it) == Environment.MEDIA_MOUNTED }
-                    .filter { StorageUtils.isExternalInstallTarget(sm, it) }
+                StorageUtils.getExternalInstallTargets(ctx)
             }
         }
 
         // Labels the user sees
         val labels = remember(dirs) {
             dirs.map { dir ->
-                sm?.getStorageVolume(dir)?.getDescription(ctx) ?: externalStorageFallbackLabel
+                StorageUtils.findStorageVolume(sm, dir)?.getDescription(ctx) ?: externalStorageFallbackLabel
             }
         }
         var useExternalStorage by rememberSaveable { mutableStateOf(PrefManager.useExternalStorage) }

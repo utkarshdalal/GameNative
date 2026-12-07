@@ -147,6 +147,47 @@ class KeyValueUtilsTest {
         assertEquals(PathType.GameInstall, patterns[0].uploadRoot)
     }
 
+    @Test
+    fun siblingsAreSplitOnSpacesCommasAndSemicolons() {
+        val kvString = """
+            "appinfo"
+            {
+                "appid"     "2210"
+                "ufs"
+                {
+                    "savefiles"
+                    {
+                        "1"
+                        {
+                            "root"      "gameinstall"
+                            "path"      "q4base/savegames"
+                            "pattern"   "*.save"
+                            "siblings"  "txt;tga"
+                        }
+                        "2"
+                        {
+                            "root"      "gameinstall"
+                            "path"      "other"
+                            "pattern"   "*.sav"
+                            "siblings"  "png, meta ;json"
+                        }
+                        "3"
+                        {
+                            "root"      "gameinstall"
+                            "path"      "q4base"
+                            "pattern"   "Quake4Config.cfg"
+                        }
+                    }
+                }
+            }
+        """.trimIndent()
+        val patterns = KeyValue.loadFromString(kvString)!!.generateSteamApp().ufs.saveFilePatterns
+
+        assertEquals(listOf("txt", "tga"), patterns[0].siblings)
+        assertEquals(listOf("png", "meta", "json"), patterns[1].siblings)
+        assertEquals(emptyList<String>(), patterns[2].siblings)
+    }
+
     /**
      * A Windows rootoverride whose addpath has a trailing slash should not produce a double
      * separator (e.g. "MyGame/" + "saves" → "MyGame/saves", not "MyGame//saves").

@@ -129,8 +129,15 @@ object FileUtils {
         return -1
     }
 
+    /**
+     * Literal parts of a Steam UFS pattern, in order. `*.*` means every file, the same as `*`:
+     * Steam syncs extensionless files under it (e.g. Loop Hero's loop_save0).
+     */
+    private fun patternParts(pattern: String): List<String> =
+        if (pattern == "*.*") emptyList() else pattern.split("*").filter { it.isNotEmpty() }
+
     fun findFiles(rootPath: Path, pattern: String, includeDirectories: Boolean = false): Stream<Path> {
-        val patternParts = pattern.split("*").filter { it.isNotEmpty() }
+        val patternParts = patternParts(pattern)
         Timber.i("$pattern -> $patternParts")
         if (!Files.exists(rootPath)) return emptyList<Path>().stream()
         return Files.list(rootPath).filter { path ->
@@ -157,7 +164,7 @@ object FileUtils {
         maxDepth: Int = -1,
         includeDirectories: Boolean = false,
     ): Stream<Path> {
-        val patternParts = pattern.split("*").filter { it.isNotEmpty() }
+        val patternParts = patternParts(pattern)
         Timber.i("$pattern -> $patternParts (recursive, depth=$maxDepth)")
         if (!Files.exists(rootPath)) return emptyList<Path>().stream()
 
