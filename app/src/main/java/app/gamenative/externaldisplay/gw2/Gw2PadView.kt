@@ -88,8 +88,8 @@ class Gw2PadView(
     private var everInWorld = false
     private var coverDismissed = false
     private var lostWorldAt = 0L
-    /** Name of the map you were on when the loading screen started. */
-    private var leavingMap: String? = null
+    /** Set when you press the pad's Log out: the next blank stretch is character select, not travel. */
+    private var loggingOut = false
     private val coverTicker = Runnable { updateLoadingCover(latestMumble) }
 
     private fun updateLoadingCover(state: Gw2MumbleState?) {
@@ -98,37 +98,30 @@ class Gw2PadView(
             if (!everInWorld) status.text = "Binds: ${store.sourceLabel}"
             everInWorld = true
             coverDismissed = false
+            loggingOut = false
             lostWorldAt = 0L
             if (loadingCover.visibility == View.VISIBLE) loadingCover.closeTools()
             loadingCover.visibility = View.GONE
             return
         }
-        if (everInWorld && lostWorldAt == 0L) {
-            lostWorldAt = android.os.SystemClock.uptimeMillis()
-            leavingMap = latestMumble?.let { mapData.mapInfo(it.mapId)?.name }
-        }
+        if (everInWorld && lostWorldAt == 0L) lostWorldAt = android.os.SystemClock.uptimeMillis()
         if (coverDismissed) {
             loadingCover.visibility = View.GONE
             return
         }
-        if (!everInWorld) {
+        // GW2 sends nothing on loading screens or at character select, so the pad goes by time:
+        // a short gap is travel; a long one (or one right after the pad's Log out) is character select.
+        val sinceLost = if (lostWorldAt == 0L) 0L else android.os.SystemClock.uptimeMillis() - lostWorldAt
+        val atCharacterSelect = !everInWorld || loggingOut || sinceLost > CHARACTER_SELECT_AFTER_MS
+        if (atCharacterSelect) {
             loadingCover.setText(
                 "Waiting for your character",
                 "Log in, then pick or create a character. Open Mouse or Keyboard below if you need them. " +
                     "The full pad opens once you're in the world.",
             )
         } else {
-            val long = android.os.SystemClock.uptimeMillis() - lostWorldAt > LONG_LOADING_MS
-            val from = leavingMap
-            loadingCover.setText(
-                "Travelling\u2026",
-                when {
-                    long -> "Taking a while. You might be back at character select."
-                    from != null -> "Leaving $from. The pad comes back as soon as you arrive."
-                    else -> "The pad comes back as soon as you arrive."
-                },
-            )
-            if (!long) postDelayed(coverTicker, LONG_LOADING_MS)
+            loadingCover.setText("Travelling\u2026", "The pad comes back as soon as you arrive.")
+            postDelayed(coverTicker, CHARACTER_SELECT_AFTER_MS - sinceLost + 50)
         }
         loadingCover.visibility = View.VISIBLE
         hideOverlay()
@@ -1010,6 +1003,7 @@ class Gw2PadView(
                     } else {
                         sender.press(combo)
                         pressedCombo = combo
+                        if (button.id == "menu_logout") loggingOut = true
                         status.text = "${button.label}  \u00b7  sent ${combo.describe()}  \u00b7  ${store.comboSource(button)}"
                         if (isMount) checkMountAfterTap()
                     }
@@ -1643,7 +1637,7 @@ class Gw2PadView(
         private val TEAL_TEXT = Color.rgb(143, 209, 189)
         private val EDIT_BLUE = Color.rgb(133, 183, 235)
         private const val SCREENSHOT_ID = "screenshot"
-        /** After this long on a loading screen, mention character select. */
-        private const val LONG_LOADING_MS = 40_000L
+        /** A blank stretch longer than this is treated as character select rather than a loading screen. */
+        private const val CHARACTER_SELECT_AFTER_MS = 25_000L
     }
 }

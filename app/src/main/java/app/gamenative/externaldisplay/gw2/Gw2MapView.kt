@@ -258,13 +258,8 @@ class Gw2MapView(context: Context, private val data: Gw2MapData) : View(context)
         val trailFading = drawTrail(canvas, w, h)
         drawPlayer(canvas, toScreenX(px, w), toScreenY(py, h))
 
-        // Map name, top-left, with the area you're standing in.
+        // No "where you are" text on the map: the map itself shows it.
         val pad = 6 * density
-        val area = currentArea(map, px, py)
-        val title = if (area != null) "${map.name}  \u00b7  $area" else map.name
-        val tw = textPaint.measureText(title)
-        canvas.drawRect(pad, pad, pad * 3 + tw, pad * 2 + textPaint.textSize * 1.3f, labelBg)
-        canvas.drawText(title, pad * 2, pad + textPaint.textSize * 1.15f, textPaint)
         drawCallout(canvas, w, h)
 
         if (showDebug) {
