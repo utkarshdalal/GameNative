@@ -46,7 +46,7 @@ class Gw2PadView(
 
     private enum class Tab(val title: String) {
         MAIN("Main"), SKILLS("Skills"), MAP("Map"), WORLD("World"),
-        MOUNTS("Mounts"), BOSSES("Bosses"), CHAT("Chat"),
+        MOUNTS("Mounts"), BOSSES("Bosses"), CHAT("Chat"), WIKI("Wiki"),
     }
 
     private val store = Gw2BindingStore(context, containerRootProvider)
@@ -64,6 +64,7 @@ class Gw2PadView(
     private var mapView: Gw2MapView? = null
     private var latestMumble: Gw2MumbleState? = null
     private val mumbleReader = Gw2MumbleReader(context) { state ->
+        if (currentTab == Tab.WIKI) post { wikiPanel?.refreshQuickLinks() }
         val mountChanged = latestMumble?.mountIndex != state?.mountIndex
         latestMumble = state
         mapView?.update(state)
@@ -80,7 +81,6 @@ class Gw2PadView(
     private val mountIcons = Gw2MountIcons(context)
     private val mountKeys = mutableListOf<PadKey>()
     private val recordKeys = mutableListOf<PadKey>()
-    private var mountPickerOpen = false
 
     // ---------- vibration ----------
     private val vibrator: android.os.Vibrator? = try {
@@ -139,10 +139,14 @@ class Gw2PadView(
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 typeface = SERIF_BOLD
                 maxLines = 1
+                // Eight tabs share the width: shrink the text a little if a name doesn't fit.
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, TypedValue.COMPLEX_UNIT_SP)
+                }
                 setOnClickListener { showTab(tab) }
             }
             tabViews[tab] = view
-            tabBar.addView(view, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(5) })
+            tabBar.addView(view, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(4) })
         }
         val gear = TextView(context).apply {
             text = "⚙"
@@ -191,6 +195,8 @@ class Gw2PadView(
         removeCallbacks(recordTicker)
         mapData.shutdown()
         mountIcons.shutdown()
+        wikiPanel?.destroy()
+        wikiPanel = null
         stopBossTicker()
         sender.releaseAll()
         super.onDetachedFromWindow()
@@ -208,6 +214,7 @@ class Gw2PadView(
         }
         content.removeAllViews()
         mountKeys.clear()
+        recordKeys.clear()
         mapView = null
         val view = when (tab) {
             Tab.MAIN -> buildMain()
@@ -217,6 +224,7 @@ class Gw2PadView(
             Tab.MOUNTS -> buildMounts()
             Tab.BOSSES -> buildBosses()
             Tab.CHAT -> buildChat()
+            Tab.WIKI -> wiki()
         }
         content.addView(view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
@@ -305,22 +313,220 @@ class Gw2PadView(
         *(Gw2PadLayouts.mounts.map { 1f to row(it) } + listOf(0.6f to row(listOf(Gw2PadLayouts.autorun)))).toTypedArray(),
     )
 
+    // ---------- chat ----------
+
+    private val chatPrefs = Gw2ChatPrefs(context)
+    private val chatTyper = Gw2ChatTyper(xServer) { latestMumble }
+    /** Index of the phrase being edited (-1 = a new one), or null when not editing. */
+    private var editingPhrase: Int? = null
+    private var editingText = ""
+    private var phraseEditMode = false
+
+    /**
+     * Chat tab: channel picker, quick phrases (tap to post), a mouse with left/right click and a
+     * scroll wheel plus a trackpad, then the keyboard. While a phrase is being edited the
+     * keyboard types into the phrase instead of the game.
+     */
     private fun buildChat(): View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        addView(
-            TextView(context).apply {
-                text = "Enter opens chat in GW2. Type your message, then Enter to send."
-                setTextColor(MUTED)
-                typeface = Typeface.SERIF
-                gravity = Gravity.CENTER
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
-        )
-        addView(
-            ExternalOnScreenKeyboardView(context, xServer),
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
-        )
+        val keyboard = ExternalOnScreenKeyboardView(context, xServer)
+
+        // Channel row.
+        val channels = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        Gw2ChatPrefs.CHANNELS.forEach { (label, cmd) ->
+            val on = chatPrefs.channel == cmd
+            channels.addView(
+                smallChip(label, on) {
+                    chatPrefs.channel = cmd
+                    status.text = "Phrases go to: $label"
+                    refreshAll()
+                },
+                LinearLayout.LayoutParams(0, dp(30), 1f).apply { setMargins(dp(2), 0, dp(2), 0) },
+            )
+        }
+        addView(channels, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // Phrase header: label + toggles.
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(sectionLabel(if (phraseEditMode) "EDIT PHRASES" else "QUICK PHRASES"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(
+                smallChip("Send right away: " + if (chatPrefs.sendRightAway) "ON" else "OFF", chatPrefs.sendRightAway) {
+                    chatPrefs.sendRightAway = !chatPrefs.sendRightAway
+                    refreshAll()
+                },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(28)).apply { marginEnd = dp(4) },
+            )
+            addView(
+                smallChip(if (phraseEditMode) "Done" else "Edit phrases", phraseEditMode) {
+                    phraseEditMode = !phraseEditMode
+                    editingPhrase = null
+                    status.text = if (phraseEditMode) "Tap a phrase to change it, or + New phrase" else "Phrases saved"
+                    refreshAll()
+                },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(28)),
+            )
+        }
+        addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+
+        // While editing one phrase: the text plus Save / Delete / Cancel.
+        val editIdx = editingPhrase
+        if (phraseEditMode && editIdx != null) {
+            val box = TextView(context).apply {
+                setTextColor(GOLD_TEXT)
+                typeface = SERIF_BOLD
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), 0, dp(10), 0)
+                background = panelFrame(Color.rgb(15, 12, 8), GOLD)
+                text = editingText + "\u258f"
+            }
+            val editRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(box, LinearLayout.LayoutParams(0, dp(38), 1f))
+                addView(smallChip("Save", true) { savePhrase() }, LinearLayout.LayoutParams(dp(64), dp(38)).apply { marginStart = dp(4) })
+                if (editIdx >= 0) {
+                    addView(
+                        smallChip("Delete", false) {
+                            chatPrefs.phrases = chatPrefs.phrases.toMutableList().also { it.removeAt(editIdx) }
+                            editingPhrase = null
+                            refreshAll()
+                        },
+                        LinearLayout.LayoutParams(dp(64), dp(38)).apply { marginStart = dp(4) },
+                    )
+                }
+                addView(smallChip("Cancel", false) { editingPhrase = null; refreshAll() }, LinearLayout.LayoutParams(dp(64), dp(38)).apply { marginStart = dp(4) })
+            }
+            addView(editRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+            keyboard.localInput = { key ->
+                when (key) {
+                    is ExternalOnScreenKeyboardView.LocalKey.Text -> if (editingText.length < 120) editingText += key.text
+                    ExternalOnScreenKeyboardView.LocalKey.Backspace -> editingText = editingText.dropLast(1)
+                    ExternalOnScreenKeyboardView.LocalKey.Enter -> savePhrase()
+                    ExternalOnScreenKeyboardView.LocalKey.Escape -> { editingPhrase = null; refreshAll() }
+                }
+                box.text = editingText + "\u258f"
+            }
+        }
+
+        // Phrase grid, 4 per row, scrolls if there are many.
+        val grid = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        val items = chatPrefs.phrases.mapIndexed { i, p -> i to p } + if (phraseEditMode) listOf(-1 to "+ New phrase") else emptyList()
+        items.chunked(4).forEach { rowItems ->
+            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            rowItems.forEach { (i, phrase) ->
+                row.addView(
+                    phraseChip(if (phraseEditMode && i >= 0) "$phrase  \u270e" else phrase, phraseEditMode) {
+                        if (phraseEditMode) {
+                            editingPhrase = i
+                            editingText = if (i >= 0) phrase else ""
+                            status.text = "Type with the keyboard below, then Save"
+                            refreshAll()
+                        } else {
+                            postPhrase(phrase)
+                        }
+                    },
+                    LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) },
+                )
+            }
+            repeat(4 - rowItems.size) { row.addView(View(context), LinearLayout.LayoutParams(0, dp(38), 1f)) }
+            grid.addView(row)
+        }
+        addView(ScrollView(context).apply { addView(grid) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(2) })
+
+        // Mouse row.
+        addView(sectionLabel("MOUSE"))
+        val mouseRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(
+                Gw2TrackpadView(context, xServer) { status.text = it }.apply { background = panelFrame(Color.rgb(16, 13, 9), BRONZE_DIM, 8) },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 2.3f),
+            )
+            addView(
+                Gw2MouseView(context, xServer) { label -> status.text = label; buzz() },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = dp(6) },
+            )
+        }
+        addView(mouseRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(112)))
+
+        addView(keyboard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+    }
+
+    private fun savePhrase() {
+        val idx = editingPhrase ?: return
+        val text = editingText.trim()
+        val list = chatPrefs.phrases.toMutableList()
+        if (text.isNotEmpty()) {
+            if (idx >= 0 && idx < list.size) list[idx] = text else list += text
+            chatPrefs.phrases = list
+            status.text = "Saved phrase: $text"
+        }
+        editingPhrase = null
+        refreshAll()
+    }
+
+    private fun postPhrase(phrase: String) {
+        val cmd = chatPrefs.channel
+        if (cmd == "/w") {
+            // A whisper needs a name: type "/w , phrase" and leave the cursor after "/w ".
+            status.text = "Opening chat\u2026"
+            chatTyper.post("/w , $phrase", send = false, cursorAt = 3) { status.text = it }
+            return
+        }
+        status.text = "Opening chat\u2026"
+        chatTyper.post("$cmd $phrase", send = chatPrefs.sendRightAway) { status.text = it }
+    }
+
+    private fun smallChip(label: String, on: Boolean, onClick: () -> Unit): View = TextView(context).apply {
+        text = label
+        gravity = Gravity.CENTER
+        setTextColor(if (on) GOLD_TEXT else PARCHMENT)
+        typeface = SERIF_BOLD
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        setPadding(dp(8), 0, dp(8), 0)
+        background = panelFrame(if (on) Color.rgb(74, 58, 30) else STONE, if (on) GOLD else BRONZE_DIM)
+        setOnClickListener {
+            buzz()
+            onClick()
+        }
+    }
+
+    private fun phraseChip(label: String, editing: Boolean, onClick: () -> Unit): View = TextView(context).apply {
+        text = label
+        gravity = Gravity.CENTER
+        maxLines = 2
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        setTextColor(if (editing) Color.rgb(181, 212, 244) else Color.rgb(143, 209, 189))
+        typeface = SERIF_BOLD
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+        setPadding(dp(4), 0, dp(4), 0)
+        background = panelFrame(STONE, if (editing) EDIT_BLUE else Color.rgb(61, 107, 96))
+        setOnClickListener {
+            buzz()
+            onClick()
+        }
+    }
+
+    // ---------- wiki ----------
+
+    private var wikiPanel: Gw2WikiPanel? = null
+
+    private fun wiki(): View = wikiPanel ?: Gw2WikiPanel(context, xServer) { wikiQuickLinks() }.also { wikiPanel = it }.also { it.refreshQuickLinks() }
+
+    /** Quick links that follow you in game: this map, this area, your profession, your mount. */
+    private fun wikiQuickLinks(): List<Pair<String, String>> {
+        val state = latestMumble ?: return listOf("Wiki home" to "Main Page")
+        val links = mutableListOf<Pair<String, String>>()
+        val map = mapData.mapInfo(state.mapId)
+        if (map != null) {
+            links += "This map: ${map.name}" to map.name
+            val (x, y) = Gw2MapData.continentPosition(state, map)
+            map.areaAt(x, y)?.let { links += "This area: $it" to it }
+        }
+        Gw2WikiPanel.professionName(state.profession)?.let { links += "My profession: $it" to it }
+        Gw2WikiPanel.mountName(state.mountIndex)?.let { links += "My mount: $it" to it }
+        return links
     }
 
     /** Live map in a bronze frame, with zoom and recenter buttons on its right edge. */
@@ -582,17 +788,6 @@ class Gw2PadView(
                 stroke.strokeWidth = dp(3).toFloat()
                 canvas.drawRoundRect(dp(2).toFloat(), dp(2).toFloat(), w - dp(2), h - dp(2), dp(5).toFloat(), dp(5).toFloat(), stroke)
             }
-            if (!store.editMode && store.longActionFor(button) != null) {
-                // Small gold corner: this button does something extra when held.
-                fill.color = GOLD_TEXT
-                val c = dp(9).toFloat()
-                val p = android.graphics.Path()
-                p.moveTo(w - dp(3) - c, dp(3).toFloat())
-                p.lineTo(w - dp(3), dp(3).toFloat())
-                p.lineTo(w - dp(3), dp(3) + c)
-                p.close()
-                canvas.drawPath(p, fill)
-            }
 
             if (isMount) {
                 val expected = Gw2PadLayouts.MOUNT_INDEX[button.id]
@@ -640,34 +835,6 @@ class Gw2PadView(
             return text.substring(0, end) + "…"
         }
 
-        private var longAction: String? = null
-        private var longFired = false
-        private val longRunnable = Runnable {
-            val action = longAction ?: return@Runnable
-            longFired = true
-            buzz(long = true)
-            doLongAction(action)
-        }
-
-        private fun sendTap(combo: Gw2KeyCombo) {
-            sender.press(combo)
-            sender.release(combo)
-        }
-
-        private fun doLongAction(action: String) {
-            if (action == Gw2BindingStore.LONG_MOUNT_PICKER) {
-                showMountPicker()
-                return
-            }
-            val combo = store.binds[action] ?: Gw2PadLayouts.fallbacks[action]
-            if (combo == null) {
-                status.text = "Hold ${button.label}: \"$action\" isn't bound"
-            } else {
-                sendTap(combo)
-                status.text = "Hold ${button.label}  \u00b7  $action  \u00b7  sent ${combo.describe()}"
-            }
-        }
-
         private fun handleTouch(event: MotionEvent): Boolean {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -675,13 +842,6 @@ class Gw2PadView(
                     buzz()
                     if (store.editMode) return true
                     if (button.id == SCREENSHOT_ID || button.id == RECORD_ID) return true
-                    longAction = store.longActionFor(button)
-                    longFired = false
-                    if (longAction != null) {
-                        // Wait to see if this is a tap or a hold; the tap is sent on release.
-                        postDelayed(longRunnable, LONG_PRESS_MS)
-                        return true
-                    }
                     val combo = store.comboFor(button)
                     if (combo == null) {
                         status.text = "${button.label} isn't bound yet. See the gear menu."
@@ -694,7 +854,6 @@ class Gw2PadView(
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     isPressed = false
-                    removeCallbacks(longRunnable)
                     pressedCombo?.let { sender.release(it) }
                     pressedCombo = null
                     val up = event.actionMasked == MotionEvent.ACTION_UP
@@ -705,21 +864,7 @@ class Gw2PadView(
                     } else if (button.id == RECORD_ID && up) {
                         if (!Gw2ScreenRecorder.isRecording) status.text = "Starting recording\u2026 (first time: allow it on the top screen)"
                         Gw2ScreenRecorder.toggle(context)
-                    } else if (longAction != null && !longFired && up) {
-                        // It was a tap on a button that also has a hold action.
-                        val combo = store.comboFor(button)
-                        if (combo == null) {
-                            status.text = "${button.label} isn't bound yet. See the gear menu."
-                        } else {
-                            sendTap(combo)
-                            status.text = "${button.label}  \u00b7  sent ${combo.describe()}  \u00b7  ${store.comboSource(button)}"
-                            if (isMount) checkMountAfterTap()
-                        }
                     }
-                    if (isMount && up && mountPickerOpen) {
-                        postDelayed({ if (mountPickerOpen) { mountPickerOpen = false; hideOverlay() } }, 250)
-                    }
-                    longAction = null
                 }
             }
             return true
@@ -818,16 +963,7 @@ class Gw2PadView(
             ?: (store.actionFor(button) + (store.comboFor(button)?.let { "  ·  ${it.describe()}" } ?: ""))
         panel.addView(info("Now: $now"))
         panel.addView(actionButton("Set exact keys for this button\u2026") { showKeyEditor(button) })
-        val hold = store.longActionFor(button)
-        panel.addView(
-            actionButton(
-                "When held: " + when (hold) {
-                    null -> "nothing"
-                    Gw2BindingStore.LONG_MOUNT_PICKER -> "open the mount picker"
-                    else -> hold
-                } + "  (change)",
-            ) { showLongPressPicker(button) },
-        )
+
         panel.addView(
             actionButton("Reset to default (${button.action})") {
                 store.setOverride(button, null)
@@ -848,52 +984,6 @@ class Gw2PadView(
             )
         }
         panel.addView(actionButton("Cancel") { hideOverlay() })
-        showOverlay(panel)
-    }
-
-    /** Choose what holding a button does. */
-    private fun showLongPressPicker(button: Gw2PadButton) {
-        val panel = panel("${button.label}: when held")
-        panel.addView(info("Tapping still does the button's normal action. Holding it for about half a second does this instead."))
-        panel.addView(
-            actionButton("Nothing") {
-                store.setLongAction(button, null)
-                status.text = "Holding ${button.label} does nothing extra"
-                hideOverlay()
-                refreshAll()
-            },
-        )
-        panel.addView(
-            actionButton("Open the mount picker") {
-                store.setLongAction(button, Gw2BindingStore.LONG_MOUNT_PICKER)
-                status.text = "Hold ${button.label} to pick a mount"
-                hideOverlay()
-                refreshAll()
-            },
-        )
-        store.allActionNames().forEach { action ->
-            val combo = store.binds[action] ?: Gw2PadLayouts.fallbacks[action]
-            panel.addView(
-                actionButton(if (combo != null) "$action  \u00b7  ${combo.describe()}" else action) {
-                    store.setLongAction(button, action)
-                    status.text = "Hold ${button.label}: $action"
-                    hideOverlay()
-                    refreshAll()
-                },
-            )
-        }
-        panel.addView(actionButton("Cancel") { hideOverlay() })
-        showOverlay(panel)
-    }
-
-    /** Pops up every mount; tapping one summons it and closes the picker. */
-    private fun showMountPicker() {
-        val panel = panel("Choose a mount")
-        Gw2PadLayouts.mounts.forEach { rowButtons ->
-            panel.addView(row(rowButtons), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(78)).apply { bottomMargin = dp(4) })
-        }
-        panel.addView(actionButton("Close") { mountPickerOpen = false; hideOverlay() })
-        mountPickerOpen = true
         showOverlay(panel)
     }
 
@@ -1136,6 +1226,5 @@ class Gw2PadView(
         private val EDIT_BLUE = Color.rgb(133, 183, 235)
         private const val SCREENSHOT_ID = "screenshot"
         private const val RECORD_ID = "record"
-        private const val LONG_PRESS_MS = 450L
     }
 }

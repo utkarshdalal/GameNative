@@ -504,24 +504,7 @@ class Gw2MapView(context: Context, private val data: Gw2MapData) : View(context)
         canvas.drawText(text, x, y, fill)
     }
 
-    /** Name of the area (sector) containing the point, if the map data has outlines. */
-    private fun currentArea(map: Gw2MapInfo, x: Float, y: Float): String? {
-        for (p in map.points) {
-            val b = p.bounds ?: continue
-            if (p.type != Gw2PointType.SECTOR) continue
-            var inside = false
-            var j = b.size - 2
-            var i = 0
-            while (i < b.size) {
-                val xi = b[i]; val yi = b[i + 1]; val xj = b[j]; val yj = b[j + 1]
-                if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside
-                j = i
-                i += 2
-            }
-            if (inside) return p.name
-        }
-        return null
-    }
+    private fun currentArea(map: Gw2MapInfo, x: Float, y: Float): String? = map.areaAt(x, y)
 
     // Tap a waypoint, landmark, vista or heart to see its name.
     private var calloutText: String? = null

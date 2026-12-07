@@ -167,21 +167,6 @@ class Gw2BindingStore(
         get() = prefs.getInt("vibration", 2)
         set(v) = prefs.edit().putInt("vibration", v.coerceIn(0, 3)).apply()
 
-    // ---------- long-press actions ----------
-
-    /**
-     * What holding a button does: an action name from the binds, [LONG_MOUNT_PICKER], or null for
-     * nothing. The Mount button opens the mount picker unless changed.
-     */
-    fun longActionFor(button: Gw2PadButton): String? {
-        val stored = prefs.getString("long_${button.id}", null)
-        if (stored == LONG_NONE) return null
-        return stored ?: if (button.id == "mainmount") LONG_MOUNT_PICKER else null
-    }
-
-    fun setLongAction(button: Gw2PadButton, action: String?) {
-        prefs.edit().putString("long_${button.id}", action ?: LONG_NONE).apply()
-    }
 
     init {
         load()
@@ -358,8 +343,6 @@ class Gw2BindingStore(
         /** Name the binds file gets in GW2's Load list. */
         const val GAME_BINDS_FILE_NAME = "AYN Thor GW2 Controller (v4).xml"
         private const val KEY_SOURCE_PATH = "binds_source_path"
-        const val LONG_MOUNT_PICKER = "@mountpicker"
-        private const val LONG_NONE = "@none"
         private const val KEY_OVERRIDE_PREFIX = "override_"
         private const val KEY_CUSTOM_PREFIX = "custom_combo_"
     }

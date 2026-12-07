@@ -43,6 +43,20 @@ class ExternalOnScreenKeyboardView(
     private val downKeys = mutableSetOf<XKeycode>()
     private var shiftState: ShiftState = ShiftState.OFF
 
+    /** Keys the keyboard can hand to [localInput] instead of the game. */
+    sealed class LocalKey {
+        data class Text(val text: String) : LocalKey()
+        object Backspace : LocalKey()
+        object Enter : LocalKey()
+        object Escape : LocalKey()
+    }
+
+    /**
+     * When set, typing goes to this callback (e.g. a search box on the pad) and nothing is sent
+     * to the game. When null, keys go to the game as usual.
+     */
+    var localInput: ((LocalKey) -> Unit)? = null
+
     private val keyboardBackgroundColor: Int = ContextCompat.getColor(context, R.color.external_display_keyboard_background)
     private val keyBackgroundColor: Int = ContextCompat.getColor(context, R.color.external_display_key_background)
     private val keyHighlightColor: Int = ContextCompat.getColor(context, R.color.external_display_key_highlight_background)
@@ -188,6 +202,30 @@ class ExternalOnScreenKeyboardView(
     }
 
     private fun onKeyDown(spec: KeySpec) {
+        localInput?.let { local ->
+            when (spec.action) {
+                Action.SHIFT -> Unit
+                Action.BACKSPACE -> local(LocalKey.Backspace)
+                Action.ENTER -> local(LocalKey.Enter)
+                Action.ESC -> local(LocalKey.Escape)
+                Action.SPACE -> local(LocalKey.Text(" "))
+                Action.INPUT -> {
+                    val useShift = when (shiftState) {
+                        ShiftState.OFF -> false
+                        ShiftState.ON -> true
+                        ShiftState.CAPS -> spec.isLetter
+                    }
+                    val text = if (useShift) spec.shiftedLabel ?: spec.normalLabel.uppercase() else spec.normalLabel
+                    local(LocalKey.Text(text))
+                    if (shiftState == ShiftState.ON) {
+                        shiftState = ShiftState.OFF
+                        refreshLabels()
+                    }
+                }
+                else -> Unit
+            }
+            return
+        }
         when (spec.action) {
             Action.SHIFT -> Unit
             Action.BACKSPACE -> pressKey(XKeycode.KEY_BKSP)
@@ -216,6 +254,10 @@ class ExternalOnScreenKeyboardView(
     }
 
     private fun onKeyUp(spec: KeySpec, cancel: Boolean) {
+        if (localInput != null) {
+            if (spec.action == Action.SHIFT && !cancel) cycleShift()
+            return
+        }
         when (spec.action) {
             Action.SHIFT -> if (!cancel) cycleShift()
             Action.BACKSPACE -> releaseKey(XKeycode.KEY_BKSP)

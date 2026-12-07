@@ -263,3 +263,25 @@ class Gw2MapData(context: Context) {
     }
 
 }
+
+/** Name of the area (sector) on this map that contains the continent point, if known. */
+fun Gw2MapInfo.areaAt(x: Float, y: Float): String? {
+    for (p in points) {
+        if (p.type != Gw2PointType.SECTOR) continue
+        val b = p.bounds ?: continue
+        var inside = false
+        var j = b.size - 2
+        var i = 0
+        while (i < b.size) {
+            val xi = b[i]
+            val yi = b[i + 1]
+            val xj = b[j]
+            val yj = b[j + 1]
+            if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside
+            j = i
+            i += 2
+        }
+        if (inside) return p.name
+    }
+    return null
+}
