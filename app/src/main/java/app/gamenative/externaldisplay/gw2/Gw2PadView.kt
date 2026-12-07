@@ -1084,6 +1084,15 @@ class Gw2PadView(
                     },
                 ),
                 settingsRow(
+                    "Install a keybind file from Download",
+                    "Copies the newest GW2 .xml from your Download folder into GW2",
+                    settingsButton("Install") {
+                        status.text = store.installFromDownloads()
+                        refreshAll()
+                        showSettings()
+                    },
+                ),
+                settingsRow(
                     "Go back to built-in binds",
                     "Your v4 controller file, built into the pad",
                     settingsButton("Use built-in") {

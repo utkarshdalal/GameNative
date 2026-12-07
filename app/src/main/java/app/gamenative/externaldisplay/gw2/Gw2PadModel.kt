@@ -287,6 +287,38 @@ class Gw2BindingStore(
         return "Found binds files but could not read them. Still using: $sourceLabel"
     }
 
+    /**
+     * Copies the newest GW2 keybind file (.xml) from the phone's Download folder into GW2's
+     * InputBinds folder in the container, and switches the pad to it. After this, load it in GW2
+     * with Options > Control Options > Load.
+     */
+    fun installFromDownloads(): String {
+        val downloads = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
+        val candidates = (downloads.listFiles { f -> f.isFile && f.name.endsWith(".xml", ignoreCase = true) } ?: emptyArray())
+            .filter { f -> runCatching { f.bufferedReader().use { r -> r.readText().contains("<InputBindings") } }.getOrDefault(false) }
+            .sortedByDescending { it.lastModified() }
+        val source = candidates.firstOrNull()
+            ?: return "No GW2 keybind file found in Download. Put the .xml there first (and allow GameNative GW2 to access files)."
+        val root = containerRootProvider() ?: return "Start GW2 once first so its folders exist."
+        val users = File(root, ".wine/drive_c/users").listFiles()?.filter { it.isDirectory && File(it, "Documents").isDirectory }.orEmpty()
+        if (users.isEmpty()) return "Start GW2 once first so its folders exist."
+        var installed: File? = null
+        return try {
+            users.forEach { user ->
+                val dir = File(user, "Documents/Guild Wars 2/InputBinds").apply { mkdirs() }
+                val target = File(dir, source.name)
+                source.copyTo(target, overwrite = true)
+                installed = target
+            }
+            val file = installed!!
+            if (loadFile(file)) prefs.edit().putString(KEY_SOURCE_PATH, file.absolutePath).apply()
+            "Installed ${source.name}. In GW2: Options > Control Options > Load, then pick it."
+        } catch (e: Exception) {
+            Timber.w(e, "GW2 pad: installing binds from Download failed")
+            "Couldn't copy ${source.name}: ${e.message}"
+        }
+    }
+
     private fun findInputBindsFiles(): List<File> {
         val root = containerRootProvider() ?: return emptyList()
         val users = File(root, ".wine/drive_c/users").listFiles() ?: return emptyList()
