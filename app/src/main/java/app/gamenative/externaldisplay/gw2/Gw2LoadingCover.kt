@@ -29,15 +29,16 @@ class Gw2LoadingCover(
     private val mouseFactory: () -> View,
     /** Builds the keyboard (keys go to the game, e.g. to name a new character). */
     private val keyboardFactory: () -> View,
-    private val onShowAnyway: () -> Unit,
 ) : FrameLayout(context) {
     private val d = resources.displayMetrics.density
     private val title = TextView(context)
     private val subtitle = TextView(context)
     private val spinner = Spinner(context)
     private val header = LinearLayout(context)
+    private val openBar = LinearLayout(context)
+    private val panel = LinearLayout(context)
     private val toolArea = FrameLayout(context)
-    private val toolButtons = mutableMapOf<Tool, TextView>()
+    private val panelTabs = mutableMapOf<Tool, TextView>()
     private var tool = Tool.NONE
 
     private enum class Tool { NONE, MOUSE, KEYBOARD }
@@ -51,6 +52,7 @@ class Gw2LoadingCover(
             setPadding(dp(10), dp(10), dp(10), dp(10))
         }
 
+        // The loading screen itself.
         header.apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -74,47 +76,58 @@ class Gw2LoadingCover(
         header.addView(subtitle, LinearLayout.LayoutParams(dp(320), LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
         column.addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        // Tools for login, character select and character creation.
-        val bar = LinearLayout(context).apply {
+        // Minimized: just the two buttons along the bottom.
+        openBar.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            addView(button("Mouse", false) { pick(Tool.MOUSE) }, LinearLayout.LayoutParams(dp(130), dp(46)).apply { marginEnd = dp(8) })
+            addView(button("Keyboard", false) { pick(Tool.KEYBOARD) }, LinearLayout.LayoutParams(dp(130), dp(46)))
         }
-        fun barButton(label: String, onClick: () -> Unit) = TextView(context).apply {
-            text = label
-            setTextColor(Color.rgb(232, 220, 192))
-            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            gravity = Gravity.CENTER
-            setPadding(dp(14), 0, dp(14), 0)
-            setOnClickListener { onClick() }
-        }
-        toolButtons[Tool.MOUSE] = barButton("Mouse") { pick(if (tool == Tool.MOUSE) Tool.NONE else Tool.MOUSE) }
-        toolButtons[Tool.KEYBOARD] = barButton("Keyboard") { pick(if (tool == Tool.KEYBOARD) Tool.NONE else Tool.KEYBOARD) }
-        toolButtons.values.forEach { bar.addView(it, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(42)).apply { marginEnd = dp(6) }) }
-        bar.addView(
-            barButton("Show the full pad") { onShowAnyway() }.apply { background = frame(false) },
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(42)),
-        )
-        column.addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        column.addView(openBar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
 
-        toolArea.visibility = View.GONE
-        column.addView(toolArea, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0f).apply { topMargin = dp(8) })
+        // Open: a framed panel with Mouse / Keyboard tabs and a Minimize button on top.
+        panel.apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(24, 21, 16))
+                cornerRadius = 8 * d
+                setStroke((2 * d).toInt(), Color.rgb(201, 154, 62))
+            }
+            val top = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            panelTabs[Tool.MOUSE] = button("Mouse", false) { pick(Tool.MOUSE) }
+            panelTabs[Tool.KEYBOARD] = button("Keyboard", false) { pick(Tool.KEYBOARD) }
+            panelTabs.values.forEach { top.addView(it, LinearLayout.LayoutParams(dp(100), dp(38)).apply { marginEnd = dp(6) }) }
+            top.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+            top.addView(button("\u25be  Minimize", false) { pick(Tool.NONE) }, LinearLayout.LayoutParams(dp(120), dp(38)))
+            addView(top)
+            addView(toolArea, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(8) })
+        }
+        column.addView(panel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0f).apply { topMargin = dp(8) })
+
         addView(column, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         pick(Tool.NONE)
     }
 
-    /** Open the mouse or keyboard under the header (the header shrinks to make room), or close it. */
+    /** Open the panel on the mouse or keyboard (the loading screen shrinks to its title), or minimize it. */
     private fun pick(next: Tool) {
         tool = next
         toolArea.removeAllViews()
-        toolButtons.forEach { (t, v) -> v.background = frame(t == next) ; v.setTextColor(if (t == next) Color.rgb(244, 213, 138) else Color.rgb(232, 220, 192)) }
+        panelTabs.forEach { (t, v) ->
+            v.background = frame(t == next)
+            v.setTextColor(if (t == next) Color.rgb(244, 213, 138) else Color.rgb(232, 220, 192))
+        }
         val headerLp = header.layoutParams as LinearLayout.LayoutParams
-        val toolLp = toolArea.layoutParams as LinearLayout.LayoutParams
+        val panelLp = panel.layoutParams as LinearLayout.LayoutParams
         if (next == Tool.NONE) {
-            toolArea.visibility = View.GONE
+            panel.visibility = View.GONE
+            openBar.visibility = View.VISIBLE
             headerLp.height = 0
             headerLp.weight = 1f
-            toolLp.weight = 0f
+            panelLp.weight = 0f
             spinner.visibility = View.VISIBLE
             subtitle.visibility = View.VISIBLE
         } else {
@@ -122,19 +135,30 @@ class Gw2LoadingCover(
                 if (next == Tool.MOUSE) mouseFactory() else keyboardFactory(),
                 LayoutParams(LayoutParams.MATCH_PARENT, if (next == Tool.MOUSE) LayoutParams.MATCH_PARENT else LayoutParams.WRAP_CONTENT, Gravity.BOTTOM),
             )
-            toolArea.visibility = View.VISIBLE
+            panel.visibility = View.VISIBLE
+            openBar.visibility = View.GONE
             headerLp.height = LinearLayout.LayoutParams.WRAP_CONTENT
             headerLp.weight = 0f
-            toolLp.weight = 1f
+            panelLp.weight = 1f
             spinner.visibility = View.GONE
             subtitle.visibility = View.GONE
         }
         header.layoutParams = headerLp
-        toolArea.layoutParams = toolLp
+        panel.layoutParams = panelLp
     }
 
-    /** Close any open mouse or keyboard (when the cover is put away). */
+    /** Minimize the panel (when the cover is put away). */
     fun closeTools() = pick(Tool.NONE)
+
+    private fun button(label: String, on: Boolean, onClick: () -> Unit) = TextView(context).apply {
+        text = label
+        setTextColor(if (on) Color.rgb(244, 213, 138) else Color.rgb(232, 220, 192))
+        typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        gravity = Gravity.CENTER
+        background = frame(on)
+        setOnClickListener { onClick() }
+    }
 
     fun setText(titleText: String, subtitleText: String) {
         title.text = titleText

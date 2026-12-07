@@ -84,10 +84,7 @@ class Gw2PadView(
         context,
         mouseFactory = { mousePanel() },
         keyboardFactory = { ExternalOnScreenKeyboardView(context, xServer, keyHeightDp = 38) },
-    ) {
-        coverDismissed = true
-        updateLoadingCover(latestMumble)
-    }
+    )
     private var everInWorld = false
     private var coverDismissed = false
     private var lostWorldAt = 0L
@@ -112,8 +109,8 @@ class Gw2PadView(
         if (!everInWorld) {
             loadingCover.setText(
                 "Waiting for your character",
-                "Log in, then pick or create a character. Mouse and Keyboard below help with character " +
-                    "select and creation. The full pad opens once you're in the world.",
+                "Log in, then pick or create a character. Open Mouse or Keyboard below if you need them. " +
+                    "The full pad opens once you're in the world.",
             )
         } else {
             val long = android.os.SystemClock.uptimeMillis() - lostWorldAt > LONG_LOADING_MS
