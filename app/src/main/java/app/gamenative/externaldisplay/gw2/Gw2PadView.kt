@@ -80,7 +80,11 @@ class Gw2PadView(
 
     // ---------- loading cover ----------
     /** Shown until your character is in the world, and again on loading screens. */
-    private val loadingCover = Gw2LoadingCover(context) {
+    private val loadingCover = Gw2LoadingCover(
+        context,
+        mouseFactory = { mousePanel() },
+        keyboardFactory = { ExternalOnScreenKeyboardView(context, xServer, keyHeightDp = 38) },
+    ) {
         coverDismissed = true
         updateLoadingCover(latestMumble)
     }
@@ -96,6 +100,7 @@ class Gw2PadView(
             everInWorld = true
             coverDismissed = false
             lostWorldAt = 0L
+            if (loadingCover.visibility == View.VISIBLE) loadingCover.closeTools()
             loadingCover.visibility = View.GONE
             return
         }
@@ -107,7 +112,8 @@ class Gw2PadView(
         if (!everInWorld) {
             loadingCover.setText(
                 "Waiting for your character",
-                "Log in and pick a character. The pad opens once you're in the world.",
+                "Log in, then pick or create a character. Mouse and Keyboard below help with character " +
+                    "select and creation. The full pad opens once you're in the world.",
             )
         } else {
             val long = android.os.SystemClock.uptimeMillis() - lostWorldAt > LONG_LOADING_MS
@@ -395,20 +401,7 @@ class Gw2PadView(
 
         if (!showKeyboard) {
             // ---- Mouse view: trackpad and mouse fill the tab ----
-            addView(
-                LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    addView(
-                        Gw2TrackpadView(context, xServer, { chatPrefs.mouseSpeed }) { status.text = it }.apply { background = panelFrame(Color.rgb(16, 13, 9), BRONZE_DIM, 8) },
-                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.55f),
-                    )
-                    addView(
-                        Gw2MouseView(context, xServer) { label -> status.text = label; buzz() },
-                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = dp(8) },
-                    )
-                },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(8) },
-            )
+            addView(mousePanel(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = dp(8) })
             // Cursor speed: - 1.0x +
             val speedLabel = TextView(context).apply {
                 setTextColor(GOLD_TEXT)
@@ -567,6 +560,19 @@ class Gw2PadView(
         // Keyboard at the bottom; any spare space stays above it.
         addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
         addView(keyboard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+    }
+
+    /** Trackpad on the left, big mouse on the right. */
+    private fun mousePanel(): View = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        addView(
+            Gw2TrackpadView(context, xServer, { chatPrefs.mouseSpeed }) { status.text = it }.apply { background = panelFrame(Color.rgb(16, 13, 9), BRONZE_DIM, 8) },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.55f),
+        )
+        addView(
+            Gw2MouseView(context, xServer) { label -> status.text = label; buzz() },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = dp(8) },
+        )
     }
 
     private fun speedText(): String =
