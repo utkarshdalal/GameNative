@@ -53,7 +53,7 @@ class LinuxFexHybridTest {
         assertEquals("4e69a3f34c", LinuxFexHybrid.wineCommit(dir))
         assertEquals("x64-guest-wine-$commit.tzst", LinuxFexHybrid.wineArchive(commit))
         assertEquals("$root/wine-$commit", LinuxFexHybrid.wineDir(files, commit).path)
-        assertEquals("$root/.runtime-x64-guest-runtime-20261201.tzst", LinuxFexHybrid.runtimeMarker(files).path)
+        assertEquals("$root/.runtime-x64-guest-runtime-20261208.tzst", LinuxFexHybrid.runtimeMarker(files).path)
     }
 
     @Test
