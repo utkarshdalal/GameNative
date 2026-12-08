@@ -1970,6 +1970,7 @@
     <string name="epic_terms_website_title">Dokończ na stronie Epic</string>
     <string name="epic_terms_website_message">Epic Games wymaga wykonania kroku na Twoim koncie, zanim przejdziesz dalej. Otwórz stronę Epic, zaloguj się, postępuj zgodnie z instrukcjami i spróbuj ponownie.</string>
     <string name="epic_terms_open_website">Otwórz stronę Epic</string>
+    <string name="epic_agreement_message">Epic Games wymaga zaakceptowania tej umowy przed rozpoczęciem gry.</string>
     <string name="epic_settings_logout_title">Wyloguj</string>
     <string name="epic_settings_logout_subtitle">Wyloguj się z konta Epic Games</string>
     <string name="epic_logout_confirm_title">Wylogować z Epic Games?</string>

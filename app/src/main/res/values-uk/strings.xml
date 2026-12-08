@@ -1958,6 +1958,7 @@
     <string name="epic_terms_website_title">Завершіть на сайті Epic</string>
     <string name="epic_terms_website_message">Epic Games вимагає виконати дію у вашому обліковому записі, перш ніж продовжити. Відкрийте сайт Epic, увійдіть, дотримуйтесь інструкцій і спробуйте ще раз.</string>
     <string name="epic_terms_open_website">Відкрити сайт Epic</string>
+    <string name="epic_agreement_message">Epic Games вимагає прийняти цю угоду перед грою.</string>
     <string name="epic_settings_logout_title">Вийти з Epic</string>
     <string name="epic_settings_logout_subtitle">Відключіть свій обліковий запис Epic Games</string>
     <string name="epic_logout_confirm_title">Вийти з Epic Games?</string>

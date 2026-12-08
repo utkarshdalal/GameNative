@@ -470,6 +470,7 @@
     <string name="epic_terms_website_title">Завершите на сайте Epic</string>
     <string name="epic_terms_website_message">Epic Games требует выполнить действие в вашей учетной записи, прежде чем продолжить. Откройте сайт Epic, войдите, следуйте инструкциям и повторите попытку.</string>
     <string name="epic_terms_open_website">Открыть сайт Epic</string>
+    <string name="epic_agreement_message">Epic Games требует принять это соглашение перед игрой.</string>
     <string name="epic_login_success_title">Вход выполнен успешно</string>
     <string name="epic_logout_confirm">Выход</string>
     <string name="epic_logout_confirm_message">Это удалит ваши учётные данные Epic Games и очистит вашу библиотеку Epic Games с этого устройства. Вы можете войти снова в любое время.</string>

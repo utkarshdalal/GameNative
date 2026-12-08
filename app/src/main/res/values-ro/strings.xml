@@ -1921,6 +1921,7 @@
 	<string name="epic_terms_website_title">Finalizează pe site-ul Epic</string>
 	<string name="epic_terms_website_message">Epic Games îți cere să finalizezi un pas în contul tău înainte de a continua. Deschide site-ul Epic, conectează-te, urmează instrucțiunile, apoi încearcă din nou.</string>
 	<string name="epic_terms_open_website">Deschide site-ul Epic</string>
+	<string name="epic_agreement_message">Epic Games îți cere să accepți acest acord înainte de a juca.</string>
 	<string name="epic_settings_logout_title">Deconectare de la Epic</string>
 	<string name="epic_settings_logout_subtitle">Deconectează-te din contul tău Epic Games</string>
 	<string name="epic_logout_confirm_title">Te deconectezi de la Epic Games?</string>

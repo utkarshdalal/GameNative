@@ -1896,6 +1896,7 @@
     <string name="epic_terms_website_title">Auf der Epic-Website abschließen</string>
     <string name="epic_terms_website_message">Epic Games verlangt, dass du einen Schritt in deinem Konto abschließt, bevor du fortfahren kannst. Öffne die Epic-Website, melde dich an, folge den Anweisungen und versuche es dann erneut.</string>
     <string name="epic_terms_open_website">Epic-Website öffnen</string>
+    <string name="epic_agreement_message">Epic Games verlangt, dass du diese Vereinbarung akzeptierst, bevor du spielst.</string>
     <string name="epic_settings_logout_title">Von Epic abmelden</string>
     <string name="epic_settings_logout_subtitle">Von deinem Epic Games-Konto abmelden</string>
     <string name="epic_logout_confirm_title">Von Epic Games abmelden?</string>

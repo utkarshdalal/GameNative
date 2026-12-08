@@ -1931,6 +1931,7 @@
     <string name="epic_terms_website_title">在 Epic 网站上完成</string>
     <string name="epic_terms_website_message">Epic Games 要求您先在账户中完成一个步骤，然后才能继续。请打开 Epic 网站，登录并按提示操作，然后重试。</string>
     <string name="epic_terms_open_website">打开 Epic 网站</string>
+    <string name="epic_agreement_message">Epic Games 要求您在游玩前接受此协议。</string>
     <string name="epic_settings_logout_title">退出 Epic</string>
     <string name="epic_settings_logout_subtitle">从您的 Epic Games 账户登出</string>
     <string name="epic_logout_confirm_title">从 Epic Games 注销？</string>

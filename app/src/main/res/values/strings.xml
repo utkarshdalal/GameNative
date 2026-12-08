@@ -2338,6 +2338,7 @@
     <string name="epic_terms_website_title">Finish on Epic\'s website</string>
     <string name="epic_terms_website_message">Epic Games needs you to complete a step on your account before you can continue. Open Epic\'s website, sign in and follow the prompts, then try again.</string>
     <string name="epic_terms_open_website">Open Epic\'s website</string>
+    <string name="epic_agreement_message">Epic Games requires you to accept this agreement before you play.</string>
     <string name="epic_settings_logout_title">Sign out of Epic</string>
     <string name="epic_settings_logout_subtitle">Sign out from your Epic Games account</string>
     <string name="epic_logout_confirm_title">Logout from Epic Games?</string>

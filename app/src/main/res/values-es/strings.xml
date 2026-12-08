@@ -1962,6 +1962,7 @@
     <string name="epic_terms_website_title">Terminar en el sitio web de Epic</string>
     <string name="epic_terms_website_message">Epic Games necesita que completes un paso en tu cuenta antes de continuar. Abre el sitio web de Epic, inicia sesión, sigue las indicaciones y vuelve a intentarlo.</string>
     <string name="epic_terms_open_website">Abrir el sitio web de Epic</string>
+    <string name="epic_agreement_message">Epic Games requiere que aceptes este acuerdo antes de jugar.</string>
     <string name="epic_settings_logout_title">Cerrar sesión de Epic</string>
     <string name="epic_settings_logout_subtitle">Cierra la sesión de tu cuenta de Epic Games.</string>
     <string name="epic_logout_confirm_title">Cerrar sesión de Epic Games</string>

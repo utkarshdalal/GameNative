@@ -119,6 +119,7 @@ object EpicConstants {
     const val EPIC_ACCOUNT_URL = "https://www.epicgames.com/id/login?redirectUrl=https%3A%2F%2Fwww.epicgames.com%2Faccount%2Fpersonal"
 
     const val ECOMMERCE_HOST = "ecommerceintegration-public-service-ecomprod02.ol.epicgames.com"
+    const val EULA_HOST = "eulatracking-public-service-prod06.ol.epicgames.com"
     const val OAUTH_HOST = "account-public-service-prod03.ol.epicgames.com"
     const val EOS_HOST = "api.epicgames.dev"
     const val USER_AGENT = "UELauncher/11.0.1-14907503+++Portal+Release-Live Windows/10.0.19041.1.256.64bit"

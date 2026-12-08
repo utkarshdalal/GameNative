@@ -1947,6 +1947,7 @@
     <string name="epic_terms_website_title">Completa sul sito di Epic</string>
     <string name="epic_terms_website_message">Epic Games richiede di completare un passaggio sul tuo account prima di continuare. Apri il sito di Epic, accedi, segui le istruzioni e riprova.</string>
     <string name="epic_terms_open_website">Apri il sito di Epic</string>
+    <string name="epic_agreement_message">Epic Games richiede di accettare questo contratto prima di giocare.</string>
     <string name="epic_settings_logout_title">Esci da Epic</string>
     <string name="epic_settings_logout_subtitle">Disconnetti il tuo account Epic Games</string>
     <string name="epic_logout_confirm_title">Uscire da Epic Games?</string>

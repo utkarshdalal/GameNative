@@ -1826,6 +1826,7 @@
     <string name="epic_terms_website_title">Concluir no site da Epic</string>
     <string name="epic_terms_website_message">A Epic Games precisa que você conclua uma etapa na sua conta antes de continuar. Abra o site da Epic, entre, siga as instruções e tente novamente.</string>
     <string name="epic_terms_open_website">Abrir o site da Epic</string>
+    <string name="epic_agreement_message">A Epic Games exige que você aceite este contrato antes de jogar.</string>
     <string name="epic_settings_logout_title">Sair do Epic</string>
     <string name="epic_settings_logout_subtitle">Desconecte sua conta Epic Games</string>
     <string name="epic_logout_confirm_title">Sair do Epic Games?</string>

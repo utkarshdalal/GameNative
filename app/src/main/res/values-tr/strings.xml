@@ -2044,6 +2044,7 @@
     <string name="epic_terms_website_title">Epic web sitesinde tamamla</string>
     <string name="epic_terms_website_message">Devam edebilmek için hesabında bir adımı tamamlaman gerekiyor. Epic web sitesini aç, oturum aç, yönergeleri izle ve tekrar dene.</string>
     <string name="epic_terms_open_website">Epic web sitesini aç</string>
+    <string name="epic_agreement_message">Oynamadan önce Epic Games bu sözleşmeyi kabul etmeni istiyor.</string>
     <string name="epic_settings_logout_title">Epic oturumunu kapat</string>
     <string name="epic_settings_logout_subtitle">Epic Games hesabınızın oturumunu kapatın</string>
     <string name="epic_logout_confirm_title">Epic Games oturumu kapatılsın mı?</string>

@@ -1933,6 +1933,7 @@
     <string name="epic_terms_website_title">在 Epic 網站上完成</string>
     <string name="epic_terms_website_message">Epic Games 要求您先在帳戶中完成一個步驟，才能繼續。請開啟 Epic 網站，登入並依照提示操作，然後再試一次。</string>
     <string name="epic_terms_open_website">開啟 Epic 網站</string>
+    <string name="epic_agreement_message">Epic Games 要求您在遊玩前接受此合約。</string>
     <string name="epic_settings_logout_title">登出 Epic</string>
     <string name="epic_settings_logout_subtitle">從您的 Epic Games 帳戶登出</string>
     <string name="epic_logout_confirm_title">從 Epic Games 登出？</string>

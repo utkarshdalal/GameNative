@@ -1974,6 +1974,7 @@
     <string name="epic_terms_website_title">Terminer sur le site d\'Epic</string>
     <string name="epic_terms_website_message">Epic Games vous demande de terminer une étape sur votre compte avant de continuer. Ouvrez le site d\'Epic, connectez-vous, suivez les instructions, puis réessayez.</string>
     <string name="epic_terms_open_website">Ouvrir le site d\'Epic</string>
+    <string name="epic_agreement_message">Epic Games vous demande d\'accepter ce contrat avant de jouer.</string>
     <string name="epic_settings_logout_title">Se déconnecter d\'Epic</string>
     <string name="epic_settings_logout_subtitle">Déconnectez votre compte Epic Games</string>
     <string name="epic_logout_confirm_title">Se déconnecter d\'Epic Games ?</string>
