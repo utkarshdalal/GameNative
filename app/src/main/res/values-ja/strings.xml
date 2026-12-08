@@ -2219,6 +2219,16 @@
     <string name="epic_settings_login_subtitle">Epic Games アカウントにサインインします</string>
     <string name="epic_login_success_title">ログイン成功</string>
     <string name="epic_login_cancel">キャンセル</string>
+    <string name="epic_terms_eula_title">Epic のライセンス契約に同意</string>
+    <string name="epic_terms_eula_message">続行するには、Epic Games のエンドユーザーライセンス契約に同意する必要があります。</string>
+    <string name="epic_terms_privacy_title">Epic のプライバシーポリシーに同意</string>
+    <string name="epic_terms_privacy_message">続行するには、Epic Games のプライバシーポリシーに同意する必要があります。</string>
+    <string name="epic_terms_read">文書を読む</string>
+    <string name="epic_terms_accept">同意する</string>
+    <string name="epic_terms_website_title">Epic のウェブサイトで完了</string>
+    <string name="epic_terms_website_message">続行するには、アカウントで必要な手続きを完了する必要があります。Epic のウェブサイトを開いてサインインし、案内に従ってから、もう一度お試しください。</string>
+    <string name="epic_terms_open_website">Epic のウェブサイトを開く</string>
+    <string name="epic_agreement_message">プレイする前に、Epic Games のこの契約に同意する必要があります。</string>
     <string name="epic_settings_logout_title">Epicからサインアウト</string>
     <string name="epic_settings_logout_subtitle">Epic Games アカウントからサインアウトする</string>
     <string name="epic_logout_confirm_title">Epic Games からログアウトしますか？</string>

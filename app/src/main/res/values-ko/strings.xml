@@ -1932,6 +1932,16 @@
     <string name="epic_settings_login_subtitle">Epic Games 계정에 로그인</string>
     <string name="epic_login_success_title">로그인 성공</string>
     <string name="epic_login_cancel">취소</string>
+    <string name="epic_terms_eula_title">Epic 라이선스 계약 동의</string>
+    <string name="epic_terms_eula_message">계속하려면 Epic Games의 최종 사용자 라이선스 계약에 동의해야 합니다.</string>
+    <string name="epic_terms_privacy_title">Epic 개인정보 처리방침 동의</string>
+    <string name="epic_terms_privacy_message">계속하려면 Epic Games의 개인정보 처리방침에 동의해야 합니다.</string>
+    <string name="epic_terms_read">문서 읽기</string>
+    <string name="epic_terms_accept">동의</string>
+    <string name="epic_terms_website_title">Epic 웹사이트에서 완료</string>
+    <string name="epic_terms_website_message">계속하려면 계정에서 필요한 단계를 완료해야 합니다. Epic 웹사이트를 열어 로그인하고 안내를 따른 다음 다시 시도하세요.</string>
+    <string name="epic_terms_open_website">Epic 웹사이트 열기</string>
+    <string name="epic_agreement_message">플레이하기 전에 Epic Games의 이 계약에 동의해야 합니다.</string>
     <string name="epic_settings_logout_title">Epic 로그아웃</string>
     <string name="epic_settings_logout_subtitle">Epic Games 계정에서 로그아웃</string>
     <string name="epic_logout_confirm_title">Epic Games에서 로그아웃하시겠습니까?</string>

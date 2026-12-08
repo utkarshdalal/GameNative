@@ -1817,6 +1817,16 @@
     <string name="epic_settings_login_subtitle">Log ind på din Epic Games-konto</string>
     <string name="epic_login_success_title">Login lykkedes</string>
     <string name="epic_login_cancel">Annuller</string>
+    <string name="epic_terms_eula_title">Acceptér Epics licensaftale</string>
+    <string name="epic_terms_eula_message">Epic Games kræver, at du accepterer slutbrugerlicensaftalen, før du kan fortsætte.</string>
+    <string name="epic_terms_privacy_title">Acceptér Epics privatlivspolitik</string>
+    <string name="epic_terms_privacy_message">Epic Games kræver, at du accepterer privatlivspolitikken, før du kan fortsætte.</string>
+    <string name="epic_terms_read">Læs dokumentet</string>
+    <string name="epic_terms_accept">Acceptér</string>
+    <string name="epic_terms_website_title">Afslut på Epics websted</string>
+    <string name="epic_terms_website_message">Epic Games kræver, at du gennemfører et trin på din konto, før du kan fortsætte. Åbn Epics websted, log ind og følg anvisningerne, og prøv derefter igen.</string>
+    <string name="epic_terms_open_website">Åbn Epics websted</string>
+    <string name="epic_agreement_message">Epic Games kræver, at du accepterer denne aftale, før du spiller.</string>
     <string name="epic_settings_logout_title">Log ud</string>
     <string name="epic_settings_logout_subtitle">Log ud fra din Epic Games-konto</string>
     <string name="epic_logout_confirm_title">Log ud fra Epic Games?</string>

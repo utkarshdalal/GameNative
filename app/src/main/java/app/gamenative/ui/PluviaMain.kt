@@ -2770,6 +2770,12 @@ fun preLaunchApp(
             setLoadingDialogVisible(false)
             return@launch
         }
+        if (!bootToContainer && ContainerUtils.extractGameSourceFromContainerId(appId) == GameSource.EPIC &&
+            !SteamAgreementGate.confirmEpic(context, gameId, isOffline, setLoadingDialogVisible)
+        ) {
+            setLoadingDialogVisible(false)
+            return@launch
+        }
 
         // create container if it does not already exist
         // TODO: combine somehow with container creation in HomeLibraryAppScreen

@@ -7,12 +7,29 @@ import android.os.Bundle
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.lifecycleScope
+import app.gamenative.R
+import app.gamenative.service.epic.EpicAuthClient
 import app.gamenative.service.epic.EpicConstants
+import app.gamenative.service.epic.EpicRedirectPage
 import app.gamenative.theme.ThemeManager
+import app.gamenative.ui.component.RingButton
+import app.gamenative.ui.component.RingTextButton
 import app.gamenative.ui.component.dialog.AuthWebViewDialog
 import app.gamenative.ui.theme.PluviaTheme
+import app.gamenative.ui.theme.ThemedAlertDialog
 import app.gamenative.utils.redactUrlForLogging
+import kotlinx.coroutines.launch
+import org.json.JSONTokener
 import timber.log.Timber
 
 /**
@@ -20,6 +37,9 @@ import timber.log.Timber
  * the authorization code. Epic returns the code in the redirect page body as JSON
  * ({"authorizationCode":"...", ...}), not in the URL – so we read the body via JS.
  * Uses a per-session state parameter for CSRF protection.
+ *
+ * When the account has terms to accept first, the redirect page carries that step instead of
+ * a code; the user is asked here and the sign-in then continues.
  */
 class EpicOAuthActivity : ComponentActivity() {
 
@@ -34,6 +54,13 @@ class EpicOAuthActivity : ComponentActivity() {
 
     private var oauthState: String? = null
     private var initialAuthUrl: String? = null
+
+    private data class TermsPrompt(val page: EpicRedirectPage, val canAccept: Boolean)
+
+    private var termsPrompt by mutableStateOf<TermsPrompt?>(null)
+    private var acceptingTerms by mutableStateOf(false)
+    private var redirectWebView: WebView? = null
+    private val acceptedContinuations = mutableSetOf<String>()
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -86,23 +113,83 @@ class EpicOAuthActivity : ComponentActivity() {
                     },
                     onPageFinished = { url, webView ->
                         if (!isValidRedirectUrl(url)) return@AuthWebViewDialog
-                        if (extractState(url) != oauthState) {
-                            Timber.w("OAuth callback state mismatch; ignoring (possible CSRF)")
-                            return@AuthWebViewDialog
-                        }
                         webView.evaluateJavascript(
-                            "(function(){ try { var j = JSON.parse(document.body && document.body.innerText || '{}'); return j.authorizationCode || null; } catch(e){ return null; } })();"
+                            "(function(){ return document.body ? document.body.innerText : ''; })();"
                         ) { result ->
-                            val code = unquoteJsonString(result)
-                            if (!code.isNullOrBlank()) {
+                            val page = EpicRedirectPage.parse(decodeJsString(result)) ?: return@evaluateJavascript
+                            val code = page.authorizationCode
+                            if (code != null) {
+                                if (extractState(url) != oauthState) {
+                                    Timber.w("OAuth callback state mismatch; ignoring (possible CSRF)")
+                                    return@evaluateJavascript
+                                }
                                 Timber.d("Automatically extracted Epic auth code from page body")
                                 finishWithCode(code)
+                            } else {
+                                showTermsPrompt(url, webView, page)
                             }
                         }
                     },
                 )
+                termsPrompt?.let { prompt ->
+                    EpicTermsDialog(
+                        action = prompt.page.correctiveAction,
+                        canAccept = prompt.canAccept,
+                        busy = acceptingTerms,
+                        onAccept = { acceptTerms(prompt) },
+                        onOpenUrl = { openInBrowser(it) },
+                        onOpenWebsite = {
+                            openInBrowser(EpicConstants.EPIC_ACCOUNT_URL)
+                            cancel()
+                        },
+                        onCancel = { cancel() },
+                    )
+                }
             }
         }
+    }
+
+    private fun showTermsPrompt(url: String, webView: WebView, page: EpicRedirectPage) {
+        val action = page.correctiveAction ?: return
+        Timber.i("Epic sign-in needs a step first: %s", action)
+        // Only the launcher client can record the acceptance, and only once per continuation: if
+        // Epic returns the same one again, the rest happens on its website.
+        val launcherClient = Uri.parse(url).getQueryParameter("clientId") == EpicConstants.EPIC_CLIENT_ID
+        redirectWebView = webView
+        termsPrompt = TermsPrompt(
+            page,
+            canAccept = launcherClient && page.acceptEndpoint != null && page.continuation !in acceptedContinuations,
+        )
+    }
+
+    private fun acceptTerms(prompt: TermsPrompt) {
+        val endpoint = prompt.page.acceptEndpoint ?: return
+        val continuation = prompt.page.continuation ?: return
+        acceptingTerms = true
+        lifecycleScope.launch {
+            val accepted = EpicAuthClient.acceptTerms(endpoint, continuation).isSuccess
+            acceptingTerms = false
+            if (accepted) {
+                acceptedContinuations += continuation
+                termsPrompt = null
+                redirectWebView?.reload()
+            } else {
+                termsPrompt = prompt.copy(canAccept = false)
+            }
+        }
+    }
+
+    private fun openInBrowser(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (e: Exception) {
+            Timber.w(e, "No browser to open %s", url)
+        }
+    }
+
+    private fun cancel() {
+        setResult(Activity.RESULT_CANCELED)
+        finish()
     }
 
     private fun finishWithCode(code: String) {
@@ -116,7 +203,7 @@ class EpicOAuthActivity : ComponentActivity() {
             val parsed = Uri.parse(url)
             val expected = Uri.parse(EpicConstants.EPIC_REDIRECT_URI)
             parsed.scheme.equals(expected.scheme, ignoreCase = true) &&
-                parsed.host.equals(expected.host, ignoreCase = true) &&
+                parsed.host?.removePrefix("www.").equals(expected.host?.removePrefix("www."), ignoreCase = true) &&
                 parsed.path == expected.path
         } catch (e: Exception) {
             Timber.w(e, "Failed to parse redirect URL: %s", redactUrlForLogging(url))
@@ -142,12 +229,69 @@ class EpicOAuthActivity : ComponentActivity() {
         }
     }
 
-    /** evaluateJavascript returns a JSON-encoded string (e.g. "\"ef444d3a...\""). Strip quotes and unescape. */
-    private fun unquoteJsonString(jsResult: String?): String? {
+    /** evaluateJavascript returns the value JSON-encoded (a quoted string, or null). */
+    private fun decodeJsString(jsResult: String?): String? {
         if (jsResult.isNullOrBlank()) return null
-        val raw = jsResult.trim()
-        if (raw == "null") return null
-        if (!raw.startsWith("\"") || !raw.endsWith("\"")) return raw
-        return raw.drop(1).dropLast(1).replace("\\\"", "\"")
+        return runCatching { JSONTokener(jsResult).nextValue() as? String }.getOrNull()
     }
+}
+
+@Composable
+private fun EpicTermsDialog(
+    action: String?,
+    canAccept: Boolean,
+    busy: Boolean,
+    onAccept: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onOpenWebsite: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val privacyPolicy = action == EpicRedirectPage.ACTION_PRIVACY_POLICY
+    ThemedAlertDialog(
+        onDismissRequest = { if (!busy) onCancel() },
+        title = {
+            Text(
+                stringResource(
+                    when {
+                        !canAccept -> R.string.epic_terms_website_title
+                        privacyPolicy -> R.string.epic_terms_privacy_title
+                        else -> R.string.epic_terms_eula_title
+                    },
+                ),
+            )
+        },
+        text = {
+            Column {
+                Text(
+                    stringResource(
+                        when {
+                            !canAccept -> R.string.epic_terms_website_message
+                            privacyPolicy -> R.string.epic_terms_privacy_message
+                            else -> R.string.epic_terms_eula_message
+                        },
+                    ),
+                )
+                if (canAccept) {
+                    RingTextButton(
+                        onClick = {
+                            onOpenUrl(if (privacyPolicy) EpicConstants.EPIC_PRIVACY_POLICY_URL else EpicConstants.EPIC_EULA_URL)
+                        },
+                    ) {
+                        Text(stringResource(R.string.epic_terms_read))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (canAccept) {
+                RingButton(onClick = onAccept, enabled = !busy) { Text(stringResource(R.string.epic_terms_accept)) }
+            } else {
+                RingButton(onClick = onOpenWebsite) { Text(stringResource(R.string.epic_terms_open_website)) }
+            }
+        },
+        dismissButton = {
+            RingTextButton(onClick = onCancel, enabled = !busy) { Text(stringResource(R.string.epic_login_cancel)) }
+        },
+        properties = DialogProperties(dismissOnClickOutside = false),
+    )
 }

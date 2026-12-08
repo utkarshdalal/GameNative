@@ -1949,6 +1949,16 @@
     <string name="epic_settings_login_subtitle">Увійдіть у свій обліковий запис Epic Games</string>
     <string name="epic_login_success_title">Вхід успішний</string>
     <string name="epic_login_cancel">Скасувати</string>
+    <string name="epic_terms_eula_title">Прийміть ліцензійну угоду Epic</string>
+    <string name="epic_terms_eula_message">Epic Games вимагає прийняти Ліцензійну угоду з кінцевим користувачем, перш ніж продовжити.</string>
+    <string name="epic_terms_privacy_title">Прийміть політику конфіденційності Epic</string>
+    <string name="epic_terms_privacy_message">Epic Games вимагає прийняти Політику конфіденційності, перш ніж продовжити.</string>
+    <string name="epic_terms_read">Прочитати документ</string>
+    <string name="epic_terms_accept">Прийняти</string>
+    <string name="epic_terms_website_title">Завершіть на сайті Epic</string>
+    <string name="epic_terms_website_message">Epic Games вимагає виконати дію у вашому обліковому записі, перш ніж продовжити. Відкрийте сайт Epic, увійдіть, дотримуйтесь інструкцій і спробуйте ще раз.</string>
+    <string name="epic_terms_open_website">Відкрити сайт Epic</string>
+    <string name="epic_agreement_message">Epic Games вимагає прийняти цю угоду перед грою.</string>
     <string name="epic_settings_logout_title">Вийти з Epic</string>
     <string name="epic_settings_logout_subtitle">Відключіть свій обліковий запис Epic Games</string>
     <string name="epic_logout_confirm_title">Вийти з Epic Games?</string>

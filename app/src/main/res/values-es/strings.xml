@@ -1953,6 +1953,16 @@
     <string name="epic_settings_login_subtitle">Inicia sesión en tu cuenta de Epic Games.</string>
     <string name="epic_login_success_title">Inicio de sesión exitoso</string>
     <string name="epic_login_cancel">Cancelar</string>
+    <string name="epic_terms_eula_title">Aceptar el acuerdo de licencia de Epic</string>
+    <string name="epic_terms_eula_message">Epic Games requiere que aceptes su Acuerdo de licencia de usuario final antes de continuar.</string>
+    <string name="epic_terms_privacy_title">Aceptar la política de privacidad de Epic</string>
+    <string name="epic_terms_privacy_message">Epic Games requiere que aceptes su Política de privacidad antes de continuar.</string>
+    <string name="epic_terms_read">Leer el documento</string>
+    <string name="epic_terms_accept">Aceptar</string>
+    <string name="epic_terms_website_title">Terminar en el sitio web de Epic</string>
+    <string name="epic_terms_website_message">Epic Games necesita que completes un paso en tu cuenta antes de continuar. Abre el sitio web de Epic, inicia sesión, sigue las indicaciones y vuelve a intentarlo.</string>
+    <string name="epic_terms_open_website">Abrir el sitio web de Epic</string>
+    <string name="epic_agreement_message">Epic Games requiere que aceptes este acuerdo antes de jugar.</string>
     <string name="epic_settings_logout_title">Cerrar sesión de Epic</string>
     <string name="epic_settings_logout_subtitle">Cierra la sesión de tu cuenta de Epic Games.</string>
     <string name="epic_logout_confirm_title">Cerrar sesión de Epic Games</string>

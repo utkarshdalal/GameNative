@@ -29,6 +29,9 @@ data class EpicAuthResponse(
  * Handles authentication, token refresh, and token verification
  */
 
+/** A license agreement the account has not accepted yet. */
+data class EpicEula(val key: String, val version: Int, val locale: String, val title: String, val url: String)
+
 object EpicAuthClient {
     private val httpClient = Net.http
 
@@ -140,6 +143,95 @@ object EpicAuthClient {
             Result.success(authResponse)
         } catch (e: Exception) {
             Timber.e(e, "Failed to refresh Epic token")
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Records that the account accepted the terms a sign-in is waiting on ([endpoint] from
+     * [EpicRedirectPage.acceptEndpoint]). Only call this after the user agreed to them.
+     */
+    suspend fun acceptTerms(endpoint: String, continuation: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val tokenRequest = Request.Builder()
+                .url("https://${EpicConstants.OAUTH_HOST}/account/api/oauth/token")
+                .header("Authorization", okhttp3.Credentials.basic(EpicConstants.EPIC_CLIENT_ID, EpicConstants.EPIC_CLIENT_SECRET))
+                .header("User-Agent", EpicConstants.USER_AGENT)
+                .post(FormBody.Builder().add("grant_type", "client_credentials").build())
+                .build()
+            val clientToken = httpClient.newCall(tokenRequest).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) return@withContext Result.failure(Exception("HTTP ${response.code}"))
+                JSONObject(body).optString("access_token")
+            }
+            if (clientToken.isEmpty()) return@withContext Result.failure(Exception("No client token in the response"))
+
+            val acceptRequest = Request.Builder()
+                .url("https://${EpicConstants.OAUTH_HOST}/account/api/public/corrections/$endpoint")
+                .header("Authorization", "Bearer $clientToken")
+                .header("User-Agent", EpicConstants.USER_AGENT)
+                .put(JSONObject().put("continuation", continuation).toString().toRequestBody("application/json".toMediaTypeOrNull()))
+                .build()
+            httpClient.newCall(acceptRequest).execute().use { response ->
+                if (!response.isSuccessful) {
+                    val error = runCatching { JSONObject(response.body?.string().orEmpty()).optString("errorCode") }.getOrNull().orEmpty()
+                    Timber.e("Epic did not accept the terms step: ${response.code} $error")
+                    return@withContext Result.failure(Exception("HTTP ${response.code} $error".trim()))
+                }
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to accept Epic terms")
+            Result.failure(e)
+        }
+    }
+
+    /** The current version of agreement [key] when the account has not accepted it, else null. */
+    suspend fun pendingEula(accessToken: String, accountId: String, key: String, locale: String): Result<EpicEula?> =
+        withContext(Dispatchers.IO) {
+            try {
+                val request = Request.Builder()
+                    .url("https://${EpicConstants.EULA_HOST}/eulatracking/api/public/agreements/$key/account/$accountId?locale=$locale")
+                    .header("Authorization", "Bearer $accessToken")
+                    .header("User-Agent", EpicConstants.USER_AGENT)
+                    .get()
+                    .build()
+                httpClient.newCall(request).execute().use { response ->
+                    val body = response.body?.string().orEmpty()
+                    if (!response.isSuccessful) return@withContext Result.failure(Exception("HTTP ${response.code}"))
+                    if (response.code == 204 || body.isBlank()) return@withContext Result.success(null)
+                    val json = JSONObject(body)
+                    Result.success(
+                        EpicEula(
+                            key = json.optString("key", key),
+                            version = json.getInt("version"),
+                            locale = json.optString("locale", locale),
+                            title = json.optString("title"),
+                            url = json.optString("url"),
+                        ),
+                    )
+                }
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+
+    /** Records that the account accepted [eula]. Only call this after the user agreed to it. */
+    suspend fun acceptEula(accessToken: String, accountId: String, eula: EpicEula): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder()
+                .url(
+                    "https://${EpicConstants.EULA_HOST}/eulatracking/api/public/agreements/${eula.key}" +
+                        "/version/${eula.version}/account/$accountId/accept?locale=${eula.locale}",
+                )
+                .header("Authorization", "Bearer $accessToken")
+                .header("User-Agent", EpicConstants.USER_AGENT)
+                .post(ByteArray(0).toRequestBody(null))
+                .build()
+            httpClient.newCall(request).execute().use { response ->
+                if (response.isSuccessful) Result.success(Unit) else Result.failure(Exception("HTTP ${response.code}"))
+            }
+        } catch (e: Exception) {
             Result.failure(e)
         }
     }

@@ -39,6 +39,7 @@ import kotlinx.coroutines.delay
 fun SteamAgreementDialog(
     title: String,
     url: String,
+    message: String = stringResource(R.string.steam_agreement_message),
     onAccept: () -> Unit,
     onDecline: () -> Unit,
 ) {
@@ -66,7 +67,7 @@ fun SteamAgreementDialog(
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
                 Text(
-                    text = stringResource(R.string.steam_agreement_message),
+                    text = message,
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(bottom = 16.dp),
                 )
