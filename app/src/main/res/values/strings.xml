@@ -2329,6 +2329,15 @@
     <string name="epic_settings_login_subtitle">Sign in to your Epic Games account</string>
     <string name="epic_login_success_title">Login Successful</string>
     <string name="epic_login_cancel">Cancel</string>
+    <string name="epic_terms_eula_title">Accept Epic\'s license agreement</string>
+    <string name="epic_terms_eula_message">Epic Games requires you to accept its End User License Agreement before you can continue.</string>
+    <string name="epic_terms_privacy_title">Accept Epic\'s privacy policy</string>
+    <string name="epic_terms_privacy_message">Epic Games requires you to accept its Privacy Policy before you can continue.</string>
+    <string name="epic_terms_read">Read the document</string>
+    <string name="epic_terms_accept">Accept</string>
+    <string name="epic_terms_website_title">Finish on Epic\'s website</string>
+    <string name="epic_terms_website_message">Epic Games needs you to complete a step on your account before you can continue. Open Epic\'s website, sign in and follow the prompts, then try again.</string>
+    <string name="epic_terms_open_website">Open Epic\'s website</string>
     <string name="epic_settings_logout_title">Sign out of Epic</string>
     <string name="epic_settings_logout_subtitle">Sign out from your Epic Games account</string>
     <string name="epic_logout_confirm_title">Logout from Epic Games?</string>

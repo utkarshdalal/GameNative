@@ -1817,6 +1817,15 @@
     <string name="epic_settings_login_subtitle">Entre na sua conta Epic Games</string>
     <string name="epic_login_success_title">Login bem-sucedido</string>
     <string name="epic_login_cancel">Cancelar</string>
+    <string name="epic_terms_eula_title">Aceitar o contrato de licença da Epic</string>
+    <string name="epic_terms_eula_message">A Epic Games exige que você aceite o Contrato de Licença de Usuário Final antes de continuar.</string>
+    <string name="epic_terms_privacy_title">Aceitar a política de privacidade da Epic</string>
+    <string name="epic_terms_privacy_message">A Epic Games exige que você aceite a Política de Privacidade antes de continuar.</string>
+    <string name="epic_terms_read">Ler o documento</string>
+    <string name="epic_terms_accept">Aceitar</string>
+    <string name="epic_terms_website_title">Concluir no site da Epic</string>
+    <string name="epic_terms_website_message">A Epic Games precisa que você conclua uma etapa na sua conta antes de continuar. Abra o site da Epic, entre, siga as instruções e tente novamente.</string>
+    <string name="epic_terms_open_website">Abrir o site da Epic</string>
     <string name="epic_settings_logout_title">Sair do Epic</string>
     <string name="epic_settings_logout_subtitle">Desconecte sua conta Epic Games</string>
     <string name="epic_logout_confirm_title">Sair do Epic Games?</string>

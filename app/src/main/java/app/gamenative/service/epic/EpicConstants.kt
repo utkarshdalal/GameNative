@@ -113,6 +113,11 @@ object EpicConstants {
     // Redirect URI for OAuth callback - using Epic's standard redirect endpoint
     const val EPIC_REDIRECT_URI = "https://www.epicgames.com/id/api/redirect"
 
+    // Shown when a sign-in waits on new terms
+    const val EPIC_EULA_URL = "https://legal.epicgames.com/en-US/store/eula"
+    const val EPIC_PRIVACY_POLICY_URL = "https://legal.epicgames.com/privacy-policy"
+    const val EPIC_ACCOUNT_URL = "https://www.epicgames.com/id/login?redirectUrl=https%3A%2F%2Fwww.epicgames.com%2Faccount%2Fpersonal"
+
     const val ECOMMERCE_HOST = "ecommerceintegration-public-service-ecomprod02.ol.epicgames.com"
     const val OAUTH_HOST = "account-public-service-prod03.ol.epicgames.com"
     const val EOS_HOST = "api.epicgames.dev"

@@ -145,6 +145,45 @@ object EpicAuthClient {
     }
 
     /**
+     * Records that the account accepted the terms a sign-in is waiting on ([endpoint] from
+     * [EpicRedirectPage.acceptEndpoint]). Only call this after the user agreed to them.
+     */
+    suspend fun acceptTerms(endpoint: String, continuation: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val tokenRequest = Request.Builder()
+                .url("https://${EpicConstants.OAUTH_HOST}/account/api/oauth/token")
+                .header("Authorization", okhttp3.Credentials.basic(EpicConstants.EPIC_CLIENT_ID, EpicConstants.EPIC_CLIENT_SECRET))
+                .header("User-Agent", EpicConstants.USER_AGENT)
+                .post(FormBody.Builder().add("grant_type", "client_credentials").build())
+                .build()
+            val clientToken = httpClient.newCall(tokenRequest).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) return@withContext Result.failure(Exception("HTTP ${response.code}"))
+                JSONObject(body).optString("access_token")
+            }
+            if (clientToken.isEmpty()) return@withContext Result.failure(Exception("No client token in the response"))
+
+            val acceptRequest = Request.Builder()
+                .url("https://${EpicConstants.OAUTH_HOST}/account/api/public/corrections/$endpoint")
+                .header("Authorization", "Bearer $clientToken")
+                .header("User-Agent", EpicConstants.USER_AGENT)
+                .put(JSONObject().put("continuation", continuation).toString().toRequestBody("application/json".toMediaTypeOrNull()))
+                .build()
+            httpClient.newCall(acceptRequest).execute().use { response ->
+                if (!response.isSuccessful) {
+                    val error = runCatching { JSONObject(response.body?.string().orEmpty()).optString("errorCode") }.getOrNull().orEmpty()
+                    Timber.e("Epic did not accept the terms step: ${response.code} $error")
+                    return@withContext Result.failure(Exception("HTTP ${response.code} $error".trim()))
+                }
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to accept Epic terms")
+            Result.failure(e)
+        }
+    }
+
+    /**
      * Get game exchange token (exchange code) for game launch authentication
      * This is the short-lived token passed as -AUTH_PASSWORD parameter to the game
      */

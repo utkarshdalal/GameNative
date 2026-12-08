@@ -1961,6 +1961,15 @@
     <string name="epic_settings_login_subtitle">Zaloguj się do swojego konta Epic Games</string>
     <string name="epic_login_success_title">Logowanie udane</string>
     <string name="epic_login_cancel">Anuluj</string>
+    <string name="epic_terms_eula_title">Zaakceptuj umowę licencyjną Epic</string>
+    <string name="epic_terms_eula_message">Epic Games wymaga zaakceptowania Umowy licencyjnej użytkownika końcowego, zanim przejdziesz dalej.</string>
+    <string name="epic_terms_privacy_title">Zaakceptuj politykę prywatności Epic</string>
+    <string name="epic_terms_privacy_message">Epic Games wymaga zaakceptowania Polityki prywatności, zanim przejdziesz dalej.</string>
+    <string name="epic_terms_read">Przeczytaj dokument</string>
+    <string name="epic_terms_accept">Akceptuj</string>
+    <string name="epic_terms_website_title">Dokończ na stronie Epic</string>
+    <string name="epic_terms_website_message">Epic Games wymaga wykonania kroku na Twoim koncie, zanim przejdziesz dalej. Otwórz stronę Epic, zaloguj się, postępuj zgodnie z instrukcjami i spróbuj ponownie.</string>
+    <string name="epic_terms_open_website">Otwórz stronę Epic</string>
     <string name="epic_settings_logout_title">Wyloguj</string>
     <string name="epic_settings_logout_subtitle">Wyloguj się z konta Epic Games</string>
     <string name="epic_logout_confirm_title">Wylogować z Epic Games?</string>

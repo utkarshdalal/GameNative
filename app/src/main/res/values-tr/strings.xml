@@ -2035,6 +2035,15 @@
     <string name="epic_settings_login_subtitle">Epic Games hesabınıza oturum açın</string>
     <string name="epic_login_success_title">Giriş başarılı</string>
     <string name="epic_login_cancel">İptal</string>
+    <string name="epic_terms_eula_title">Epic lisans sözleşmesini kabul et</string>
+    <string name="epic_terms_eula_message">Devam edebilmek için Epic Games Son Kullanıcı Lisans Sözleşmesi\'ni kabul etmen gerekiyor.</string>
+    <string name="epic_terms_privacy_title">Epic gizlilik politikasını kabul et</string>
+    <string name="epic_terms_privacy_message">Devam edebilmek için Epic Games Gizlilik Politikası\'nı kabul etmen gerekiyor.</string>
+    <string name="epic_terms_read">Belgeyi oku</string>
+    <string name="epic_terms_accept">Kabul et</string>
+    <string name="epic_terms_website_title">Epic web sitesinde tamamla</string>
+    <string name="epic_terms_website_message">Devam edebilmek için hesabında bir adımı tamamlaman gerekiyor. Epic web sitesini aç, oturum aç, yönergeleri izle ve tekrar dene.</string>
+    <string name="epic_terms_open_website">Epic web sitesini aç</string>
     <string name="epic_settings_logout_title">Epic oturumunu kapat</string>
     <string name="epic_settings_logout_subtitle">Epic Games hesabınızın oturumunu kapatın</string>
     <string name="epic_logout_confirm_title">Epic Games oturumu kapatılsın mı?</string>

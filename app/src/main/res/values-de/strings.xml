@@ -1887,6 +1887,15 @@
     <string name="epic_settings_login_subtitle">Bei deinem Epic Games-Konto anmelden</string>
     <string name="epic_login_success_title">Anmeldung erfolgreich</string>
     <string name="epic_login_cancel">Abbrechen</string>
+    <string name="epic_terms_eula_title">Lizenzvereinbarung von Epic akzeptieren</string>
+    <string name="epic_terms_eula_message">Epic Games verlangt, dass du die Endbenutzer-Lizenzvereinbarung akzeptierst, bevor du fortfahren kannst.</string>
+    <string name="epic_terms_privacy_title">Datenschutzrichtlinie von Epic akzeptieren</string>
+    <string name="epic_terms_privacy_message">Epic Games verlangt, dass du die Datenschutzrichtlinie akzeptierst, bevor du fortfahren kannst.</string>
+    <string name="epic_terms_read">Dokument lesen</string>
+    <string name="epic_terms_accept">Akzeptieren</string>
+    <string name="epic_terms_website_title">Auf der Epic-Website abschließen</string>
+    <string name="epic_terms_website_message">Epic Games verlangt, dass du einen Schritt in deinem Konto abschließt, bevor du fortfahren kannst. Öffne die Epic-Website, melde dich an, folge den Anweisungen und versuche es dann erneut.</string>
+    <string name="epic_terms_open_website">Epic-Website öffnen</string>
     <string name="epic_settings_logout_title">Von Epic abmelden</string>
     <string name="epic_settings_logout_subtitle">Von deinem Epic Games-Konto abmelden</string>
     <string name="epic_logout_confirm_title">Von Epic Games abmelden?</string>

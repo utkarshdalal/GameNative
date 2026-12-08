@@ -1912,6 +1912,15 @@
 	<string name="epic_settings_login_subtitle">Autentifică-te în contul tău Epic Games</string>
 	<string name="epic_login_success_title">Autentificare reușită</string>
 	<string name="epic_login_cancel">Anulează</string>
+	<string name="epic_terms_eula_title">Acceptă acordul de licență Epic</string>
+	<string name="epic_terms_eula_message">Epic Games îți cere să accepți Acordul de licență pentru utilizatorul final înainte de a continua.</string>
+	<string name="epic_terms_privacy_title">Acceptă politica de confidențialitate Epic</string>
+	<string name="epic_terms_privacy_message">Epic Games îți cere să accepți Politica de confidențialitate înainte de a continua.</string>
+	<string name="epic_terms_read">Citește documentul</string>
+	<string name="epic_terms_accept">Acceptă</string>
+	<string name="epic_terms_website_title">Finalizează pe site-ul Epic</string>
+	<string name="epic_terms_website_message">Epic Games îți cere să finalizezi un pas în contul tău înainte de a continua. Deschide site-ul Epic, conectează-te, urmează instrucțiunile, apoi încearcă din nou.</string>
+	<string name="epic_terms_open_website">Deschide site-ul Epic</string>
 	<string name="epic_settings_logout_title">Deconectare de la Epic</string>
 	<string name="epic_settings_logout_subtitle">Deconectează-te din contul tău Epic Games</string>
 	<string name="epic_logout_confirm_title">Te deconectezi de la Epic Games?</string>
