@@ -114,7 +114,7 @@ object EpicConstants {
     const val EPIC_REDIRECT_URI = "https://www.epicgames.com/id/api/redirect"
 
     // Shown when a sign-in waits on new terms
-    const val EPIC_EULA_URL = "https://legal.epicgames.com/en-US/store/eula"
+    const val EPIC_EULA_URL = "https://legal.epicgames.com/store/eula"
     const val EPIC_PRIVACY_POLICY_URL = "https://legal.epicgames.com/privacy-policy"
     const val EPIC_ACCOUNT_URL = "https://www.epicgames.com/id/login?redirectUrl=https%3A%2F%2Fwww.epicgames.com%2Faccount%2Fpersonal"
 

@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.lifecycleScope
 import app.gamenative.R
 import app.gamenative.service.epic.EpicAuthClient
@@ -59,7 +60,7 @@ class EpicOAuthActivity : ComponentActivity() {
     private var termsPrompt by mutableStateOf<TermsPrompt?>(null)
     private var acceptingTerms by mutableStateOf(false)
     private var redirectWebView: WebView? = null
-    private val acceptedSteps = mutableSetOf<String>()
+    private val acceptedContinuations = mutableSetOf<String>()
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -151,11 +152,14 @@ class EpicOAuthActivity : ComponentActivity() {
     private fun showTermsPrompt(url: String, webView: WebView, page: EpicRedirectPage) {
         val action = page.correctiveAction ?: return
         Timber.i("Epic sign-in needs a step first: %s", action)
-        // Only the launcher client can record the acceptance, and only once per step: if Epic
-        // asks for the same step again, the rest happens on its website.
+        // Only the launcher client can record the acceptance, and only once per continuation: if
+        // Epic returns the same one again, the rest happens on its website.
         val launcherClient = Uri.parse(url).getQueryParameter("clientId") == EpicConstants.EPIC_CLIENT_ID
         redirectWebView = webView
-        termsPrompt = TermsPrompt(page, canAccept = launcherClient && page.acceptEndpoint != null && action !in acceptedSteps)
+        termsPrompt = TermsPrompt(
+            page,
+            canAccept = launcherClient && page.acceptEndpoint != null && page.continuation !in acceptedContinuations,
+        )
     }
 
     private fun acceptTerms(prompt: TermsPrompt) {
@@ -166,7 +170,7 @@ class EpicOAuthActivity : ComponentActivity() {
             val accepted = EpicAuthClient.acceptTerms(endpoint, continuation).isSuccess
             acceptingTerms = false
             if (accepted) {
-                prompt.page.correctiveAction?.let { acceptedSteps += it }
+                acceptedContinuations += continuation
                 termsPrompt = null
                 redirectWebView?.reload()
             } else {
@@ -199,7 +203,7 @@ class EpicOAuthActivity : ComponentActivity() {
             val parsed = Uri.parse(url)
             val expected = Uri.parse(EpicConstants.EPIC_REDIRECT_URI)
             parsed.scheme.equals(expected.scheme, ignoreCase = true) &&
-                parsed.host.equals(expected.host, ignoreCase = true) &&
+                parsed.host?.removePrefix("www.").equals(expected.host?.removePrefix("www."), ignoreCase = true) &&
                 parsed.path == expected.path
         } catch (e: Exception) {
             Timber.w(e, "Failed to parse redirect URL: %s", redactUrlForLogging(url))
@@ -288,5 +292,6 @@ private fun EpicTermsDialog(
         dismissButton = {
             RingTextButton(onClick = onCancel, enabled = !busy) { Text(stringResource(R.string.epic_login_cancel)) }
         },
+        properties = DialogProperties(dismissOnClickOutside = false),
     )
 }
