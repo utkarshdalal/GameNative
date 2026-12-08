@@ -295,11 +295,15 @@ private fun resolveGameAppId(context: Context, appId: String): GameResolutionRes
 
 
 /** Check if launch should be deferred — Steam needs login, GOG/Epic/Amazon need service startup */
+private fun steamSignInBlocksLaunch(context: Context, appId: String): Boolean =
+    !SteamService.isLoggedIn && !SteamUtils.hasStoredCredentials() && !ContainerUtils.hasContainer(context, appId)
+
 private fun needsDeferLaunch(context: Context, appId: String): Boolean {
     val gameSource = ContainerUtils.extractGameSourceFromContainerId(appId)
     return when (gameSource) {
-        // with saved creds the launch path waits for the login itself and can fall back to offline
-        GameSource.STEAM -> !SteamService.isLoggedIn && !SteamUtils.hasStoredCredentials()
+        // with saved creds the launch path waits for the login itself and can fall back to offline;
+        // a game that already has a container starts offline without a sign-in, as it does from the library
+        GameSource.STEAM -> steamSignInBlocksLaunch(context, appId)
         GameSource.GOG -> !GOGService.isRunning
         GameSource.EPIC -> !EpicService.isRunning
         GameSource.AMAZON -> !AmazonService.isRunning
@@ -310,7 +314,7 @@ private fun needsDeferLaunch(context: Context, appId: String): Boolean {
 /** Store name when a deferred launch waits on a sign-in only the user can do, else null. */
 private fun signInNeededFor(context: Context, appId: String): String? =
     when (ContainerUtils.extractGameSourceFromContainerId(appId)) {
-        GameSource.STEAM -> "Steam".takeIf { !SteamService.isLoggedIn && !SteamUtils.hasStoredCredentials() }
+        GameSource.STEAM -> "Steam".takeIf { steamSignInBlocksLaunch(context, appId) }
         GameSource.GOG -> "GOG".takeIf { !GOGService.hasStoredCredentials(context) }
         GameSource.EPIC -> "Epic Games".takeIf { !EpicService.hasStoredCredentials(context) }
         GameSource.AMAZON -> "Amazon Games".takeIf { !AmazonService.hasStoredCredentials(context) }
@@ -627,7 +631,8 @@ fun PluviaMain(
             }
         }
         val isSteam = ContainerUtils.extractGameSourceFromContainerId(appId) == GameSource.STEAM
-        val waitForLogin = isSteam && !SteamService.isLoggedIn && NetworkMonitor.hasInternet.value
+        val waitForLogin = isSteam && !SteamService.isLoggedIn && SteamUtils.hasStoredCredentials() &&
+            NetworkMonitor.hasInternet.value
         val waitForAppInfo = isSteam && afterSignIn
         if (waitForLogin || waitForAppInfo) {
             viewModel.setLoadingDialogVisible(true)
