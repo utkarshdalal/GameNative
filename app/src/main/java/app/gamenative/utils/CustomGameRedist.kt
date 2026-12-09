@@ -9,6 +9,12 @@ object CustomGameRedist {
     private val COMMON_REDIST_VC = listOf("VC_redist.x86.exe", "VC_redist.x64.exe")
     private val REDIST_VC = listOf("vcredist_x86.exe", "vcredist_x64.exe")
 
+    /** Visual C++ installers a game ships loose in its own folder, beside its executable. */
+    fun gameRootVcInstallers(gameDir: File): List<File> {
+        val names = (COMMON_REDIST_VC + REDIST_VC).map { it.lowercase() }
+        return RedistPaths.installersIn(gameDir).filter { it.name.lowercase() in names }
+    }
+
     fun hasSteamInstallScript(gameDir: File): Boolean {
         if (RedistPaths.child(gameDir, INSTALL_SCRIPT)?.isFile == true) return true
         val commonRedist = RedistPaths.child(gameDir, "_CommonRedist")?.takeIf { it.isDirectory } ?: return false

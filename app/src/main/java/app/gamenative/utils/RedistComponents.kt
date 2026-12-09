@@ -156,10 +156,11 @@ object RedistComponents {
             else -> return null
         }
         if (plan.installers.isNotEmpty()) return plan
-        val unreal = RedistInstallerExtractor.unrealLayoutInstallers(gameDir)
-        if (unreal.isEmpty()) return plan
-        Timber.i("No store redist metadata, using Unreal redistributables: $unreal")
-        return plan.copy(installers = unreal)
+        val shipped = RedistInstallerExtractor.unrealLayoutInstallers(gameDir)
+            .ifEmpty { CustomGameRedist.gameRootVcInstallers(gameDir) }
+        if (shipped.isEmpty()) return plan
+        Timber.i("No store redist metadata, using the redistributables the game ships: $shipped")
+        return plan.copy(installers = shipped)
     }
 
     private fun gogPlan(gameDir: File): RedistPlan {
