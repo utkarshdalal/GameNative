@@ -111,6 +111,11 @@ object EpicGameLauncher {
                 Timber.tag("EPIC").d("Added ownership token path: $ownershipTokenPath")
             }
 
+            val manifestArgs = EpicInstallState.read(game.installPath)?.launchCommand.orEmpty()
+            if (manifestArgs.isNotBlank()) {
+                params.addAll(tokenizeArgs(manifestArgs))
+            }
+
             val additionalCommandLine = EpicService.getInstance()?.epicManager?.fetchAdditionalCommandLine(
                 context = context,
                 namespace = game.namespace,

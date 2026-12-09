@@ -455,6 +455,8 @@ class EpicDownloadManager @Inject constructor(
                         prereqIds = manifest.meta?.prereqIds.orEmpty(),
                         prereqName = manifest.meta?.prereqName.orEmpty(),
                         prereqPath = manifest.meta?.prereqPath.orEmpty(),
+                        launchExe = manifest.meta?.launchExe.orEmpty(),
+                        launchCommand = manifest.meta?.launchCommand.orEmpty(),
                         dlcVersions = existingState?.dlcVersions.orEmpty() + downloadedDlcVersions,
                     ),
                 )

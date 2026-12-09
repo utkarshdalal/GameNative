@@ -3,6 +3,7 @@ package app.gamenative.service.epic
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -20,6 +21,8 @@ class EpicInstallStateTest {
             buildVersion = "1.2.3-Windows",
             language = "english",
             prereqIds = listOf("prereq"),
+            launchExe = "prelaunch.cmd",
+            launchCommand = "-flag",
             dlcVersions = mapOf("DlcOne" to "1.0.0-Windows", "DlcTwo" to "2.1.0-Windows"),
         )
 
@@ -40,5 +43,19 @@ class EpicInstallStateTest {
         assertNotNull(state)
         assertEquals("1.0.0-Windows", state!!.buildVersion)
         assertTrue(state.dlcVersions.isEmpty())
+        assertEquals("", state.launchExe)
+        assertNull(state.launchExecutable(installDir))
+    }
+
+    @Test
+    fun `launch executable is the installed file the manifest names`() {
+        val installDir = tmp.newFolder("launch")
+        File(installDir, "Bin").mkdirs()
+        File(installDir, "Bin/Prelaunch.cmd").writeText("launcher.exe %*")
+        val named = EpicInstallState(buildVersion = "1", language = "english", launchExe = "bin\\prelaunch.cmd")
+
+        assertEquals("Bin/Prelaunch.cmd", named.launchExecutable(installDir))
+        assertNull(named.copy(launchExe = "missing.exe").launchExecutable(installDir))
+        assertNull(named.copy(launchExe = "..\\outside.exe").launchExecutable(installDir))
     }
 }
