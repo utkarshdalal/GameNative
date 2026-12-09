@@ -4713,10 +4713,6 @@ class SteamService : Service(), IChallengeUrlChanged {
         }
     }
 
-    override fun onTimeout(startId: Int, fgsType: Int) {
-        stopSelf()
-    }
-
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun connectToSteam() {
