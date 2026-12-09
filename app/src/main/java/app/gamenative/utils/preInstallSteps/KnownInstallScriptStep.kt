@@ -85,8 +85,9 @@ object KnownInstallScriptStep : PreInstallStep {
         gameDirPath: String,
     ): String? {
         if (gameSource == GameSource.EPIC) {
-            // No recorded state is not an answer yet, so nothing is marked.
-            val state = EpicInstallState.read(gameDirPath) ?: return null
+            // No state, or one recorded without the manifest (no build version), is not an answer
+            // yet, so nothing is marked.
+            val state = EpicInstallState.read(gameDirPath)?.takeIf { it.buildVersion.isNotEmpty() } ?: return null
             val command = epicPrerequisite(gameDir, state)
             if (command == null && MarkerUtils.addMarker(gameDirPath, marker)) {
                 Timber.tag(TAG).i("nothing to run: the Epic manifest names no known prerequisite (%s)", state.prereqPath)
