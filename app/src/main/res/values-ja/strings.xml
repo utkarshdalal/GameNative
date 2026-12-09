@@ -3540,6 +3540,9 @@
     <string name="support_wait_title">AI ヘルプの返信を待っています</string>
     <string name="support_wait_text">レポートを送信しました。返信が届いたらお知らせします。</string>
     <string name="support_wait_stop">停止</string>
+    <string name="save_upload_waiting">セーブデータをアップロードするため接続を待っています</string>
+    <string name="save_upload_uploading">セーブデータをアップロード中</string>
+    <string name="save_upload_cancel">アップロードをキャンセル</string>
     <string name="support_reply_ready_tap">タップして読む。</string>
     <string name="support_notify_me">返信が届いたら通知する</string>
 

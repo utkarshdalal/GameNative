@@ -3435,6 +3435,9 @@
     <string name="support_wait_title">Warte auf die AI-Hilfe-Antwort</string>
     <string name="support_wait_text">Dein Bericht wurde gesendet. Wir melden uns, wenn die Antwort da ist.</string>
     <string name="support_wait_stop">Stopp</string>
+    <string name="save_upload_waiting">Warte auf Verbindung, um deinen Spielstand hochzuladen</string>
+    <string name="save_upload_uploading">Spielstand wird hochgeladen</string>
+    <string name="save_upload_cancel">Upload abbrechen</string>
     <string name="support_reply_ready_tap">Tippe, um sie zu lesen.</string>
     <string name="support_notify_me">Benachrichtige mich, wenn die Antwort da ist</string>
     <string name="support_files_listing">Ordnerliste: %1$s</string>

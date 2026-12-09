@@ -3483,6 +3483,9 @@
     <string name="support_wait_title">正在等待 AI 帮助回复</string>
     <string name="support_wait_text">你的报告已发送。回复就绪时我们会通知你。</string>
     <string name="support_wait_stop">停止</string>
+    <string name="save_upload_waiting">正在等待网络连接以上传存档</string>
+    <string name="save_upload_uploading">正在上传存档</string>
+    <string name="save_upload_cancel">取消上传</string>
     <string name="support_reply_ready_tap">点按即可阅读。</string>
     <string name="support_notify_me">回复到达时通知我</string>
     <string name="support_files_listing">文件夹列表：%1$s</string>

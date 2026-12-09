@@ -3526,6 +3526,9 @@
     <string name="support_wait_title">Se așteaptă răspunsul de la Ajutor AI</string>
     <string name="support_wait_text">Raportul tău a fost trimis. Te anunțăm când răspunsul este gata.</string>
     <string name="support_wait_stop">Oprește</string>
+    <string name="save_upload_waiting">Se așteaptă o conexiune pentru a încărca salvarea</string>
+    <string name="save_upload_uploading">Se încarcă salvarea</string>
+    <string name="save_upload_cancel">Anulează încărcarea</string>
     <string name="support_reply_ready_tap">Atinge pentru a-l citi.</string>
     <string name="support_notify_me">Anunță-mă când sosește răspunsul</string>
     <string name="support_files_listing">Lista folderului: %1$s</string>

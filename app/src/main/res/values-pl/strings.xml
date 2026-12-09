@@ -3553,6 +3553,9 @@
     <string name="support_wait_title">Oczekiwanie na odpowiedź Pomocy AI</string>
     <string name="support_wait_text">Raport został wysłany. Powiadomimy Cię, gdy odpowiedź będzie gotowa.</string>
     <string name="support_wait_stop">Zatrzymaj</string>
+    <string name="save_upload_waiting">Oczekiwanie na połączenie, aby przesłać zapis gry</string>
+    <string name="save_upload_uploading">Przesyłanie zapisu gry</string>
+    <string name="save_upload_cancel">Anuluj przesyłanie</string>
     <string name="support_reply_ready_tap">Dotknij, aby przeczytać.</string>
     <string name="support_notify_me">Powiadom mnie, gdy przyjdzie odpowiedź</string>
     <string name="support_files_listing">Lista folderu: %1$s</string>

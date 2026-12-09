@@ -16,6 +16,7 @@ import app.gamenative.ui.util.SnackbarManager
 import app.gamenative.service.PicsAppInfo.resolveAppKeyValues
 import app.gamenative.service.callback.GameInviteCallback
 import app.gamenative.service.cloud.CloseSyncTracker
+import app.gamenative.service.cloud.PendingSaveUploads
 import app.gamenative.service.handler.GameInviteHandler
 import androidx.room.withTransaction
 import app.gamenative.BuildConfig
@@ -3969,7 +3970,8 @@ class SteamService : Service(), IChallengeUrlChanged {
         // Add helper to detect if any downloads or cloud sync are in progress
         fun hasActiveOperations(): Boolean {
             val anySyncInProgress = syncInProgressApps.values.any { it.get() }
-            return anySyncInProgress || downloadJobs.values.any { it.getProgress() < 1f }
+            return anySyncInProgress || downloadJobs.values.any { it.getProgress() < 1f } ||
+                PendingSaveUploads.has(GameSource.STEAM)
         }
 
         // Should service auto-stop when idle (backgrounded)?

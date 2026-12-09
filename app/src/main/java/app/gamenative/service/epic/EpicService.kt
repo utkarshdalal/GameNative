@@ -18,6 +18,7 @@ import app.gamenative.PluviaApp
 import app.gamenative.PrefManager
 import app.gamenative.R
 import app.gamenative.data.GameSource
+import app.gamenative.service.cloud.PendingSaveUploads
 import app.gamenative.service.download.GameDownloadService
 import app.gamenative.service.download.NativeTreeDelete
 import app.gamenative.utils.ContainerUtils
@@ -167,7 +168,8 @@ class EpicService : Service() {
         // ==========================================================================
 
         fun hasActiveOperations(): Boolean {
-            return syncInProgress || backgroundSyncJob?.isActive == true || hasActiveDownload()
+            return syncInProgress || backgroundSyncJob?.isActive == true || hasActiveDownload() ||
+                PendingSaveUploads.has(GameSource.EPIC)
         }
 
         private fun setSyncInProgress(inProgress: Boolean) {

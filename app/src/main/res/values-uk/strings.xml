@@ -3551,6 +3551,9 @@
     <string name="support_wait_title">Очікування відповіді «Допомога AI»</string>
     <string name="support_wait_text">Звіт надіслано. Ми повідомимо, коли відповідь буде готова.</string>
     <string name="support_wait_stop">Зупинити</string>
+    <string name="save_upload_waiting">Очікування з\'єднання для вивантаження збереження</string>
+    <string name="save_upload_uploading">Вивантаження збереження</string>
+    <string name="save_upload_cancel">Скасувати вивантаження</string>
     <string name="support_reply_ready_tap">Торкніться, щоб прочитати.</string>
     <string name="support_notify_me">Сповістити, коли надійде відповідь</string>
     <string name="support_files_listing">Список папки: %1$s</string>

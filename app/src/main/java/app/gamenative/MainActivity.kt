@@ -59,6 +59,8 @@ import app.gamenative.data.GameSource
 import app.gamenative.powercontrol.PowerManager
 import app.gamenative.utils.ContainerUtils
 import app.gamenative.utils.IconDecoder
+import app.gamenative.service.cloud.PendingSaveUploads
+import app.gamenative.service.cloud.SaveUploadService
 import app.gamenative.utils.IntentLaunchManager
 import app.gamenative.utils.LauncherOrientation
 import app.gamenative.utils.LocaleHelper
@@ -271,6 +273,8 @@ class MainActivity : ComponentActivity() {
         ContainerUtils.setContainerDefaults(applicationContext)
 
         handleLaunchIntent(intent)
+
+        SaveUploadService.resume(this)
 
         // Prevent device from sleeping while app is open
         AppUtils.keepScreenOn(this)
@@ -527,7 +531,9 @@ class MainActivity : ComponentActivity() {
             isChangingConfigurations,
         )
 
-        if (SteamService.isConnected && !SteamService.isLoggedIn && !isChangingConfigurations && !SteamService.keepAlive) {
+        if (SteamService.isConnected && !SteamService.isLoggedIn && !isChangingConfigurations && !SteamService.keepAlive &&
+            !PendingSaveUploads.has(GameSource.STEAM)
+        ) {
             Timber.i("Stopping Steam Service")
             SteamService.stop()
         }
