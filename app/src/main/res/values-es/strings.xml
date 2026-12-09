@@ -3493,6 +3493,9 @@
     <string name="support_wait_title">Esperando la respuesta de Ayuda de AI</string>
     <string name="support_wait_text">Tu informe se envió. Te avisaremos cuando la respuesta esté lista.</string>
     <string name="support_wait_stop">Detener</string>
+    <string name="save_upload_waiting">Esperando conexión para subir tu partida guardada</string>
+    <string name="save_upload_uploading">Subiendo tu partida guardada</string>
+    <string name="save_upload_cancel">Cancelar subida</string>
     <string name="support_reply_ready_tap">Toca para leerla.</string>
     <string name="support_notify_me">Avisarme cuando llegue la respuesta</string>
     <string name="support_files_listing">Lista de la carpeta: %1$s</string>

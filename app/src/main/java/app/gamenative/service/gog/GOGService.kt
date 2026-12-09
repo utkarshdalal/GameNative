@@ -15,6 +15,7 @@ import app.gamenative.PluviaApp
 import app.gamenative.PrefManager
 import app.gamenative.R
 import app.gamenative.data.GameSource
+import app.gamenative.service.cloud.PendingSaveUploads
 import app.gamenative.enums.Marker
 import app.gamenative.service.download.GameDownloadService
 import app.gamenative.ui.util.SnackbarManager
@@ -187,7 +188,8 @@ class GOGService : Service() {
         // ==========================================================================
 
         fun hasActiveOperations(): Boolean {
-            return syncInProgress || backgroundSyncJob?.isActive == true || hasActiveDownload()
+            return syncInProgress || backgroundSyncJob?.isActive == true || hasActiveDownload() ||
+                PendingSaveUploads.has(GameSource.GOG)
         }
 
         private fun setSyncInProgress(inProgress: Boolean) {

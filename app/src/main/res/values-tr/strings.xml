@@ -3360,6 +3360,9 @@
     <string name="support_wait_title">YZ Yardım yanıtı bekleniyor</string>
     <string name="support_wait_text">Raporunuz gönderildi. Yanıt hazır olunca haber vereceğiz.</string>
     <string name="support_wait_stop">Durdur</string>
+    <string name="save_upload_waiting">Kaydınızı yüklemek için bağlantı bekleniyor</string>
+    <string name="save_upload_uploading">Kaydınız yükleniyor</string>
+    <string name="save_upload_cancel">Yüklemeyi iptal et</string>
     <string name="support_reply_ready_tap">Okumak için dokunun.</string>
     <string name="support_notify_me">Yanıt gelince bana bildir</string>
 

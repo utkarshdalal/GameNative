@@ -2620,7 +2620,7 @@ fun preLaunchApp(
                 return
             }
             // store download-sync into the wine prefix, then mirror it into chromium storage. the exit upload
-            // lives in MainViewModel.handleExitCloudSync.
+            // lives in ExitCloudSync.run.
             fun runHtml5InboundSync(tag: String, forceInbound: Boolean = false, downloadSync: suspend () -> Boolean) {
                 CoroutineScope(Dispatchers.IO).launch {
                     Timber.tag(tag).i("[Cloud Saves] html5 $tag $appId — pre-launch download sync")

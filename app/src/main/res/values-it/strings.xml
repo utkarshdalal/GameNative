@@ -3486,6 +3486,9 @@
     <string name="support_wait_title">In attesa della risposta di Aiuto AI</string>
     <string name="support_wait_text">Il tuo report è stato inviato. Ti avviseremo quando la risposta sarà pronta.</string>
     <string name="support_wait_stop">Interrompi</string>
+    <string name="save_upload_waiting">In attesa di una connessione per caricare il salvataggio</string>
+    <string name="save_upload_uploading">Caricamento del salvataggio</string>
+    <string name="save_upload_cancel">Annulla caricamento</string>
     <string name="support_reply_ready_tap">Tocca per leggerla.</string>
     <string name="support_notify_me">Avvisami quando arriva la risposta</string>
     <string name="support_files_listing">Elenco della cartella: %1$s</string>

@@ -247,6 +247,12 @@
             android:foregroundServiceType="dataSync" />
 
         <service
+            android:name=".service.cloud.SaveUploadService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
             android:name=".service.SupportReplyWatchService"
             android:enabled="true"
             android:exported="false"
