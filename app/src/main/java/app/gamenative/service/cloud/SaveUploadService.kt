@@ -61,6 +61,7 @@ class SaveUploadService : Service() {
             )
         } catch (e: Exception) {
             Timber.tag(TAG).w("startForeground failed: ${e.javaClass.simpleName}")
+            PendingSaveUploads.waiting = false
             stopSelf()
             return START_NOT_STICKY
         }
@@ -82,7 +83,8 @@ class SaveUploadService : Service() {
     override fun onDestroy() {
         PluviaApp.events.off<AndroidEvent.EndProcess, Unit>(onEndProcess)
         scope.cancel()
-        if (PendingSaveUploads.all(this).isEmpty()) stopIdleStoreServices()
+        PendingSaveUploads.waiting = false
+        stopIdleStoreServices()
         super.onDestroy()
     }
 
@@ -100,7 +102,9 @@ class SaveUploadService : Service() {
         while (true) {
             val pending = PendingSaveUploads.all(this)
             if (pending.isEmpty()) return
-            val dropped = pending.filterNot { runCatching { ExitCloudSync.canWait(this, it) }.getOrDefault(false) }
+            val dropped = pending.filterNot {
+                runCatching { ContainerUtils.hasContainer(this, it) && ExitCloudSync.canWait(this, it) }.getOrDefault(false)
+            }
             if (dropped.isNotEmpty()) {
                 dropped.forEach { PendingSaveUploads.remove(this, it) }
                 continue
@@ -120,7 +124,7 @@ class SaveUploadService : Service() {
             } catch (t: Throwable) {
                 Timber.tag(TAG).w(t, "Save upload failed for $appId")
             }
-            PendingSaveUploads.remove(this, appId)
+            if (ExitCloudSync.isReady(this, appId)) PendingSaveUploads.remove(this, appId)
         }
     }
 
@@ -209,6 +213,7 @@ class SaveUploadService : Service() {
             try {
                 val appContext = context.applicationContext
                 ContextCompat.startForegroundService(appContext, Intent(appContext, SaveUploadService::class.java))
+                PendingSaveUploads.waiting = true
             } catch (e: Exception) {
                 Timber.tag(TAG).w("start failed: ${e.javaClass.simpleName}")
             }

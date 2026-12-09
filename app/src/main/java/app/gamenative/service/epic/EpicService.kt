@@ -834,5 +834,9 @@ class EpicService : Service() {
         }
     }
 
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        stopSelf()
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 }

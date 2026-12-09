@@ -10,6 +10,9 @@ object PendingSaveUploads {
     @Volatile
     private var ids: Set<String>? = null
 
+    @Volatile
+    var waiting: Boolean = false
+
     @Synchronized
     fun all(context: Context): Set<String> =
         ids ?: prefs(context).getStringSet(KEY, emptySet()).orEmpty().toSet().also { ids = it }
@@ -26,7 +29,7 @@ object PendingSaveUploads {
     @Synchronized
     fun clear(context: Context) = store(context, emptySet())
 
-    fun has(source: GameSource): Boolean = ids.orEmpty().any { source.matches(it) }
+    fun has(source: GameSource): Boolean = waiting && ids.orEmpty().any { source.matches(it) }
 
     private fun store(context: Context, value: Set<String>) {
         ids = value
