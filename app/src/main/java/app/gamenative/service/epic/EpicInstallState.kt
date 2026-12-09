@@ -11,6 +11,7 @@ data class EpicInstallState(
     val prereqIds: List<String> = emptyList(),
     val prereqName: String = "",
     val prereqPath: String = "",
+    val prereqArgs: String = "",
     val dlcVersions: Map<String, String> = emptyMap(),
 ) {
     companion object {
@@ -32,6 +33,7 @@ data class EpicInstallState(
                         .orEmpty(),
                     prereqName = json.optString("prereqName", ""),
                     prereqPath = json.optString("prereqPath", ""),
+                    prereqArgs = json.optString("prereqArgs", ""),
                     dlcVersions = json.optJSONObject("dlcVersions")
                         ?.let { obj -> obj.keys().asSequence().associateWith { obj.optString(it) } }
                         .orEmpty(),
@@ -51,6 +53,7 @@ data class EpicInstallState(
                     .put("prereqIds", JSONArray(state.prereqIds))
                     .put("prereqName", state.prereqName)
                     .put("prereqPath", state.prereqPath)
+                    .put("prereqArgs", state.prereqArgs)
                     .put("dlcVersions", JSONObject(state.dlcVersions))
                 stateFile(installPath).writeText(json.toString())
             } catch (e: Exception) {

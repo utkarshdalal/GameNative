@@ -1193,6 +1193,7 @@ class EpicManager @Inject constructor(
                 prereqIds = meta?.prereqIds.orEmpty(),
                 prereqName = meta?.prereqName.orEmpty(),
                 prereqPath = meta?.prereqPath.orEmpty(),
+                prereqArgs = meta?.prereqArgs.orEmpty(),
                 dlcVersions = EpicInstallState.read(installPath)?.dlcVersions.orEmpty(),
             )
             EpicInstallState.write(installPath, state)

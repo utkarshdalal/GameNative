@@ -2,6 +2,7 @@ package app.gamenative.utils.preInstallSteps
 
 import app.gamenative.data.GameSource
 import app.gamenative.enums.Marker
+import app.gamenative.service.epic.EpicInstallState
 import app.gamenative.utils.MarkerUtils
 import app.gamenative.utils.PreInstallSteps
 import app.gamenative.utils.KnownInstallScriptStep
@@ -211,9 +212,49 @@ class KnownInstallScriptStepTest {
         assertFalse(KnownInstallScriptStep.viaShell)
     }
 
+    private fun epicState(path: String, args: String = "") = EpicInstallState.write(
+        gameDir.absolutePath,
+        EpicInstallState(buildVersion = "1", language = "english", prereqPath = path, prereqArgs = args),
+    )
+
+    private fun buildEpic(): String? = KnownInstallScriptStep.buildCommand(
+        container = container,
+        appId = "EPIC_1",
+        gameSource = GameSource.EPIC,
+        gameDir = gameDir,
+        gameDirPath = gameDir.absolutePath,
+    )
+
     @Test
-    fun itIsSteamOnlyAndFollowsTheMarker() {
+    fun anEpicManifestPrerequisiteOnTheListIsTheCommand() {
+        ship("Redist/install_pspc_sdk_runtime.bat")
+        epicState("redist\\Install_PSPC_SDK_Runtime.bat", "quiet")
+
+        assertEquals("\"A:\\Redist\\install_pspc_sdk_runtime.bat\" quiet", buildEpic())
+        assertFalse(MarkerUtils.hasMarker(gameDir.absolutePath, Marker.KNOWN_INSTALL_SCRIPT_RUN))
+    }
+
+    @Test
+    fun anEpicInstallRecordedWithoutArgumentsRunsQuiet() {
+        ship("install_pspc_sdk_runtime.bat")
+        epicState("install_pspc_sdk_runtime.bat")
+
+        assertEquals("\"A:\\install_pspc_sdk_runtime.bat\" quiet", buildEpic())
+    }
+
+    @Test
+    fun anEpicPrerequisiteOffTheListIsSettledWithoutARun() {
+        ship("tools/something_else.bat")
+        epicState("tools/something_else.bat", "/S")
+
+        assertNull(buildEpic())
+        assertTrue(MarkerUtils.hasMarker(gameDir.absolutePath, Marker.KNOWN_INSTALL_SCRIPT_RUN))
+    }
+
+    @Test
+    fun itIsForSteamAndEpicAndFollowsTheMarker() {
         assertFalse(KnownInstallScriptStep.appliesTo(container, GameSource.GOG, gameDir.absolutePath))
+        assertTrue(KnownInstallScriptStep.appliesTo(container, GameSource.EPIC, gameDir.absolutePath))
         assertTrue(KnownInstallScriptStep.appliesTo(container, GameSource.STEAM, gameDir.absolutePath))
 
         MarkerUtils.addMarker(gameDir.absolutePath, Marker.KNOWN_INSTALL_SCRIPT_RUN)

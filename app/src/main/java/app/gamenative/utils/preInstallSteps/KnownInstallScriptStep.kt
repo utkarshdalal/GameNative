@@ -3,6 +3,7 @@ package app.gamenative.utils
 import app.gamenative.data.GameSource
 import app.gamenative.enums.Marker
 import app.gamenative.service.SteamService
+import app.gamenative.service.epic.EpicInstallState
 import app.gamenative.utils.ContainerUtils
 import com.winlator.container.Container
 import `in`.dragonbra.javasteam.enums.EDepotFileFlag
@@ -40,6 +41,10 @@ import timber.log.Timber
  * Completion is the game-dir marker, cleared by Verify Files and by `PreInstallSteps.markersStale`
  * when the prefix is recreated. A title with no known step gets the same marker the first time it
  * is asked, so the manifests are read once per install, not on every launch.
+ *
+ * An Epic install has no install script. Its manifest names one prerequisite installer and its
+ * arguments, which the Epic launcher runs after install; the same [KNOWN_STEPS] decide whether
+ * this app runs it.
  */
 object KnownInstallScriptStep : PreInstallStep {
     private const val TAG = "KnownInstallScriptStep"
@@ -53,6 +58,11 @@ object KnownInstallScriptStep : PreInstallStep {
         "install_pspc_sdk_runtime.bat",
     )
 
+    private const val GAME_DRIVE = "A:\\"
+
+    /** Without `quiet` the batch file ends on a `pause` and never exits. */
+    private const val EPIC_DEFAULT_ARGS = "quiet"
+
     /** What Steam looks for at the install root when an app's info carries no `installScript`. */
     private const val INSTALL_SCRIPT = "installscript.vdf"
 
@@ -64,7 +74,8 @@ object KnownInstallScriptStep : PreInstallStep {
         container: Container,
         gameSource: GameSource,
         gameDirPath: String,
-    ): Boolean = gameSource == GameSource.STEAM && !MarkerUtils.hasMarker(gameDirPath, marker)
+    ): Boolean = (gameSource == GameSource.STEAM || gameSource == GameSource.EPIC) &&
+        !MarkerUtils.hasMarker(gameDirPath, marker)
 
     override fun buildCommand(
         container: Container,
@@ -73,6 +84,15 @@ object KnownInstallScriptStep : PreInstallStep {
         gameDir: File,
         gameDirPath: String,
     ): String? {
+        if (gameSource == GameSource.EPIC) {
+            // No recorded state is not an answer yet, so nothing is marked.
+            val state = EpicInstallState.read(gameDirPath) ?: return null
+            val command = epicPrerequisite(gameDir, state)
+            if (command == null && MarkerUtils.addMarker(gameDirPath, marker)) {
+                Timber.tag(TAG).i("nothing to run: the Epic manifest names no known prerequisite (%s)", state.prereqPath)
+            }
+            return command
+        }
         val scripts = installScripts(gameDir, appInfoScriptName(container))
         val step = knownSteps(scripts, gameDir).firstOrNull()
         if (step == null) {
@@ -117,6 +137,18 @@ object KnownInstallScriptStep : PreInstallStep {
     }.filter { step ->
         val file = step.file ?: return@filter false
         file.isFile && file.name.lowercase() in KNOWN_STEPS && step.requires64BitWindows != false
+    }
+
+    /**
+     * The prerequisite the Epic manifest names, as a command, when its program is on [KNOWN_STEPS]
+     * and present. The arguments are the manifest's; an install recorded before they were stored
+     * has none, and gets [EPIC_DEFAULT_ARGS].
+     */
+    private fun epicPrerequisite(gameDir: File, state: EpicInstallState): String? {
+        val file = resolveBelow(gameDir, state.prereqPath) ?: return null
+        if (file.name.lowercase() !in KNOWN_STEPS) return null
+        val path = GAME_DRIVE + file.relativeTo(gameDir).path.replace('/', '\\')
+        return "\"$path\" ${state.prereqArgs.trim().ifEmpty { EPIC_DEFAULT_ARGS }}"
     }
 
     private fun appInfoScriptName(container: Container): String? = runCatching {
