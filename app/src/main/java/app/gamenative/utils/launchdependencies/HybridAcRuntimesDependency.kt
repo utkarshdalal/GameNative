@@ -14,14 +14,15 @@ import timber.log.Timber
 import java.io.File
 
 /**
- * Valve's anti-cheat runtime tools for a hybrid launch with the Steam client, downloaded from Steam
- * into `linuxfex-hybrid/ac-runtimes/<app id>`. A runtime that cannot be fetched stops the launch.
+ * Valve's anti-cheat runtime tools for a hybrid launch, downloaded from Steam
+ * into `linuxfex-hybrid/ac-runtimes/<app id>`. A runtime that cannot be fetched stops a Steam launch;
+ * an Epic launch goes on without it.
  */
 object HybridAcRuntimesDependency : LaunchDependency {
     private const val TAG = "HybridAcRuntimes"
 
     override fun appliesTo(container: Container, gameSource: GameSource, gameId: Int): Boolean =
-        gameSource == GameSource.STEAM && LinuxFexHybrid.isEnabled(container)
+        (gameSource == GameSource.STEAM || gameSource == GameSource.EPIC) && LinuxFexHybrid.isEnabled(container)
 
     override fun isSatisfied(context: Context, container: Container, gameSource: GameSource, gameId: Int): Boolean =
         LinuxFexHybrid.AC_RUNTIME_APP_IDS.all { LinuxFexHybrid.isAcRuntimeComplete(LinuxFexHybrid.acRuntimeDir(context.filesDir, it)) }
@@ -38,6 +39,7 @@ object HybridAcRuntimesDependency : LaunchDependency {
     ) {
         if (!SteamService.isLoggedIn) {
             Timber.tag(TAG).w("Not signed in to Steam; the runtimes cannot be downloaded")
+            if (gameSource == GameSource.EPIC) return
             throw IllegalStateException(context.getString(R.string.anticheat_steam_sign_in))
         }
         for (appId in LinuxFexHybrid.AC_RUNTIME_APP_IDS) {
@@ -56,6 +58,7 @@ object HybridAcRuntimesDependency : LaunchDependency {
                 throw e
             } catch (e: Exception) {
                 Timber.tag(TAG).w(e, "Steam tool $appId not downloaded")
+                if (gameSource == GameSource.EPIC) continue
                 throw IllegalStateException(context.getString(R.string.anticheat_runtime_download_failed), e)
             }
         }

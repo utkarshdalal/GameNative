@@ -5,6 +5,7 @@ import app.gamenative.R
 import app.gamenative.data.GameSource
 import app.gamenative.utils.launchdependencies.BionicDefaultProtonDependency
 import app.gamenative.utils.launchdependencies.DotNetFramework40Dependency
+import app.gamenative.utils.launchdependencies.EpicLaunchRecordDependency
 import app.gamenative.utils.launchdependencies.EpicOverlayDependency
 import app.gamenative.utils.launchdependencies.EpicSdkRestoreDependency
 import app.gamenative.utils.launchdependencies.GogScriptInterpreterDependency
@@ -33,6 +34,7 @@ class LaunchDependencies {
             GogScriptInterpreterDependency,
             EpicOverlayDependency,
             EpicSdkRestoreDependency,
+            EpicLaunchRecordDependency,
             BionicSteamAssetsDependency,
             RockstarHelperDependency,
             UbisoftHelperDependency,

@@ -81,11 +81,11 @@ object AnticheatGate {
     internal fun needsAnswer(switchOn: Boolean, accepted: Boolean): Boolean = switchOn && !accepted
 
     private fun canUse(context: Context, container: Container, gameSource: GameSource): Boolean {
-        if (gameSource != GameSource.STEAM) return false
+        if (gameSource != GameSource.STEAM && gameSource != GameSource.EPIC) return false
         if (!container.containerVariant.equals(Container.BIONIC, ignoreCase = true)) return false
         if (!container.wineVersion.contains("arm64ec", ignoreCase = true)) return false
         if (!LinuxFexHybrid.isSupportedProton(BionicSteamAssetsDependency.wineInstallDir(context, container))) return false
-        return SteamService.isLoggedIn ||
+        return gameSource == GameSource.EPIC || SteamService.isLoggedIn ||
             LinuxFexHybrid.AC_RUNTIME_APP_IDS.all { LinuxFexHybrid.isAcRuntimeComplete(LinuxFexHybrid.acRuntimeDir(context.filesDir, it)) }
     }
 
