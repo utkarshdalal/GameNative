@@ -1,5 +1,6 @@
 package com.winlator.container;
 
+import app.gamenative.data.GameSource;
 import android.os.Environment;
 import android.util.Log;
 
@@ -448,9 +449,14 @@ public class Container {
         this.launchImmersiveMode = launchImmersiveMode;
     }
 
-    /** The x86-64 mode runs with the Steam client, whatever the stored setting says. */
+    /** A Steam game's x86-64 mode runs with the Steam client, whatever the stored setting says. */
     public boolean isLaunchRealSteam() {
-        return launchRealSteam || isAnticheatEnabled();
+        return launchRealSteam || (isAnticheatEnabled() && isSteamGame());
+    }
+
+    private boolean isSteamGame() {
+        GameSource source = GameSource.Companion.fromContainerId(id);
+        return source == null || source == GameSource.STEAM;
     }
 
     /** The stored setting, without the x86-64 mode's launch-time choice. */
