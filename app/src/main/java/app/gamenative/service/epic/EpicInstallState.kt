@@ -12,16 +12,17 @@ data class EpicInstallState(
     val prereqIds: List<String> = emptyList(),
     val prereqName: String = "",
     val prereqPath: String = "",
-    val launchExe: String = "",
+    val launchExe: String? = null,
     val launchCommand: String = "",
     val dlcVersions: Map<String, String> = emptyMap(),
 ) {
     /**
      * The program the manifest says to start, relative to [installDir], when it is installed.
      * The Epic launcher starts this one; it can be a script that prepares the game first.
+     * A null [launchExe] means the record was written before the manifest's launch fields were kept.
      */
     fun launchExecutable(installDir: File): String? =
-        RedistPaths.resolve(installDir, launchExe)?.takeIf { it.isFile }?.relativeTo(installDir)?.path
+        launchExe?.let { RedistPaths.resolve(installDir, it) }?.takeIf { it.isFile }?.relativeTo(installDir)?.path
 
     companion object {
         private const val STATE_FILE_NAME = ".gamenative_epic_install.json"
@@ -42,7 +43,7 @@ data class EpicInstallState(
                         .orEmpty(),
                     prereqName = json.optString("prereqName", ""),
                     prereqPath = json.optString("prereqPath", ""),
-                    launchExe = json.optString("launchExe", ""),
+                    launchExe = if (json.has("launchExe")) json.optString("launchExe") else null,
                     launchCommand = json.optString("launchCommand", ""),
                     dlcVersions = json.optJSONObject("dlcVersions")
                         ?.let { obj -> obj.keys().asSequence().associateWith { obj.optString(it) } }

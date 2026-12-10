@@ -131,6 +131,7 @@ import app.gamenative.service.SteamHostAchievementPoller
 import app.gamenative.service.SteamService
 import app.gamenative.service.ea.EaLaunchSupport
 import app.gamenative.service.epic.EpicConstants
+import app.gamenative.service.epic.EpicInstallState
 import app.gamenative.service.rockstar.RockstarHelperDeployment
 import app.gamenative.service.rockstar.RockstarLaunchSupport
 import app.gamenative.service.ubisoft.UbisoftHelperDeployment
@@ -5246,8 +5247,13 @@ private fun getWineStartCommand(
 
         // A Rockstar title starts through the stand-in, which starts the game with these arguments.
         realSteamRockstarDirectory = File(game.installPath).takeIf { RockstarLaunchSupport.servesEpicCopy(context.filesDir, it) }
+        val manifestExe = if (LinuxFexHybrid.isEnabled(container)) {
+            EpicInstallState.read(game.installPath)?.launchExecutable(File(game.installPath))
+        } else {
+            null
+        }
         // Use container's configured executable path if available, otherwise auto-detect and persist
-        val exePath = realSteamRockstarDirectory?.let(RockstarHelperDeployment::executable) ?: if (container.executablePath.isNotEmpty()) {
+        val exePath = realSteamRockstarDirectory?.let(RockstarHelperDeployment::executable) ?: manifestExe ?: if (container.executablePath.isNotEmpty()) {
             container.executablePath
         } else {
             val detectedPath = runBlocking {

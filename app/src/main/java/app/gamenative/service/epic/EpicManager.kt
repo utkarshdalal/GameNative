@@ -1192,15 +1192,17 @@ class EpicManager @Inject constructor(
                 local.isFile && local.length() == f.fileSize
             }
             val meta = manifest.meta.takeIf { matches }
-            val state = EpicInstallState(
-                buildVersion = meta?.buildVersion ?: "",
-                language = containerLanguage,
-                prereqIds = meta?.prereqIds.orEmpty(),
-                prereqName = meta?.prereqName.orEmpty(),
-                prereqPath = meta?.prereqPath.orEmpty(),
-                launchExe = meta?.launchExe.orEmpty(),
-                launchCommand = meta?.launchCommand.orEmpty(),
-                dlcVersions = EpicInstallState.read(installPath)?.dlcVersions.orEmpty(),
+            val state = (
+                EpicInstallState.read(installPath) ?: EpicInstallState(
+                    buildVersion = meta?.buildVersion ?: "",
+                    language = containerLanguage,
+                    prereqIds = meta?.prereqIds.orEmpty(),
+                    prereqName = meta?.prereqName.orEmpty(),
+                    prereqPath = meta?.prereqPath.orEmpty(),
+                )
+            ).copy(
+                launchExe = manifest.meta?.launchExe.orEmpty(),
+                launchCommand = manifest.meta?.launchCommand.orEmpty(),
             )
             EpicInstallState.write(installPath, state)
             Timber.tag("Epic").i("Backfilled install state for ${game.appName}: matchesLatest=$matches version=${state.buildVersion}")

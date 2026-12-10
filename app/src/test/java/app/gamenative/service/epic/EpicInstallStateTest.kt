@@ -43,8 +43,21 @@ class EpicInstallStateTest {
         assertNotNull(state)
         assertEquals("1.0.0-Windows", state!!.buildVersion)
         assertTrue(state.dlcVersions.isEmpty())
-        assertEquals("", state.launchExe)
+        assertNull(state.launchExe)
         assertNull(state.launchExecutable(installDir))
+    }
+
+    @Test
+    fun `launch fields stay unrecorded until written and empty counts as recorded`() {
+        val installDir = tmp.newFolder("recorded")
+        val installPath = installDir.absolutePath
+        EpicInstallState.write(installPath, EpicInstallState(buildVersion = "1", language = "english"))
+        assertNull(EpicInstallState.read(installPath)!!.launchExe)
+
+        File(installDir, ".gamenative_epic_install.json").writeText(
+            """{"buildVersion":"1","language":"english","launchExe":"","launchCommand":""}""",
+        )
+        assertEquals("", EpicInstallState.read(installPath)!!.launchExe)
     }
 
     @Test
