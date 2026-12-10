@@ -108,6 +108,7 @@ import app.gamenative.gamefixes.GameFixesRegistry
 import app.gamenative.gamefixes.GameInputCompatibility
 import app.gamenative.inputcontrols.ControlProfileService
 import app.gamenative.data.LaunchInfo
+import app.gamenative.data.steamLaunchOption
 import app.gamenative.filedetect.GameFileDetection
 import app.gamenative.data.LibraryItem
 import app.gamenative.data.ShooterModeConfig
@@ -167,6 +168,7 @@ import app.gamenative.utils.GameSessionId
 import app.gamenative.utils.GuestOutputTail
 import app.gamenative.utils.DebugRunParams
 import app.gamenative.utils.DebugRunParamsHolder
+import app.gamenative.utils.DotNetCoreDetector
 import app.gamenative.utils.ExecutableSelectionUtils
 import app.gamenative.utils.FexCodeCaches
 import app.gamenative.utils.FexCodeMaps
@@ -4757,6 +4759,13 @@ private fun setupXEnvironment(
         // Set steam type for selecting appropriate box64rc
         guestProgramLauncherComponent.setSteamType(container.getSteamType())
         if (!container.isLaunchRealSteam && !container.isLaunchBionicSteam) envVars.put("PROTON_DISABLE_LSTEAMCLIENT", "1")
+        if (!bootToContainer && !testGraphics) {
+            val installDir = container.drives?.let { ContainerUtils.getADrivePath(it) }?.let { File(it) }
+            if (installDir != null && runCatching { DotNetCoreDetector.isDotNetCore(installDir) }.getOrDefault(false)) {
+                Timber.i(".NET Core runtime found in $installDir, applying its runtime defaults")
+                DotNetCoreDetector.DEFAULT_ENV.forEach { (name, value) -> envVars.put(name, value) }
+            }
+        }
 
         envVars.putAll(container.envVars)
         if (container.isLoadMods && !bootToContainer && !testGraphics) ModDllOverrides.apply(container, envVars)
@@ -5655,8 +5664,11 @@ private fun getWineStartCommand(
             envVars.put("STEAMHOST_GAME_DIR", gameDir)
             envVars.put("STEAMHOST_INSTALL_DIR", "$steamRoot\\steamapps\\common\\$gameFolderName")
             val exeRel = exePath.replace('\\', '/').trim('/')
-            val launchOption = (SteamService.getWindowsLaunchInfos(gameId).firstOrNull { it.executable.trim('/').equals(exeRel, ignoreCase = true) } ?: appLaunchInfo)
+            val pickedOption = (SteamService.getWindowsLaunchInfos(gameId).firstOrNull { it.executable.trim('/').equals(exeRel, ignoreCase = true) } ?: appLaunchInfo)
                 ?.option?.takeIf { it >= 0 }
+            val launchOption = SteamService.getAppInfoOf(gameId)?.config?.launch.orEmpty()
+                .steamLaunchOption(pickedOption, SteamService.getInstalledApp(gameId)?.branch)
+            Timber.i("Steam launch option $launchOption " + if (launchOption == pickedOption) "kept" else "replaces $pickedOption")
             if (launchOption != null) envVars.put("STEAMHOST_LAUNCH_OPTION", launchOption.toString())
             if (isRockstar) {
                 val launcher = "$steamRoot\\steamapps\\common\\$gameFolderName\\$normalizedExe"
