@@ -198,6 +198,7 @@ import app.gamenative.utils.OptimizeState
 import app.gamenative.utils.PhysXLayout
 import app.gamenative.utils.SteamUtils
 import app.gamenative.utils.VcSideBySide
+import app.gamenative.utils.WineComputerName
 import app.gamenative.utils.WineMono
 import app.gamenative.utils.WineMsiCache
 import app.gamenative.utils.downloader.WinComponentDownloader
@@ -2591,6 +2592,9 @@ fun XServerScreen(
                             RedistComponents.applyForLaunch(container, appId)
 
                             BootProgress.phase(BootProgress.Phase.WINE_FILES)
+                            // Read before the prefix's registry files can be replaced from a template.
+                            val systemRegFile = File(container.rootDir, ".wine/system.reg")
+                            val computerName = WineComputerName.storedName(systemRegFile)
                             runBlocking {
                                 setupWineSystemFiles(
                                     context,
@@ -2605,6 +2609,12 @@ fun XServerScreen(
                                     gameSession = !bootToContainer,
                                 )
                             }
+                            // After the registry files are in place, and before anything boots Wine.
+                            WineComputerName.keepStoredName(
+                                File(container.rootDir, ".wine/user.reg"),
+                                systemRegFile,
+                                computerName,
+                            )
                             if (isGamescopeSession) {
                                 runBlocking {
                                     var lastPercent = -1
