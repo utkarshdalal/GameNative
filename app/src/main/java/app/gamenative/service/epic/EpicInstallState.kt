@@ -1,5 +1,6 @@
 package app.gamenative.service.epic
 
+import app.gamenative.utils.RedistPaths
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
@@ -11,8 +12,17 @@ data class EpicInstallState(
     val prereqIds: List<String> = emptyList(),
     val prereqName: String = "",
     val prereqPath: String = "",
+    val launchExe: String = "",
+    val launchCommand: String = "",
     val dlcVersions: Map<String, String> = emptyMap(),
 ) {
+    /**
+     * The program the manifest says to start, relative to [installDir], when it is installed.
+     * The Epic launcher starts this one; it can be a script that prepares the game first.
+     */
+    fun launchExecutable(installDir: File): String? =
+        RedistPaths.resolve(installDir, launchExe)?.takeIf { it.isFile }?.relativeTo(installDir)?.path
+
     companion object {
         private const val STATE_FILE_NAME = ".gamenative_epic_install.json"
 
@@ -32,6 +42,8 @@ data class EpicInstallState(
                         .orEmpty(),
                     prereqName = json.optString("prereqName", ""),
                     prereqPath = json.optString("prereqPath", ""),
+                    launchExe = json.optString("launchExe", ""),
+                    launchCommand = json.optString("launchCommand", ""),
                     dlcVersions = json.optJSONObject("dlcVersions")
                         ?.let { obj -> obj.keys().asSequence().associateWith { obj.optString(it) } }
                         .orEmpty(),
@@ -51,6 +63,8 @@ data class EpicInstallState(
                     .put("prereqIds", JSONArray(state.prereqIds))
                     .put("prereqName", state.prereqName)
                     .put("prereqPath", state.prereqPath)
+                    .put("launchExe", state.launchExe)
+                    .put("launchCommand", state.launchCommand)
                     .put("dlcVersions", JSONObject(state.dlcVersions))
                 stateFile(installPath).writeText(json.toString())
             } catch (e: Exception) {
