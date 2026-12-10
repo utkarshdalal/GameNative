@@ -3547,4 +3547,11 @@
     <string name="neuralscale_status_dispatches">Dispatch-Aufrufe</string>
     <string name="neuralscale_status_reason">Zustand</string>
     <string name="neuralscale_status_idle">Leerlauf</string>
+    <string name="base_game_title">Basisspiel benötigt</string>
+    <string name="base_game_not_installed_message">Für %1$s muss %2$s installiert sein.</string>
+    <string name="base_game_not_owned_message">%1$s benötigt %2$s, das nicht in deiner Steam-Bibliothek ist.</string>
+    <string name="base_game_install">%1$s installieren</string>
+    <string name="base_game_launch_anyway">Trotzdem starten</string>
+    <string name="base_game_unknown_name">das Basisspiel (Steam-App %1$d)</string>
+    <string name="base_game_uninstall_dependents">%1$s wird benötigt von: %2$s. Diese starten erst wieder, wenn du es neu installierst.</string>
 </resources>

@@ -3646,4 +3646,11 @@
     <string name="neuralscale_status_dispatches">ディスパッチ数</string>
     <string name="neuralscale_status_reason">状態</string>
     <string name="neuralscale_status_idle">アイドル</string>
+    <string name="base_game_title">ベースゲームが必要です</string>
+    <string name="base_game_not_installed_message">%1$s を実行するには %2$s のインストールが必要です。</string>
+    <string name="base_game_not_owned_message">%1$s には %2$s が必要ですが、Steam ライブラリにありません。</string>
+    <string name="base_game_install">%1$s をインストール</string>
+    <string name="base_game_launch_anyway">このまま起動</string>
+    <string name="base_game_unknown_name">ベースゲーム（Steam アプリ %1$d）</string>
+    <string name="base_game_uninstall_dependents">%1$s は次のゲームに必要です: %2$s。再インストールするまで、これらは起動しません。</string>
 </resources>

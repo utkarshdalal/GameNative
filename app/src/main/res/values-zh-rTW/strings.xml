@@ -3586,4 +3586,11 @@
     <string name="neuralscale_status_dispatches">調度次數</string>
     <string name="neuralscale_status_reason">狀態</string>
     <string name="neuralscale_status_idle">閒置</string>
+    <string name="base_game_title">需要基礎遊戲</string>
+    <string name="base_game_not_installed_message">%1$s 需要安裝 %2$s 才能執行。</string>
+    <string name="base_game_not_owned_message">%1$s 需要 %2$s，但它不在你的 Steam 收藏庫中。</string>
+    <string name="base_game_install">安裝 %1$s</string>
+    <string name="base_game_launch_anyway">仍要啟動</string>
+    <string name="base_game_unknown_name">基礎遊戲（Steam 應用程式 %1$d）</string>
+    <string name="base_game_uninstall_dependents">%2$s 需要 %1$s。在重新安裝之前，這些遊戲將無法啟動。</string>
 </resources>

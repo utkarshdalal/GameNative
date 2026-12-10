@@ -3663,4 +3663,11 @@
     <string name="neuralscale_status_dispatches">Виклики</string>
     <string name="neuralscale_status_reason">Стан</string>
     <string name="neuralscale_status_idle">Простій</string>
+    <string name="base_game_title">Потрібна основна гра</string>
+    <string name="base_game_not_installed_message">Для запуску %1$s потрібна встановлена гра %2$s.</string>
+    <string name="base_game_not_owned_message">Для %1$s потрібна гра %2$s, якої немає у вашій бібліотеці Steam.</string>
+    <string name="base_game_install">Встановити %1$s</string>
+    <string name="base_game_launch_anyway">Усе одно запустити</string>
+    <string name="base_game_unknown_name">основна гра (застосунок Steam %1$d)</string>
+    <string name="base_game_uninstall_dependents">%1$s потрібна для: %2$s. Вони не запустяться, доки ви її не перевстановите.</string>
 </resources>

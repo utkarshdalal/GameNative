@@ -1314,4 +1314,57 @@ class KeyValueUtilsTest {
         assertEquals("save/{64BitSteamID}", patterns[0].path)
         assertEquals("save/{64BitSteamID}", patterns[0].uploadPath)
     }
+
+    @Test
+    fun topLevelExtendedMustOwnAppToPurchaseIsRead() {
+        val kvString = """
+            "appinfo"
+            {
+                "appid"     "1281930"
+                "common"
+                {
+                    "name"      "tModLoader"
+                    "type"      "Game"
+                }
+                "extended"
+                {
+                    "mustownapptopurchase"  "105600"
+                    "isfreeapp"             "1"
+                }
+            }
+        """.trimIndent()
+        val steamApp = KeyValue.loadFromString(kvString)!!.generateSteamApp()
+
+        assertEquals(105600, steamApp.mustOwnAppToPurchase)
+        assertTrue(steamApp.isFreeApp)
+    }
+
+    @Test
+    fun commonExtendedIsStillReadWhenTopLevelHasNoValue() {
+        val kvString = """
+            "appinfo"
+            {
+                "appid"     "123456"
+                "common"
+                {
+                    "name"      "Some Add-on"
+                    "type"      "Game"
+                    "extended"
+                    {
+                        "mustownapptopurchase"  "654321"
+                        "demoofappid"           "777"
+                    }
+                }
+                "extended"
+                {
+                    "developer"     "Someone"
+                }
+            }
+        """.trimIndent()
+        val steamApp = KeyValue.loadFromString(kvString)!!.generateSteamApp()
+
+        assertEquals(654321, steamApp.mustOwnAppToPurchase)
+        assertEquals(777, steamApp.demoOfAppId)
+        assertEquals("Someone", steamApp.developer)
+    }
 }

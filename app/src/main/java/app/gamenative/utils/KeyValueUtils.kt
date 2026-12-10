@@ -29,7 +29,7 @@ import java.util.Locale
 import timber.log.Timber
 
 // Bumping re-parses the whole SteamApp row from PICS on next login.
-const val CURRENT_UFS_PARSE_VERSION = 11
+const val CURRENT_UFS_PARSE_VERSION = 12
 
 // Last version that changed how save paths resolve. Rows parsed before it also get the root-override
 // cloud requery; raise it together with CURRENT_UFS_PARSE_VERSION only for such a change.
@@ -130,30 +130,30 @@ fun KeyValue.generateSteamApp(): SteamApp {
         controllerSupport = ControllerSupport.from(this["common"]["controller_support"].value),
         isVrOnly = vr?.isVrOnly == true,
         isVrSupported = vr?.isVrSupported == true,
-        demoOfAppId = this["common"]["extended"]["demoofappid"].asInteger(),
+        demoOfAppId = extendedValue("demoofappid").asInteger(),
         developer = this["extended"]["developer"].value.orEmpty(),
         publisher = this["extended"]["publisher"].value.orEmpty(),
         homepageUrl = this["extended"]["homepage"].value.orEmpty(),
-        gameManualUrl = this["common"]["extended"]["gamemanualurl"].value.orEmpty(),
-        loadAllBeforeLaunch = this["common"]["extended"]["loadallbeforelaunch"].asBoolean(),
+        gameManualUrl = extendedValue("gamemanualurl").value.orEmpty(),
+        loadAllBeforeLaunch = extendedValue("loadallbeforelaunch").asBoolean(),
         dlcAppIds = parseListOfDlcAppIds(),
-        isFreeApp = this["common"]["extended"]["isfreeapp"].asBoolean(),
-        dlcForAppId = this["extended"]["dlcforappid"].asInteger(this["common"]["extended"]["dlcforappid"].asInteger()),
-        mustOwnAppToPurchase = this["common"]["extended"]["mustownapptopurchase"].asInteger(),
-        dlcAvailableOnStore = this["common"]["extended"]["dlcavailableonstore"].asBoolean(),
-        optionalDlc = this["common"]["extended"]["optionaldlc"].asBoolean(),
-        gameDir = this["common"]["extended"]["gamedir"].value.orEmpty(),
+        isFreeApp = extendedValue("isfreeapp").asBoolean(),
+        dlcForAppId = extendedValue("dlcforappid").asInteger(),
+        mustOwnAppToPurchase = extendedValue("mustownapptopurchase").asInteger(),
+        dlcAvailableOnStore = extendedValue("dlcavailableonstore").asBoolean(),
+        optionalDlc = extendedValue("optionaldlc").asBoolean(),
+        gameDir = extendedValue("gamedir").value.orEmpty(),
         installScript = listOf(this["config"], this["extended"], this["common"]["extended"])
             .firstNotNullOfOrNull { it["installscript"].value?.trim()?.takeIf { name -> name.isNotEmpty() } }
             .orEmpty(),
-        noServers = this["common"]["extended"]["noservers"].asBoolean(),
-        order = this["common"]["extended"]["order"].asBoolean(),
-        primaryCache = this["common"]["extended"]["primarycache"].asInteger(),
-        validOSList = OS.from(this["common"]["extended"]["validoslist"].value),
-        thirdPartyCdKey = this["common"]["extended"]["thirdpartycdkey"].asBoolean(),
-        visibleOnlyWhenInstalled = this["common"]["extended"]["visibleonlywheninstalled"].asBoolean(),
-        visibleOnlyWhenSubscribed = this["common"]["extended"]["visibleonlywhensubscribed"].asBoolean(),
-        launchEulaUrl = this["common"]["extended"]["launcheula"].value.orEmpty(),
+        noServers = extendedValue("noservers").asBoolean(),
+        order = extendedValue("order").asBoolean(),
+        primaryCache = extendedValue("primarycache").asInteger(),
+        validOSList = OS.from(extendedValue("validoslist").value),
+        thirdPartyCdKey = extendedValue("thirdpartycdkey").asBoolean(),
+        visibleOnlyWhenInstalled = extendedValue("visibleonlywheninstalled").asBoolean(),
+        visibleOnlyWhenSubscribed = extendedValue("visibleonlywhensubscribed").asBoolean(),
+        launchEulaUrl = extendedValue("launcheula").value.orEmpty(),
         eulas = this["common"]["eulas"].children.mapNotNull { eula ->
             val id = eula["id"].value?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
             EulaInfo(
@@ -301,6 +301,10 @@ fun List<KeyValue>.generateManifest(): Map<String, ManifestInfo> = associate { m
         download = manifest["download"].asLong(),
     )
 }
+
+/** An `extended` key: Steam puts the section at the top level; some older app info nests it in `common`. */
+private fun KeyValue.extendedValue(key: String): KeyValue =
+    this["extended"][key].takeIf { it.value != null } ?: this["common"]["extended"][key]
 
 /** Parses Steam's comma-separated `listofdlc` extended field into app IDs. */
 private fun KeyValue.parseListOfDlcAppIds(): List<Int> {

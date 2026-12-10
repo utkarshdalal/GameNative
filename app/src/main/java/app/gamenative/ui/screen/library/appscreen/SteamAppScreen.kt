@@ -55,6 +55,7 @@ import app.gamenative.enums.PathType
 import app.gamenative.enums.SyncResult
 import app.gamenative.events.AndroidEvent
 import app.gamenative.events.SteamEvent
+import app.gamenative.launch.BaseAppResolver
 import app.gamenative.service.ActiveGameRegistry
 import app.gamenative.service.DownloadService
 import app.gamenative.service.SteamService
@@ -1516,17 +1517,34 @@ class SteamAppScreen : BaseAppScreen() {
 
         // Uninstall confirmation dialog
         if (showUninstallDialog) {
+            // installed add-ons that run on this game stop working without it
+            val dependentNames by produceState(emptyList<String>(), gameId) {
+                value = withContext(Dispatchers.IO) {
+                    val appDao = SteamService.instance?.appDao ?: return@withContext emptyList<String>()
+                    val base = appDao.findApp(gameId) ?: return@withContext emptyList<String>()
+                    appDao.findAppsRequiringApp(gameId)
+                        .filter { BaseAppResolver.runsOn(it, base) && SteamService.isAppInstalled(it.id) }
+                        .map { it.name.ifBlank { it.id.toString() } }
+                }
+            }
             ThemedAlertDialog(
                 onDismissRequest = {
                     hideUninstallDialog(libraryItem.appId)
                 },
                 title = { Text(stringResource(R.string.steam_uninstall_game_title)) },
                 text = {
+                    val gameName = appInfo?.name ?: libraryItem.name
+                    val confirmation = stringResource(R.string.steam_uninstall_confirmation_message, gameName)
                     Text(
-                        text = stringResource(
-                            R.string.steam_uninstall_confirmation_message,
-                            appInfo?.name ?: libraryItem.name,
-                        ),
+                        text = if (dependentNames.isEmpty()) {
+                            confirmation
+                        } else {
+                            confirmation + "\n\n" + stringResource(
+                                R.string.base_game_uninstall_dependents,
+                                gameName,
+                                dependentNames.joinToString(", "),
+                            )
+                        },
                     )
                 },
                 confirmButton = {

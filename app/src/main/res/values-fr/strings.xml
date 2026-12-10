@@ -3607,4 +3607,11 @@
     <string name="neuralscale_status_dispatches">Envois</string>
     <string name="neuralscale_status_reason">État</string>
     <string name="neuralscale_status_idle">Inactif</string>
+    <string name="base_game_title">Jeu de base requis</string>
+    <string name="base_game_not_installed_message">%1$s a besoin que %2$s soit installé pour fonctionner.</string>
+    <string name="base_game_not_owned_message">%1$s a besoin de %2$s, qui n\'est pas dans votre bibliothèque Steam.</string>
+    <string name="base_game_install">Installer %1$s</string>
+    <string name="base_game_launch_anyway">Lancer quand même</string>
+    <string name="base_game_unknown_name">le jeu de base (application Steam %1$d)</string>
+    <string name="base_game_uninstall_dependents">%1$s est requis par : %2$s. Ils ne démarreront pas tant que vous ne l\'aurez pas réinstallé.</string>
 </resources>

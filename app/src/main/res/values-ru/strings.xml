@@ -3578,4 +3578,11 @@ https://gamenative.app
     <string name="neuralscale_status_dispatches">Вызовы</string>
     <string name="neuralscale_status_reason">Состояние</string>
     <string name="neuralscale_status_idle">Простой</string>
+    <string name="base_game_title">Нужна основная игра</string>
+    <string name="base_game_not_installed_message">Для запуска %1$s нужна установленная игра %2$s.</string>
+    <string name="base_game_not_owned_message">Для %1$s нужна игра %2$s, которой нет в вашей библиотеке Steam.</string>
+    <string name="base_game_install">Установить %1$s</string>
+    <string name="base_game_launch_anyway">Всё равно запустить</string>
+    <string name="base_game_unknown_name">основная игра (приложение Steam %1$d)</string>
+    <string name="base_game_uninstall_dependents">%1$s нужна для: %2$s. Они не запустятся, пока вы её не переустановите.</string>
 </resources>
