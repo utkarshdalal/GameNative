@@ -2595,26 +2595,30 @@ fun XServerScreen(
                             // Read before the prefix's registry files can be replaced from a template.
                             val systemRegFile = File(container.rootDir, ".wine/system.reg")
                             val computerName = WineComputerName.storedName(systemRegFile)
-                            runBlocking {
-                                setupWineSystemFiles(
-                                    context,
-                                    firstTimeBoot,
-                                    ui.xServerView!!.getxServer().screenInfo,
-                                    xServerState,
-                                    container,
-                                    containerManager,
-                                    envVars,
-                                    contentsManager,
-                                    onExtractFileListener,
-                                    gameSession = !bootToContainer,
+                            try {
+                                runBlocking {
+                                    setupWineSystemFiles(
+                                        context,
+                                        firstTimeBoot,
+                                        ui.xServerView!!.getxServer().screenInfo,
+                                        xServerState,
+                                        container,
+                                        containerManager,
+                                        envVars,
+                                        contentsManager,
+                                        onExtractFileListener,
+                                        gameSession = !bootToContainer,
+                                    )
+                                }
+                            } finally {
+                                // After the registry files are in place, and before anything boots Wine. Also when
+                                // setup fails: a system.reg it already replaced is not replaced again next launch.
+                                WineComputerName.keepStoredName(
+                                    File(container.rootDir, ".wine/user.reg"),
+                                    systemRegFile,
+                                    computerName,
                                 )
                             }
-                            // After the registry files are in place, and before anything boots Wine.
-                            WineComputerName.keepStoredName(
-                                File(container.rootDir, ".wine/user.reg"),
-                                systemRegFile,
-                                computerName,
-                            )
                             if (isGamescopeSession) {
                                 runBlocking {
                                     var lastPercent = -1

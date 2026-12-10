@@ -55,7 +55,10 @@ class WineComputerNameTest {
     @Test
     fun `reads the stored name of a prefix whose CurrentControlSet is a link`() {
         assertEquals("192", WineComputerName.storedName(linkedSystemReg("192")))
-        tmpDir.root.listFiles()!!.forEach { it.delete() }
+    }
+
+    @Test
+    fun `reads no name from a prefix whose CurrentControlSet is a link and has none`() {
         assertNull(WineComputerName.storedName(linkedSystemReg(null)))
     }
 
