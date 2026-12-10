@@ -66,4 +66,34 @@ class LaunchInfoForBranchTest {
         val list = listOf(entry(0, "a.exe", betaKey = "development"), entry(1, "b.exe", betaKey = "release"))
         assertSame(list, list.forBranch { "public" })
     }
+
+    private val scriptLaunched = listOf(
+        entry(0, "Game.exe", betaKey = "legacy"),
+        entry(3, "start-Game.bat"),
+        entry(4, "start-Game.sh", os = OS.macos),
+        entry(5, "start-Game.sh", os = OS.linux),
+    )
+
+    @Test
+    fun scriptEntryIsUsedWhenNoExeIsOfferedOnTheBranch() {
+        assertEquals(listOf(3), scriptLaunched.windowsLaunchEntries { "public" }.map { it.option })
+        assertEquals(listOf(3), scriptLaunched.windowsLaunchEntries { null }.map { it.option })
+    }
+
+    @Test
+    fun exeEntryWinsOverScriptOnItsOwnBranch() {
+        assertEquals(listOf(0), scriptLaunched.windowsLaunchEntries { "legacy" }.map { it.option })
+    }
+
+    @Test
+    fun exeEntriesAreKeptAsBeforeWhenAScriptSitsNextToThem() {
+        val list = listOf(entry(0, "launcher.cmd"), entry(1, "game.exe"), entry(2, "tool.exe"))
+        assertEquals(listOf(1, 2), list.windowsLaunchEntries { "public" }.map { it.option })
+    }
+
+    @Test
+    fun nonWindowsFilesAreNeverReturned() {
+        val list = listOf(entry(0, "game.sh", os = OS.linux), entry(1, "Game.app", os = OS.macos))
+        assertEquals(emptyList<Int>(), list.windowsLaunchEntries { "public" }.map { it.option })
+    }
 }

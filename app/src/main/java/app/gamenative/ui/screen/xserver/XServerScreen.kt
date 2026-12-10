@@ -167,6 +167,7 @@ import app.gamenative.utils.GameSessionId
 import app.gamenative.utils.GuestOutputTail
 import app.gamenative.utils.DebugRunParams
 import app.gamenative.utils.DebugRunParamsHolder
+import app.gamenative.utils.DotNetCoreDetector
 import app.gamenative.utils.ExecutableSelectionUtils
 import app.gamenative.utils.FexCodeCaches
 import app.gamenative.utils.FexCodeMaps
@@ -4757,6 +4758,13 @@ private fun setupXEnvironment(
         // Set steam type for selecting appropriate box64rc
         guestProgramLauncherComponent.setSteamType(container.getSteamType())
         if (!container.isLaunchRealSteam && !container.isLaunchBionicSteam) envVars.put("PROTON_DISABLE_LSTEAMCLIENT", "1")
+        if (!bootToContainer && !testGraphics) {
+            val installDir = container.drives?.let { ContainerUtils.getADrivePath(it) }?.let { File(it) }
+            if (installDir != null && runCatching { DotNetCoreDetector.isDotNetCore(installDir) }.getOrDefault(false)) {
+                Timber.i(".NET Core runtime found in $installDir, applying its runtime defaults")
+                DotNetCoreDetector.DEFAULT_ENV.forEach { (name, value) -> envVars.put(name, value) }
+            }
+        }
 
         envVars.putAll(container.envVars)
         if (container.isLoadMods && !bootToContainer && !testGraphics) ModDllOverrides.apply(container, envVars)

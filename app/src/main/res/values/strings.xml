@@ -3733,4 +3733,11 @@
     <string name="save_upload_cancel">Cancel upload</string>
     <string name="support_reply_ready_tap">Tap to read it.</string>
     <string name="support_notify_me">Notify me when the reply arrives</string>
+    <string name="base_game_title">Base Game Needed</string>
+    <string name="base_game_not_installed_message">%1$s needs %2$s installed to run.</string>
+    <string name="base_game_not_owned_message">%1$s needs %2$s, which is not in your Steam library.</string>
+    <string name="base_game_install">Install %1$s</string>
+    <string name="base_game_launch_anyway">Launch anyway</string>
+    <string name="base_game_unknown_name">the base game (Steam app %1$d)</string>
+    <string name="base_game_uninstall_dependents">%1$s is needed by: %2$s. They will not start until you reinstall it.</string>
 </resources>

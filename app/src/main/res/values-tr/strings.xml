@@ -3466,4 +3466,11 @@
     <string name="neuralscale_status_dispatches">Gönderim</string>
     <string name="neuralscale_status_reason">Durum</string>
     <string name="neuralscale_status_idle">Boşta</string>
+    <string name="base_game_title">Ana oyun gerekli</string>
+    <string name="base_game_not_installed_message">%1$s, çalışmak için %2$s oyununun yüklü olmasını gerektirir.</string>
+    <string name="base_game_not_owned_message">%1$s, %2$s oyununu gerektirir ancak bu oyun Steam kütüphanende yok.</string>
+    <string name="base_game_install">%1$s oyununu yükle</string>
+    <string name="base_game_launch_anyway">Yine de başlat</string>
+    <string name="base_game_unknown_name">ana oyun (Steam uygulaması %1$d)</string>
+    <string name="base_game_uninstall_dependents">%1$s şunlar için gerekli: %2$s. Yeniden yükleyene kadar başlamayacaklar.</string>
 </resources>

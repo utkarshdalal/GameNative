@@ -35,3 +35,17 @@ fun List<LaunchInfo>.forBranch(installedBranch: () -> String?): List<LaunchInfo>
     }
     return eligible.ifEmpty { this }
 }
+
+private val windowsScriptExtensions = listOf(".bat", ".cmd")
+
+/**
+ * The entries a Windows client can start on the installed branch. A .bat or .cmd entry counts only when no
+ * .exe entry is offered on that branch, so a game that ships both keeps its .exe.
+ */
+fun List<LaunchInfo>.windowsLaunchEntries(installedBranch: () -> String?): List<LaunchInfo> {
+    val runnable = filter { entry ->
+        entry.executable.endsWith(".exe", ignoreCase = true) ||
+            windowsScriptExtensions.any { entry.executable.endsWith(it, ignoreCase = true) }
+    }.forBranch(installedBranch)
+    return runnable.filter { it.executable.endsWith(".exe", ignoreCase = true) }.ifEmpty { runnable }
+}

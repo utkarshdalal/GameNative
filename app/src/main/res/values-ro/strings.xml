@@ -3638,4 +3638,11 @@
     <string name="neuralscale_status_dispatches">Apeluri</string>
     <string name="neuralscale_status_reason">Stare</string>
     <string name="neuralscale_status_idle">Inactiv</string>
+    <string name="base_game_title">Este necesar jocul de bază</string>
+    <string name="base_game_not_installed_message">%1$s are nevoie ca %2$s să fie instalat pentru a rula.</string>
+    <string name="base_game_not_owned_message">%1$s are nevoie de %2$s, care nu este în biblioteca ta Steam.</string>
+    <string name="base_game_install">Instalează %1$s</string>
+    <string name="base_game_launch_anyway">Pornește oricum</string>
+    <string name="base_game_unknown_name">jocul de bază (aplicația Steam %1$d)</string>
+    <string name="base_game_uninstall_dependents">%1$s este necesar pentru: %2$s. Acestea nu vor porni până nu îl reinstalezi.</string>
 </resources>

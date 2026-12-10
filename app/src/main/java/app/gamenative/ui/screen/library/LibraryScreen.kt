@@ -116,6 +116,8 @@ import app.gamenative.ui.enums.SortOption
 import app.gamenative.ui.internal.fakeAppInfo
 import app.gamenative.ui.model.LibraryViewModel
 import app.gamenative.service.SteamService
+import app.gamenative.ui.component.dialog.state.GameManagerDialogState
+import app.gamenative.ui.screen.library.appscreen.SteamAppScreen
 import app.gamenative.ui.screen.library.components.LibraryCarouselPane
 import app.gamenative.ui.screen.library.components.LibraryDetailPane
 import app.gamenative.ui.screen.library.components.LibraryListPane
@@ -145,8 +147,10 @@ import app.gamenative.utils.CustomGameScanner
 import app.gamenative.utils.PlatformOAuthHandlers
 import app.gamenative.utils.SteamUtils
 import com.posthog.PostHog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import android.os.SystemClock
 
@@ -1057,6 +1061,44 @@ private fun LibraryScreenContent(
         onDispose {
             PluviaApp.events.off<AndroidEvent.KeyEvent, Boolean>(onGlobalKeyEvent)
             PluviaApp.events.off<AndroidEvent.MotionEvent, Boolean>(onGlobalMotionEvent)
+        }
+    }
+
+    // Opens a Steam game's page from outside the library, e.g. a base game an add-on needs. The game may be
+    // hidden by the current filter, so its card is built from the app row then.
+    val openAppScope = rememberCoroutineScope()
+    DisposableEffect(Unit) {
+        val onOpenLibraryApp: (AndroidEvent.OpenLibraryApp) -> Unit = { event ->
+            openAppScope.launch {
+                val gameId = event.steamAppId
+                val appId = "${GameSource.STEAM.name}_$gameId"
+                val item = currentState.appInfoList.find { it.appId == appId }
+                    ?: withContext(Dispatchers.IO) { SteamService.getAppInfoOf(gameId) }?.let { app ->
+                        LibraryItem(
+                            appId = appId,
+                            name = app.name,
+                            iconHash = app.clientIconHash,
+                            capsuleImageUrl = app.getCapsuleUrl(),
+                            headerImageUrl = app.headerUrl,
+                            heroImageUrl = app.getHeroUrl(),
+                            gameSource = GameSource.STEAM,
+                        )
+                    }
+                    ?: return@launch
+                val canInstall = withContext(Dispatchers.IO) {
+                    !SteamService.isAppInstalled(gameId) &&
+                        SteamService.getAppDownloadInfo(gameId) == null &&
+                        !SteamService.hasPartialDownload(gameId)
+                }
+                lastFocusedAppId = appId
+                selectedAppId = appId
+                selectedLibraryItem = item
+                if (canInstall) SteamAppScreen.showGameManagerDialog(gameId, GameManagerDialogState(visible = true))
+            }
+        }
+        PluviaApp.events.on<AndroidEvent.OpenLibraryApp, Unit>(onOpenLibraryApp)
+        onDispose {
+            PluviaApp.events.off<AndroidEvent.OpenLibraryApp, Unit>(onOpenLibraryApp)
         }
     }
 
