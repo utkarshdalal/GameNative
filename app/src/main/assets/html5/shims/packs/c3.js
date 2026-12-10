@@ -174,9 +174,10 @@
     // every token, both stages: a uniform shared by vertex and fragment must keep one precision to link.
     // WebGL2 only: ES 3.0 mandates fragment highp.
     try {
-        if (self.WebGL2RenderingContext && WebGL2RenderingContext.prototype.shaderSource) {
-            var origShaderSource = WebGL2RenderingContext.prototype.shaderSource;
-            WebGL2RenderingContext.prototype.shaderSource = function (shader, source) {
+        var gl2Proto = self.WebGL2RenderingContext && self.WebGL2RenderingContext.prototype;
+        if (gl2Proto && gl2Proto.shaderSource) {
+            var origShaderSource = gl2Proto.shaderSource;
+            gl2Proto.shaderSource = function (shader, source) {
                 return origShaderSource.call(this, shader, String(source).replace(/\bmediump\b/g, 'highp'));
             };
         }
