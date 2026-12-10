@@ -38,6 +38,8 @@ class C3PointerQueueExecTest {
             window.outerWidth = 1280; window.innerWidth = 1280;
             window.outerHeight = 720; window.innerHeight = 720;
             window.document = document;
+            self.WebGL2RenderingContext = function () {};
+            self.WebGL2RenderingContext.prototype.shaderSource = function (shader, source) { this.last = source; };
             """.trimIndent(),
         )
         js.load("require-dispatcher.js")
@@ -94,6 +96,19 @@ class C3PointerQueueExecTest {
             js.eval("for (var i = 0; i < 10; i++) window.__gnC3InjectMousePointer('pointermove', i, i, 0);")
             js.eval("drainTimers(500);")
             assertEquals("no retry left scheduled", "0", js.evalString("String(__gnTimers.length)"))
+        }
+    }
+
+    // desktop-authored effects run at fp16 on mobile GPUs unless every qualifier is promoted.
+    @Test
+    fun shaderSourcePromotesEveryMediumpToken() {
+        runtime().use { js ->
+            js.eval("var gl = new self.WebGL2RenderingContext();")
+            js.eval("gl.shaderSource(null, 'precision mediump float; varying mediump vec2 vTex; uniform lowp sampler2D s;');")
+            assertEquals(
+                "precision highp float; varying highp vec2 vTex; uniform lowp sampler2D s;",
+                js.evalString("gl.last"),
+            )
         }
     }
 }
