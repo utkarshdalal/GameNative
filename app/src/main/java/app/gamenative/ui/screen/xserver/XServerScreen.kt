@@ -2612,7 +2612,7 @@ fun XServerScreen(
                                 }
                             } finally {
                                 // After the registry files are in place, and before anything boots Wine. Also when
-                                // setup fails, or the next launch reads the template's name as the stored one.
+                                // setup fails, so the next launch does not read the template's name as the stored one.
                                 WineComputerName.keepStoredName(
                                     File(container.rootDir, ".wine/user.reg"),
                                     systemRegFile,
