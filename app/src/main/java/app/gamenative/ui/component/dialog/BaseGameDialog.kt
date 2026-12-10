@@ -13,23 +13,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.gamenative.R
 import app.gamenative.launch.BaseGameGate
+import app.gamenative.ui.component.FocusOnOpen
 import app.gamenative.ui.component.RingButton
 import app.gamenative.ui.component.RingTextButton
 import app.gamenative.ui.theme.PluviaTheme
 import app.gamenative.ui.theme.ThemedDialogSurface
-import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -77,13 +75,7 @@ fun BaseGameDialog(
                 }
 
                 val initialFocus = remember { FocusRequester() }
-                val isWindowFocused = LocalWindowInfo.current.isWindowFocused
-                LaunchedEffect(isWindowFocused) {
-                    if (isWindowFocused) {
-                        delay(100)
-                        runCatching { initialFocus.requestFocus() }
-                    }
-                }
+                FocusOnOpen(initialFocus)
                 FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()

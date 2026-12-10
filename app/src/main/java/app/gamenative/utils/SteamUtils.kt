@@ -870,7 +870,7 @@ object SteamUtils {
                 appendLine("\t\"LastUpdated\"\t\t\"${System.currentTimeMillis() / 1000}\"")
                 appendLine("\t\"SizeOnDisk\"\t\t\"$sizeOnDisk\"")
                 appendLine("\t\"buildid\"\t\t\"$buildId\"")
-                appendLine("\t\"installdir\"\t\t\"${escapeString(actualInstallDir)}\"")
+                appendLine("\t\"installdir\"\t\t\"${escapeString(if (isBaseApp) linkName else actualInstallDir)}\"")
 
                 appendLine("\t\"LastOwner\"\t\t\"0\"")
                 appendLine("\t\"BytesToDownload\"\t\t\"0\"")
@@ -1000,10 +1000,10 @@ object SteamUtils {
      */
     fun syncBaseAppLibrary(context: Context, container: Container, steamAppId: Int): Boolean = try {
         val steamappsDir = steamappsDirOf(container)
-        val app = SteamService.getAppInfoOf(steamAppId)
-        val baseAppId = app?.let {
-            BaseAppResolver.baseAppToLink(it, { id -> getAppInfoOf(id) }, { id -> SteamService.isAppInstalled(id) })
-        }
+        // without app info nothing is known about the base game, so the links of an earlier launch stay
+        val app = SteamService.getAppInfoOf(steamAppId) ?: return false
+        val baseAppId =
+            BaseAppResolver.baseAppToLink(app, { id -> getAppInfoOf(id) }, { id -> SteamService.isAppInstalled(id) })
         val mainLinkName = File(SteamService.getAppDirPath(steamAppId)).name
         syncBaseAppLibrary(steamappsDir, steamAppId, mainLinkName, baseAppId) { baseId ->
             writeAppLibraryEntry(steamappsDir, baseId, container.language, isBaseApp = true, reservedLinkName = mainLinkName)
