@@ -49,7 +49,7 @@ data class SupportSuggestion(
         private val ENUM_VALUES: Map<String, Set<String>> = mapOf(
             "dxwrapper" to setOf("wined3d", "dxvk", "vkd3d", "cnc-ddraw"),
             "audioDriver" to setOf("alsa", "pulseaudio", "disabled"),
-            "emulator" to setOf("FEXCore", "Box64"),
+            "emulator" to setOf("FEXCore", "Box64", "Cross86"),
             "steamType" to setOf(
                 Container.STEAM_TYPE_NORMAL, Container.STEAM_TYPE_LIGHT,
                 Container.STEAM_TYPE_ULTRALIGHT, Container.STEAM_TYPE_HEADLESS,
