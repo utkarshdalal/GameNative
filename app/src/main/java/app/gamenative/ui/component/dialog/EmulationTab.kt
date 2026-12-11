@@ -19,7 +19,7 @@ fun EmulationTabContent(state: ContainerConfigState) {
     val config = state.config.value
     val wineIsX8664 = config.wineVersion.contains("x86_64", true)
     val wineIsArm64Ec = config.wineVersion.contains("arm64ec", true)
-    val cross86 = Cross86.isSelected(config.emulator)
+    val cross86 = config.containerVariant.equals(Container.BIONIC, ignoreCase = true) && Cross86.isSelected(config.emulator)
 
     SettingsGroup() {
         if (config.containerVariant.equals(Container.BIONIC, ignoreCase = true)) {
