@@ -805,6 +805,9 @@
     <string name="allow_steam_updates">Дозволити оновлення клієнту Steam</string>
     <string name="allow_steam_updates_description">Оновлює клієнт Steam до останньої версії. Значно зменшує продуктивність.</string>
     <string name="steam_type">Версія Steam</string>
+    <string name="open_keyboard_on_game_request">Відкривати клавіатуру на запит гри</string>
+    <string name="open_keyboard_on_game_request_description">Показує екранну клавіатуру або поле введення, коли грі потрібен текст</string>
+    <string name="game_text_input_title">Введіть текст</string>
 
     <!-- Container Configuration: Graphics -->
     <string name="graphics_driver">Графічний драйвер</string>

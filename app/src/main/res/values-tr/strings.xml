@@ -890,6 +890,9 @@
     <string name="allow_steam_updates">Steam güncellemelerine izin ver</string>
     <string name="allow_steam_updates_description">Steam’i en son sürüme günceller. Performansı belirgin şekilde düşürür.</string>
     <string name="steam_type">Steam türü</string>
+    <string name="open_keyboard_on_game_request">Oyun istediğinde klavyeyi aç</string>
+    <string name="open_keyboard_on_game_request_description">Oyun yazı girmenizi istediğinde ekran klavyesini veya bir metin kutusunu gösterir</string>
+    <string name="game_text_input_title">Metin girin</string>
     <string name="epic_offline_mode">Epic çevrimdışı modu</string>
     <string name="epic_offline_mode_description">Epic oyunlarını çevrimdışı modda başlatır</string>
     <string name="graphics_driver">Grafik sürücüsü</string>

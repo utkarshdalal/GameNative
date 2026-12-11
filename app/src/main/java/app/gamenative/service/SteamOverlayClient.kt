@@ -130,6 +130,25 @@ object SteamOverlayClient {
         }
     }
 
+    /** What the running game wants typed right now; see [SteamHostKeyboardProtocol]. */
+    suspend fun pollKeyboardRequest(): SteamHostKeyboardPoll =
+        SteamHostKeyboardProtocol.parsePollReply(
+            request("KBD", quietErrors = true, keepErrorLine = true)?.firstOrNull(),
+        )
+
+    /** Answers a text prompt. True once the host has taken it or no longer waits for it. */
+    suspend fun submitKeyboardText(seq: Long, text: String): Boolean =
+        SteamHostKeyboardProtocol.isSettled(
+            request("KTEXT $seq ${SteamHostKeyboardProtocol.encode(text)}", quietErrors = true, keepErrorLine = true)
+                ?.firstOrNull(),
+        )
+
+    /** Cancels a text prompt, or reports that the keyboard the game asked for was closed. */
+    suspend fun closeKeyboardRequest(seq: Long): Boolean =
+        SteamHostKeyboardProtocol.isSettled(
+            request("KCLOSE $seq", quietErrors = true, keepErrorLine = true)?.firstOrNull(),
+        )
+
     private fun parseFriend(line: String): Friend? {
         // "F <steamid> <personaState> <playingAppId> <rel> <lobbyId> <name...>"
         if (!line.startsWith("F ")) return null
@@ -173,8 +192,15 @@ object SteamOverlayClient {
         }
     }
 
-    private suspend fun request(command: String, quietErrors: Boolean = false): List<String>? = withContext(Dispatchers.IO) {
-        val multiRecord = command.substringBefore(' ') in MULTI_RECORD_COMMANDS
+    private suspend fun request(
+        command: String,
+        quietErrors: Boolean = false,
+        keepErrorLine: Boolean = false,
+    ): List<String>? = withContext(Dispatchers.IO) {
+        val verb = command.substringBefore(' ')
+        val multiRecord = verb in MULTI_RECORD_COMMANDS
+        // Typed text (possibly a password) never goes to the log.
+        val logged = if (verb == "KTEXT") command.substringBeforeLast(' ') else command
         try {
             openHost().use { conn ->
                 conn.output.write("$command\n".toByteArray())
@@ -188,11 +214,11 @@ object SteamOverlayClient {
                         line == "." -> return@withContext out
                         line.startsWith("ERR") -> {
                             if (quietErrors) {
-                                Timber.d("SteamOverlayClient: '$command' -> $line")
+                                Timber.d("SteamOverlayClient: '$logged' -> $line")
                             } else {
-                                Timber.w("SteamOverlayClient: '$command' -> $line")
+                                Timber.w("SteamOverlayClient: '$logged' -> $line")
                             }
-                            return@withContext null
+                            return@withContext if (keepErrorLine) listOf(line) else null
                         }
                         else -> {
                             out.add(line)
@@ -206,7 +232,7 @@ object SteamOverlayClient {
                 out
             }
         } catch (e: Exception) {
-            if (command != "POLL") Timber.d("SteamOverlayClient: '$command' failed: ${e.message}")
+            if (command != "POLL" && command != "KBD") Timber.d("SteamOverlayClient: '$logged' failed: ${e.message}")
             null
         }
     }

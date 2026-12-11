@@ -799,6 +799,9 @@
     <string name="allow_steam_updates">允許 Steam 更新</string>
     <string name="allow_steam_updates_description">將 Steam 更新至最新版本, 會顯著降低效能</string>
     <string name="steam_type">Steam 類型</string>
+    <string name="open_keyboard_on_game_request">遊戲要求時開啟鍵盤</string>
+    <string name="open_keyboard_on_game_request_description">遊戲需要輸入文字時，顯示螢幕鍵盤或文字方塊</string>
+    <string name="game_text_input_title">輸入文字</string>
 
     <!-- Container Configuration: Graphics -->
     <string name="graphics_driver">圖形驅動程式</string>

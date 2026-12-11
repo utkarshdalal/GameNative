@@ -810,6 +810,9 @@
     <string name="allow_steam_updates">Consenti aggiornamenti Steam</string>
     <string name="allow_steam_updates_description">Aggiorna Steam all\'ultima versione. Riduce significativamente le prestazioni.</string>
     <string name="steam_type">Tipo Steam</string>
+    <string name="open_keyboard_on_game_request">Apri la tastiera quando il gioco lo chiede</string>
+    <string name="open_keyboard_on_game_request_description">Mostra la tastiera su schermo o una casella di testo quando il gioco richiede di scrivere</string>
+    <string name="game_text_input_title">Inserisci testo</string>
 
     <!-- Container Configuration: Graphics -->
     <string name="graphics_driver">Driver Grafico</string>

@@ -999,6 +999,9 @@
     <string name="allow_steam_updates">Steam アップデートを許可する</string>
     <string name="allow_steam_updates_description">Steamを最新バージョンにアップデートします。パフォーマンスが大幅に低下します。</string>
     <string name="steam_type">Steamタイプ</string>
+    <string name="open_keyboard_on_game_request">ゲームが求めたらキーボードを開く</string>
+    <string name="open_keyboard_on_game_request_description">ゲームが文字入力を求めたときに、画面キーボードまたはテキスト入力欄を表示します</string>
+    <string name="game_text_input_title">テキストを入力</string>
 
     <!-- Container Configuration: Epic -->
     <string name="epic_offline_mode">Epic オフラインモード</string>

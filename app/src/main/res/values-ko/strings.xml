@@ -812,6 +812,9 @@
     <string name="allow_steam_updates">Steam 업데이트 허용</string>
     <string name="allow_steam_updates_description">Steam을 최신 버전으로 업데이트합니다. 성능이 크게 저하될 수 있습니다.</string>
     <string name="steam_type">Steam 유형</string>
+    <string name="open_keyboard_on_game_request">게임이 요청하면 키보드 열기</string>
+    <string name="open_keyboard_on_game_request_description">게임에서 입력이 필요할 때 화면 키보드나 텍스트 입력창을 표시합니다</string>
+    <string name="game_text_input_title">텍스트 입력</string>
 
     <!-- Container Configuration: Graphics -->
     <string name="graphics_driver">그래픽 드라이버</string>

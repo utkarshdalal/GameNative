@@ -797,6 +797,9 @@
     <string name="allow_steam_updates">允许 Steam 更新</string>
     <string name="allow_steam_updates_description">将 Steam 更新至最新版本，会显著降低性能</string>
     <string name="steam_type">Steam 类型</string>
+    <string name="open_keyboard_on_game_request">游戏请求时打开键盘</string>
+    <string name="open_keyboard_on_game_request_description">游戏需要输入文字时，显示屏幕键盘或文本框</string>
+    <string name="game_text_input_title">输入文本</string>
 
     <!-- 容器配置：图形 -->
     <string name="graphics_driver">图形驱动程序</string>
