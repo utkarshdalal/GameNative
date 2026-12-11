@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-25",
+  "updatedAt": "2026-12-11",
   "items": {
     "driver": [
       {
@@ -1053,6 +1053,12 @@
       }
     ],
     "vkd3d": [
+      {
+        "id": "3.2-0",
+        "name": "VKD3D 3.2",
+        "url": "https://downloads.gamenative.app/dxwrapper/vkd3d-proton-3.2.wcp",
+        "variant": "bionic"
+      },
       {
         "id": "3.1-gn1-0",
         "name": "VKD3D 3.1",
