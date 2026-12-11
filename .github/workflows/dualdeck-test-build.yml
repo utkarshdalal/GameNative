@@ -1,0 +1,56 @@
+name: DualDeck test build
+
+# Builds the modern debug APK and posts it on the Releases page as
+# "Latest test build". Runs on every push, or by hand from the Actions tab.
+on:
+  push:
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+
+concurrency:
+  group: dualdeck-test-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+      - name: Dummy credentials
+        run: |
+          cat <<EOT > local.properties
+          POSTHOG_API_KEY=dummy
+          POSTHOG_HOST=https://us.i.posthog.com
+          EOT
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build modern debug APK
+        run: ./gradlew :app:assembleModernDebug --no-configuration-cache
+      - name: Name the APK
+        run: |
+          short=$(git rev-parse --short HEAD)
+          branch="${GITHUB_REF_NAME//\//-}"
+          mv app/build/outputs/apk/modern/debug/app-modern-debug.apk "dualdeck-${branch}-${short}.apk"
+      - name: Post to Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: test-${{ github.ref_name == 'master' && 'latest' || 'branch' }}
+          name: ${{ github.ref_name == 'master' && 'Latest test build' || 'Latest branch test build' }}
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          make_latest: false
+          body: |
+            Automatic test build of `${{ github.ref_name }}` at commit ${{ github.sha }}.
+            Modern debug build: Android 10+, 64-bit ARM. Download the .apk below and
+            open it on the device, or drag it onto the emulator window.
+          files: dualdeck-*.apk

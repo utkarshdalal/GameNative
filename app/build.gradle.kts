@@ -54,6 +54,14 @@ android {
     }
 
     signingConfigs {
+        // DualDeck: one shared debug key, so builds from any computer or from
+        // GitHub Actions can be installed over each other without uninstalling.
+        getByName("debug") {
+            storeFile = rootProject.file("dualdeck-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         create("pluvia") {
             if (keystoreProperties != null) {
                 storeFile = file(keystoreProperties["storeFile"].toString())

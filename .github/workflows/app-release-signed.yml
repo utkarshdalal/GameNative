@@ -17,7 +17,8 @@ concurrency:
 
 jobs:
   build:
-
+    # Needs upstream GameNative's signing secrets, so only run there.
+    if: github.repository == 'utkarshdalal/GameNative'
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
