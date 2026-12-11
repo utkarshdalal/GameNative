@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -29,6 +30,7 @@ import app.gamenative.ui.theme.DialogDefaultFocus
 import app.gamenative.ui.theme.MenuColorScope
 import app.gamenative.ui.theme.PluviaTheme
 import app.gamenative.ui.theme.ThemedAlertDialog
+import kotlinx.coroutines.delay
 
 /** The text prompt a game opened through Steam: the player's text goes back to the game as a whole. */
 @Composable
@@ -42,7 +44,6 @@ fun GameTextInputDialog(
         mutableStateOf(SteamHostKeyboardProtocol.limitLength(request.existingText, request.maxChars))
     }
     val focusRequester = remember(request.seq) { FocusRequester() }
-    LaunchedEffect(request.seq) { focusRequester.requestFocus() }
     val title = request.description.ifBlank { stringResource(R.string.game_text_input_title) }
     val submit = { if (!sending) onSubmit(text) }
 
@@ -75,6 +76,15 @@ fun GameTextInputDialog(
                     .fillMaxWidth()
                     .focusRequester(focusRequester),
             )
+            // the field lives in the dialog's own window: focus it once that window has focus
+            var focused by remember(request.seq) { mutableStateOf(false) }
+            val isWindowFocused = LocalWindowInfo.current.isWindowFocused
+            LaunchedEffect(isWindowFocused) {
+                if (isWindowFocused && !focused) {
+                    delay(100)
+                    focused = runCatching { focusRequester.requestFocus() }.isSuccess
+                }
+            }
         },
         confirmButton = {
             RingTextButton(enabled = !sending, onClick = submit) { Text(stringResource(R.string.ok)) }

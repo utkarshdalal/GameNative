@@ -71,9 +71,12 @@ object GameKeyboardRequestWatcher {
         return ok
     }
 
-    /** Cancels the game's prompt, or tells it that its keyboard was closed. */
-    suspend fun close(seq: Long): Boolean {
-        keepGameRunning()
+    /**
+     * Cancels the game's prompt, or tells it that its keyboard was closed. [resumeGame] is for a
+     * player's answer only; a background report must not wake a game the menu suspended.
+     */
+    suspend fun close(seq: Long, resumeGame: Boolean = true): Boolean {
+        if (resumeGame) keepGameRunning()
         val ok = SteamOverlayClient.closeKeyboardRequest(seq)
         if (ok) markAnswered(seq)
         return ok

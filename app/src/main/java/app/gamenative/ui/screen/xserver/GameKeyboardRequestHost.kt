@@ -23,6 +23,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val IME_CHECK_INTERVAL_MS = 250L
+private const val CLOSE_RETRY_INTERVAL_MS = 1_000L
 private const val KEYBOARD_OPENED_EVENT = "onscreen_keyboard_opened_for_game_request"
 
 /**
@@ -41,6 +42,8 @@ internal fun GameKeyboardRequestHost(
     var handledFloatingSeq by remember { mutableLongStateOf(-1L) }
     // The floating request whose keyboard is being watched for the player closing it.
     var watchedSeq by remember { mutableStateOf<Long?>(null) }
+    // A closed keyboard not yet reported to the game.
+    var pendingCloseSeq by remember { mutableStateOf<Long?>(null) }
 
     LaunchedEffect(request, ui.showQuickMenu, PluviaApp.isOverlayPaused) {
         when (request) {
@@ -91,8 +94,21 @@ internal fun GameKeyboardRequestHost(
             }
         }
         GameKeyboardRequestWatcher.keyboardOpenedForGame = false
-        scope.launch { GameKeyboardRequestWatcher.close(watched) }
+        pendingCloseSeq = watched
         watchedSeq = null
+    }
+
+    // reported once the game runs: a suspended host cannot take it, and this must not resume the game
+    val pendingClose = pendingCloseSeq
+    LaunchedEffect(pendingClose, PluviaApp.isOverlayPaused) {
+        if (pendingClose == null || PluviaApp.isOverlayPaused) return@LaunchedEffect
+        while (true) {
+            val current = GameKeyboardRequestWatcher.request
+            if (current is SteamHostKeyboardRequest.Idle || (current != null && current.seq != pendingClose)) break
+            if (GameKeyboardRequestWatcher.close(pendingClose, resumeGame = false)) break
+            delay(CLOSE_RETRY_INTERVAL_MS)
+        }
+        pendingCloseSeq = null
     }
 
     val modal = request as? SteamHostKeyboardRequest.Modal ?: return
