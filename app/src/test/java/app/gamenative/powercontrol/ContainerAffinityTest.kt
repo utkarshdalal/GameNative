@@ -51,10 +51,17 @@ class ContainerAffinityTest {
 
     @Test
     fun emptyMaskMeansNoRequest() {
-        assertNull(ContainerAffinity.targetMask(process("Game32.exe", wow64 = true), mask, 0, pinnedGame = null, powerControlOwnsGame = false))
+        assertNull(ContainerAffinity.targetMask(process("Game.exe"), 0, maskWoW64, pinnedGame = null, powerControlOwnsGame = false))
+        assertEquals(mask, ContainerAffinity.targetMask(process("Game32.exe", wow64 = true), mask, 0, pinnedGame = null, powerControlOwnsGame = false))
     }
 
     private val defaultMaskWoW64 = 0xF0  // upper half of 8 cores
+
+    @Test
+    fun wow64ProcessWithTheDefaultListGetsTheMainList() {
+        assertEquals(0xFF, ContainerAffinity.targetMask(process("Launcher32.exe", wow64 = true), 0xFF, defaultMaskWoW64, pinnedGame = null, powerControlOwnsGame = false))
+        assertEquals(0xFF, ContainerAffinity.targetMask(process("Launcher32.exe", wow64 = true), 0xFF, 0x38, pinnedGame = null, powerControlOwnsGame = false))
+    }
 
     @Test
     fun windowProcessWoW64WithAnExplicitListGetsTheWoW64List() {

@@ -20,8 +20,9 @@ import java.util.concurrent.TimeUnit
  * this app never sees; what it does see is the session's first game content
  * ([AndroidEvent.GamescopeGameContent], the gamescope stand-in for the mapped game window). On
  * that event this takes one process list from the winhandler and sends the mask to each process,
- * 64-bit or WoW64 as the winhandler reports it. Left out: steam.exe as on X11, the game when
- * power control holds its affinity, and the processes in [skippedProcesses].
+ * 64-bit or WoW64 as the winhandler reports it (the WoW64 list only when set explicitly). Left
+ * out: steam.exe as on X11, the game when power control holds its affinity, and the processes in
+ * [skippedProcesses].
  */
 object ContainerAffinity {
     private const val TAG = "ContainerAffinity"
@@ -57,8 +58,9 @@ object ContainerAffinity {
         }
         armed = listener
         PluviaApp.events.once<AndroidEvent.GamescopeGameContent, Unit>(listener)
+        val wow64Note = if (isExplicitWoW64Mask(maskWoW64)) "" else " (default, main list used)"
         Timber.tag(TAG).i(
-            "Container CPU list armed for the first game content (mask 0x${Integer.toHexString(mask)}, wow64 0x${Integer.toHexString(maskWoW64)})"
+            "Container CPU list armed for the first game content (mask 0x${Integer.toHexString(mask)}, wow64 0x${Integer.toHexString(maskWoW64)}$wow64Note)"
         )
         if (GameNativeDrm.gameContentSeen) {
             // The event fires once per session and has already gone by.
@@ -144,7 +146,7 @@ object ContainerAffinity {
     internal fun defaultWoW64Mask(cores: Int): Int = ((1 shl cores) - 1) and ((1 shl (cores / 2)) - 1).inv()
 
     /**
-     * The mask for a window's process: the WoW64 list when the winhandler reports it WoW64 and
+     * The mask for a window's or a listed process: the WoW64 list when the winhandler reports it WoW64 and
      * the list differs from the default, else the main list.
      */
     internal fun windowProcessMask(info: ProcessInfo?, mask: Int, maskWoW64: Int): Int? {
@@ -153,7 +155,8 @@ object ContainerAffinity {
     }
 
     /**
-     * The mask [info] should get, or null when the process is left alone.
+     * The mask [info] should get, or null when the process is left alone. As on X11 without
+     * _NET_WM_WOW64, a WoW64 process gets the WoW64 list only when it was set explicitly.
      */
     internal fun targetMask(
         info: ProcessInfo,
@@ -165,8 +168,7 @@ object ContainerAffinity {
         val name = info.name.trim()
         if (name.isEmpty() || skippedProcesses.any { it.equals(name, ignoreCase = true) }) return null
         if (powerControlOwnsGame && pinnedGame != null && pinnedGame.equals(name, ignoreCase = true)) return null
-        val target = if (info.wow64Process) maskWoW64 else mask
-        return target.takeIf { it != 0 }
+        return windowProcessMask(info, mask, maskWoW64)
     }
 
     /** The winhandler reports a 32-bit mask; the container masks are 16-bit. */
