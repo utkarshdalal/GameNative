@@ -37,10 +37,7 @@ jobs:
       - name: Build modern debug APK
         run: ./gradlew :app:assembleModernDebug --no-configuration-cache
       - name: Name the APK
-        run: |
-          short=$(git rev-parse --short HEAD)
-          branch="${GITHUB_REF_NAME//\//-}"
-          mv app/build/outputs/apk/modern/debug/app-modern-debug.apk "dualdeck-${branch}-${short}.apk"
+        run: mv app/build/outputs/apk/modern/debug/app-modern-debug.apk dualdeck-test.apk
       - name: Post to Releases
         uses: softprops/action-gh-release@v2
         with:
@@ -53,4 +50,5 @@ jobs:
             Automatic test build of `${{ github.ref_name }}` at commit ${{ github.sha }}.
             Modern debug build: Android 10+, 64-bit ARM. Download the .apk below and
             open it on the device, or drag it onto the emulator window.
-          files: dualdeck-*.apk
+          files: dualdeck-test.apk
+          overwrite_files: true
