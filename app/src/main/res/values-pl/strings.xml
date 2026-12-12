@@ -16,6 +16,7 @@
     <string name="steam_install_space_prompt">Instalowana aplikacja ma następujące wymagania dotyczące miejsca. Czy chcesz kontynuować?\n\n\tRozmiar pobierania: %1$s\n\tRozmiar na dysku: %2$s\n\tDostępne miejsce: %3$s</string>
     <string name="steam_install_space">Rozmiar pobierania: %1$s\nRozmiar na dysku: %2$s\nDostępne miejsce: %3$s</string>
     <string name="steam_installing_branch">Instalowanie gałęzi \"%1$s\"</string>
+    <string name="steam_dlc_included_with_game">Zawarte w grze</string>
     <string name="steam_install_not_enough_space">Instalowana aplikacja wymaga %1$s miejsca, ale na tym urządzeniu pozostało tylko %2$s</string>
     <string name="library_cancel_download_message">Czy na pewno chcesz anulować pobieranie aplikacji?</string>
     <string name="steam_imagefs_download_install_title">Pobierz i zainstaluj ImageFS</string>

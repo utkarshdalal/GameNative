@@ -16,6 +16,7 @@
     <string name="steam_install_space_prompt">설치할 앱의 공간 요구사항은 다음과 같습니다. 계속하시겠습니까?\n\n\t다운로드 크기: %1$s\n\t디스크 사용량: %2$s\n\t사용 가능한 공간: %3$s</string>
     <string name="steam_install_space">다운로드 크기: %1$s\n디스크 사용량: %2$s\n사용 가능한 공간: %3$s</string>
     <string name="steam_installing_branch">\"%1$s\" 브랜치 설치 중</string>
+    <string name="steam_dlc_included_with_game">게임에 포함됨</string>
     <string name="steam_install_not_enough_space">설치할 앱에 %1$s의 공간이 필요하지만 이 기기에는 %2$s만 남아있습니다</string>
     <string name="library_cancel_download_message">앱 다운로드를 취소하시겠습니까?</string>
     <string name="steam_imagefs_download_install_title">ImageFS 다운로드 및 설치</string>

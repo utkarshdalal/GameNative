@@ -53,6 +53,8 @@ fun GameManagerDialog(
     val allDownloadableApps = remember { mutableStateListOf<Pair<Int, DepotInfo>>() }
     val selectedAppIds = remember { mutableStateMapOf<Int, Boolean>() }
     val enabledAppIds = remember { mutableStateMapOf<Int, Boolean>() }
+    // Owned DLC with no download of its own: the content ships in the base game.
+    val includedDlcApps = remember { mutableStateListOf<Pair<Int, String>>() }
     var loading by remember { mutableStateOf(true) }
 
     val displayInfo = onGetDisplayInfo(context)
@@ -83,6 +85,7 @@ fun GameManagerDialog(
         loading = true
         downloadableDepots.clear()
         allDownloadableApps.clear()
+        includedDlcApps.clear()
 
         // Get Downloadable Depots
         val allPossibleDownloadableDepots = withContext(Dispatchers.IO) { SteamService.getDownloadableDepots(gameId) }
@@ -122,6 +125,18 @@ fun GameManagerDialog(
             selectedAppIds[gameId] = true
             enabledAppIds[gameId] = false
         }
+
+        val included = withContext(Dispatchers.IO) {
+            val dlcIdsWithContent = SteamService.getAppDlc(gameId).values
+                .filter { it.manifests.isNotEmpty() || it.encryptedManifests.isNotEmpty() }
+                .map { it.dlcAppId }
+                .toSet()
+            SteamService.getHiddenDlcAppsOf(gameId).orEmpty()
+                .filter { it.id != gameId && it.id !in dlcIdsWithContent }
+                .map { Pair(it.id, it.name.ifBlank { "DLC ${it.id}" }) }
+        }
+        val listedAppIds = allDownloadableApps.map { it.first }.toSet()
+        includedDlcApps.addAll(included.filter { it.first !in listedAppIds }.sortedBy { it.first })
         loading = false
     }
 
@@ -275,6 +290,16 @@ fun GameManagerDialog(
                 installSize = installBytes,
                 checked = selectedAppIds[dlcAppId] ?: false,
                 enabled = enabledAppIds[dlcAppId] ?: false,
+            )
+        } + includedDlcApps.map { (dlcAppId, name) ->
+            GameContentRow(
+                key = dlcAppId,
+                title = name,
+                downloadSize = 0L,
+                installSize = 0L,
+                note = stringResource(R.string.steam_dlc_included_with_game),
+                checked = true,
+                enabled = false,
             )
         },
         onCheckedChange = { dlcAppId, isChecked ->
