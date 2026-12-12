@@ -37,7 +37,7 @@ object LocaleHelper {
         "zh-TW" to "正體中文"
     )
 
-    // Android may return a regional tag (en-US) for a language-only picker entry (en).
+    // Match Android's locale to a picker entry without changing the system selection.
     fun systemLanguage(context: Context): String? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             return null
@@ -45,10 +45,12 @@ object LocaleHelper {
         val manager = context.getSystemService(LocaleManager::class.java) ?: return null
         val locale = manager.applicationLocales[0] ?: return ""
         val tag = locale.toLanguageTag()
-        return if (tag !in SUPPORTED_LANGUAGES && locale.language in SUPPORTED_LANGUAGES) {
-            locale.language
-        } else {
-            tag
+        return when {
+            tag in SUPPORTED_LANGUAGES -> tag
+            locale.language == "zh" && locale.script == "Hant" -> "zh-TW"
+            locale.language == "zh" && locale.script == "Hans" -> "zh-CN"
+            locale.language in SUPPORTED_LANGUAGES -> locale.language
+            else -> tag
         }
     }
 

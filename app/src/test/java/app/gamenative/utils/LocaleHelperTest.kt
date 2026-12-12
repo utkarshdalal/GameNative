@@ -80,6 +80,26 @@ class LocaleHelperTest {
 
     @Test
     @Config(sdk = [Build.VERSION_CODES.VANILLA_ICE_CREAM])
+    fun chineseScriptsMatchPicker() {
+        val context = RuntimeEnvironment.getApplication()
+        val manager = requireNotNull(context.getSystemService(LocaleManager::class.java))
+        val cases = mapOf(
+            "zh-Hant-TW" to "zh-TW",
+            "zh-Hant-HK" to "zh-TW",
+            "zh-Hant" to "zh-TW",
+            "zh-Hans-CN" to "zh-CN",
+            "zh-Hans-SG" to "zh-CN",
+            "zh-Hans" to "zh-CN",
+        )
+        for ((tag, expected) in cases) {
+            manager.applicationLocales = LocaleList.forLanguageTags(tag)
+            assertEquals(tag, expected, LocaleHelper.systemLanguage(context))
+            assertEquals(tag, manager.applicationLocales.toLanguageTags())
+        }
+    }
+
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.VANILLA_ICE_CREAM])
     fun migrateOnlyIfUnset() {
         val context = RuntimeEnvironment.getApplication()
         val manager = requireNotNull(context.getSystemService(LocaleManager::class.java))
