@@ -1,4 +1,7 @@
 <resources>
+    <string name="container_choose_cover">Choose cover</string>
+    <string name="container_choose_images">Choose images</string>
+    <string name="container_image_import_error">Some cover images could not be imported.</string>
     <string name="app_name">GameNative</string>
     <string name="login_user">User Login</string>
     <string name="login_2fa">Two Factor</string>

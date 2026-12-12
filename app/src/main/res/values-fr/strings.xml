@@ -3614,4 +3614,7 @@
     <string name="base_game_launch_anyway">Lancer quand même</string>
     <string name="base_game_unknown_name">le jeu de base (application Steam %1$d)</string>
     <string name="base_game_uninstall_dependents">%1$s est requis par : %2$s. Ils ne démarreront pas tant que vous ne l\'aurez pas réinstallé.</string>
+    <string name="container_choose_cover">Choisir une couverture</string>
+    <string name="container_choose_images">Choisir des images</string>
+    <string name="container_image_import_error">Impossible d’importer certaines images de couverture.</string>
 </resources>

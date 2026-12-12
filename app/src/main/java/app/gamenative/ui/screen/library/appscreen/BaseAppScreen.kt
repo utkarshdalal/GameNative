@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -1474,7 +1475,8 @@ abstract class BaseAppScreen {
         onBack: () -> Unit,
     ) {
         val context = LocalContext.current
-        val displayInfoBase = getGameDisplayInfo(context, libraryItem)
+        var coverRevision by remember(libraryItem.appId) { mutableIntStateOf(0) }
+        val displayInfoBase = key(coverRevision) { getGameDisplayInfo(context, libraryItem) }
         val appId = libraryItem.appId
 
         // Fetch HLTB stats asynchronously (best-effort)
@@ -2196,6 +2198,13 @@ abstract class BaseAppScreen {
             ContainerConfigDialog(
                 title = "${displayInfo.name} Config",
                 initialConfig = containerData,
+                coverFolder = if (this is CustomGameAppScreen) {
+                    getGameFolderPathForImageFetch(context, libraryItem)?.let(::File)
+                } else null,
+                onImagesChanged = {
+                    coverRevision++
+                    PluviaApp.events.emit(AndroidEvent.CustomGameImagesFetched(libraryItem.appId))
+                },
                 onDismissRequest = { showConfigDialog = false },
                 onSave = {
                     saveContainerConfig(context, libraryItem, it)

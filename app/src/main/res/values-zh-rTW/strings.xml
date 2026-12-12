@@ -3593,4 +3593,7 @@
     <string name="base_game_launch_anyway">仍要啟動</string>
     <string name="base_game_unknown_name">基礎遊戲（Steam 應用程式 %1$d）</string>
     <string name="base_game_uninstall_dependents">%2$s 需要 %1$s。在重新安裝之前，這些遊戲將無法啟動。</string>
+    <string name="container_choose_cover">選擇封面</string>
+    <string name="container_choose_images">選擇圖片</string>
+    <string name="container_image_import_error">部分封面圖片無法匯入。</string>
 </resources>

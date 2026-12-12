@@ -420,6 +420,8 @@ fun ContainerConfigDialog(
     onSave: (ContainerData) -> Unit,
     // null (e.g. the default-config dialog) = wine only.
     html5: Html5DialogOptions? = null,
+    coverFolder: File? = null,
+    onImagesChanged: () -> Unit = {},
 ) {
     if (visible) {
         val context = LocalContext.current
@@ -1492,6 +1494,7 @@ fun ContainerConfigDialog(
                                 .weight(1f),
                         ) {
                             if (selectedTab == 0) {
+                                coverFolder?.let { CoverPicker(it, onImagesChanged) }
                                 GeneralTabContent(
                                     state,
                                     nonzeroResolutionError,

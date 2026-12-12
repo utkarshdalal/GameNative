@@ -3484,4 +3484,7 @@
     <string name="base_game_launch_anyway">Start alligevel</string>
     <string name="base_game_unknown_name">basisspillet (Steam-app %1$d)</string>
     <string name="base_game_uninstall_dependents">%1$s bruges af: %2$s. De kan ikke starte, før du geninstallerer det.</string>
+    <string name="container_choose_cover">Vælg omslag</string>
+    <string name="container_choose_images">Vælg billeder</string>
+    <string name="container_image_import_error">Nogle omslagsbilleder kunne ikke importeres.</string>
 </resources>

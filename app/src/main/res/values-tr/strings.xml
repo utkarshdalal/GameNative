@@ -3473,4 +3473,7 @@
     <string name="base_game_launch_anyway">Yine de başlat</string>
     <string name="base_game_unknown_name">ana oyun (Steam uygulaması %1$d)</string>
     <string name="base_game_uninstall_dependents">%1$s şunlar için gerekli: %2$s. Yeniden yükleyene kadar başlamayacaklar.</string>
+    <string name="container_choose_cover">Kapak seç</string>
+    <string name="container_choose_images">Görselleri seç</string>
+    <string name="container_image_import_error">Bazı kapak görselleri içe aktarılamadı.</string>
 </resources>
