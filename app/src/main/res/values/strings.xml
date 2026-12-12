@@ -1141,6 +1141,8 @@
     <string name="multiblock">Multiblock</string>
     <string name="emulator_64bit">64-bit Emulator</string>
     <string name="emulator_32bit">32-bit Emulator</string>
+    <string name="emulation_method">Emulation Method</string>
+    <string name="emulation_method_subtitle">FEXCore or Cross86, which replaces it for both 64-bit and 32-bit x86 (%1$s)</string>
     <string name="box64_version">Box64 Version</string>
     <string name="box64_preset">Box64 Preset</string>
     <string name="box64_presets">Box64 Presets</string>

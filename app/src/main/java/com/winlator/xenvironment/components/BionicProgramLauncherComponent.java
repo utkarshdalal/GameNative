@@ -22,6 +22,7 @@ import com.winlator.PrefManager;
 import app.gamenative.PluviaApp;
 import app.gamenative.display.GameNativeDrm;
 import app.gamenative.display.GamescopeSettings;
+import app.gamenative.utils.Cross86;
 import app.gamenative.utils.FexCodeCaches;
 import app.gamenative.utils.FexCodeMaps;
 import app.gamenative.utils.LsfgQuickMenuHelper;
@@ -758,6 +759,8 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
             command = winePath + "/" + guestExecutable;
             if (emulator.toLowerCase().equals("fexcore"))
                 envVars.put("HODLL", "libwow64fex.dll");
+            else if (Cross86.isSelected(emulator))
+                envVars.put("HODLL", Cross86.WOW64_DLL);
             else
                 envVars.put("HODLL", "wowbox64.dll");
         }
@@ -967,6 +970,13 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
             SharedComponents.extractAndLink(environment.getContext(), "fexcore-" + fexcoreVersion, TarCompressorUtils.Type.ZSTD, "fexcore/fexcore-" + fexcoreVersion + ".tzst", system32dir, null);
         }
         container.putExtra("fexcoreVersion", fexcoreVersion);
+
+        // Only reached for an arm64ec Wine; cross86 covers both the WoW64 (HODLL) and arm64ec sides.
+        if (Cross86.isSelected(container.getEmulator())) {
+            Log.d("Extraction", "Installing cross86 " + Cross86.VERSION);
+            Cross86.install(context, system32dir);
+        }
+        Cross86.applyArm64ecModule(context, container);
 
         containerDataChanged = true;
         if (containerDataChanged) container.saveData();
