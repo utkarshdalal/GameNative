@@ -332,6 +332,11 @@
     <string name="dpad_left">십자 버튼 왼쪽</string>
     <string name="dpad_right">십자 버튼 오른쪽</string>
     <string name="input_controls">화면 컨트롤러</string>
+    <string name="on_screen_controls_visibility">화면 컨트롤러 기본 표시</string>
+    <string name="on_screen_controls_visibility_description">자동만 입력 장치가 연결되거나 해제될 때 표시 여부를 조정합니다. 게임 내 전환은 이 설정을 바꾸지 않고 일시적으로만 적용됩니다.</string>
+    <string name="on_screen_controls_visibility_automatic">자동</string>
+    <string name="on_screen_controls_visibility_show">표시</string>
+    <string name="on_screen_controls_visibility_hide">숨김</string>
     <string name="edit_controls">화면 컨트롤러 편집</string>
     <string name="on_screen_controller_settings">화면 컨트롤러 설정</string>
     <string name="mouse_speed">마우스 속도</string>

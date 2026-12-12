@@ -324,6 +324,11 @@
     <string name="dpad_left">D‑Pad Stânga</string>
     <string name="dpad_right">D‑Pad Dreapta</string>
     <string name="input_controls">Controller pe ecran</string>
+    <string name="on_screen_controls_visibility">Vizibilitatea implicită a controllerului pe ecran</string>
+    <string name="on_screen_controls_visibility_description">Doar Automat ajustează vizibilitatea când dispozitivele de intrare sunt conectate sau deconectate. Comutatorul din joc schimbă temporar vizibilitatea fără a modifica această setare.</string>
+    <string name="on_screen_controls_visibility_automatic">Automat</string>
+    <string name="on_screen_controls_visibility_show">Afișează</string>
+    <string name="on_screen_controls_visibility_hide">Ascunde</string>
     <string name="edit_controls">Editează controllerul pe ecran</string>
     <string name="on_screen_controller_settings">Setări controller pe ecran</string>
     <string name="mouse_speed">Viteza mouse-ului</string>

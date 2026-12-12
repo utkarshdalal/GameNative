@@ -1,11 +1,35 @@
 package app.gamenative.ui.screen.xserver
 
+import com.winlator.inputcontrols.OnScreenControlsVisibility
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ControlProfileVisibilityTest {
+    @Test
+    fun automaticStartsVisibleOnlyWithoutAnotherInputDevice() {
+        assertTrue(shouldShowControlsAtLaunch(OnScreenControlsVisibility.AUTOMATIC, false, false))
+        assertFalse(shouldShowControlsAtLaunch(OnScreenControlsVisibility.AUTOMATIC, false, true))
+    }
+
+    @Test
+    fun showStartsVisibleWithAnotherInputDevice() {
+        assertTrue(shouldShowControlsAtLaunch(OnScreenControlsVisibility.SHOW, false, true))
+    }
+
+    @Test
+    fun hideStartsHiddenWithoutAnotherInputDevice() {
+        assertFalse(shouldShowControlsAtLaunch(OnScreenControlsVisibility.HIDE, false, false))
+    }
+
+    @Test
+    fun touchscreenModeStartsHiddenForEveryDefault() {
+        for (visibility in OnScreenControlsVisibility.values()) {
+            assertFalse(shouldShowControlsAtLaunch(visibility, true, false))
+        }
+    }
+
     @Test
     fun leavingTouchscreenModeRestoresButtonsWithoutAnotherInputDevice() {
         assertTrue(shouldShowControlsAfterProfileApply(false, true, false, false, false))

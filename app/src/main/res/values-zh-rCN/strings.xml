@@ -320,6 +320,11 @@
     <string name="dpad_left">方向键 左</string>
     <string name="dpad_right">方向键 右</string>
     <string name="input_controls">屏幕控制器</string>
+    <string name="on_screen_controls_visibility">屏幕控制器默认可见性</string>
+    <string name="on_screen_controls_visibility_description">只有“自动”会在输入设备连接或断开时调整可见性。游戏内的开关只会临时改变可见性，不会更改此设置。</string>
+    <string name="on_screen_controls_visibility_automatic">自动</string>
+    <string name="on_screen_controls_visibility_show">显示</string>
+    <string name="on_screen_controls_visibility_hide">隐藏</string>
     <string name="edit_controls">编辑屏幕控制器</string>
     <string name="on_screen_controller_settings">屏幕控制器设置</string>
     <string name="mouse_speed">鼠标速度</string>
