@@ -3244,7 +3244,6 @@
     <string name="boot_progress_launch">게임 실행 중</string>
     <string name="boot_progress_downloading">%1$s 다운로드 중 %2$d%%</string>
     <string name="boot_progress_unpacking">%1$s 압축 해제 중</string>
-    <string name="boot_progress_extracting_xaudio">XAudio DLL 추출 중</string>
     <string name="boot_progress_steam_signing_in">Steam: 로그인 중</string>
     <string name="boot_progress_steam_downloading">Steam: 다운로드 중 %1$.1f / %2$.1f MB</string>
     <string name="boot_progress_steam_waiting">Steam: DRM 서비스 대기 중</string>

@@ -3249,7 +3249,6 @@
     <string name="boot_progress_launch">Se lansează jocul</string>
     <string name="boot_progress_downloading">se descarcă %1$s %2$d%%</string>
     <string name="boot_progress_unpacking">se dezarhivează %1$s</string>
-    <string name="boot_progress_extracting_xaudio">se extrag DLL-urile XAudio</string>
     <string name="boot_progress_steam_signing_in">Steam: autentificare</string>
     <string name="boot_progress_steam_downloading">Steam: se descarcă %1$.1f / %2$.1f MB</string>
     <string name="boot_progress_steam_waiting">Steam: se așteaptă serviciul DRM</string>

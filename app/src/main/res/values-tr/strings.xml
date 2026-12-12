@@ -1347,7 +1347,6 @@
     <string name="boot_progress_launch">Oyun başlatılıyor</string>
     <string name="boot_progress_downloading">%1$s indiriliyor %2$d%%</string>
     <string name="boot_progress_unpacking">%1$s açılıyor</string>
-    <string name="boot_progress_extracting_xaudio">XAudio DLL\'leri çıkarılıyor</string>
     <string name="boot_progress_steam_signing_in">Steam: oturum açılıyor</string>
     <string name="boot_progress_steam_downloading">Steam: indiriliyor %1$.1f / %2$.1f MB</string>
     <string name="boot_progress_steam_waiting">Steam: DRM hizmeti bekleniyor</string>
