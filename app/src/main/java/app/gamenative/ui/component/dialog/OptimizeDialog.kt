@@ -383,6 +383,8 @@ fun OptimizeDialog(
         }
         if (OptimizeStatus.showsUpsell(line)) {
             OptimizeUpsell(line, modifier = Modifier.padding(top = 6.dp))
+        } else {
+            OptimizeKeepMembership(modifier = Modifier.padding(top = 6.dp))
         }
     }
 
