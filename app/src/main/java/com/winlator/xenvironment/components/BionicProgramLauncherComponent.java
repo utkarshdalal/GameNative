@@ -276,10 +276,10 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
             String memPath;
             if (i == 0) {
                 // Player 1 uses the original, non-numbered path that is known to work.
-                memPath = "/data/data/app.gamenative/files/imagefs/tmp/gamepad.mem";
+                memPath = new File(environment.getImageFs().getRootDir(), "tmp/gamepad.mem").getPath();
             } else {
                 // Players 2, 3, 4 use a 1-based index.
-                memPath = "/data/data/app.gamenative/files/imagefs/tmp/gamepad" + i + ".mem";
+                memPath = new File(environment.getImageFs().getRootDir(), "tmp/gamepad" + i + ".mem").getPath();
             }
 
             File memFile = new File(memPath);
@@ -428,6 +428,8 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         if (replacePath != null) ld_preload += ":" + replacePath;
 
         envVars.put("LD_PRELOAD", ld_preload);
+        // evshim falls back to the official app's folder; tell it where this build keeps gamepad_shm.
+        envVars.put("EVSHIM_BASE_PATH", context.getFilesDir().getAbsolutePath());
         envVars.put("EVSHIM_WINE", 1);
         envVars.put("EVSHIM_SHM_NAME", "controller-shm0");
         envVars.put("SDL_LINUX_JOYSTICK_CLASSIC", "1");
@@ -1214,6 +1216,8 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         if (replacePath != null) ld_preload += ":" + replacePath;
 
         envVars.put("LD_PRELOAD", ld_preload);
+        // evshim falls back to the official app's folder; tell it where this build keeps gamepad_shm.
+        envVars.put("EVSHIM_BASE_PATH", context.getFilesDir().getAbsolutePath());
 
         if (this.envVars != null) envVars.putAll(this.envVars);
         try {

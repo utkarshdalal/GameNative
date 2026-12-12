@@ -1,0 +1,95 @@
+name: GW2 pad build
+
+on:
+  push:
+    branches: [ "gw2pad" ]
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+
+concurrency:
+  group: gw2pad-build
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
+          df -h /
+
+      - name: Add swap
+        run: |
+          sudo fallocate -l 8G /mnt/swapfile.ci
+          sudo chmod 600 /mnt/swapfile.ci
+          sudo mkswap /mnt/swapfile.ci
+          sudo swapon /mnt/swapfile.ci
+
+      - uses: actions/checkout@v4
+
+      - name: Check out leveldb + snappy submodules
+        run: git submodule update --init --recursive iq80-leveldb/upstream snappy-java/upstream
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Dummy credentials
+        run: |
+          cat <<EOF > local.properties
+          POSTHOG_API_KEY=dummy
+          POSTHOG_HOST=https://us.i.posthog.com
+          EOF
+
+      - name: Install Android SDK Build Tools
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          yes | "$SDKMANAGER" --install "build-tools;34.0.0"
+
+      - name: Build APK
+        run: |
+          set -o pipefail
+          ./gradlew -Pkotlin.daemon.jvmargs=-Xmx4g :app:assembleLegacyRelease 2>&1 | tee gradle.log
+
+      - name: Report compile errors
+        if: failure()
+        run: |
+          grep -E '^e: |error:|FAILURE|What went wrong' -A2 gradle.log | head -60 | while IFS= read -r line; do
+            echo "::error::${line}"
+          done
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-log
+          path: gradle.log
+          retention-days: 7
+
+      - name: Publish APK as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=$(find app/build/outputs/apk/legacy/release -name '*.apk' | head -1)
+          TAG="gw2pad-build-${{ github.run_number }}"
+          cp "$APK" "GameNative-GW2-pad-build-${{ github.run_number }}.apk"
+          gh release create "$TAG" "GameNative-GW2-pad-build-${{ github.run_number }}.apk" \
+            --target "${{ github.sha }}" \
+            --prerelease \
+            --title "GW2 pad build ${{ github.run_number }}" \
+            --notes "Test build of the Guild Wars 2 bottom-screen pad. Download the .apk below on your AYN Thor."

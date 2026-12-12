@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">GameNative</string>
+    <string name="app_name">GameNative GW2</string>
     <string name="login_user">User Login</string>
     <string name="login_2fa">Two Factor</string>
     <string name="home">Home</string>
@@ -1244,6 +1244,7 @@
     <string name="external_display_mode_touchpad">Use as touchpad surface</string>
     <string name="external_display_mode_keyboard">Use as full keyboard</string>
     <string name="external_display_mode_hybrid">Hybrid (touchpad + keyboard button)</string>
+    <string name="external_display_mode_gw2_pad">Guild Wars 2 button pad</string>
     <string name="external_display_swap">Show Game on External Display</string>
     <string name="external_display_swap_subtitle">Swap screens so the game renders on the external display and this device becomes the controller surface</string>
     <string name="start_with_controls_hidden">Start With On-Screen Controls Hidden</string>

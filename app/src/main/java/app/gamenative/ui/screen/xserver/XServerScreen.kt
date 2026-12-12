@@ -564,6 +564,9 @@ private fun buildEssentialProcessAllowlist(realSteam: Boolean): Set<String> {
     return (essentialServices + CORE_WINE_PROCESSES + (if (realSteam) REAL_STEAM_PROCESSES else emptySet())).toSet()
 }
 
+/** GW2 pad fork: longest the Steamless DRM step may run before the launch moves on. */
+private const val STEAMLESS_TIMEOUT_SECONDS = 150L
+
 @Composable
 private fun SyncGyroOverlaySuppression(suppressed: Boolean, viewKey: XServerRendererView?) {
     LaunchedEffect(suppressed, viewKey) {
@@ -3045,6 +3048,8 @@ fun XServerScreen(
                         context = context,
                         xServer = xServerView.getxServer(),
                         touchpadViewProvider = { PluviaApp.touchpadView },
+                        containerRootProvider = { container.rootDir },
+                        hudSourceProvider = { PluviaApp.xServerView as? View },
                     ).apply {
                         setMode(configuredExternalMode)
                         start()
@@ -5091,6 +5096,14 @@ private fun setupXEnvironment(
         immersiveHooks?.windowsVr?.beforeGuestProcessStart()
         environment.startEnvironmentComponents()
         immersiveHooks?.windowsVr?.onEnvironmentStarted()
+        // GW2 pad fork: start the MumbleLink helper that feeds the bottom-screen map.
+        if (container != null && !bootToContainer &&
+            container.externalDisplayMode == Container.EXTERNAL_DISPLAY_MODE_GW2_PAD
+        ) {
+            app.gamenative.externaldisplay.gw2.Gw2MumbleHelper.launch(context) { command ->
+                guestProgramLauncherComponent.execShellCommand(command)
+            }
+        }
         if (container != null && !bootToContainer) {
             CoroutineScope(Dispatchers.IO).launch { GameFileDetection.ensure(context, container) }
         }
@@ -6107,7 +6120,24 @@ private fun unpackExecutableFile(
                         batchFile.writeText("@echo off\r\nz:\\Steamless\\Steamless.CLI.exe \"$windowsPath\"\r\n")
 
                         val slCmd = "wine z:\\tmp\\steamless_wrapper.bat"
-                        val slOutput = guestProgramLauncherComponent.execShellCommand(slCmd)
+                        // GW2 pad fork: never let the DRM step hang the launch. If Steamless has not
+                        // finished in time (for example Wine waiting on an invisible prompt), stop Wine
+                        // and carry on launching the game without the unpacked exe.
+                        val slExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+                        val slFuture = slExecutor.submit<String> { guestProgramLauncherComponent.execShellCommand(slCmd) }
+                        val slOutput = try {
+                            slFuture.get(STEAMLESS_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS)
+                        } catch (timeout: java.util.concurrent.TimeoutException) {
+                            Timber.w("Steamless did not finish within ${STEAMLESS_TIMEOUT_SECONDS}s on $executablePath; stopping Wine and continuing")
+                            try {
+                                guestProgramLauncherComponent.execShellCommand("wineserver -k")
+                            } catch (e: Exception) {
+                                Timber.w(e, "wineserver -k after Steamless timeout (non-fatal)")
+                            }
+                            "Steamless timed out on $executablePath\n"
+                        } finally {
+                            slExecutor.shutdown()
+                        }
                         output.append(slOutput)
                         Timber.i("Finished processing executable. Result: $output")
                     } catch (e: Exception) {

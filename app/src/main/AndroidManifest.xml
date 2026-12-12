@@ -126,7 +126,6 @@
             android:exported="true"
             android:finishOnTaskLaunch="true"
             android:launchMode="singleTop"
-            android:noHistory="true"
             android:taskAffinity=""
             android:theme="@style/Theme.Pluvia.OAuthCallback">
             <intent-filter>

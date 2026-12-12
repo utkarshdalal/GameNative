@@ -19,6 +19,8 @@ import kotlin.math.roundToInt
 class ExternalOnScreenKeyboardView(
     context: Context,
     private val xServer: XServer,
+    /** Height of each key; smaller values make a compact keyboard. */
+    private val keyHeightDp: Int = 48,
 ) : LinearLayout(context) {
 
     private enum class ShiftState { OFF, ON, CAPS }
@@ -43,6 +45,20 @@ class ExternalOnScreenKeyboardView(
     private val downKeys = mutableSetOf<XKeycode>()
     private var shiftState: ShiftState = ShiftState.OFF
 
+    /** Keys the keyboard can hand to [localInput] instead of the game. */
+    sealed class LocalKey {
+        data class Text(val text: String) : LocalKey()
+        object Backspace : LocalKey()
+        object Enter : LocalKey()
+        object Escape : LocalKey()
+    }
+
+    /**
+     * When set, typing goes to this callback (e.g. a search box on the pad) and nothing is sent
+     * to the game. When null, keys go to the game as usual.
+     */
+    var localInput: ((LocalKey) -> Unit)? = null
+
     private val keyboardBackgroundColor: Int = ContextCompat.getColor(context, R.color.external_display_keyboard_background)
     private val keyBackgroundColor: Int = ContextCompat.getColor(context, R.color.external_display_key_background)
     private val keyHighlightColor: Int = ContextCompat.getColor(context, R.color.external_display_key_highlight_background)
@@ -52,7 +68,7 @@ class ExternalOnScreenKeyboardView(
     init {
         orientation = VERTICAL
         setMotionEventSplittingEnabled(true)
-        val padding = dp(8)
+        val padding = if (keyHeightDp < 48) dp(4) else dp(8)
         setPadding(padding, padding, padding, padding)
         setBackgroundColor(keyboardBackgroundColor)
         buildLayout()
@@ -153,14 +169,18 @@ class ExternalOnScreenKeyboardView(
             )
         }
 
-        val margin = dp(3)
-        val height = dp(48)
+        val margin = if (keyHeightDp < 48) dp(2) else dp(3)
+        val height = dp(keyHeightDp)
 
         keys.forEach { spec ->
             val button = Button(context).apply {
                 isAllCaps = false
                 setTextColor(keyColor)
-                setTextSize(16f)
+                setTextSize(if (keyHeightDp < 48) 15f else 16f)
+                minHeight = 0
+                minimumHeight = 0
+                minWidth = 0
+                minimumWidth = 0
                 typeface = Typeface.DEFAULT_BOLD
                 text = spec.normalLabel
                 background = createKeyBackground(normal = true)
@@ -188,6 +208,30 @@ class ExternalOnScreenKeyboardView(
     }
 
     private fun onKeyDown(spec: KeySpec) {
+        localInput?.let { local ->
+            when (spec.action) {
+                Action.SHIFT -> Unit
+                Action.BACKSPACE -> local(LocalKey.Backspace)
+                Action.ENTER -> local(LocalKey.Enter)
+                Action.ESC -> local(LocalKey.Escape)
+                Action.SPACE -> local(LocalKey.Text(" "))
+                Action.INPUT -> {
+                    val useShift = when (shiftState) {
+                        ShiftState.OFF -> false
+                        ShiftState.ON -> true
+                        ShiftState.CAPS -> spec.isLetter
+                    }
+                    val text = if (useShift) spec.shiftedLabel ?: spec.normalLabel.uppercase() else spec.normalLabel
+                    local(LocalKey.Text(text))
+                    if (shiftState == ShiftState.ON) {
+                        shiftState = ShiftState.OFF
+                        refreshLabels()
+                    }
+                }
+                else -> Unit
+            }
+            return
+        }
         when (spec.action) {
             Action.SHIFT -> Unit
             Action.BACKSPACE -> pressKey(XKeycode.KEY_BKSP)
@@ -216,6 +260,10 @@ class ExternalOnScreenKeyboardView(
     }
 
     private fun onKeyUp(spec: KeySpec, cancel: Boolean) {
+        if (localInput != null) {
+            if (spec.action == Action.SHIFT && !cancel) cycleShift()
+            return
+        }
         when (spec.action) {
             Action.SHIFT -> if (!cancel) cycleShift()
             Action.BACKSPACE -> releaseKey(XKeycode.KEY_BKSP)
