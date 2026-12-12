@@ -1,12 +1,18 @@
 package app.gamenative.utils
 
 import android.app.Application
+import android.app.LocaleManager
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
+import android.os.Build
+import android.os.LocaleList
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.kotlin.any
@@ -15,11 +21,12 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class)
+@Config(application = Application::class, sdk = [Build.VERSION_CODES.S_V2])
 class LocaleHelperTest {
     private val originalLocale = Locale.getDefault()
 
@@ -34,6 +41,55 @@ class LocaleHelperTest {
         assertSame(context, LocaleHelper.applyLanguage(context, ""))
         assertEquals(originalLocale, Locale.getDefault())
         verifyNoInteractions(context)
+    }
+
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.VANILLA_ICE_CREAM])
+    fun platformContextIsPreserved() {
+        val context = RuntimeEnvironment.getApplication()
+        val manager = requireNotNull(context.getSystemService(LocaleManager::class.java))
+        manager.applicationLocales = LocaleList.forLanguageTags("en-US")
+
+        assertSame(context, LocaleHelper.applyLanguage(context, "en"))
+        assertEquals(originalLocale, Locale.getDefault())
+    }
+
+    @Test
+    fun legacyLanguageStaysLocal() {
+        val context = RuntimeEnvironment.getApplication()
+        assertNull(LocaleHelper.systemLanguage(context))
+        assertFalse(LocaleHelper.setSystemLanguage(context, "ja"))
+        assertFalse(LocaleHelper.migrateLanguage(context, "ja"))
+    }
+
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.VANILLA_ICE_CREAM])
+    fun pickerUpdatesAppLocales() {
+        val context = RuntimeEnvironment.getApplication()
+        val manager = requireNotNull(context.getSystemService(LocaleManager::class.java))
+        for (code in LocaleHelper.getSupportedLanguageCodes()) {
+            assertTrue(LocaleHelper.setSystemLanguage(context, code))
+            assertEquals(code, manager.applicationLocales.toLanguageTags())
+            assertEquals(code, LocaleHelper.systemLanguage(context))
+        }
+
+        assertTrue(LocaleHelper.setSystemLanguage(context, ""))
+        assertTrue(manager.applicationLocales.isEmpty)
+        assertEquals("", LocaleHelper.systemLanguage(context))
+    }
+
+    @Test
+    @Config(sdk = [Build.VERSION_CODES.VANILLA_ICE_CREAM])
+    fun migrateOnlyIfUnset() {
+        val context = RuntimeEnvironment.getApplication()
+        val manager = requireNotNull(context.getSystemService(LocaleManager::class.java))
+        assertTrue(LocaleHelper.migrateLanguage(context, "pt-BR"))
+        assertEquals("pt-BR", manager.applicationLocales.toLanguageTags())
+
+        manager.applicationLocales = LocaleList.forLanguageTags("en-US,ja")
+        assertTrue(LocaleHelper.migrateLanguage(context, "zh-CN"))
+        assertEquals("en-US,ja", manager.applicationLocales.toLanguageTags())
+        assertEquals("en", LocaleHelper.systemLanguage(context))
     }
 
     @Test
