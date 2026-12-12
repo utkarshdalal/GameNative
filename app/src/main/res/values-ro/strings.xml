@@ -811,6 +811,9 @@
 	<string name="allow_steam_updates">Permite actualizările Steam</string>
 	<string name="allow_steam_updates_description">Actualizează Steam la ultima versiune. Reduce semnificativ performanța.</string>
 	<string name="steam_type">Tip Steam</string>
+    <string name="open_keyboard_on_game_request">Deschide tastatura când jocul o cere</string>
+    <string name="open_keyboard_on_game_request_description">Afișează tastatura de pe ecran sau o casetă de text când jocul îți cere să scrii</string>
+    <string name="game_text_input_title">Introdu text</string>
 
     <!-- Container Configuration: Graphics -->
 	<string name="graphics_driver">Driver grafic</string>

@@ -1699,6 +1699,9 @@ https://gamenative.app
     <string name="steam_sign_out">Выйти из Steam</string>
     <string name="steam_storage_permission_required">Требуется разрешение на доступ к хранилищу</string>
     <string name="steam_type">Тип Steam</string>
+    <string name="open_keyboard_on_game_request">Открывать клавиатуру по запросу игры</string>
+    <string name="open_keyboard_on_game_request_description">Показывает экранную клавиатуру или поле ввода, когда игре нужен текст</string>
+    <string name="game_text_input_title">Введите текст</string>
     <string name="steam_uninstall_confirmation_message">Вы уверены, что хотите удалить %1$s? Это действие не может быть отменено.</string>
     <string name="steam_uninstall_failed">Ошибка удаления игры</string>
     <string name="deleting">Удаление…</string>

@@ -314,6 +314,8 @@ class PluviaApp : SplitCompatApplication() {
                 .onFailure { Timber.e(it, "shutdownEnvironment: achievementWatcher.stop") }
             runCatching { steamHostAchievementPoller?.stop() }
                 .onFailure { Timber.e(it, "shutdownEnvironment: steamHostAchievementPoller.stop") }
+            runCatching { app.gamenative.service.GameKeyboardRequestWatcher.stop() }
+                .onFailure { Timber.e(it, "shutdownEnvironment: GameKeyboardRequestWatcher.stop") }
             runCatching { SteamService.clearCachedAchievements() }
                 .onFailure { Timber.e(it, "shutdownEnvironment: clearCachedAchievements") }
             runCatching { touchpadView?.releasePointerCapture() }

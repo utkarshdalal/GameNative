@@ -1008,6 +1008,9 @@
     <string name="allow_steam_updates">Allow Steam updates</string>
     <string name="allow_steam_updates_description">Updates Steam to the latest version. Significantly reduces performance.</string>
     <string name="steam_type">Steam Type</string>
+    <string name="open_keyboard_on_game_request">Open keyboard when the game asks</string>
+    <string name="open_keyboard_on_game_request_description">Shows the on-screen keyboard or a text box when the game wants you to type</string>
+    <string name="game_text_input_title">Enter text</string>
 
     <!-- Container Configuration: Epic -->
     <string name="epic_offline_mode">Epic Offline Mode</string>
