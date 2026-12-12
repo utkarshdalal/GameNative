@@ -1,7 +1,10 @@
 package app.gamenative.utils
 
+import android.app.LocaleManager
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Build
+import android.os.LocaleList
 import java.util.Locale
 
 /**
@@ -34,6 +37,38 @@ object LocaleHelper {
         "zh-TW" to "正體中文"
     )
 
+    // Match Android's locale to a picker entry without changing the system selection.
+    fun systemLanguage(context: Context): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return null
+        }
+        val manager = context.getSystemService(LocaleManager::class.java) ?: return null
+        val locale = manager.applicationLocales[0] ?: return ""
+        val tag = locale.toLanguageTag()
+        return when {
+            tag in SUPPORTED_LANGUAGES -> tag
+            locale.language == "zh" && locale.script == "Hant" -> "zh-TW"
+            locale.language == "zh" && locale.script == "Hans" -> "zh-CN"
+            locale.language in SUPPORTED_LANGUAGES -> locale.language
+            else -> tag
+        }
+    }
+
+    fun setSystemLanguage(context: Context, code: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return false
+        }
+        val manager = context.getSystemService(LocaleManager::class.java) ?: return false
+        manager.applicationLocales = LocaleList.forLanguageTags(code)
+        return true
+    }
+
+    // Never replace an existing choice from Android Settings during upgrade.
+    fun migrateLanguage(context: Context, legacyCode: String): Boolean {
+        val current = systemLanguage(context) ?: return false
+        return current.isNotEmpty() || setSystemLanguage(context, legacyCode)
+    }
+
     /**
      * Apply the saved language preference to the context.
      * @param context The context to update
@@ -41,8 +76,10 @@ object LocaleHelper {
      * @return Updated context with the new locale
      */
     fun applyLanguage(context: Context, languageCode: String): Context {
-        if (languageCode.isEmpty()) {
-            // Use system default - no need to override
+        // Android 13+ already supplies localized activity and service contexts.
+        if (languageCode.isEmpty() || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                context.getSystemService(LocaleManager::class.java) != null)
+        ) {
             return context
         }
 

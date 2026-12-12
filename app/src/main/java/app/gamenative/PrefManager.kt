@@ -28,6 +28,7 @@ import app.gamenative.ui.enums.HomeDestination
 import app.gamenative.ui.enums.LibraryTab
 import app.gamenative.ui.enums.Orientation
 import app.gamenative.ui.enums.PaneType
+import app.gamenative.utils.LocaleHelper
 import com.materialkolor.PaletteStyle
 import com.winlator.box86_64.Box86_64Preset
 import com.winlator.container.Container
@@ -71,8 +72,10 @@ object PrefManager {
     private var favoritePersistenceVersion = 0L
 
     private lateinit var dataStore: DataStore<Preferences>
+    private lateinit var appContext: Context
 
     fun init(context: Context) {
+        appContext = context.applicationContext
         dataStore = context.datastore
 
         // Note: Should remove after a few release versions. we've moved to encrypted values.
@@ -1988,9 +1991,22 @@ object PrefManager {
 
     // App language preference (empty string means system default)
     private val APP_LANGUAGE = stringPreferencesKey("app_language")
-    var appLanguage: String
-        get() = getPref(APP_LANGUAGE, "")
-        set(value) = setPref(APP_LANGUAGE, value)
+    val appLanguage: String
+        get() = LocaleHelper.systemLanguage(appContext) ?: getPref(APP_LANGUAGE, "")
+
+    fun migrateAppLanguage() {
+        val legacyCode = getPref(APP_LANGUAGE, "")
+        if (legacyCode.isNotEmpty() && LocaleHelper.migrateLanguage(appContext, legacyCode)) {
+            // Consume the key so returning to System Default survives a cold start.
+            removePref(APP_LANGUAGE)
+        }
+    }
+
+    fun setSystemLanguage(code: String): Boolean = LocaleHelper.setSystemLanguage(appContext, code)
+
+    suspend fun saveLegacyLanguage(code: String) {
+        dataStore.edit { it[APP_LANGUAGE] = code }
+    }
 
     // auto-apply known config from BestConfigService on first container creation
     private val AUTO_APPLY_KNOWN_CONFIG = booleanPreferencesKey("auto_apply_known_config")
