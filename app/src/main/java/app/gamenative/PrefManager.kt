@@ -1393,6 +1393,14 @@ object PrefManager {
         }
     }
 
+    private val ANALYTICS_LAST_PLAN = stringPreferencesKey("analytics_last_plan")
+    val analyticsLastPlan: String
+        get() = getPref(ANALYTICS_LAST_PLAN, "")
+
+    suspend fun saveAnalyticsLastPlan(value: String) {
+        dataStore.edit { pref -> pref[ANALYTICS_LAST_PLAN] = value }
+    }
+
     suspend fun clearGameNativeTokens() {
         gameNativeSignedIn.value = false
         dataStore.edit { pref ->

@@ -3,6 +3,7 @@ package app.gamenative.api
 import android.util.Base64
 import androidx.compose.runtime.mutableStateOf
 import app.gamenative.PrefManager
+import app.gamenative.billing.MembershipAnalytics
 import app.gamenative.billing.PlayBilling
 import app.gamenative.optimize.OptimizeController
 import kotlinx.coroutines.CancellationException
@@ -144,6 +145,7 @@ object AccountApi {
             account.value = signedInAccount
         }
         OptimizeController.onAccountChanged()
+        MembershipAnalytics.onAccount(account.value)
     }
 
     private suspend fun replaceTokens(expected: Tokens, tokens: Tokens): Boolean =
@@ -394,6 +396,7 @@ object AccountApi {
                     account.value = result.data
                 }
             }
+            MembershipAnalytics.onAccount(account.value)
             withContext(Dispatchers.IO) {
                 if (!result.data.discordLinked && PrefManager.discordRelayToken.isNotEmpty()) {
                     PrefManager.discordMergePending = true
@@ -423,6 +426,7 @@ object AccountApi {
                     account.value = result.data
                 }
             }
+            MembershipAnalytics.onAccount(account.value)
         }
         return result
     }
