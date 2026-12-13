@@ -76,6 +76,7 @@ import app.gamenative.ui.component.focusRing
 import app.gamenative.ui.screen.login.QrCodeImage
 import app.gamenative.ui.theme.PluviaTheme
 import app.gamenative.ui.util.SnackbarManager
+import app.gamenative.utils.ConversionTracker
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.launch
@@ -120,6 +121,7 @@ fun SupportUpgradeDialog(
     val account by AccountApi.account
     var phase by rememberSaveable { mutableStateOf(PHASE_CHOOSE) }
     var checkoutUrl by rememberSaveable { mutableStateOf("") }
+    var checkoutTier by rememberSaveable { mutableStateOf("") }
     var startTier by rememberSaveable { mutableStateOf(account?.tier ?: "") }
     var noBrowser by remember { mutableStateOf(false) }
     var portalMessage by remember { mutableStateOf<Int?>(null) }
@@ -209,6 +211,10 @@ fun SupportUpgradeDialog(
         phase = PHASE_LOADING
         noBrowser = false
         guestExpired = false
+        ConversionTracker.track(
+            "membership_plan_selected",
+            mapOf("tier" to tier, "provider" to if (playEnabled) "play" else "stripe", "signed_in" to signedIn),
+        )
         scope.launch {
             if (playEnabled) {
                 val plan = playPlans?.firstOrNull { it.tier == tier }
@@ -217,7 +223,21 @@ fun SupportUpgradeDialog(
                     phase = PHASE_FAILED
                     return@launch
                 }
-                when (PlayBilling.purchase(activity, plan)) {
+                ConversionTracker.track("membership_checkout_opened", mapOf("tier" to tier, "provider" to "play"))
+                val outcome = PlayBilling.purchase(activity, plan)
+                ConversionTracker.track(
+                    "membership_purchase_result",
+                    mapOf(
+                        "tier" to tier,
+                        "provider" to "play",
+                        "result" to when (outcome) {
+                            PlayBilling.PurchaseOutcome.Success -> "success"
+                            PlayBilling.PurchaseOutcome.Cancelled -> "cancelled"
+                            is PlayBilling.PurchaseOutcome.Failed -> "failed"
+                        },
+                    ),
+                )
+                when (outcome) {
                     PlayBilling.PurchaseOutcome.Success -> {
                         if (signedIn) {
                             AccountApi.syncPlay()
@@ -235,6 +255,7 @@ fun SupportUpgradeDialog(
                 when (val result = AccountApi.createGuestCheckout(tier)) {
                     is ApiResult.Success -> {
                         checkoutUrl = result.data.url
+                        checkoutTier = tier
                         PendingCheckout.begin(result.data.start)
                         guestDeviceCode = result.data.start.deviceCode
                         phase = PHASE_CHECKOUT
@@ -245,12 +266,21 @@ fun SupportUpgradeDialog(
                 when (val result = AccountApi.createCheckout(tier)) {
                     is ApiResult.Success -> {
                         checkoutUrl = result.data
+                        checkoutTier = tier
                         phase = PHASE_CHECKOUT
                     }
                     is ApiResult.HttpError -> phase = if (result.code == 409) PHASE_SUBSCRIBED else PHASE_FAILED
                     is ApiResult.NetworkError -> phase = PHASE_FAILED
                 }
             }
+        }
+    }
+
+    val openCheckout: () -> Unit = {
+        val opened = openAccountUrl(context, checkoutUrl)
+        noBrowser = !opened
+        if (opened) {
+            ConversionTracker.track("membership_checkout_opened", mapOf("tier" to checkoutTier, "provider" to "stripe"))
         }
     }
 
@@ -327,7 +357,7 @@ fun SupportUpgradeDialog(
                                 portalMessage = portalMessage,
                                 firstFocus = firstFocus,
                                 onChoose = choose,
-                                onOpenCheckout = { noBrowser = !openAccountUrl(context, checkoutUrl) },
+                                onOpenCheckout = openCheckout,
                                 onManage = manage,
                                 onRetry = {
                                     playUnavailable = false
@@ -371,7 +401,7 @@ fun SupportUpgradeDialog(
                             portalMessage = portalMessage,
                             firstFocus = firstFocus,
                             onChoose = choose,
-                            onOpenCheckout = { noBrowser = !openAccountUrl(context, checkoutUrl) },
+                            onOpenCheckout = openCheckout,
                             onManage = manage,
                             onRetry = {
                                 playUnavailable = false

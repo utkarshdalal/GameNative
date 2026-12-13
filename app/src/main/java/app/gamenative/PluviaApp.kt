@@ -176,9 +176,8 @@ class PluviaApp : SplitCompatApplication() {
             }
         }
         PostHogAndroid.setup(this, postHogConfig)
-        com.posthog.PostHog.register("build_flavor", BuildConfig.FLAVOR)
-        DeviceInfo.registerSuperProperties(this)
-        Thread({ DeviceInfo.registerGpuSuperProperties(applicationContext) }, "device-info").apply { isDaemon = true }.start()
+        analyticsReady = true
+        registerAnalyticsSuperProperties()
 
         if (PrefManager.usageAnalyticsEnabled) {
             com.posthog.PostHog.capture(
@@ -269,6 +268,21 @@ class PluviaApp : SplitCompatApplication() {
 
         private lateinit var instance: PluviaApp
         private var cachedDefaultScreenSize: String? = null
+
+        @Volatile
+        var analyticsReady: Boolean = false
+            private set
+
+        fun registerAnalyticsSuperProperties() {
+            if (!::instance.isInitialized) return
+            val context = instance.applicationContext
+            com.posthog.PostHog.register("build_flavor", BuildConfig.FLAVOR)
+            DeviceInfo.registerSuperProperties(context)
+            Thread({
+                DeviceInfo.registerGpuSuperProperties(context)
+                if (PowerManager.awaitDriver(0)) DeviceInfo.registerPowerSuperProperties()
+            }, "device-info").apply { isDaemon = true }.start()
+        }
 
         // TODO: find a way to make this saveable, this is terrible (leak that memory baby)
         internal var xEnvironment: XEnvironment? = null
