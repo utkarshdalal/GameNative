@@ -3,13 +3,11 @@ package app.gamenative.api
 import android.util.Base64
 import androidx.compose.runtime.mutableStateOf
 import app.gamenative.PrefManager
-import app.gamenative.billing.AccountAnalyticsLink
 import app.gamenative.billing.MembershipAnalytics
 import app.gamenative.billing.PlayBilling
 import app.gamenative.optimize.OptimizeController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -32,7 +30,6 @@ object AccountApi {
         val discordLinked: Boolean,
         val discordName: String? = null,
         val trialAvailable: Boolean,
-        val analyticsLink: Boolean? = null,
     )
 
     data class DeviceStart(
@@ -55,8 +52,6 @@ object AccountApi {
 
     private data class Tokens(val accessToken: String, val refreshToken: String)
 
-    private data class AccountStamp(val session: Long, val linkGeneration: Long)
-
     private data class RawResponse(val code: Int, val body: String, val retryAfterSeconds: Long? = null)
 
     private sealed class TokenState {
@@ -74,15 +69,9 @@ object AccountApi {
 
     private val tokenMutex = Mutex()
 
-    private val analyticsMutex = Mutex()
-
-    private val linkMutex = Mutex()
-
     private var tokenState: TokenState = TokenState.NotLoaded
 
     private var session = 0L
-
-    private var linkGeneration = 0L
 
     private fun url(path: String) = "https://api.gamenative.app$path"
 
@@ -115,7 +104,6 @@ object AccountApi {
             discordLinked = json.optBoolean("discord_linked", false),
             discordName = json.optString("discord_username").takeIf { !json.isNull("discord_username") && it.isNotBlank() },
             trialAvailable = json.optBoolean("trial_available", false),
-            analyticsLink = json.opt("analytics_link") as? Boolean,
         )
 
     private fun logFailure(name: String, e: Exception) {
@@ -157,7 +145,7 @@ object AccountApi {
             account.value = signedInAccount
         }
         OptimizeController.onAccountChanged()
-        publishAccount()
+        MembershipAnalytics.onAccount(account.value)
     }
 
     private suspend fun replaceTokens(expected: Tokens, tokens: Tokens): Boolean =
@@ -180,52 +168,16 @@ object AccountApi {
             cleared = true
             stored
         }
-        if (cleared) {
-            OptimizeController.onAccountChanged()
-            publishAccount()
-        }
+        if (cleared) OptimizeController.onAccountChanged()
         return previous
     }
 
-    private suspend fun accountStamp(): AccountStamp = tokenMutex.withLock { AccountStamp(session, linkGeneration) }
-
-    private suspend fun storeAccount(stamp: AccountStamp, loaded: Account) {
-        val stored = tokenMutex.withLock {
-            if (session != stamp.session || tokenState !is TokenState.Present) return@withLock false
-            account.value = if (linkGeneration == stamp.linkGeneration) {
-                loaded
-            } else {
-                loaded.copy(analyticsLink = account.value?.analyticsLink)
-            }
-            true
+    suspend fun loadSignedInState(): Boolean = withContext(Dispatchers.IO) {
+        tokenMutex.withLock {
+            val signedIn = loadTokensLocked() != null
+            PrefManager.gameNativeSignedIn.value = signedIn
+            signedIn
         }
-        if (stored) publishAccount()
-    }
-
-    private suspend fun publishAccount() {
-        withContext(Dispatchers.IO + NonCancellable) {
-            analyticsMutex.withLock {
-                try {
-                    val current = account.value
-                    val profileChanged = AccountAnalyticsLink.sync(current)
-                    MembershipAnalytics.onAccount(current, profileChanged)
-                } catch (e: Exception) {
-                    Timber.tag(TAG).w(e, "Account analytics update failed")
-                }
-            }
-        }
-    }
-
-    suspend fun loadSignedInState(): Boolean {
-        val signedIn = withContext(Dispatchers.IO) {
-            tokenMutex.withLock {
-                val signedIn = loadTokensLocked() != null
-                PrefManager.gameNativeSignedIn.value = signedIn
-                signedIn
-            }
-        }
-        if (!signedIn) publishAccount()
-        return signedIn
     }
 
     private fun parseDeviceStart(json: JSONObject): DeviceStart =
@@ -432,14 +384,19 @@ object AccountApi {
     }
 
     suspend fun fetchAccount(): ApiResult<Account> {
-        val stamp = accountStamp()
+        val expectedSession = tokenMutex.withLock { session }
         val result = authorizedCall(
             name = "account",
             build = { it.url(url("/api/account")).get() },
             parse = { parseAccount(JSONObject(it)) },
         )
         if (result is ApiResult.Success) {
-            storeAccount(stamp, result.data)
+            tokenMutex.withLock {
+                if (session == expectedSession && tokenState is TokenState.Present) {
+                    account.value = result.data
+                }
+            }
+            MembershipAnalytics.onAccount(account.value)
             withContext(Dispatchers.IO) {
                 if (!result.data.discordLinked && PrefManager.discordRelayToken.isNotEmpty()) {
                     PrefManager.discordMergePending = true
@@ -457,36 +414,21 @@ object AccountApi {
         )
 
     suspend fun syncPlay(): ApiResult<Account> {
-        val stamp = accountStamp()
+        val expectedSession = tokenMutex.withLock { session }
         val result = authorizedCall(
             name = "billing/play/sync",
             build = { it.url(url("/api/billing/play/sync")).post(jsonBody(JSONObject())) },
             parse = { parseAccount(JSONObject(it)) },
         )
-        if (result is ApiResult.Success) storeAccount(stamp, result.data)
-        return result
-    }
-
-    suspend fun setAnalyticsLink(enabled: Boolean): ApiResult<Account> = linkMutex.withLock {
-        val expectedSession = tokenMutex.withLock {
-            linkGeneration++
-            session
-        }
-        val result = authorizedCall(
-            name = "account/analytics-link",
-            build = { it.url(url("/api/account/analytics-link")).post(jsonBody(JSONObject().put("enabled", enabled))) },
-            parse = { parseAccount(JSONObject(it)) },
-        )
-        val stored = tokenMutex.withLock {
-            linkGeneration++
-            if (result !is ApiResult.Success || session != expectedSession || tokenState !is TokenState.Present) {
-                return@withLock false
+        if (result is ApiResult.Success) {
+            tokenMutex.withLock {
+                if (session == expectedSession && tokenState is TokenState.Present) {
+                    account.value = result.data
+                }
             }
-            account.value = result.data
-            true
+            MembershipAnalytics.onAccount(account.value)
         }
-        if (stored) publishAccount()
-        result
+        return result
     }
 
     suspend fun createPortal(): ApiResult<String> =

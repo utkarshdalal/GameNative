@@ -1393,14 +1393,6 @@ object PrefManager {
         }
     }
 
-    private val ANALYTICS_LINKED_ACCOUNT = stringPreferencesKey("analytics_linked_account")
-    val analyticsLinkedAccount: String
-        get() = getPref(ANALYTICS_LINKED_ACCOUNT, "")
-
-    suspend fun saveAnalyticsLinkedAccount(value: String) {
-        dataStore.edit { pref -> pref[ANALYTICS_LINKED_ACCOUNT] = value }
-    }
-
     private val ANALYTICS_LAST_PLAN = stringPreferencesKey("analytics_last_plan")
     val analyticsLastPlan: String
         get() = getPref(ANALYTICS_LAST_PLAN, "")
