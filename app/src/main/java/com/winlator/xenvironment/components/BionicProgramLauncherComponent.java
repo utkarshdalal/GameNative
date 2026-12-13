@@ -43,7 +43,6 @@ import com.winlator.core.envvars.EnvVars;
 import com.winlator.core.AppUtils;
 import com.winlator.core.FileUtils;
 import com.winlator.core.GPUInformation;
-import com.winlator.core.KeyValueSet;
 import com.winlator.core.ProcessHelper;
 import com.winlator.core.SharedComponents;
 import com.winlator.core.TarCompressorUtils;
@@ -707,9 +706,6 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         if (container != null && container.getGraphicsDriver() != null)
             envVars.put("GNDRM_DRIVER_TYPE", container.getGraphicsDriver());
 
-        if (isQcomWrapperDriver(container))
-            envVars.put("GN_VKSHIM_FORCE_GPL", "1");
-
         // Same source as gamescope's -W/-H and the daemon's mode; the panel is the fallback when the resolution is unreadable.
         int[] scanoutOutput = GamescopeSettings.scanoutSize(container);
         if (scanoutOutput == null)
@@ -752,14 +748,6 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
 
     public void setGamescopeModeOverride(Boolean override) {
         gamescopeModeOverride = override;
-    }
-
-    private static boolean isQcomWrapperDriver(Container container) {
-        if (container == null) return false;
-        String driver = container.getGraphicsDriver();
-        if (driver == null || !driver.toLowerCase(Locale.ROOT).startsWith("wrapper")) return false;
-        String version = new KeyValueSet(container.getGraphicsDriverConfig()).get("version", "");
-        return version.toLowerCase(Locale.ROOT).startsWith("qcom");
     }
 
     /** @param isGamescope true only for the guest launch; shell commands (e.g. wineserver -k) run with a different env and would fail to load the gamescope binary. */
