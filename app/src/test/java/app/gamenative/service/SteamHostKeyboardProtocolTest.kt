@@ -42,6 +42,8 @@ class SteamHostKeyboardProtocolTest {
         assertFalse(request.isPassword)
         assertTrue(request.isMultiLine)
         assertEquals(0, request.maxChars)
+        val unsigned = parseRequest("K 1 M 0 0 4294967295 ~ ~") as SteamHostKeyboardRequest.Modal
+        assertEquals(Int.MAX_VALUE, unsigned.maxChars)
         assertEquals("", request.description)
         assertEquals("", request.existingText)
     }
@@ -109,6 +111,10 @@ class SteamHostKeyboardProtocolTest {
         assertEquals("abc", SteamHostKeyboardProtocol.limitLength("abcdef", 3))
         assertEquals("a😀", SteamHostKeyboardProtocol.limitLength("a😀b", 2))
         assertEquals("abcdef", SteamHostKeyboardProtocol.limitLength("abcdef", 0))
+        val max = SteamHostKeyboardProtocol.MAX_TEXT_BYTES
+        assertEquals(max, SteamHostKeyboardProtocol.limitLength("a".repeat(max + 10), 0).length)
+        // three bytes each: only whole characters are kept
+        assertEquals(max / 3, SteamHostKeyboardProtocol.limitLength("あ".repeat(max), 0).length)
         assertEquals(2, SteamHostKeyboardProtocol.length("a😀"))
     }
 }

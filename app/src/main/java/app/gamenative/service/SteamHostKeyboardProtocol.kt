@@ -48,6 +48,7 @@ sealed interface SteamHostKeyboardPoll {
 object SteamHostKeyboardProtocol {
 
     private const val EMPTY_TOKEN = "~"
+    const val MAX_TEXT_BYTES = 4096
     private val HEX = "0123456789ABCDEF".toCharArray()
 
     fun parsePollReply(line: String?): SteamHostKeyboardPoll {
@@ -72,7 +73,9 @@ object SteamHostKeyboardProtocol {
                 if (parts.size != 8) return null
                 val inputMode = parts[3].toIntOrNull() ?: return null
                 val lineMode = parts[4].toIntOrNull() ?: return null
-                val maxChars = parts[5].toIntOrNull()?.takeIf { it >= 0 } ?: return null
+                // the host prints an unsigned 32-bit value
+                val maxChars = parts[5].toLongOrNull()?.takeIf { it >= 0 }?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt()
+                    ?: return null
                 val description = decode(parts[6]) ?: return null
                 val existing = decode(parts[7]) ?: return null
                 SteamHostKeyboardRequest.Modal(seq, inputMode, lineMode, maxChars, description, existing)
@@ -125,11 +128,27 @@ object SteamHostKeyboardProtocol {
         return String(bytes.toByteArray(), Charsets.UTF_8)
     }
 
-    /** Cuts [text] to [maxChars] characters (0 = no limit) without splitting a surrogate pair. */
+    /**
+     * Cuts [text] to [maxChars] characters (0 = no limit) and to [MAX_TEXT_BYTES] of UTF-8, the most
+     * the host takes, without splitting a surrogate pair.
+     */
     fun limitLength(text: String, maxChars: Int): String {
-        if (maxChars <= 0) return text
-        if (text.codePointCount(0, text.length) <= maxChars) return text
-        return text.substring(0, text.offsetByCodePoints(0, maxChars))
+        var end = text.length
+        if (maxChars > 0 && text.codePointCount(0, end) > maxChars) end = text.offsetByCodePoints(0, maxChars)
+        var bytes = 0
+        var i = 0
+        while (i < end) {
+            val codePoint = text.codePointAt(i)
+            bytes += when {
+                codePoint < 0x80 -> 1
+                codePoint < 0x800 -> 2
+                codePoint < 0x10000 -> 3
+                else -> 4
+            }
+            if (bytes > MAX_TEXT_BYTES) return text.substring(0, i)
+            i += Character.charCount(codePoint)
+        }
+        return text.substring(0, end)
     }
 
     fun length(text: String): Int = text.codePointCount(0, text.length)

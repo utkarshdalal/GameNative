@@ -174,7 +174,7 @@ public class Container {
     // Shooter mode
     private boolean shooterMode = true;
     // Open the keyboard when a game under headless Steam asks for text
-    private boolean openKeyboardOnGameRequest = true;
+    private boolean openKeyboardOnGameRequest = false;
     // Serialised JSON gesture configuration (used when touchscreenMode is true)
     private String gestureConfig = "";
     // Serialised JSON shooter mode configuration (used when shooterMode is true)
