@@ -2624,6 +2624,7 @@ fun XServerScreen(
                                         val filesDir = payloadDir.parentFile ?: context.filesDir
                                         if (NeuralscaleSettings.isNpu(NeuralscaleSettings.effectiveBackend(container, filesDir))) {
                                             NeuralScaleNpu.enable(payloadDir)
+                                            if (launchCancel.get()) NeuralScaleNpu.endSession()
                                         }
                                     }
                                     .onFailure {
@@ -2747,6 +2748,8 @@ fun XServerScreen(
                             } catch (cleanupEx: Exception) {
                                 Timber.e(cleanupEx, "Error cleaning up environment after setup failure")
                             }
+                            runCatching { NeuralScaleNpu.endSession() }
+                                .onFailure { Timber.w(it, "Error releasing NPU session after setup failure") }
                             PluviaApp.xEnvironment = null
                             if (!launchCancel.get()) onGameLaunchError?.invoke("Failed to setup wine: ${e.message}")
                         } finally {
