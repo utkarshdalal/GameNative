@@ -64,6 +64,17 @@ class WineUtilsTest {
         verify { FileUtils.symlink(canonicalRoot, "$expectedDosdevicesPath/z:") }
     }
 
+    @Test
+    fun usesWineWmDecoders_onlyOnArm64ecProton11AndNewerWithBuiltinDlls() {
+        assertEquals(true, WineUtils.usesWineWmDecoders("proton-11.0-3-arm64ec-2", true))
+        assertEquals(true, WineUtils.usesWineWmDecoders("proton-12.0-arm64ec", true))
+        assertEquals(false, WineUtils.usesWineWmDecoders("proton-11.0-3-arm64ec-2", false))
+        assertEquals(false, WineUtils.usesWineWmDecoders("proton-10.0-4-arm64ec-1", true))
+        assertEquals(false, WineUtils.usesWineWmDecoders("proton-9.0-arm64ec", true))
+        assertEquals(false, WineUtils.usesWineWmDecoders("proton-11.0-1-x86_64", true))
+        assertEquals(false, WineUtils.usesWineWmDecoders("wine-9.2-x86_64", true))
+    }
+
     private fun wmDecoderOverrides(useNative: Boolean, wineDecoders: Boolean): List<String?> {
         val key = "Software\\Wine\\DllOverrides"
         val userReg = File(rootDir, ".wine/user.reg").apply { writeText("REGEDIT4\n") }

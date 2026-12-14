@@ -19,12 +19,16 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import app.gamenative.PrefManager;
 import app.gamenative.utils.PhysXLayout;
 import timber.log.Timber;
 
 public abstract class WineUtils {
+    private static final Pattern WINE_MAJOR_VERSION = Pattern.compile("^[A-Za-z]+-(\\d+)\\.");
+
     public static void createDosdevicesSymlinks(Context context, Container container) throws IOException {
         String dosdevicesPath = (new File(container.getRootDir(), ".wine/dosdevices")).getPath();
         File[] files = (new File(dosdevicesPath)).listFiles();
@@ -241,6 +245,12 @@ public abstract class WineUtils {
         catch (JSONException e) {
             Log.e("WineUtils", "Failed to override win component dlls: " + e);
         }
+    }
+
+    public static boolean usesWineWmDecoders(String wineVersion, boolean builtinWmDecoderDlls) {
+        if (!builtinWmDecoderDlls || wineVersion == null || !wineVersion.contains("arm64ec")) return false;
+        Matcher matcher = WINE_MAJOR_VERSION.matcher(wineVersion);
+        return matcher.find() && Integer.parseInt(matcher.group(1)) >= 11;
     }
 
     public static void setWmDecoderDllOverrides(File userRegFile, boolean useNative, boolean wineDecoders) {

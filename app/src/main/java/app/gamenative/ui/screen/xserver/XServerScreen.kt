@@ -6314,7 +6314,7 @@ private suspend fun setupWineSystemFiles(
     WineUtils.setWmDecoderDllOverrides(
         File(imageFs.rootDir, ImageFs.WINEPREFIX + "/user.reg"),
         nativeWmDecoder,
-        builtinWmDecoderDlls && container.wineVersion.contains("arm64ec"),
+        WineUtils.usesWineWmDecoders(container.wineVersion, builtinWmDecoderDlls),
     )
 
     OpenALRedist.applyForLaunch(container)
