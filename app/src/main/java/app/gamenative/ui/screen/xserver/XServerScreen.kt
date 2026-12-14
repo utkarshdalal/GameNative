@@ -127,6 +127,7 @@ import app.gamenative.powercontrol.ContainerAffinity
 import app.gamenative.powercontrol.PowerManager
 import app.gamenative.powercontrol.metrics.SessionPerfSampler
 import app.gamenative.service.AchievementWatcher
+import app.gamenative.service.GameKeyboardRequestWatcher
 import app.gamenative.service.SteamHostAchievementPoller
 import app.gamenative.service.SteamService
 import app.gamenative.service.ea.EaLaunchSupport
@@ -1312,7 +1313,7 @@ fun XServerScreen(
     }
 
     val dismissOverlayMenu: () -> Unit = {
-        if (!ui.keyboardRequestedFromOverlay) {
+        if (!ui.keyboardRequestedFromOverlay && !GameKeyboardRequestWatcher.keyboardOpenedForGame) {
             ui.imeInputReceiver?.hideKeyboard()
         }
         ui.shouldForceResumeOnMenuClose = ui.keyboardRequestedFromOverlay && manualResumeMode && !ui.keepPausedForEditor
@@ -3464,6 +3465,8 @@ fun XServerScreen(
         )
     }
 
+    GameKeyboardRequestHost(ui, view, showSoftKeyboard)
+
     if (ui.showShooterModeDialog) {
         app.gamenative.ui.component.dialog.ShooterModeSettingsDialog(
             shooterConfig = ui.currentShooterConfig,
@@ -5109,6 +5112,7 @@ private fun setupXEnvironment(
         val gameIdInt = ContainerUtils.extractGameIdFromContainerId(appId)
         if (gameIdInt != null && !bootToContainer) {
             PluviaApp.steamHostAchievementPoller = SteamHostAchievementPoller(gameIdInt, context).also { it.start() }
+            if (container.isOpenKeyboardOnGameRequest) GameKeyboardRequestWatcher.start()
         }
     } else if (gameSource == GameSource.STEAM) {
         Timber.tag("achievements").d("Setting up achievements for Steam appID=$appId...")
@@ -5671,6 +5675,7 @@ private fun getWineStartCommand(
                 envVars.put("STEAMHOST_LAUNCH_PARAMS", "-forceLauncherPath \"$launcher\" -skipInstallers")
             }
             if (SteamUtils.isSteamInputEnabled(container, gameId)) envVars.put("STEAMHOST_STEAMINPUT", "1")
+            if (container.isOpenKeyboardOnGameRequest) envVars.put("STEAMHOST_GAMEPAD_KEYBOARD", "1")
             Timber.i("Real-Steam via steamhost: game=$gameCmd dir=$gameDir option=$launchOption")
             "\"C:\\\\Program Files (x86)\\\\Steam\\\\steam.exe\""
         } else {

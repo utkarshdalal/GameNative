@@ -639,6 +639,9 @@
     <string name="allow_steam_updates">Tillad Steam-opdateringer</string>
     <string name="allow_steam_updates_description">Opdaterer Steam til nyeste version. Reducerer ydelsen markant.</string>
     <string name="steam_type">Steam-type</string>
+    <string name="open_keyboard_on_game_request">Åbn tastaturet, når spillet beder om det</string>
+    <string name="open_keyboard_on_game_request_description">Viser skærmtastaturet eller et tekstfelt, når spillet vil have dig til at skrive</string>
+    <string name="game_text_input_title">Indtast tekst</string>
 
     <!-- Container Configuration: Graphics -->
     <string name="graphics_driver">Grafikdriver</string>

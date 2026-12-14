@@ -366,6 +366,7 @@ object ContainerUtils {
         val touchscreenMode = container.isTouchscreenMode()
         // Read shooter-mode flag from container
         val shooterMode = container.isShooterMode()
+        val openKeyboardOnGameRequest = container.isOpenKeyboardOnGameRequest()
         // Read gesture configuration JSON
         val gestureConfig = container.getGestureConfig()
         // Read shooter mode configuration JSON
@@ -438,6 +439,7 @@ object ContainerUtils {
             disableMouseInput = disableMouse,
             touchscreenMode = touchscreenMode,
             shooterMode = shooterMode,
+            openKeyboardOnGameRequest = openKeyboardOnGameRequest,
             gestureConfig = gestureConfig,
             shooterConfig = shooterConfig,
             externalDisplayMode = externalDisplayMode,
@@ -892,6 +894,7 @@ object ContainerUtils {
         container.setDisableMouseInput(containerData.disableMouseInput)
         container.setTouchscreenMode(containerData.touchscreenMode)
         container.setShooterMode(containerData.shooterMode)
+        container.setOpenKeyboardOnGameRequest(containerData.openKeyboardOnGameRequest)
         container.setGestureConfig(containerData.gestureConfig)
         container.setShooterConfig(containerData.shooterConfig)
         container.setExternalDisplayMode(containerData.externalDisplayMode)

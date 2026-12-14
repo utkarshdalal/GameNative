@@ -103,6 +103,8 @@ data class ContainerData(
     val touchscreenMode: Boolean = app.gamenative.BuildConfig.XR_BUILD,
     /** Shooter mode (auto-replace sticks with dynamic joysticks) **/
     val shooterMode: Boolean = true,
+    /** Open the keyboard when a game under headless Steam asks for text **/
+    val openKeyboardOnGameRequest: Boolean = true,
     /** Serialised JSON gesture configuration (used when touchscreenMode is true) **/
     val gestureConfig: String = "",
     /** Serialised JSON shooter mode configuration (used when shooterMode is true) **/
@@ -198,6 +200,7 @@ data class ContainerData(
                     "disableMouseInput" to state.disableMouseInput,
                     "touchscreenMode" to state.touchscreenMode,
                     "shooterMode" to state.shooterMode,
+                    "openKeyboardOnGameRequest" to state.openKeyboardOnGameRequest,
                     "gestureConfig" to state.gestureConfig,
                     "shooterConfig" to state.shooterConfig,
                     "externalDisplayMode" to state.externalDisplayMode,
@@ -292,6 +295,7 @@ data class ContainerData(
                     disableMouseInput = savedMap["disableMouseInput"] as Boolean,
                     touchscreenMode = savedMap["touchscreenMode"] as Boolean,
                     shooterMode = (savedMap["shooterMode"] as? Boolean) ?: true,
+                    openKeyboardOnGameRequest = (savedMap["openKeyboardOnGameRequest"] as? Boolean) ?: true,
                     gestureConfig = (savedMap["gestureConfig"] as? String) ?: "",
                     shooterConfig = (savedMap["shooterConfig"] as? String) ?: "",
                     externalDisplayMode = (savedMap["externalDisplayMode"] as? String) ?: Container.DEFAULT_EXTERNAL_DISPLAY_MODE,

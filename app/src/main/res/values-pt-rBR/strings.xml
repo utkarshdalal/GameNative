@@ -639,6 +639,9 @@
     <string name="allow_steam_updates">Permitir atualizações do Steam</string>
     <string name="allow_steam_updates_description">Atualiza o Steam para a versão mais recente. Reduz significativamente o desempenho.</string>
     <string name="steam_type">Tipo de Steam</string>
+    <string name="open_keyboard_on_game_request">Abrir o teclado quando o jogo pedir</string>
+    <string name="open_keyboard_on_game_request_description">Mostra o teclado na tela ou uma caixa de texto quando o jogo precisa que você digite</string>
+    <string name="game_text_input_title">Digite o texto</string>
 
     <!-- Container Configuration: Graphics -->
     <string name="graphics_driver">Driver Gráfico</string>
