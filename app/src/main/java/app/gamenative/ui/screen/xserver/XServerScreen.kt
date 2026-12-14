@@ -99,6 +99,7 @@ import app.gamenative.PluviaApp
 import app.gamenative.PrefManager
 import app.gamenative.display.GamescopeInputSink
 import app.gamenative.display.GamescopePayload
+import app.gamenative.neuralscale.NeuralScaleNpu
 import app.gamenative.neuralscale.NeuralScalePayload
 import app.gamenative.neuralscale.NeuralscaleSettings
 import app.gamenative.SteamBootstrap
@@ -2619,6 +2620,12 @@ fun XServerScreen(
                             }
                             if (NeuralscaleSettings.enabled(container)) {
                                 runCatching { runBlocking { NeuralScalePayload.ensure(context) } }
+                                    .onSuccess { payloadDir ->
+                                        val filesDir = payloadDir.parentFile ?: context.filesDir
+                                        if (NeuralscaleSettings.isNpu(NeuralscaleSettings.effectiveBackend(container, filesDir))) {
+                                            NeuralScaleNpu.enable(payloadDir)
+                                        }
+                                    }
                                     .onFailure {
                                         Timber.w(
                                             it,

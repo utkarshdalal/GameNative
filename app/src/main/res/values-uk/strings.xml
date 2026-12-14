@@ -3635,11 +3635,6 @@
     <string name="neuralscale_npu_unavailable">Цей пристрій не може підключитися до обчислювального вузла Hexagon, тому параметри NPU приховано.</string>
     <string name="neuralscale_full_gpu_withdrawn">FSR 4.1 Full відкликано на цьому пристрої, тому натомість використовується FSR 4.1 Lite.</string>
     <string name="neuralscale_no_game_api">Виклику DLSS, XeSS або FSR не знайдено, тому вбудований апскейлер недоступний у цій грі.</string>
-    <string name="neuralscale_no_resolution">FSR 4 працює у фіксованому %1$s, тому за цього розміру екрана він не показується.</string>
-    <string name="neuralscale_sync">Синхронізація NPU</string>
-    <string name="neuralscale_sync_async">Асинхронно</string>
-    <string name="neuralscale_sync_sync">Синхронно</string>
-    <string name="neuralscale_sync_description">Очікує кожен висновок ШІ замість роботи на кадр уперед.</string>
     <string name="neuralscale_sharpness">Різкість</string>
     <string name="neuralscale_spoof">Заявлений GPU</string>
     <string name="neuralscale_spoof_off">Пристрій (без підміни)</string>

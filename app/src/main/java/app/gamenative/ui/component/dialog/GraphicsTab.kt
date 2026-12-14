@@ -482,19 +482,18 @@ private fun NeuralscaleRows(state: ContainerConfigState) {
         NeuralscaleSettings.BACKEND_NPU_LITE to stringResource(R.string.neuralscale_backend_npu),
         NeuralscaleSettings.BACKEND_NPU_FULL to stringResource(R.string.neuralscale_backend_npu_full),
     )
-    val nsOffered = remember(nsChoices, config.neuralscaleGameApis, config.screenSize) {
+    val nsOffered = remember(nsChoices, config.neuralscaleGameApis) {
         nsChoices.filter {
-            NeuralscaleSettings.offered(it.first, nsCtx.filesDir, config.neuralscaleGameApis, config.screenSize)
+            NeuralscaleSettings.offered(it.first, nsCtx.filesDir, config.neuralscaleGameApis)
         }
     }
     val nsBackends = nsOffered.map { it.first }
     val nsBackendLabels = nsOffered.map { it.second }
-    val nsSelected = NeuralscaleSettings.serveBackendFor(config.neuralscaleBackend, config.screenSize)
+    val nsSelected = config.neuralscaleBackend
         .takeIf { it in nsBackends }
         ?: NeuralscaleSettings.BACKEND_GPU_LITE.takeIf { it in nsBackends }
         ?: nsBackends.first()
     val nsBlocked = NeuralscaleSettings.gameCanUpscale(config.neuralscaleGameApis) == false
-    val nsResolutionOk = NeuralscaleSettings.resolutionOk(config.screenSize)
     SettingsListDropdown(
         colors = settingsTileColors(),
         enabled = !nsBlocked,
@@ -502,13 +501,6 @@ private fun NeuralscaleRows(state: ContainerConfigState) {
         subtitle = {
             if (nsBlocked) {
                 Text(text = stringResource(R.string.neuralscale_no_game_api))
-            } else if (!nsResolutionOk) {
-                Text(
-                    text = stringResource(
-                        R.string.neuralscale_no_resolution,
-                        "${NeuralscaleSettings.OUT_W}x${NeuralscaleSettings.OUT_H}",
-                    ),
-                )
             } else if (config.neuralscaleBackend !in nsBackends) {
                 Text(
                     text = stringResource(
@@ -566,21 +558,6 @@ private fun NeuralscaleRows(state: ContainerConfigState) {
             Text(text = "${config.neuralscaleSharpness}%")
         }
         if (NeuralscaleSettings.isNpu(nsSelected)) {
-            val nsSync = listOf(NeuralscaleSettings.SYNC_ASYNC, NeuralscaleSettings.SYNC_SYNC)
-            SettingsListDropdown(
-                colors = settingsTileColors(),
-                title = { Text(text = stringResource(R.string.neuralscale_sync)) },
-                value = nsSync.indexOf(config.neuralscaleSync).coerceAtLeast(0),
-                items = listOf(
-                    stringResource(R.string.neuralscale_sync_async),
-                    stringResource(R.string.neuralscale_sync_sync),
-                ),
-                onItemSelected = { idx ->
-                    if (idx >= 0 && idx < nsSync.size) {
-                        state.config.value = config.copy(neuralscaleSync = nsSync[idx])
-                    }
-                },
-            )
             val nsPower = listOf(
                 NeuralscaleSettings.POWER_TURBO to stringResource(R.string.neuralscale_power_turbo),
                 NeuralscaleSettings.POWER_BALANCED to stringResource(R.string.neuralscale_power_balanced),

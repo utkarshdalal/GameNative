@@ -3547,11 +3547,6 @@
     <string name="neuralscale_npu_unavailable">이 기기는 Hexagon 컴퓨트 노드에 접근할 수 없어 NPU 옵션이 숨겨집니다.</string>
     <string name="neuralscale_full_gpu_withdrawn">이 기기에서는 FSR 4.1 Full이 철회되어 대신 FSR 4.1 Lite를 사용합니다.</string>
     <string name="neuralscale_no_game_api">DLSS, XeSS 또는 FSR 호출을 찾을 수 없어 이 게임에서는 네이티브 업스케일러를 사용할 수 없습니다.</string>
-    <string name="neuralscale_no_resolution">FSR 4는 %1$s 고정으로 렌더링하므로 이 화면 크기에서는 목록에 표시되지 않습니다.</string>
-    <string name="neuralscale_sync">NPU 동기화</string>
-    <string name="neuralscale_sync_async">비동기</string>
-    <string name="neuralscale_sync_sync">동기</string>
-    <string name="neuralscale_sync_description">한 프레임 앞서 실행하는 대신 각 AI 추론을 기다립니다.</string>
     <string name="neuralscale_sharpness">샤프니스</string>
     <string name="neuralscale_spoof">보고되는 GPU</string>
     <string name="neuralscale_spoof_off">기기 (스푸핑 없음)</string>

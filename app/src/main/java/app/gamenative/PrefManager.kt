@@ -316,13 +316,6 @@ object PrefManager {
             setPref(NEURALSCALE_BACKEND, value)
         }
 
-    private val NEURALSCALE_SYNC = stringPreferencesKey("neuralscaleSync")
-    var neuralscaleSync: String
-        get() = getPref(NEURALSCALE_SYNC, NeuralscaleSettings.SYNC_DEFAULT)
-        set(value) {
-            setPref(NEURALSCALE_SYNC, value)
-        }
-
     private val NEURALSCALE_SHARPNESS = intPreferencesKey("neuralscaleSharpness")
     var neuralscaleSharpness: Int
         get() = getPref(NEURALSCALE_SHARPNESS, NeuralscaleSettings.SHARPNESS_DEFAULT)

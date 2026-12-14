@@ -57,9 +57,6 @@ fun NeuralscaleQuickMenuTab(
     var backend by remember(container?.id) {
         mutableStateOf(NeuralscaleSettings.backend(container))
     }
-    var npuSync by remember(container?.id) {
-        mutableStateOf(NeuralscaleSettings.sync(container))
-    }
     var sharpness by remember(container?.id) {
         mutableIntStateOf(NeuralscaleSettings.sharpness(container))
     }
@@ -97,16 +94,6 @@ fun NeuralscaleQuickMenuTab(
         applyLive()
     }
 
-    fun setSync(value: Boolean) {
-        npuSync = value
-        persist(
-            container,
-            NeuralscaleSettings.EXTRA_SYNC,
-            if (value) NeuralscaleSettings.SYNC_SYNC else NeuralscaleSettings.SYNC_ASYNC,
-        )
-        applyLive()
-    }
-
     fun setSharpness(value: Int) {
         sharpness = value.coerceIn(0, 100)
         persist(container, NeuralscaleSettings.EXTRA_SHARPNESS, sharpness.toString())
@@ -115,7 +102,6 @@ fun NeuralscaleQuickMenuTab(
 
     val nsCtx = appCtx
     val gameApisCsv = NeuralscaleSettings.gameApisCsv(container)
-    val screenSize = container?.screenSize
     val backendChoices = listOf(
         NeuralscaleSettings.BACKEND_OFF to stringResource(R.string.neuralscale_backend_off),
         NeuralscaleSettings.BACKEND_AUTO to stringResource(R.string.neuralscale_backend_auto),
@@ -126,15 +112,15 @@ fun NeuralscaleQuickMenuTab(
         NeuralscaleSettings.BACKEND_NPU_LITE to stringResource(R.string.neuralscale_backend_npu),
         NeuralscaleSettings.BACKEND_NPU_FULL to stringResource(R.string.neuralscale_backend_npu_full),
     )
-    val offered = remember(backendChoices, gameApisCsv, screenSize) {
+    val offered = remember(backendChoices, gameApisCsv) {
         backendChoices.filter {
-            NeuralscaleSettings.offered(it.first, nsCtx.filesDir, gameApisCsv, screenSize)
+            NeuralscaleSettings.offered(it.first, nsCtx.filesDir, gameApisCsv)
         }
     }
     val backends = offered.map { it.first }
     val backendLabels = offered.map { it.second }
     val gameBlocked = NeuralscaleSettings.gameCanUpscale(gameApisCsv) == false
-    val shownBackend = NeuralscaleSettings.serveBackendFor(backend, screenSize)
+    val shownBackend = backend
         .takeIf { it in backends }
         ?: NeuralscaleSettings.BACKEND_GPU_LITE.takeIf { it in backends }
         ?: backends.first()
@@ -231,16 +217,6 @@ fun NeuralscaleQuickMenuTab(
             }
 
             if (NeuralscaleSettings.isNpu(shownBackend)) {
-                Spacer(modifier = Modifier.height(8.dp))
-                QuickMenuToggleRow(
-                    title = stringResource(R.string.neuralscale_sync),
-                    enabled = npuSync,
-                    onToggle = { setSync(!npuSync) },
-                    accentColor = accentColor,
-                    subtitle = stringResource(R.string.neuralscale_sync_description),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
                 Spacer(modifier = Modifier.height(8.dp))
                 QuickMenuSectionHeader(title = stringResource(R.string.neuralscale_power))
                 SelectorRow(
