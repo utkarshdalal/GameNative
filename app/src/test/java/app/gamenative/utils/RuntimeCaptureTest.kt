@@ -62,6 +62,9 @@ class RuntimeCaptureTest {
         assertNull(RuntimeCapture.wineMonoExe(game, "AnyCpu.exe"))
         assertNull(RuntimeCapture.wineMonoExe(game, null))
         assertNull(RuntimeCapture.wineMonoExe(game, "missing.exe"))
+        assertEquals(exe, RuntimeCapture.wineMonoExe(game, "A:\\Terraria.exe"))
+        assertEquals(exe, RuntimeCapture.wineMonoExe(game, "a:/terraria.exe"))
+        assertNull(RuntimeCapture.wineMonoExe(game, "D:\\Terraria.exe"))
     }
 
     @Test

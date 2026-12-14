@@ -107,7 +107,13 @@ object RuntimeCapture {
 
     /** The game's executable in [installDir] when it is a 32-bit .NET Framework program, else null. */
     internal fun wineMonoExe(installDir: File, executablePath: String?): File? {
-        val rel = executablePath?.takeIf { it.isNotBlank() } ?: return null
+        val path = executablePath?.takeIf { it.isNotBlank() } ?: return null
+        // installDir is the A: drive; an A:\ path is relative to it, another drive is not the game's folder
+        val rel = when {
+            Regex("^[Aa]:[\\\\/]").containsMatchIn(path) -> path.substring(3)
+            Regex("^[A-Za-z]:").containsMatchIn(path) -> return null
+            else -> path
+        }
         val exe = FileUtils.resolveCaseInsensitive(installDir, rel.replace('\\', '/')).takeIf { it.isFile } ?: return null
         return exe.takeIf { isNetFramework32(it) }
     }
