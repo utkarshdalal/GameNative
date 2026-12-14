@@ -12,6 +12,7 @@ import io.mockk.runs
 import io.mockk.unmockkAll
 import io.mockk.verify
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,5 +62,35 @@ class WineUtilsTest {
 
         verify { FileUtils.symlink("../drive_c", "$expectedDosdevicesPath/c:") }
         verify { FileUtils.symlink(canonicalRoot, "$expectedDosdevicesPath/z:") }
+    }
+
+    private fun wmDecoderOverrides(useNative: Boolean, wineDecoders: Boolean): List<String?> {
+        val key = "Software\\Wine\\DllOverrides"
+        val userReg = File(rootDir, ".wine/user.reg").apply { writeText("REGEDIT4\n") }
+        WineRegistryEditor(userReg).use { editor ->
+            editor.setCreateKeyIfNotExist(true)
+            for (dll in listOf("wmvcore", "wmvdecod", "wmadmod")) editor.setStringValue(key, dll, "native,builtin")
+        }
+
+        WineUtils.setWmDecoderDllOverrides(userReg, useNative, wineDecoders)
+
+        return WineRegistryEditor(userReg).use { editor ->
+            listOf("wmvcore", "wmvdecod", "wmadmod").map { editor.getStringValue(key, it) }
+        }
+    }
+
+    @Test
+    fun setWmDecoderDllOverrides_servesDecodersFromWineAndKeepsNativeReader() {
+        assertEquals(listOf("native,builtin", "builtin", "builtin"), wmDecoderOverrides(useNative = true, wineDecoders = true))
+    }
+
+    @Test
+    fun setWmDecoderDllOverrides_keepsNativeDecodersWithoutWineDecoders() {
+        assertEquals(listOf("native,builtin", "native,builtin", "native,builtin"), wmDecoderOverrides(useNative = true, wineDecoders = false))
+    }
+
+    @Test
+    fun setWmDecoderDllOverrides_removesDecoderOverridesWhenNotNative() {
+        assertEquals(listOf("native,builtin", null, null), wmDecoderOverrides(useNative = false, wineDecoders = true))
     }
 }

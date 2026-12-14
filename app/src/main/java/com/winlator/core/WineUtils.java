@@ -18,6 +18,7 @@ import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 import app.gamenative.PrefManager;
 import app.gamenative.utils.PhysXLayout;
@@ -239,6 +240,19 @@ public abstract class WineUtils {
         }
         catch (JSONException e) {
             Log.e("WineUtils", "Failed to override win component dlls: " + e);
+        }
+    }
+
+    public static void setWmDecoderDllOverrides(File userRegFile, boolean useNative, boolean wineDecoders) {
+        final String dllOverridesKey = "Software\\Wine\\DllOverrides";
+        String value = !useNative ? null : wineDecoders ? "builtin" : "native,builtin";
+        try (WineRegistryEditor registryEditor = new WineRegistryEditor(userRegFile)) {
+            for (String dlname : new String[]{"wmvdecod", "wmadmod"}) {
+                String current = registryEditor.getStringValue(dllOverridesKey, dlname);
+                if (Objects.equals(current, value)) continue;
+                if (value == null) registryEditor.removeValue(dllOverridesKey, dlname);
+                else registryEditor.setStringValue(dllOverridesKey, dlname, value);
+            }
         }
     }
 
