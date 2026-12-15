@@ -77,7 +77,6 @@ data class ContainerData(
     val gamescopeOutputResolution: String = GamescopeSettings.OUTPUT_RESOLUTION_DEFAULT,
     val gamescopeGuestGl: String = GamescopeSettings.GUEST_GL_DEFAULT,
     val neuralscaleBackend: String = NeuralscaleSettings.BACKEND_DEFAULT,
-    val neuralscaleSync: String = NeuralscaleSettings.SYNC_DEFAULT,
     val neuralscaleSharpness: Int = NeuralscaleSettings.SHARPNESS_DEFAULT,
     val neuralscaleSpoof: String = NeuralscaleSettings.SPOOF_DEFAULT,
     val neuralscalePower: String = NeuralscaleSettings.POWER_DEFAULT,
@@ -210,7 +209,6 @@ data class ContainerData(
                     "gamescopeOutputResolution" to state.gamescopeOutputResolution,
                     "gamescopeGuestGl" to state.gamescopeGuestGl,
                     "neuralscaleBackend" to state.neuralscaleBackend,
-                    "neuralscaleSync" to state.neuralscaleSync,
                     "neuralscaleSharpness" to state.neuralscaleSharpness,
                     "neuralscaleSpoof" to state.neuralscaleSpoof,
                     "neuralscalePower" to state.neuralscalePower,
@@ -308,8 +306,6 @@ data class ContainerData(
                         ?: GamescopeSettings.GUEST_GL_DEFAULT,
                     neuralscaleBackend = (savedMap["neuralscaleBackend"] as? String)
                         ?: NeuralscaleSettings.BACKEND_DEFAULT,
-                    neuralscaleSync = (savedMap["neuralscaleSync"] as? String)
-                        ?: NeuralscaleSettings.SYNC_DEFAULT,
                     neuralscaleSharpness = (savedMap["neuralscaleSharpness"] as? Int)
                         ?: NeuralscaleSettings.SHARPNESS_DEFAULT,
                     neuralscaleSpoof = (savedMap["neuralscaleSpoof"] as? String)

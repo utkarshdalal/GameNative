@@ -2,9 +2,7 @@ package app.gamenative.powercontrol.drivers
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.os.DeadObjectException
 import android.os.IBinder
-import android.os.Parcel
 import app.gamenative.PrefManager
 import app.gamenative.powercontrol.PowerBaseline
 import app.gamenative.powercontrol.PowerBaselineEntry
@@ -17,7 +15,6 @@ import app.gamenative.powercontrol.profiles.PerformancePreset
 import kotlinx.serialization.json.Json
 import timber.log.Timber
 import java.io.File
-import java.nio.charset.Charset
 import java.util.concurrent.Executors
 
 /**
@@ -1866,24 +1863,6 @@ class PServerDriver(private val context: Context? = null) : PerformanceDriver() 
         }
     }
 
-    @Volatile
-    private var cachedBinder: IBinder? = null
-
-    /**
-     * Get a binder connection to PServer, caching it between calls.
-     * The cache is dropped when a transaction fails with [DeadObjectException].
-     */
-    private fun getPServerBinder(): IBinder? {
-        cachedBinder?.let { if (it.isBinderAlive) return it }
-        val binder = runCatching {
-            val serviceManager = Class.forName("android.os.ServiceManager")
-            val getService = serviceManager.getDeclaredMethod("getService", String::class.java)
-            getService.invoke(serviceManager, "PServerBinder") as IBinder
-        }.getOrNull()
-        cachedBinder = binder
-        return binder
-    }
-
     /**
      * Execute command as root via PServer binder.
      * Runs on dedicated single-thread executor to avoid blocking caller.
@@ -1909,53 +1888,7 @@ class PServerDriver(private val context: Context? = null) : PerformanceDriver() 
         }
     }
 
-    /**
-     * Internal implementation of executeAsRoot that runs on the executor thread
-     */
-    private fun executeAsRootInternal(cmd: String): Result<String?> {
-        // Get fresh binder for each operation
-        val binder = getPServerBinder()
-            ?: return Result.failure(IllegalStateException("Failed to get PServer binder"))
-
-        val data = Parcel.obtain()
-        val reply = Parcel.obtain()
-        return try {
-            data.writeStringArray(arrayOf(cmd, "1"))
-            binder.transact(0, data, reply, 0)
-            Result.success(decodeReply(reply))
-        } catch (e: DeadObjectException) {
-            Timber.tag(TAG).e(e, "PServer binder died during transaction, retrying once")
-
-            // Retry once with fresh binder
-            cachedBinder = null
-            val retryBinder = getPServerBinder()
-            if (retryBinder != null) {
-                try {
-                    data.writeStringArray(arrayOf(cmd, "1"))
-                    retryBinder.transact(0, data, reply, 0)
-                    Result.success(decodeReply(reply))
-                } catch (retryException: Throwable) {
-                    Timber.tag(TAG).e(retryException, "Retry after getting fresh binder failed")
-                    Result.failure(retryException)
-                }
-            } else {
-                Result.failure(e)
-            }
-        } catch (throwable: Throwable) {
-            Timber.tag(TAG).e(throwable, "Failed to execute command via PServer: $cmd")
-            Result.failure(throwable)
-        } finally {
-            data.recycle()
-            reply.recycle()
-        }
-    }
-
-    private fun decodeReply(reply: Parcel): String? {
-        return reply.createByteArray()
-            ?.toString(Charset.defaultCharset())
-            ?.trim()
-            ?.let { value -> if (value == "null") null else value }
-    }
+    private fun executeAsRootInternal(cmd: String): Result<String?> = PServerShell.transact(cmd)
 
     private fun readSysfsFile(path: String): String? {
         // Try using PServer cat command first (works with root permissions)
