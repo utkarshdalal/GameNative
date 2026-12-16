@@ -4,6 +4,7 @@ import android.content.Context
 import app.gamenative.R
 import app.gamenative.data.DownloadInfo
 import app.gamenative.data.GameSource
+import app.gamenative.filedetect.GameFileDetection
 import app.gamenative.service.gog.api.Depot
 import app.gamenative.service.gog.api.DepotDirectory
 import app.gamenative.service.gog.api.DepotFile
@@ -975,6 +976,7 @@ class GOGDownloadManager @Inject constructor(
         app.gamenative.PluviaApp.events.emitJava(
             app.gamenative.events.AndroidEvent.LibraryInstallStatusChanged(gameId.toIntOrNull() ?: 0, app.gamenative.data.GameSource.GOG),
         )
+        gameId.toIntOrNull()?.let { GameFileDetection.ensureForInstall(context, GameSource.GOG, it) }
     }
 
     /**
