@@ -56,6 +56,8 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
     private MouseMovementListener mouseMovementListener;
     private int lastAbsoluteMouseX, lastAbsoluteMouseY;
     private boolean hasAbsoluteMousePosition;
+    private boolean stylusTipTouching = false;
+    private boolean stylusRightClickActive = false;
 
     public void setMouseMovementListener(MouseMovementListener listener) {
         mouseMovementListener = listener;
@@ -398,13 +400,17 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
     }
 
     private boolean handleStylusHoverEvent(MotionEvent event) {
+        handleStylusUp(event);
+
         if (xServer.isRelativeMouseMovement()) return false;
 
         int action = event.getActionMasked();
         switch (action) {
             case MotionEvent.ACTION_HOVER_ENTER:
-                hasAbsoluteMousePosition = false;
                 Timber.tag("StylusEvent").d("Hover Enter");
+                hasAbsoluteMousePosition = false;
+                handleStylusMove(event);
+                break;
             case MotionEvent.ACTION_HOVER_MOVE:
                 Timber.tag("StylusEvent").d("Hover Move: (" + event.getX() + ", " + event.getY() + ")");
                 handleStylusMove(event);
@@ -413,6 +419,7 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
                 Timber.tag("StylusEvent").d("Hover Exit");
                 break;
             default:
+                Timber.tag("StylusEvent").d("Hover action=" + action);
                 return false;
         }
         return true;
@@ -423,18 +430,30 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
 
         switch (action) {
             case MotionEvent.ACTION_DOWN:
-                if (isStylusButtonPressed(event)) {
-                    handleStylusRightClick(event);
-                } else {
-                    handleStylusLeftClick(event);
-                }
+                Timber.tag("StylusEvent").d("Touch Down");
+                handleStylusTouchDown(event);
                 break;
             case MotionEvent.ACTION_MOVE:
+                Timber.tag("StylusEvent").d("Touch Move");
                 handleStylusMove(event);
+                updateStylusButtonState(event);
                 break;
             case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_CANCEL:
+                Timber.tag("StylusEvent").d("Touch Up");
                 handleStylusUp(event);
+                break;
+            case MotionEvent.ACTION_CANCEL:
+                Timber.tag("StylusEvent").d("Touch Cancel");
+                handleStylusUp(event);
+                break;
+            default:
+                // Legacy S Pen firmware (One UI 5 and earlier) predates Android's standardized stylus
+                // button API: tip-down with side button held fires vendor codes 211/212/213 rather than
+                // ACTION_DOWN/MOVE/UP. One UI 6 switched to the standard approach.
+                Timber.tag("StylusEvent").d("Touch action=" + action);
+                handleStylusTouchDown(event);
+                handleStylusMove(event);
+                updateStylusButtonState(event);
                 break;
         }
 
@@ -456,6 +475,31 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
         return stylusButtonPressed || toolSetToEraser;
     }
 
+    private void handleStylusTouchDown(MotionEvent event) {
+        if (stylusTipTouching) return;
+        stylusTipTouching = true;
+        stylusRightClickActive = isStylusButtonPressed(event);
+        if (stylusRightClickActive) {
+            handleStylusRightClick(event);
+        } else {
+            handleStylusLeftClick(event);
+        }
+    }
+
+    private void updateStylusButtonState(MotionEvent event) {
+        boolean buttonNow = isStylusButtonPressed(event);
+        if (buttonNow == stylusRightClickActive) return;
+        stylusRightClickActive = buttonNow;
+        if (!stylusTipTouching) return;
+        if (stylusRightClickActive) {
+            xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_LEFT);
+            xServer.injectPointerButtonPress(Pointer.Button.BUTTON_RIGHT);
+        } else {
+            xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_RIGHT);
+            xServer.injectPointerButtonPress(Pointer.Button.BUTTON_LEFT);
+        }
+    }
+
     private void handleStylusLeftClick(MotionEvent event) {
         handleStylusMove(event);
         xServer.injectPointerButtonPress(Pointer.Button.BUTTON_LEFT);
@@ -472,6 +516,9 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
     }
 
     private void handleStylusUp(MotionEvent event) {
+        if (!stylusTipTouching) return;
+        stylusTipTouching = false;
+        stylusRightClickActive = false;
         xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_LEFT);
         xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_RIGHT);
     }
@@ -560,6 +607,8 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
         cancelSimulatedTouchPress();
         cancelPointerButtonLeft(fingerPointerButtonLeft);
         cancelPointerButtonRight(fingerPointerButtonRight);
+        cancelStylusButtonLeft();
+        cancelStylusButtonRight();
         for (byte i = 0; i < MAX_FINGERS; i++) {
             fingers[i] = null;
         }
@@ -621,6 +670,29 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
             xServer.getWinHandler().mouseEvent(MouseEventFlags.RIGHTUP, 0, 0, 0);
         }
         else if (xServer.pointer.isButtonPressed(Pointer.Button.BUTTON_RIGHT)) {
+            xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_RIGHT);
+        }
+    }
+
+    private void cancelStylusButtonLeft() {
+        if (!stylusTipTouching || stylusRightClickActive) return;
+        stylusTipTouching = false;
+        if (xServer.isRelativeMouseMovement()) {
+            xServer.getWinHandler().mouseEvent(MouseEventFlags.LEFTUP, 0, 0, 0);
+        }
+        if (xServer.pointer.isButtonPressed(Pointer.Button.BUTTON_LEFT)) {
+            xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_LEFT);
+        }
+    }
+
+    private void cancelStylusButtonRight() {
+        if (!stylusRightClickActive) return;
+        stylusRightClickActive = false;
+        stylusTipTouching = false;
+        if (xServer.isRelativeMouseMovement()) {
+            xServer.getWinHandler().mouseEvent(MouseEventFlags.RIGHTUP, 0, 0, 0);
+        }
+        if (xServer.pointer.isButtonPressed(Pointer.Button.BUTTON_RIGHT)) {
             xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_RIGHT);
         }
     }
