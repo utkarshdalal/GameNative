@@ -60,7 +60,7 @@ class UbisoftLaunchSupportTest {
         assertEquals(UbisoftExitOutcome.Failed(3), map(3, status = "banned"))
     }
 
-    @Test fun detectsLoaderFilesOnlyInTheRootOrOneLevelDown() {
+    @Test fun detectsLoaderFilesInSupportedLocations() {
         val game = temporary.newFolder()
         assertFalse(UbisoftLaunchSupport.isUbisoftTitle(game))
         File(game, "bin").mkdirs()
