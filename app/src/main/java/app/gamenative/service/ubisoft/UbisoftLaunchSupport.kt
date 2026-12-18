@@ -49,7 +49,8 @@ object UbisoftLaunchSupport {
 
     private fun scanForLoader(installDir: File): Boolean {
         val dirs = listOf(installDir) + installDir.listFiles().orEmpty()
-            .filter { it.isDirectory && it.name != UbisoftHelperDeployment.DIRECTORY }
+            .filter { it.isDirectory && it.name != UbisoftHelperDeployment.DIRECTORY } +
+            listOf(File(installDir, "Binaries/Win32")).filter { it.isDirectory }
         return dirs.any { dir -> dir.listFiles().orEmpty().any { it.name.lowercase() in loaders && it.isFile } } &&
             !RockstarLaunchSupport.isRockstarTitle(installDir)
     }

@@ -69,6 +69,11 @@ class UbisoftLaunchSupportTest {
         File(game, "bin/upc_r1_loader.dll").writeBytes(byteArrayOf(77, 90))
         assertTrue(UbisoftLaunchSupport.isUbisoftTitle(game))
 
+        val binaries = temporary.newFolder()
+        File(binaries, "Binaries/Win32").mkdirs()
+        File(binaries, "Binaries/Win32/uplay_r1_loader.dll").writeText("x")
+        assertTrue(UbisoftLaunchSupport.isUbisoftTitle(binaries))
+
         val deep = temporary.newFolder()
         File(deep, "a/b").mkdirs()
         File(deep, "a/b/uplay_r1_loader.dll").writeText("x")
