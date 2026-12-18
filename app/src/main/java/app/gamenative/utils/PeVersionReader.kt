@@ -10,6 +10,7 @@ import java.io.RandomAccessFile
 object PeVersionReader {
     const val MACHINE_I386 = 0x14c
     const val MACHINE_AMD64 = 0x8664
+    const val MACHINE_ARM64 = 0xAA64
 
     data class Info(
         val machine: Int,

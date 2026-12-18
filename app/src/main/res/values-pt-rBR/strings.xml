@@ -3149,6 +3149,7 @@
     <string name="boot_progress_reading_interfaces">lendo interfaces</string>
     <string name="boot_progress_graphics_driver">driver gráfico %1$s</string>
     <string name="boot_progress_dxwrapper">dxwrapper %1$s</string>
+    <string name="dxvk_arm64_fallback">Este DXVK só funciona com o Proton ARM64EC. Usando o DXVK %1$s nesta inicialização.</string>
     <string name="boot_progress_component">componente %1$s</string>
     <string name="boot_progress_core_driver">driver principal %1$s</string>
     <string name="boot_rec_badge">Recomendado para você</string>

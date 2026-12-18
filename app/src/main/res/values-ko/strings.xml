@@ -3256,6 +3256,7 @@
     <string name="boot_progress_reading_interfaces">인터페이스 읽는 중</string>
     <string name="boot_progress_graphics_driver">그래픽 드라이버 %1$s</string>
     <string name="boot_progress_dxwrapper">dxwrapper %1$s</string>
+    <string name="dxvk_arm64_fallback">이 DXVK는 ARM64EC Proton에서만 작동합니다. 이번 실행에는 DXVK %1$s을(를) 사용합니다.</string>
     <string name="boot_progress_component">구성 요소 %1$s</string>
     <string name="boot_progress_core_driver">코어 드라이버 %1$s</string>
     <string name="boot_rec_badge">회원님을 위한 추천</string>

@@ -3232,6 +3232,7 @@ https://gamenative.app
     <string name="boot_progress_reading_interfaces">чтение интерфейсов</string>
     <string name="boot_progress_graphics_driver">графический драйвер %1$s</string>
     <string name="boot_progress_dxwrapper">dxwrapper %1$s</string>
+    <string name="dxvk_arm64_fallback">Этот DXVK работает только с Proton ARM64EC. Для этого запуска используется DXVK %1$s.</string>
     <string name="boot_progress_component">компонент %1$s</string>
     <string name="boot_progress_core_driver">основной драйвер %1$s</string>
     <string name="boot_rec_badge">Рекомендовано для вас</string>

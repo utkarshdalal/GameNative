@@ -704,11 +704,12 @@ object BestConfigService {
         if (dxwrapper == "dxvk" && dxwrapperConfig.isNotEmpty()) {
             val kvs = KeyValueSet(dxwrapperConfig)
             val version = kvs.get("version")
-            if (version.isNotEmpty() && !ManifestComponentHelper.versionExists(version, locallyAvailableDxvk)) {
+            val needed = ManifestComponentHelper.versionForProton(version, wineVersion, manifestDxvk)
+            if (version.isNotEmpty() && !ManifestComponentHelper.versionExists(needed, locallyAvailableDxvk)) {
                 // Not locally available: if it exists in the manifest, enqueue it for download
                 val entry = ManifestComponentHelper.findManifestEntryForVersion(version, manifestDxvk)
                 if (entry != null) {
-                    addRequest(entry, ContentProfile.ContentType.CONTENT_TYPE_DXVK)
+                    addRequest(ManifestComponentHelper.packageForProton(entry, wineVersion), ContentProfile.ContentType.CONTENT_TYPE_DXVK)
                 }
             }
         }
