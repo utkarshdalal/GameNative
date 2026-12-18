@@ -552,8 +552,8 @@ fun ContainerConfigDialog(
         val dxvkOptions = remember(dxvkVersionsBase, installedDxvk, manifestDxvk, config.wineVersion) {
             ManifestComponentHelper.buildVersionOptionList(dxvkVersionsBase, installedDxvk, manifestDxvk, config.wineVersion)
         }
-        val vkd3dOptions = remember(vkd3dVersionsBase, installedVkd3d, manifestVkd3d) {
-            ManifestComponentHelper.buildVersionOptionList(vkd3dVersionsBase, installedVkd3d, manifestVkd3d)
+        val vkd3dOptions = remember(vkd3dVersionsBase, installedVkd3d, manifestVkd3d, config.wineVersion) {
+            ManifestComponentHelper.buildVersionOptionList(vkd3dVersionsBase, installedVkd3d, manifestVkd3d, config.wineVersion)
         }
         val box64Options = remember(box64Versions, installedBox64, manifestBox64) {
             ManifestComponentHelper.buildVersionOptionList(box64Versions, installedBox64, manifestBox64)

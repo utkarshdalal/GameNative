@@ -10,9 +10,21 @@
         "variant": "bionic"
       },
       {
+        "id": "Turnip Gen8 V41",
+        "name": "Turnip_Gen8_V41",
+        "url": "https://downloads.gamenative.app/drivers/Turnip_Gen8_V41.zip",
+        "variant": "bionic"
+      },
+      {
         "id": "Turnip Gen8 V38",
         "name": "Turnip_Gen8_V38",
         "url": "https://downloads.gamenative.app/drivers/Turnip_Gen8_V38.zip",
+        "variant": "bionic"
+      },
+      {
+        "id": "Turnip v27.0.0-R4",
+        "name": "Turnip_v27.0.0-R4",
+        "url": "https://downloads.gamenative.app/drivers/Turnip_v27.0.0-R4.zip",
         "variant": "bionic"
       },
       {
@@ -740,11 +752,11 @@
       {
         "id": "3.2.1-gn2-1",
         "name": "DXVK 3.2.1",
-        "url": "https://github.com/GameNative/dxvk/releases/download/v3.2.1-gn2/dxvk-3.2.1-gn2.wcp",
+        "url": "https://downloads.gamenative.app/dxwrapper/dxvk-3.2.1-gn2.wcp",
         "variant": "bionic",
         "arm64ec": {
           "id": "3.2.1-gn2-arm64ec-1",
-          "url": "https://github.com/GameNative/dxvk/releases/download/v3.2.1-gn2/dxvk-3.2.1-gn2-arm64ec.wcp"
+          "url": "https://downloads.gamenative.app/dxwrapper/dxvk-3.2.1-gn2-arm64ec.wcp"
         }
       },
       {
@@ -1085,7 +1097,11 @@
         "id": "3.2-0",
         "name": "VKD3D 3.2",
         "url": "https://downloads.gamenative.app/dxwrapper/vkd3d-proton-3.2.wcp",
-        "variant": "bionic"
+        "variant": "bionic",
+        "arm64ec": {
+          "id": "3.2-arm64ec-0",
+          "url": "https://downloads.gamenative.app/dxwrapper/vkd3d-proton-3.2-arm64ec.wcp"
+        }
       },
       {
         "id": "3.1-gn1-0",

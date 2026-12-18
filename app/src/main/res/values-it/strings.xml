@@ -3270,7 +3270,7 @@
     <string name="boot_progress_reading_interfaces">lettura delle interfacce</string>
     <string name="boot_progress_graphics_driver">driver grafico %1$s</string>
     <string name="boot_progress_dxwrapper">dxwrapper %1$s</string>
-    <string name="dxvk_arm64_fallback">Questo DXVK funziona solo con Proton ARM64EC. Per questo avvio viene usato DXVK %1$s.</string>
+    <string name="dxwrapper_arm64_fallback">Questo %1$s funziona solo con Proton ARM64EC. Per questo avvio viene usato %1$s %2$s.</string>
     <string name="boot_progress_component">componente %1$s</string>
     <string name="boot_progress_core_driver">driver principale %1$s</string>
     <string name="boot_rec_badge">Consigliato per te</string>

@@ -3276,7 +3276,7 @@
     <string name="boot_progress_reading_interfaces">正在读取接口</string>
     <string name="boot_progress_graphics_driver">图形驱动 %1$s</string>
     <string name="boot_progress_dxwrapper">dxwrapper %1$s</string>
-    <string name="dxvk_arm64_fallback">此 DXVK 仅适用于 ARM64EC Proton。本次启动将使用 DXVK %1$s。</string>
+    <string name="dxwrapper_arm64_fallback">此 %1$s 仅适用于 ARM64EC Proton。本次启动将使用 %1$s %2$s。</string>
     <string name="boot_progress_component">组件 %1$s</string>
     <string name="boot_progress_core_driver">核心驱动 %1$s</string>
     <string name="boot_rec_badge">为你推荐</string>

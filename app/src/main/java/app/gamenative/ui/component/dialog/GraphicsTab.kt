@@ -435,7 +435,7 @@ private fun DxWrapperRows(state: ContainerConfigState) {
                     val manifestEntry = if (state.isBionicVariant) state.vkd3dManifestById[selectedId] else null
                     if (isManifestNotInstalled && manifestEntry != null) {
                         state.launchManifestContentInstall(
-                            manifestEntry,
+                            ManifestComponentHelper.packageForProton(manifestEntry, config.wineVersion),
                             ContentProfile.ContentType.CONTENT_TYPE_VKD3D,
                         ) {
                             val currentConfig = KeyValueSet(config.dxwrapperConfig)
