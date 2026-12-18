@@ -741,13 +741,11 @@
         "id": "3.2.1-gn2-1",
         "name": "DXVK 3.2.1",
         "url": "https://github.com/GameNative/dxvk/releases/download/v3.2.1-gn2/dxvk-3.2.1-gn2.wcp",
-        "variant": "bionic"
-      },
-      {
-        "id": "3.2.1-gn2-arm64ec-1",
-        "name": "DXVK 3.2.1 (ARM64EC)",
-        "url": "https://github.com/GameNative/dxvk/releases/download/v3.2.1-gn2/dxvk-3.2.1-gn2-arm64ec.wcp",
-        "variant": "bionic"
+        "variant": "bionic",
+        "arm64ec": {
+          "id": "3.2.1-gn2-arm64ec-1",
+          "url": "https://github.com/GameNative/dxvk/releases/download/v3.2.1-gn2/dxvk-3.2.1-gn2-arm64ec.wcp"
+        }
       },
       {
         "id": "1.10.3",

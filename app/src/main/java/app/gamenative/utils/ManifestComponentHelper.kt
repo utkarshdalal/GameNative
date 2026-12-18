@@ -187,8 +187,9 @@ object ManifestComponentHelper {
 
     fun buildVersionOptionList(base: List<String>, installed: List<String>, manifest: List<ManifestEntry>, ): VersionOptionList {
         val options = LinkedHashMap<String, VersionOption>()
+        val arm64ecBuilds = manifest.mapNotNull { it.arm64ec?.id }.toSet()
 
-        (base + installed).forEach { label ->
+        (base + installed.filterNot { it in arm64ecBuilds }).forEach { label ->
             options[label] = VersionOption(label, label, false, true)
         }
 
@@ -299,5 +300,19 @@ object ManifestComponentHelper {
         return entries.firstOrNull { entry ->
             normalized.equals(entry.id, ignoreCase = true) || normalized.equals(entry.name, ignoreCase = true)
         }
+    }
+
+    /** The package of [entry] a container on [wineVersion] uses: the entry's ARM64EC build on an ARM64EC Proton, else the entry. */
+    fun packageForProton(entry: ManifestEntry, wineVersion: String): ManifestEntry {
+        val arm64ec = entry.arm64ec ?: return entry
+        if (!wineVersion.contains("arm64ec", ignoreCase = true)) return entry
+        return entry.copy(id = arm64ec.id, url = arm64ec.url, arm64ec = null)
+    }
+
+    /** The content id a container on [wineVersion] uses for the selected [version] (see [packageForProton]). */
+    fun versionForProton(version: String, wineVersion: String, entries: List<ManifestEntry>): String {
+        val entry = findManifestEntryForVersion(version, entries) ?: return version
+        val pkg = packageForProton(entry, wineVersion)
+        return if (pkg === entry) version else pkg.id
     }
 }
