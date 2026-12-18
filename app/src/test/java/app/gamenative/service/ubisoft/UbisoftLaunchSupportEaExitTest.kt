@@ -4,6 +4,8 @@ import android.content.Context
 import app.gamenative.service.SteamService
 import app.gamenative.utils.ContainerUtils
 import com.winlator.container.Container
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -19,12 +21,14 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import kotlinx.coroutines.runBlocking
 
 @RunWith(RobolectricTestRunner::class)
 class UbisoftLaunchSupportEaExitTest {
     @get:Rule val temporary = TemporaryFolder()
     private var containerUtilsMocked = false
     private var steamServiceCompanionMocked = false
+    private var cloudSavesManagerMocked = false
 
     @Before
     fun setUp() {
@@ -33,6 +37,8 @@ class UbisoftLaunchSupportEaExitTest {
         try {
             mockkObject(SteamService.Companion)
             steamServiceCompanionMocked = true
+            mockkObject(UbisoftCloudSavesManager)
+            cloudSavesManagerMocked = true
             every { SteamService.getAppInfoOf(any<Int>()) } returns null
         } catch (failure: Throwable) {
             tearDown()
@@ -42,6 +48,10 @@ class UbisoftLaunchSupportEaExitTest {
 
     @After
     fun tearDown() {
+        if (cloudSavesManagerMocked) {
+            unmockkObject(UbisoftCloudSavesManager)
+            cloudSavesManagerMocked = false
+        }
         if (steamServiceCompanionMocked) {
             unmockkObject(SteamService.Companion)
             steamServiceCompanionMocked = false
@@ -83,6 +93,55 @@ class UbisoftLaunchSupportEaExitTest {
         )
         assertFalse("The processed status should be consumed", statusFile.exists())
         assertEquals(987654321L, UbisoftLaunchSupport.productId(context, 4523119))
+    }
+
+    @Test
+    fun `headless EA launch skips Ubisoft journal recovery`() = runBlocking {
+        val container = mockk<Container>(relaxed = true)
+        val installDir = temporary.newFolder("ea-ubisoft-game")
+        addUbisoftAndEaMarkers(installDir)
+        every { container.isLaunchHeadlessSteam } returns true
+        every { container.isLaunchBionicSteam } returns false
+
+        assertEquals(true, UbisoftLaunchSupport.recoverBeforeLaunch(container, 4523119, installDir))
+        coVerify(exactly = 0) { UbisoftCloudSavesManager.recoverPendingApply(container, 4523119) }
+    }
+
+    @Test
+    fun `absolute executable launch skips Ubisoft journal recovery`() = runBlocking {
+        val container = mockk<Container>(relaxed = true)
+        val installDir = temporary.newFolder("absolute-ubisoft-game")
+        addUbisoftAndEaMarkers(installDir)
+        every { container.isLaunchHeadlessSteam } returns true
+        every { container.isLaunchBionicSteam } returns false
+        every { container.executablePath } returns "C:\\Games\\game.exe"
+
+        assertEquals(true, UbisoftLaunchSupport.recoverBeforeLaunch(container, 4523119, installDir))
+        coVerify(exactly = 0) { UbisoftCloudSavesManager.recoverPendingApply(container, 4523119) }
+    }
+
+    @Test
+    fun `Bionic Ubisoft launch attempts journal recovery and propagates failure`() = runBlocking {
+        val container = mockk<Container>(relaxed = true)
+        val installDir = temporary.newFolder("bionic-ubisoft-game")
+        addUbisoftAndEaMarkers(installDir)
+        every { container.isLaunchHeadlessSteam } returns false
+        every { container.isLaunchBionicSteam } returns true
+        coEvery { UbisoftCloudSavesManager.recoverPendingApply(container, 4523119) } returns false
+
+        assertEquals(false, UbisoftLaunchSupport.recoverBeforeLaunch(container, 4523119, installDir))
+        coVerify(exactly = 1) { UbisoftCloudSavesManager.recoverPendingApply(container, 4523119) }
+    }
+
+    private fun addUbisoftAndEaMarkers(installDir: File) {
+        File(installDir, "Binaries/Win32/uplay_r1_loader.dll").apply {
+            parentFile?.mkdirs()
+            writeText("loader")
+        }
+        File(installDir, "__Installer/installerdata.xml").apply {
+            parentFile?.mkdirs()
+            writeText("<installer/>")
+        }
     }
 
     @Test
