@@ -10,6 +10,12 @@
         "variant": "bionic"
       },
       {
+        "id": "Turnip Gen8 V41",
+        "name": "Turnip_Gen8_V41",
+        "url": "https://downloads.gamenative.app/drivers/Turnip_Gen8_V41.zip",
+        "variant": "bionic"
+      },
+      {
         "id": "Turnip Gen8 V38",
         "name": "Turnip_Gen8_V38",
         "url": "https://downloads.gamenative.app/drivers/Turnip_Gen8_V38.zip",
