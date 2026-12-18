@@ -27,7 +27,7 @@ import app.gamenative.utils.PhysXLayout;
 import timber.log.Timber;
 
 public abstract class WineUtils {
-    private static final Pattern WINE_MAJOR_VERSION = Pattern.compile("^[A-Za-z]+-(\\d+)\\.");
+    private static final Pattern WINE_MAJOR_VERSION = Pattern.compile("^[A-Za-z]+-(\\d+)[.-]");
 
     public static void createDosdevicesSymlinks(Context context, Container container) throws IOException {
         String dosdevicesPath = (new File(container.getRootDir(), ".wine/dosdevices")).getPath();

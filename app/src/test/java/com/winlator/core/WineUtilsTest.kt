@@ -68,6 +68,8 @@ class WineUtilsTest {
     fun usesWineWmDecoders_onlyOnArm64ecProton11AndNewerWithBuiltinDlls() {
         assertEquals(true, WineUtils.usesWineWmDecoders("proton-11.0-3-arm64ec-2", true))
         assertEquals(true, WineUtils.usesWineWmDecoders("proton-12.0-arm64ec", true))
+        assertEquals(true, WineUtils.usesWineWmDecoders("proton-11-arm64ec-0", true))
+        assertEquals(false, WineUtils.usesWineWmDecoders("proton-10-arm64ec", true))
         assertEquals(false, WineUtils.usesWineWmDecoders("proton-11.0-3-arm64ec-2", false))
         assertEquals(false, WineUtils.usesWineWmDecoders("proton-10.0-4-arm64ec-1", true))
         assertEquals(false, WineUtils.usesWineWmDecoders("proton-9.0-arm64ec", true))
