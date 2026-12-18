@@ -3319,6 +3319,7 @@
     <string name="boot_progress_reading_interfaces">odczytywanie interfejsów</string>
     <string name="boot_progress_graphics_driver">sterownik graficzny %1$s</string>
     <string name="boot_progress_dxwrapper">dxwrapper %1$s</string>
+    <string name="dxvk_arm64_fallback">Ten DXVK działa tylko z Protonem ARM64EC. Przy tym uruchomieniu używany jest DXVK %1$s.</string>
     <string name="boot_progress_component">składnik %1$s</string>
     <string name="boot_progress_core_driver">sterownik główny %1$s</string>
     <string name="boot_rec_badge">Polecane dla Ciebie</string>

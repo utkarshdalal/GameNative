@@ -1359,6 +1359,7 @@
     <string name="boot_progress_reading_interfaces">arayüzler okunuyor</string>
     <string name="boot_progress_graphics_driver">grafik sürücüsü %1$s</string>
     <string name="boot_progress_dxwrapper">dxwrapper %1$s</string>
+    <string name="dxvk_arm64_fallback">Bu DXVK yalnızca ARM64EC Proton ile çalışır. Bu açılışta DXVK %1$s kullanılıyor.</string>
     <string name="boot_progress_component">bileşen %1$s</string>
     <string name="boot_progress_core_driver">çekirdek sürücü %1$s</string>
     <string name="settings_info_usage_analytics_title">Kullanım analitikleri</string>

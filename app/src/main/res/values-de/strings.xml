@@ -3219,6 +3219,7 @@
     <string name="boot_progress_reading_interfaces">Schnittstellen werden gelesen</string>
     <string name="boot_progress_graphics_driver">Grafiktreiber %1$s</string>
     <string name="boot_progress_dxwrapper">dxwrapper %1$s</string>
+    <string name="dxvk_arm64_fallback">Diese DXVK-Version funktioniert nur mit ARM64EC-Proton. Für diesen Start wird DXVK %1$s verwendet.</string>
     <string name="boot_progress_component">Komponente %1$s</string>
     <string name="boot_progress_core_driver">Kerntreiber %1$s</string>
     <string name="boot_rec_badge">Für dich empfohlen</string>

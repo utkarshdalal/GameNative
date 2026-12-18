@@ -3317,6 +3317,7 @@
     <string name="boot_progress_reading_interfaces">читання інтерфейсів</string>
     <string name="boot_progress_graphics_driver">графічний драйвер %1$s</string>
     <string name="boot_progress_dxwrapper">dxwrapper %1$s</string>
+    <string name="dxvk_arm64_fallback">Цей DXVK працює лише з Proton ARM64EC. Для цього запуску використовується DXVK %1$s.</string>
     <string name="boot_progress_component">компонент %1$s</string>
     <string name="boot_progress_core_driver">основний драйвер %1$s</string>
     <string name="boot_rec_badge">Рекомендовано для вас</string>
