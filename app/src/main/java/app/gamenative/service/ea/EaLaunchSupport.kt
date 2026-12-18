@@ -17,7 +17,8 @@ import timber.log.Timber
 object EaLaunchSupport {
     /** Whether this game is routed through the EA integration for a Steam Headless launch. */
     fun isHeadlessEaLaunch(container: Container, gameSource: GameSource, steamAppId: Int, gameDir: File?): Boolean =
-        gameSource == GameSource.STEAM && container.isLaunchHeadlessSteam && isEaTitle(steamAppId, gameDir)
+        gameSource == GameSource.STEAM && container.isLaunchHeadlessSteam && !container.isLaunchBionicSteam &&
+            isEaTitle(steamAppId, gameDir)
 
     fun isEaLaunch(launchInfo: LaunchInfo?): Boolean {
         val exe = launchInfo?.executable?.lowercase() ?: return false
