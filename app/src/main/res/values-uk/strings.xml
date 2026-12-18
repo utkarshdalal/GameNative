@@ -1582,6 +1582,9 @@
     <string name="main_launch_anyway">Запустити попри це</string>
     <string name="main_wait">Зачекати</string>
     <string name="main_sync_failed">Помилка синхронізації файлів збереження: %s.</string>
+    <string name="ubisoft_journal_recovery_message">Не вдалося прочитати журнал відновлення Ubisoft. Перед скиданням GameNative збереже копію поточних збережень Ubisoft і даних відновлення тут:\n%1$s\nГра не запуститься автоматично; запустіть її знову після перевірки копії. Продовжити?</string>
+    <string name="ubisoft_journal_recovery_complete">Дані відновлення скопійовано, а нечитабельний журнал скинуто. Резервна копія:\n%1$s\nЗапустіть гру знову, коли будете готові.</string>
+    <string name="ubisoft_journal_recovery_failed">GameNative не вдалося скопіювати дані відновлення або скинути журнал. Журнал збережено, гру не запущено.</string>
 
     <!-- PluviaMain: Pending Operations -->
     <string name="main_upload_in_progress_title">Триває вивантаження</string>

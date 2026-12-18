@@ -1588,6 +1588,9 @@
     <string name="main_launch_anyway">Iniciar de todos modos</string>
     <string name="main_wait">Esperar</string>
     <string name="main_sync_failed">Error al sincronizar los archivos de guardado: %s.</string>
+    <string name="ubisoft_journal_recovery_message">No se puede leer el diario de recuperación de Ubisoft. Antes de restablecerlo, GameNative hará una copia de los guardados actuales de Ubisoft y de los datos de recuperación en:\n%1$s\nEl juego no se iniciará automáticamente; vuelve a iniciarlo después de revisar la copia. ¿Continuar?</string>
+    <string name="ubisoft_journal_recovery_complete">Se guardó una copia de los datos de recuperación y se restableció el diario ilegible. Copia:\n%1$s\nInicia el juego de nuevo cuando quieras.</string>
+    <string name="ubisoft_journal_recovery_failed">GameNative no pudo copiar los datos de recuperación ni restablecer el diario. Se conservó el diario y no se inició el juego.</string>
 
     <!-- PluviaMain: Pending Operations -->
     <string name="main_upload_in_progress_title">Subida en curso</string>

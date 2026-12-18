@@ -1558,6 +1558,9 @@
     <string name="main_launch_anyway">仍然启动</string>
     <string name="main_wait">等待</string>
     <string name="main_sync_failed">同步存档失败：%s</string>
+    <string name="ubisoft_journal_recovery_message">无法读取 Ubisoft 恢复日志。重置前，GameNative 会将当前 Ubisoft 存档和恢复数据备份到：\n%1$s\n游戏不会自动启动；请检查备份后再启动游戏。要继续吗？</string>
+    <string name="ubisoft_journal_recovery_complete">恢复数据已备份，不可读的日志已重置。备份位置：\n%1$s\n准备好后请重新启动游戏。</string>
+    <string name="ubisoft_journal_recovery_failed">GameNative 无法备份恢复数据或重置日志。日志已保留，游戏未启动。</string>
 
     <!-- 主界面：待处理操作 -->
     <string name="main_upload_in_progress_title">上传中</string>

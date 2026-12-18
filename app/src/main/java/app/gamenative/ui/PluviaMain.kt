@@ -1106,6 +1106,7 @@ fun PluviaMain(
         }
     }
 
+    val recoveryDialogScope = rememberCoroutineScope()
     ErrorSoundOnDialog(msgDialogState.visible, msgDialogState.type)
     val onDismissRequest: (() -> Unit)?
     val onDismissClick: (() -> Unit)?
@@ -1277,6 +1278,60 @@ fun PluviaMain(
             onDismissRequest = {
                 msgDialogState = MessageDialogState(false)
             }
+        }
+
+        DialogType.UBISOFT_JOURNAL_RECOVERY -> {
+            onConfirmClick = confirm@{
+                val recoveryAppId = msgDialogState.targetAppId
+                if (recoveryAppId == null) {
+                    setMessageDialogState(
+                        MessageDialogState(
+                            visible = true,
+                            type = DialogType.SYNC_FAIL,
+                            title = context.getString(R.string.sync_error_title),
+                            message = context.getString(R.string.ubisoft_journal_recovery_failed),
+                            dismissBtnText = context.getString(R.string.ok),
+                        ),
+                    )
+                    return@confirm
+                }
+                setMessageDialogState(MessageDialogState(false))
+                viewModel.setLoadingDialogVisible(true)
+                recoveryDialogScope.launch {
+                    val backup = try {
+                        withContext(Dispatchers.IO) {
+                            val container = ContainerUtils.getContainer(context, recoveryAppId)
+                            UbisoftCloudSavesManager.backupAndDiscardUnreadableApplyJournal(
+                                container.rootDir,
+                                ContainerUtils.extractGameIdFromContainerId(recoveryAppId),
+                            )
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        Timber.tag("UbisoftCloud").w(e, "Could not back up Ubisoft recovery data for $recoveryAppId")
+                        null
+                    } finally {
+                        viewModel.setLoadingDialogVisible(false)
+                    }
+                    val message = if (backup == null) {
+                        context.getString(R.string.ubisoft_journal_recovery_failed)
+                    } else {
+                        context.getString(R.string.ubisoft_journal_recovery_complete, backup.absolutePath)
+                    }
+                    setMessageDialogState(
+                        MessageDialogState(
+                            visible = true,
+                            type = DialogType.SYNC_FAIL,
+                            title = context.getString(R.string.sync_error_title),
+                            message = message,
+                            dismissBtnText = context.getString(R.string.ok),
+                        ),
+                    )
+                }
+            }
+            onDismissClick = { setMessageDialogState(MessageDialogState(false)) }
+            onDismissRequest = { setMessageDialogState(MessageDialogState(false)) }
         }
 
         DialogType.SYNC_FAIL -> {
@@ -3351,6 +3406,22 @@ fun preLaunchApp(
                 if (useTemporaryOverride) {
                     IntentLaunchManager.restoreOriginalConfiguration(context, appId)
                     IntentLaunchManager.clearTemporaryOverride(appId)
+                }
+                if (UbisoftCloudSavesManager.pendingApplyJournalIsUnreadable(container.rootDir, gameId)) {
+                    val backupRoot = UbisoftCloudSavesManager.recoveryBackupRoot(container.rootDir, gameId)
+                    setLoadingDialogVisible(false)
+                    setMessageDialogState(
+                        MessageDialogState(
+                            visible = true,
+                            type = DialogType.UBISOFT_JOURNAL_RECOVERY,
+                            title = context.getString(R.string.ubisoft_error_title),
+                            message = context.getString(R.string.ubisoft_journal_recovery_message, backupRoot.absolutePath),
+                            confirmBtnText = context.getString(R.string.reset),
+                            dismissBtnText = context.getString(R.string.cancel),
+                            targetAppId = appId,
+                        ),
+                    )
+                    return@launch
                 }
                 setLoadingDialogVisible(false)
                 setMessageDialogState(

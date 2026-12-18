@@ -1835,6 +1835,9 @@
     <string name="main_launch_anyway">とにかく起動する</string>
     <string name="main_wait">待つ</string>
     <string name="main_sync_failed">セーブファイルの同期に失敗しました: %s。</string>
+    <string name="ubisoft_journal_recovery_message">Ubisoft の復元ジャーナルを読み取れません。リセットする前に、現在の Ubisoft セーブデータと復元データを次の場所にバックアップします:\n%1$s\nゲームは自動的に起動しません。バックアップを確認してから再度起動してください。続行しますか？</string>
+    <string name="ubisoft_journal_recovery_complete">復元データをバックアップし、読み取れないジャーナルをリセットしました。バックアップ先:\n%1$s\n準備ができたらゲームを再度起動してください。</string>
+    <string name="ubisoft_journal_recovery_failed">復元データのバックアップまたはジャーナルのリセットに失敗しました。ジャーナルは保持され、ゲームは起動されませんでした。</string>
 
     <!-- PluviaMain: Pending Operations -->
     <string name="main_upload_in_progress_title">アップロード中です</string>

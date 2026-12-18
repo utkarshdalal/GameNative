@@ -1560,6 +1560,9 @@
     <string name="main_launch_anyway">仍然啟動</string>
     <string name="main_wait">等待</string>
     <string name="main_sync_failed">同步存檔案失敗：%s</string>
+    <string name="ubisoft_journal_recovery_message">無法讀取 Ubisoft 復原日誌。重設前，GameNative 會將目前的 Ubisoft 存檔和復原資料備份到：\n%1$s\n遊戲不會自動啟動；請檢查備份後再啟動遊戲。要繼續嗎？</string>
+    <string name="ubisoft_journal_recovery_complete">復原資料已備份，無法讀取的日誌已重設。備份位置：\n%1$s\n準備好後請重新啟動遊戲。</string>
+    <string name="ubisoft_journal_recovery_failed">GameNative 無法備份復原資料或重設日誌。日誌已保留，遊戲未啟動。</string>
 
     <!-- PluviaMain: Pending Operations -->
     <string name="main_upload_in_progress_title">上傳中</string>

@@ -1939,6 +1939,9 @@
     <string name="main_launch_anyway">Launch anyway</string>
     <string name="main_wait">Wait</string>
     <string name="main_sync_failed">Failed to sync save files: %s.</string>
+    <string name="ubisoft_journal_recovery_message">The Ubisoft recovery journal cannot be read. Before resetting it, GameNative will back up the current Ubisoft saves and recovery data to:\n%1$s\nThe game will not start automatically; launch it again after reviewing the backup. Continue?</string>
+    <string name="ubisoft_journal_recovery_complete">The recovery data was backed up and the unreadable journal was reset. Backup location:\n%1$s\nLaunch the game again when ready.</string>
+    <string name="ubisoft_journal_recovery_failed">GameNative could not back up the recovery data or reset the journal. The journal was kept and the game was not started.</string>
 
     <!-- PluviaMain: Pending Operations -->
     <string name="main_upload_in_progress_title">Upload in Progress</string>
