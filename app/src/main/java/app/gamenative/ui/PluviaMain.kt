@@ -3027,9 +3027,9 @@ fun preLaunchApp(
                     REAL_STEAM_CLIENT_ARCHIVE,
                 ).await()
             }
-            if (container.isLaunchHeadlessSteam && gameSource == GameSource.STEAM &&
+            val isHeadlessEaLaunch = container.isLaunchHeadlessSteam && gameSource == GameSource.STEAM &&
                 EaLaunchSupport.isEaTitle(gameId, File(SteamService.getAppDirPath(gameId)))
-            ) {
+            if (isHeadlessEaLaunch) {
                 setLoadingMessage(context.getString(R.string.ea_preparing))
                 app.gamenative.service.ea.EaHelperArchive.download(context) { setLoadingProgress(it) }
                 val signIn = EaLoginGate.ensureSignedIn(context)
@@ -3069,7 +3069,7 @@ fun preLaunchApp(
             }
             // Games that ship a Ubisoft Connect loader run against the stand-in; the helper archive and runtime are launch dependencies.
             val ubisoftGameDir = if (gameSource == GameSource.STEAM) File(SteamService.getAppDirPath(gameId)) else null
-            if (ubisoftGameDir != null && UbisoftLaunchSupport.servesLaunch(container, ubisoftGameDir)) {
+            if (!isHeadlessEaLaunch && ubisoftGameDir != null && UbisoftLaunchSupport.servesLaunch(container, ubisoftGameDir)) {
                 setLoadingMessage(context.getString(R.string.ubisoft_preparing))
                 val signIn = UbisoftLoginGate.ensureSignedIn(context)
                 if (signIn.isFailure) {
