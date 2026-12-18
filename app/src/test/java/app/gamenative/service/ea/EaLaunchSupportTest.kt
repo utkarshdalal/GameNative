@@ -51,6 +51,16 @@ class EaLaunchSupportTest {
         assertFalse(EaLaunchSupport.isHeadlessEaLaunch(container, GameSource.STEAM, 123, eaGameDir()))
     }
 
+    @Test
+    fun `absolute executable keeps EA from taking launch ownership`() {
+        val container = mockk<Container>(relaxed = true)
+        every { container.isLaunchHeadlessSteam } returns true
+        every { container.isLaunchBionicSteam } returns false
+        every { container.executablePath } returns "C:\\Games\\game.exe"
+
+        assertFalse(EaLaunchSupport.isHeadlessEaLaunch(container, GameSource.STEAM, 123, eaGameDir()))
+    }
+
     private fun eaGameDir(): File = temporary.newFolder().apply {
         File(this, "__Installer/installerdata.xml").apply {
             parentFile?.mkdirs()

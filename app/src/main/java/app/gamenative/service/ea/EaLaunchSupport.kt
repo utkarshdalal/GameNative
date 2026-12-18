@@ -4,6 +4,7 @@ import android.content.Context
 import app.gamenative.data.GameSource
 import app.gamenative.data.LaunchInfo
 import app.gamenative.service.SteamService
+import app.gamenative.utils.ContainerUtils
 import com.winlator.container.Container
 import com.winlator.core.WineRegistryEditor
 import java.io.File
@@ -16,8 +17,15 @@ import timber.log.Timber
  */
 object EaLaunchSupport {
     /** Whether this game is routed through the EA integration for a Steam Headless launch. */
-    fun isHeadlessEaLaunch(container: Container, gameSource: GameSource, steamAppId: Int, gameDir: File?): Boolean =
+    fun isHeadlessEaLaunch(
+        container: Container,
+        gameSource: GameSource,
+        steamAppId: Int,
+        gameDir: File?,
+        executablePath: String = container.executablePath,
+    ): Boolean =
         gameSource == GameSource.STEAM && container.isLaunchHeadlessSteam && !container.isLaunchBionicSteam &&
+            !ContainerUtils.isAbsoluteWindowsPath(executablePath) &&
             isEaTitle(steamAppId, gameDir)
 
     fun isEaLaunch(launchInfo: LaunchInfo?): Boolean {

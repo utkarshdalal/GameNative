@@ -2,9 +2,7 @@ package app.gamenative.service.ubisoft
 
 import android.content.Context
 import app.gamenative.PrefManager
-import app.gamenative.data.GameSource
 import app.gamenative.service.SteamService
-import app.gamenative.service.ea.EaLaunchSupport
 import app.gamenative.service.rockstar.RockstarLaunchSupport
 import app.gamenative.utils.ContainerUtils
 import com.winlator.container.Container
@@ -90,6 +88,16 @@ object UbisoftLaunchSupport {
     private fun sessionDir(prefixDriveC: File) = File(prefixDriveC, UbisoftConstants.SESSION_DIR)
 
     private fun statusFile(prefixDriveC: File) = File(sessionDir(prefixDriveC), UbisoftConstants.STATUS_FILE)
+
+    /** Rolls back an interrupted local save apply before a Ubisoft stand-in launch. */
+    suspend fun recoverBeforeLaunch(container: Container, steamAppId: Int, installDir: File): Boolean =
+        if (!servesLaunch(container) { installDir }) true
+        else UbisoftCloudSavesManager.recoverPendingApply(container, steamAppId)
+
+    /** Removes a leftover stand-in result before a launch that will not run the stand-in. */
+    fun discardPendingStatus(container: Container) {
+        statusFile(driveC(container)).delete()
+    }
 
     private fun driveC(container: Container) = File(container.rootDir, ".wine/drive_c")
 
@@ -292,10 +300,6 @@ object UbisoftLaunchSupport {
         val installDir = File(SteamService.getAppDirPath(steamAppId))
         if (!servesLaunch(container) { installDir }) return null
         val json = takeStatus(container) ?: return null
-        if (EaLaunchSupport.isHeadlessEaLaunch(container, GameSource.STEAM, steamAppId, installDir)) {
-            Timber.i("Ubisoft: discarded stale stand-in status for an EA-routed launch")
-            return null
-        }
         json.optLong("productId").takeIf { it > 0 }?.let { rememberProductId(context, steamAppId, it) }
         val outcome = mapStatus(json)
         Timber.i("Ubisoft: stub finished with %s (%d) -> %s", json.optString("status"), json.optInt("exitCode"), outcome?.javaClass?.simpleName ?: "nothing to do")

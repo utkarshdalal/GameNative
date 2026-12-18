@@ -112,6 +112,16 @@ object UbisoftCloudSavesManager {
         }
     }
 
+    /** Rolls back an interrupted local apply without resolving an account or contacting Ubisoft. */
+    suspend fun recoverPendingApply(container: Container, steamAppId: Int): Boolean =
+        recoverPendingApply(container.rootDir, steamAppId)
+
+    internal suspend fun recoverPendingApply(containerRoot: File, steamAppId: Int): Boolean = withContext(Dispatchers.IO) {
+        mutexFor(steamAppId).withLock {
+            recoverJournal(File(containerRoot, STATE_DIR))
+        }
+    }
+
     suspend fun syncAfterExit(context: Context, container: Container, steamAppId: Int): Boolean = withContext(Dispatchers.IO) {
         mutexFor(steamAppId).withLock {
             remembered.remove(steamAppId)
@@ -571,7 +581,7 @@ object UbisoftCloudSavesManager {
                 steps += Op(dest, backup, true, temp.length(), temp.lastModified()) to temp
             }
             val ops = steps.map { it.first }
-            val journal = journalFile(target)
+            val journal = journalFile(target.stateDir)
             writeJournal(journal, ops)
             try {
                 for ((op, temp) in steps) {
@@ -627,7 +637,7 @@ object UbisoftCloudSavesManager {
         }
     }
 
-    private fun journalFile(target: Target) = File(target.stateDir, "apply.json")
+    private fun journalFile(stateDir: File) = File(stateDir, "apply.json")
 
     private fun writeJournal(journal: File, ops: List<Op>) {
         val array = JSONArray()
@@ -656,8 +666,10 @@ object UbisoftCloudSavesManager {
         if (!journal.delete()) Timber.tag(TAG).w("Could not delete the finished apply journal")
     }
 
-    private fun recoverJournal(target: Target): Boolean {
-        val journal = journalFile(target)
+    private fun recoverJournal(target: Target): Boolean = recoverJournal(target.stateDir)
+
+    private fun recoverJournal(stateDir: File): Boolean {
+        val journal = journalFile(stateDir)
         if (!journal.exists()) return true
         return try {
             val json = JSONObject(journal.readText())

@@ -3070,6 +3070,9 @@ fun preLaunchApp(
             }
             // Games that ship a Ubisoft Connect loader run against the stand-in; the helper archive and runtime are launch dependencies.
             val ubisoftGameDir = if (gameSource == GameSource.STEAM) File(SteamService.getAppDirPath(gameId)) else null
+            if (isHeadlessEaLaunch && ubisoftGameDir != null) {
+                UbisoftLaunchSupport.discardPendingStatus(container)
+            }
             if (!isHeadlessEaLaunch && ubisoftGameDir != null && UbisoftLaunchSupport.servesLaunch(container, ubisoftGameDir)) {
                 setLoadingMessage(context.getString(R.string.ubisoft_preparing))
                 val signIn = UbisoftLoginGate.ensureSignedIn(context)
@@ -3522,6 +3525,29 @@ fun preLaunchApp(
 
         setLoadingMessage("Syncing cloud saves")
         setLoadingProgress(-1f)
+        val ubisoftGameDir = File(SteamService.getAppDirPath(gameId))
+        val ubisoftRecoveryFailed = gameSource == GameSource.STEAM &&
+            !UbisoftLaunchSupport.recoverBeforeLaunch(container, gameId, ubisoftGameDir)
+        if (ubisoftRecoveryFailed) {
+            Timber.tag("UbisoftCloud").w("Could not recover an interrupted save apply before launching $appId")
+            if (!bootToContainer) {
+                if (useTemporaryOverride) {
+                    IntentLaunchManager.restoreOriginalConfiguration(context, appId)
+                    IntentLaunchManager.clearTemporaryOverride(appId)
+                }
+                setLoadingDialogVisible(false)
+                setMessageDialogState(
+                    MessageDialogState(
+                        visible = true,
+                        type = DialogType.SYNC_FAIL,
+                        title = context.getString(R.string.sync_error_title),
+                        message = context.getString(R.string.main_sync_failed, "Ubisoft save recovery"),
+                        dismissBtnText = context.getString(R.string.ok),
+                    ),
+                )
+                return@launch
+            }
+        }
         if (container.isLaunchHeadlessSteam && gameSource == GameSource.STEAM) {
             try {
                 val eaGameDir = File(SteamService.getAppDirPath(gameId))
@@ -3648,7 +3674,7 @@ fun preLaunchApp(
             ignorePendingOperations = ignorePendingOperations,
             preferredSave = preferredSave,
             parentScope = this,
-            isOffline = isOffline,
+            isOffline = isOffline || (bootToContainer && ubisoftRecoveryFailed),
             onProgress = { message, progress ->
                 setLoadingMessage(message)
                 setLoadingProgress(if (progress < 0) -1f else progress)

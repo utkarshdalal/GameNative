@@ -3,6 +3,8 @@ package app.gamenative.service.ubisoft
 import app.gamenative.service.ubisoft.UbisoftCloudSavesManager.PullResult
 import java.io.File
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -132,6 +134,34 @@ class UbisoftCloudSavesManagerTest {
     private fun push(): Boolean = UbisoftCloudSavesManager.pushCore(transport, target, env)
 
     private fun state() = UbisoftCloudSavesManager.loadState(target)
+
+    @Test fun recoverPendingApplyRollsBackWithoutCloudAccess() = runBlocking {
+        val save = localFile(1).apply { parentFile?.mkdirs(); writeText("partially applied") }
+        val backup = File(target.stateDir, "backups/interrupted/1.save").apply {
+            parentFile?.mkdirs()
+            writeText("previous save")
+        }
+        val journal = File(target.stateDir, "apply.json").apply {
+            parentFile?.mkdirs()
+            writeText(
+                JSONObject().put(
+                    "ops",
+                    JSONArray().put(
+                        JSONObject()
+                            .put("target", save.path)
+                            .put("backup", backup.path)
+                            .put("placed", true)
+                            .put("size", save.length())
+                            .put("modified", save.lastModified()),
+                    ),
+                ).toString(),
+            )
+        }
+
+        assertTrue(UbisoftCloudSavesManager.recoverPendingApply(target.stateDir.parentFile!!, target.steamAppId))
+        assertEquals("previous save", save.readText())
+        assertFalse(journal.exists())
+    }
 
     @Test fun pullDownloadsIntoAnEmptyFolder() {
         val bytes = save("cloud", stamp = "0123456789abcdef0123456789abcdef")

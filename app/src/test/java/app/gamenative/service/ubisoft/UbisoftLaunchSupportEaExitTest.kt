@@ -10,8 +10,8 @@ import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import java.io.File
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -53,7 +53,7 @@ class UbisoftLaunchSupportEaExitTest {
     }
 
     @Test
-    fun `headless EA launch discards pending Ubisoft status`() {
+    fun `headless mode restored after Bionic run still handles Ubisoft status`() {
         val context = RuntimeEnvironment.getApplication() as Context
         val containerRoot = temporary.newFolder("container")
         val installDir = temporary.newFolder("game")
@@ -77,8 +77,25 @@ class UbisoftLaunchSupportEaExitTest {
         statusFile.parentFile?.mkdirs()
         statusFile.writeText("""{"status":"session_rejected","exitCode":3,"productId":987654321}""")
 
-        assertNull(UbisoftLaunchSupport.takeExitOutcome(context, "steam_4523119", 4523119))
-        assertFalse("The stale status should be consumed", statusFile.exists())
-        assertNull(UbisoftLaunchSupport.productId(context, 4523119))
+        assertEquals(
+            UbisoftExitOutcome.SessionRejected,
+            UbisoftLaunchSupport.takeExitOutcome(context, "steam_4523119", 4523119),
+        )
+        assertFalse("The processed status should be consumed", statusFile.exists())
+        assertEquals(987654321L, UbisoftLaunchSupport.productId(context, 4523119))
+    }
+
+    @Test
+    fun `EA launch clears a leftover Ubisoft status before running`() {
+        val containerRoot = temporary.newFolder("container")
+        val container = mockk<Container>(relaxed = true)
+        every { container.rootDir } returns containerRoot
+        val statusFile = File(containerRoot, ".wine/drive_c/${UbisoftConstants.SESSION_DIR}/${UbisoftConstants.STATUS_FILE}")
+        statusFile.parentFile?.mkdirs()
+        statusFile.writeText("stale")
+
+        UbisoftLaunchSupport.discardPendingStatus(container)
+
+        assertFalse(statusFile.exists())
     }
 }
