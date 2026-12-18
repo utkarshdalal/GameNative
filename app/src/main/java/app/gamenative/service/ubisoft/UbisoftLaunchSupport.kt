@@ -54,9 +54,20 @@ object UbisoftLaunchSupport {
     private fun scanForLoader(installDir: File): Boolean {
         val dirs = listOf(installDir) + installDir.listFiles().orEmpty()
             .filter { it.isDirectory && it.name != UbisoftHelperDeployment.DIRECTORY } +
-            listOf(File(installDir, UBISOFT_LOADER_DIRECTORY)).filter { it.isDirectory }
+            listOfNotNull(resolveDirectoryCaseInsensitive(installDir, UBISOFT_LOADER_DIRECTORY))
         return dirs.any { dir -> dir.listFiles().orEmpty().any { it.name.lowercase() in loaders && it.isFile } } &&
             !RockstarLaunchSupport.isRockstarTitle(installDir)
+    }
+
+    /** Resolves only the requested path segments, matching directory names without regard to case. */
+    private fun resolveDirectoryCaseInsensitive(root: File, relativePath: String): File? {
+        var directory = root
+        for (segment in relativePath.split('/')) {
+            directory = directory.listFiles().orEmpty()
+                .firstOrNull { it.isDirectory && it.name.equals(segment, ignoreCase = true) }
+                ?: return null
+        }
+        return directory
     }
 
     /** For a Steam game: the launch goes through the stand-in. */
