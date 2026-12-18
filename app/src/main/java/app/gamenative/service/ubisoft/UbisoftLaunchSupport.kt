@@ -55,26 +55,27 @@ object UbisoftLaunchSupport {
         val rootEntries = installDir.listFiles().orEmpty()
         val dirs = listOf(installDir) + rootEntries
             .filter { it.isDirectory && it.name != UbisoftHelperDeployment.DIRECTORY } +
-            listOfNotNull(resolveDirectoryCaseInsensitive(rootEntries, UBISOFT_LOADER_DIRECTORY))
+            resolveDirectoriesCaseInsensitive(rootEntries, UBISOFT_LOADER_DIRECTORY)
         return dirs.any { dir -> dir.listFiles().orEmpty().any { it.name.lowercase() in loaders && it.isFile } } &&
             !RockstarLaunchSupport.isRockstarTitle(installDir)
     }
 
-    /** Tries each case-matching branch while resolving only the bounded path. */
-    private fun resolveDirectoryCaseInsensitive(
+    /** Collects every case-matching directory at the end of the bounded path. */
+    private fun resolveDirectoriesCaseInsensitive(
         rootEntries: Array<out File>,
         relativePath: String,
-    ): File? {
+    ): List<File> {
         val segments = relativePath.split('/')
-        fun resolve(entries: Array<out File>, index: Int): File? {
+        val matches = mutableListOf<File>()
+        fun collect(entries: Array<out File>, index: Int) {
             for (directory in entries) {
                 if (!directory.isDirectory || !directory.name.equals(segments[index], ignoreCase = true)) continue
-                if (index == segments.lastIndex) return directory
-                resolve(directory.listFiles().orEmpty(), index + 1)?.let { return it }
+                if (index == segments.lastIndex) matches += directory
+                else collect(directory.listFiles().orEmpty(), index + 1)
             }
-            return null
         }
-        return resolve(rootEntries, 0)
+        collect(rootEntries, 0)
+        return matches
     }
 
     /** For a Steam game: the launch goes through the stand-in. */
