@@ -6284,7 +6284,10 @@ private suspend fun setupWineSystemFiles(
     }
 
     val dxwrapper = dxvkForProton(context, container, contentsManager, xServerState.value.dxwrapper)
-    val needReextract = ALWAYS_REEXTRACT || dxwrapper != container.getExtra("dxwrapper") || variantChanged || wineVersionChanged
+    val arm64DxvkOnX64 = !container.wineVersion.contains("arm64ec") &&
+        isArm64Pe(File(imageFs.rootDir, ImageFs.WINEPREFIX + "/drive_c/windows/system32/d3d11.dll"))
+    val needReextract = ALWAYS_REEXTRACT || dxwrapper != container.getExtra("dxwrapper") || variantChanged || wineVersionChanged ||
+        arm64DxvkOnX64
 
     Timber.i("needReextract is " + needReextract)
     Timber.i("dxwrapper is $dxwrapper (selected ${xServerState.value.dxwrapper})")
@@ -6301,7 +6304,7 @@ private suspend fun setupWineSystemFiles(
             contentsManager,
             onExtractFileListener,
         )
-        container.putExtra("dxwrapper", if (dxvkApplied) dxwrapper else "dxvk-${DefaultVersion.DXVK}")
+        container.putExtra("dxwrapper", if (dxvkApplied) dxwrapper else "")
         containerDataChanged = true
     }
 
@@ -6637,7 +6640,11 @@ private suspend fun applyDxvk(
 
 private fun isArm64Dxvk(context: Context, profile: ContentProfile): Boolean {
     val d3d11 = profile.fileList?.firstOrNull { it.target == "\${system32}/d3d11.dll" } ?: return false
-    val info = PeVersionReader.read(ContentsManager.getSourceFile(context, profile, d3d11.source)) ?: return false
+    return isArm64Pe(ContentsManager.getSourceFile(context, profile, d3d11.source))
+}
+
+private fun isArm64Pe(file: File): Boolean {
+    val info = (if (file.isFile) PeVersionReader.read(file) else null) ?: return false
     return info.machine == PeVersionReader.MACHINE_ARM64 || info.hybrid
 }
 
