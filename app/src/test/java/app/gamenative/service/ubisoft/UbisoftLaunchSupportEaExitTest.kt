@@ -108,16 +108,17 @@ class UbisoftLaunchSupportEaExitTest {
     }
 
     @Test
-    fun `absolute executable launch skips Ubisoft journal recovery`() = runBlocking {
+    fun `absolute Ubisoft executable still recovers shared journal`() = runBlocking {
         val container = mockk<Container>(relaxed = true)
         val installDir = temporary.newFolder("absolute-ubisoft-game")
-        addUbisoftAndEaMarkers(installDir)
+        addUbisoftMarker(installDir)
         every { container.isLaunchHeadlessSteam } returns true
         every { container.isLaunchBionicSteam } returns false
         every { container.executablePath } returns "C:\\Games\\game.exe"
+        coEvery { UbisoftCloudSavesManager.recoverPendingApply(container, 4523119) } returns false
 
-        assertEquals(true, UbisoftLaunchSupport.recoverBeforeLaunch(container, 4523119, installDir))
-        coVerify(exactly = 0) { UbisoftCloudSavesManager.recoverPendingApply(container, 4523119) }
+        assertEquals(false, UbisoftLaunchSupport.recoverBeforeLaunch(container, 4523119, installDir))
+        coVerify(exactly = 1) { UbisoftCloudSavesManager.recoverPendingApply(container, 4523119) }
     }
 
     @Test
@@ -134,13 +135,17 @@ class UbisoftLaunchSupportEaExitTest {
     }
 
     private fun addUbisoftAndEaMarkers(installDir: File) {
-        File(installDir, "Binaries/Win32/uplay_r1_loader.dll").apply {
-            parentFile?.mkdirs()
-            writeText("loader")
-        }
+        addUbisoftMarker(installDir)
         File(installDir, "__Installer/installerdata.xml").apply {
             parentFile?.mkdirs()
             writeText("<installer/>")
+        }
+    }
+
+    private fun addUbisoftMarker(installDir: File) {
+        File(installDir, "Binaries/Win32/uplay_r1_loader.dll").apply {
+            parentFile?.mkdirs()
+            writeText("loader")
         }
     }
 

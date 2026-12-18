@@ -93,10 +93,9 @@ object UbisoftLaunchSupport {
 
     /** Rolls back an interrupted local save apply before a Ubisoft stand-in launch. */
     suspend fun recoverBeforeLaunch(container: Container, steamAppId: Int, installDir: File): Boolean {
-        val isStandInLaunch = servesLaunch(container) { installDir } &&
-            !ContainerUtils.isAbsoluteWindowsPath(container.executablePath) &&
+        val isUbisoftSaveConsumer = servesLaunch(container) { installDir } &&
             !EaLaunchSupport.isHeadlessEaLaunch(container, GameSource.STEAM, steamAppId, installDir)
-        return !isStandInLaunch || UbisoftCloudSavesManager.recoverPendingApply(container, steamAppId)
+        return !isUbisoftSaveConsumer || UbisoftCloudSavesManager.recoverPendingApply(container, steamAppId)
     }
 
     /** Removes a leftover stand-in result before a launch that will not run the stand-in. */
