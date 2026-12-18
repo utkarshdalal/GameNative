@@ -47,4 +47,27 @@ class ManifestArm64ecPackageTest {
         assertTrue("3.2.1-gn2-1" in options.ids)
         assertFalse("3.2.1-gn2-arm64ec-1" in options.ids)
     }
+
+    @Test
+    fun malformedArm64ecBlockFallsBackToTheRegularEntry() {
+        val parsed = ManifestRepository.parseManifest(
+            """{"version": 1, "updatedAt": "x", "items": {"dxvk": [
+              {"id": "a-1", "name": "A", "url": "https://x/a.wcp", "arm64ec": {"url": "https://x/a-arm64ec.wcp"}},
+              {"id": "b-1", "name": "B", "url": "https://x/b.wcp", "arm64ec": {}}
+            ]}}""",
+        )!!
+        val entries = parsed.items.getValue(ManifestContentTypes.DXVK)
+        assertEquals(2, entries.size)
+        entries.forEach { assertSame(it, ManifestComponentHelper.packageForProton(it, "proton-11.0-arm64ec-3")) }
+    }
+
+    @Test
+    fun arm64ecBuildCountsAsInstalledOnArm64ecProtonOnly() {
+        val installed = listOf("3.2.1-gn2-arm64ec-1")
+        val arm64ec = ManifestComponentHelper.buildVersionOptionList(emptyList(), installed, dxvk, "proton-11.0-arm64ec-3")
+        assertFalse(arm64ec.muted[arm64ec.ids.indexOf("3.2.1-gn2-1")])
+        val x64 = ManifestComponentHelper.buildVersionOptionList(emptyList(), installed, dxvk, "proton-11.0-x86_64-3")
+        assertTrue(x64.muted[x64.ids.indexOf("3.2.1-gn2-1")])
+        assertTrue(x64.muted[x64.ids.indexOf("2.7.1-1")])
+    }
 }

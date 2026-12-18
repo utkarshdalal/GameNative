@@ -30,6 +30,7 @@ import app.gamenative.ui.theme.PluviaTheme
 import app.gamenative.ui.theme.settingsTileColors
 import app.gamenative.ui.theme.settingsTileColorsAlt
 import app.gamenative.utils.LsfgVkManager
+import app.gamenative.utils.ManifestComponentHelper
 import com.alorma.compose.settings.ui.SettingsGroup
 import app.gamenative.ui.component.settings.SettingsSwitch
 import com.alorma.compose.settings.ui.base.internal.LocalSettingsGroupEnabled
@@ -384,7 +385,7 @@ private fun DxWrapperRows(state: ContainerConfigState) {
                 val manifestEntry = if (state.isBionicVariant) state.dxvkManifestById[selectedId] else null
                 if (isManifestNotInstalled && manifestEntry != null) {
                     state.launchManifestContentInstall(
-                        manifestEntry,
+                        ManifestComponentHelper.packageForProton(manifestEntry, config.wineVersion),
                         ContentProfile.ContentType.CONTENT_TYPE_DXVK,
                     ) {
                         val currentConfig = KeyValueSet(config.dxwrapperConfig)
