@@ -1,5 +1,6 @@
 package app.gamenative.utils
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -95,5 +96,24 @@ class ManifestArm64ecPackageTest {
         val x64 = ManifestComponentHelper.buildVersionOptionList(emptyList(), installed, vkd3d, "proton-11.0-x86_64-3")
         assertFalse("3.2-arm64ec-0" in x64.ids)
         assertTrue(x64.muted[x64.ids.indexOf("3.2-0")])
+    }
+
+    @Test
+    fun installedRegularBuildIsNotInstalledOnArm64ecProton() {
+        val installed = listOf("3.2-0")
+        val arm64ec = ManifestComponentHelper.buildVersionOptionList(emptyList(), installed, vkd3d, "proton-11.0-arm64ec-3")
+        assertTrue(arm64ec.muted[arm64ec.ids.indexOf("3.2-0")])
+        val x64 = ManifestComponentHelper.buildVersionOptionList(emptyList(), installed, vkd3d, "proton-11.0-x86_64-3")
+        assertFalse(x64.muted[x64.ids.indexOf("3.2-0")])
+    }
+
+    @Test
+    fun shippedDxvkAndVkd3dEntriesCarryTheirArm64ecBuilds() {
+        val file = listOf(File("manifest.json"), File("../manifest.json")).first { it.isFile }
+        val items = ManifestRepository.parseManifest(file.readText())!!.items
+        val dxvk = items.getValue(ManifestContentTypes.DXVK).first { it.id == "3.2.1-gn2-1" }
+        assertEquals("3.2.1-gn2-arm64ec-1", dxvk.arm64ec?.id)
+        val vkd3d = items.getValue(ManifestContentTypes.VKD3D).first { it.id == "3.2-0" }
+        assertEquals("3.2-arm64ec-0", vkd3d.arm64ec?.id)
     }
 }

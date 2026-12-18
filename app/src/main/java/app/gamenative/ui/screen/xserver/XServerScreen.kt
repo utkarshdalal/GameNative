@@ -6284,7 +6284,7 @@ private suspend fun setupWineSystemFiles(
     }
 
     val dxwrapper = dxWrapperForProton(context, container, contentsManager, xServerState.value.dxwrapper)
-    val arm64DxWrapperOnX64 = !container.wineVersion.contains("arm64ec") && listOf("d3d11.dll", "d3d12.dll").any {
+    val arm64DxWrapperOnX64 = !container.wineVersion.contains("arm64ec", ignoreCase = true) && listOf("d3d11.dll", "d3d12.dll").any {
         isArm64Pe(File(imageFs.rootDir, ImageFs.WINEPREFIX + "/drive_c/windows/system32/$it"))
     }
     val needReextract = ALWAYS_REEXTRACT || dxwrapper != container.getExtra("dxwrapper") || variantChanged || wineVersionChanged ||
@@ -6611,7 +6611,7 @@ private suspend fun extractDXWrapperComponent(
 private suspend fun dxWrapperForProton(context: Context, container: Container, contentsManager: ContentsManager, dxWrapper: String): String {
     val type = dxWrapper.substringBefore('-')
     if (type != ManifestContentTypes.DXVK && type != ManifestContentTypes.VKD3D) return dxWrapper
-    if (!container.wineVersion.contains("arm64ec")) return dxWrapper
+    if (!container.wineVersion.contains("arm64ec", ignoreCase = true)) return dxWrapper
     val entries = ManifestRepository.loadManifest(context).items[type].orEmpty()
     val arm64ec = "$type-" + ManifestComponentHelper.versionForProton(dxWrapper.removePrefix("$type-"), container.wineVersion, entries)
     return if (arm64ec != dxWrapper && contentsManager.getProfileByEntryName(arm64ec) != null) arm64ec else dxWrapper
@@ -6634,7 +6634,7 @@ private suspend fun applyDxWrapper(
         extractDXWrapperComponent(context, dxWrapper, windowsDir, onExtractFileListener)
         return true
     }
-    if (!container.wineVersion.contains("arm64ec") && isArm64Build(context, profile)) {
+    if (!container.wineVersion.contains("arm64ec", ignoreCase = true) && isArm64Build(context, profile)) {
         val (name, default) = if (dxWrapper.startsWith("vkd3d-")) "VKD3D" to DefaultVersion.VKD3D else "DXVK" to DefaultVersion.DXVK
         Timber.w("$dxWrapper is an ARM64 build and ${container.wineVersion} is not ARM64EC: using $name $default")
         if (extractDXWrapperComponent(context, "${name.lowercase()}-$default", windowsDir, onExtractFileListener)) {

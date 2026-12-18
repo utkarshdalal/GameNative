@@ -200,9 +200,11 @@ object ManifestComponentHelper {
 
         val availableIds = options.keys.toSet()
         manifest.forEach { entry ->
-            if (!options.containsKey(entry.id)) {
-                val isInstalled = availableIds.contains(entry.id) || packageForProton(entry, wineVersion).id in installed
-                options[entry.id] = VersionOption(entry.id, entry.id, isManifest = true, isInstalled = isInstalled)
+            val pkg = packageForProton(entry, wineVersion)
+            if (pkg !== entry) {
+                options[entry.id] = VersionOption(entry.id, entry.id, isManifest = true, isInstalled = pkg.id in installed)
+            } else if (!options.containsKey(entry.id)) {
+                options[entry.id] = VersionOption(entry.id, entry.id, isManifest = true, isInstalled = availableIds.contains(entry.id))
             }
         }
 
