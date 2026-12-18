@@ -52,22 +52,29 @@ object UbisoftLaunchSupport {
     }
 
     private fun scanForLoader(installDir: File): Boolean {
-        val dirs = listOf(installDir) + installDir.listFiles().orEmpty()
+        val rootEntries = installDir.listFiles().orEmpty()
+        val dirs = listOf(installDir) + rootEntries
             .filter { it.isDirectory && it.name != UbisoftHelperDeployment.DIRECTORY } +
-            listOfNotNull(resolveDirectoryCaseInsensitive(installDir, UBISOFT_LOADER_DIRECTORY))
+            listOfNotNull(resolveDirectoryCaseInsensitive(rootEntries, UBISOFT_LOADER_DIRECTORY))
         return dirs.any { dir -> dir.listFiles().orEmpty().any { it.name.lowercase() in loaders && it.isFile } } &&
             !RockstarLaunchSupport.isRockstarTitle(installDir)
     }
 
-    /** Resolves only the requested path segments, matching directory names without regard to case. */
-    private fun resolveDirectoryCaseInsensitive(root: File, relativePath: String): File? {
-        var directory = root
-        for (segment in relativePath.split('/')) {
-            directory = directory.listFiles().orEmpty()
-                .firstOrNull { it.isDirectory && it.name.equals(segment, ignoreCase = true) }
-                ?: return null
+    /** Tries each case-matching branch while resolving only the bounded path. */
+    private fun resolveDirectoryCaseInsensitive(
+        rootEntries: Array<out File>,
+        relativePath: String,
+    ): File? {
+        val segments = relativePath.split('/')
+        fun resolve(entries: Array<out File>, index: Int): File? {
+            for (directory in entries) {
+                if (!directory.isDirectory || !directory.name.equals(segments[index], ignoreCase = true)) continue
+                if (index == segments.lastIndex) return directory
+                resolve(directory.listFiles().orEmpty(), index + 1)?.let { return it }
+            }
+            return null
         }
-        return directory
+        return resolve(rootEntries, 0)
     }
 
     /** For a Steam game: the launch goes through the stand-in. */

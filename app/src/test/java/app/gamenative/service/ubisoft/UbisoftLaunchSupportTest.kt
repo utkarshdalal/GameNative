@@ -96,6 +96,22 @@ class UbisoftLaunchSupportTest {
         assertFalse(UbisoftLaunchSupport.isUbisoftTitle(rockstar))
     }
 
+    @Test fun resolvesLoaderFromAnotherCaseMatchingSibling() {
+        val game = temporary.newFolder()
+        File(game, "Binaries").mkdirs()
+        File(game, "binaries").mkdirs()
+        val siblings = game.listFiles().orEmpty().filter {
+            it.isDirectory && it.name.equals("Binaries", ignoreCase = true)
+        }
+        org.junit.Assume.assumeTrue("Requires a case-sensitive filesystem", siblings.size == 2)
+        File(siblings[0], "NotWin32").mkdirs()
+        File(siblings[1], "Win32/uplay_r1_loader.dll").apply {
+            parentFile?.mkdirs()
+            writeText("x")
+        }
+        assertTrue(UbisoftLaunchSupport.isUbisoftTitle(game))
+    }
+
     @Test fun stubArgumentsQuoteTheOriginalExe() {
         assertEquals("\"C:\\g\\bin\\run.exe\" -steam_mode", UbisoftHelperDeployment.stubArguments("C:\\g\\bin\\run.exe", " -steam_mode "))
         assertEquals("\"C:\\g\\run.exe\"", UbisoftHelperDeployment.stubArguments("C:\\g\\run.exe", ""))
