@@ -740,11 +740,11 @@
       {
         "id": "3.2.1-gn2-1",
         "name": "DXVK 3.2.1",
-        "url": "https://github.com/GameNative/dxvk/releases/download/v3.2.1-gn2/dxvk-3.2.1-gn2.wcp",
+        "url": "https://downloads.gamenative.app/dxwrapper/dxvk-3.2.1-gn2.wcp",
         "variant": "bionic",
         "arm64ec": {
           "id": "3.2.1-gn2-arm64ec-1",
-          "url": "https://github.com/GameNative/dxvk/releases/download/v3.2.1-gn2/dxvk-3.2.1-gn2-arm64ec.wcp"
+          "url": "https://downloads.gamenative.app/dxwrapper/dxvk-3.2.1-gn2-arm64ec.wcp"
         }
       },
       {
@@ -1088,7 +1088,7 @@
         "variant": "bionic",
         "arm64ec": {
           "id": "3.2-arm64ec-0",
-          "url": "https://github.com/utkarshdalal/vkd3d-proton/releases/download/v3.2-arm64ec/vkd3d-proton-3.2-arm64ec.wcp"
+          "url": "https://downloads.gamenative.app/dxwrapper/vkd3d-proton-3.2-arm64ec.wcp"
         }
       },
       {
