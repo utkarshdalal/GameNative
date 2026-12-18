@@ -3342,6 +3342,30 @@ fun preLaunchApp(
             return@launch
         }
 
+        val ubisoftGameDir = File(SteamService.getAppDirPath(gameId))
+        val ubisoftRecoveryFailed = gameSource == GameSource.STEAM &&
+            !UbisoftLaunchSupport.recoverBeforeLaunch(container, gameId, ubisoftGameDir)
+        if (ubisoftRecoveryFailed) {
+            Timber.tag("UbisoftCloud").w("Could not recover an interrupted save apply before launching $appId")
+            if (!bootToContainer) {
+                if (useTemporaryOverride) {
+                    IntentLaunchManager.restoreOriginalConfiguration(context, appId)
+                    IntentLaunchManager.clearTemporaryOverride(appId)
+                }
+                setLoadingDialogVisible(false)
+                setMessageDialogState(
+                    MessageDialogState(
+                        visible = true,
+                        type = DialogType.SYNC_FAIL,
+                        title = context.getString(R.string.sync_error_title),
+                        message = context.getString(R.string.main_sync_failed, "Ubisoft save recovery"),
+                        dismissBtnText = context.getString(R.string.ok),
+                    ),
+                )
+                return@launch
+            }
+        }
+
         if (skipCloudSync || isLocalSavesOnly) {
             if (isLocalSavesOnly) {
                 Timber.tag("preLaunchApp").i("Local saves only enabled for $appId — skipping Steam Cloud sync")
@@ -3525,29 +3549,6 @@ fun preLaunchApp(
 
         setLoadingMessage("Syncing cloud saves")
         setLoadingProgress(-1f)
-        val ubisoftGameDir = File(SteamService.getAppDirPath(gameId))
-        val ubisoftRecoveryFailed = gameSource == GameSource.STEAM &&
-            !UbisoftLaunchSupport.recoverBeforeLaunch(container, gameId, ubisoftGameDir)
-        if (ubisoftRecoveryFailed) {
-            Timber.tag("UbisoftCloud").w("Could not recover an interrupted save apply before launching $appId")
-            if (!bootToContainer) {
-                if (useTemporaryOverride) {
-                    IntentLaunchManager.restoreOriginalConfiguration(context, appId)
-                    IntentLaunchManager.clearTemporaryOverride(appId)
-                }
-                setLoadingDialogVisible(false)
-                setMessageDialogState(
-                    MessageDialogState(
-                        visible = true,
-                        type = DialogType.SYNC_FAIL,
-                        title = context.getString(R.string.sync_error_title),
-                        message = context.getString(R.string.main_sync_failed, "Ubisoft save recovery"),
-                        dismissBtnText = context.getString(R.string.ok),
-                    ),
-                )
-                return@launch
-            }
-        }
         if (container.isLaunchHeadlessSteam && gameSource == GameSource.STEAM) {
             try {
                 val eaGameDir = File(SteamService.getAppDirPath(gameId))
