@@ -2,7 +2,9 @@ package app.gamenative.service.ubisoft
 
 import android.content.Context
 import app.gamenative.PrefManager
+import app.gamenative.data.GameSource
 import app.gamenative.service.SteamService
+import app.gamenative.service.ea.EaLaunchSupport
 import app.gamenative.service.rockstar.RockstarLaunchSupport
 import app.gamenative.utils.ContainerUtils
 import com.winlator.container.Container
@@ -287,8 +289,13 @@ object UbisoftLaunchSupport {
     /** Reads and removes the stub's status after a run; null when the run needs nothing from the app. */
     fun takeExitOutcome(context: Context, appId: String, steamAppId: Int): UbisoftExitOutcome? {
         val container = ContainerUtils.getContainer(context, appId)
-        if (!servesLaunch(container) { File(SteamService.getAppDirPath(steamAppId)) }) return null
+        val installDir = File(SteamService.getAppDirPath(steamAppId))
+        if (!servesLaunch(container) { installDir }) return null
         val json = takeStatus(container) ?: return null
+        if (EaLaunchSupport.isHeadlessEaLaunch(container, GameSource.STEAM, steamAppId, installDir)) {
+            Timber.i("Ubisoft: discarded stale stand-in status for an EA-routed launch")
+            return null
+        }
         json.optLong("productId").takeIf { it > 0 }?.let { rememberProductId(context, steamAppId, it) }
         val outcome = mapStatus(json)
         Timber.i("Ubisoft: stub finished with %s (%d) -> %s", json.optString("status"), json.optInt("exitCode"), outcome?.javaClass?.simpleName ?: "nothing to do")

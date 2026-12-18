@@ -3525,7 +3525,8 @@ fun preLaunchApp(
         if (container.isLaunchHeadlessSteam && gameSource == GameSource.STEAM) {
             try {
                 val eaGameDir = File(SteamService.getAppDirPath(gameId))
-                if (EaLaunchSupport.isHeadlessEaLaunch(container, gameSource, gameId, eaGameDir)) {
+                // EA save recovery is independent of which Steam mode wins launch dispatch.
+                if (EaLaunchSupport.isEaTitle(gameId, eaGameDir)) {
                     val eaPreference = when (eaPreferredSave) {
                         SaveLocation.Local -> EaCloudPreference.LOCAL
                         SaveLocation.Remote -> EaCloudPreference.REMOTE
@@ -3601,7 +3602,8 @@ fun preLaunchApp(
         }
 
         if (gameSource == GameSource.STEAM && (container.isLaunchHeadlessSteam || container.isLaunchBionicSteam) &&
-            !container.isLocalSavesOnly && !bootToContainer && !isOffline
+            !container.isLocalSavesOnly && !bootToContainer && !isOffline &&
+            !EaLaunchSupport.isHeadlessEaLaunch(container, gameSource, gameId, File(SteamService.getAppDirPath(gameId)))
         ) {
             try {
                 if (UbisoftLaunchSupport.isUbisoftTitle(File(SteamService.getAppDirPath(gameId)))) {
