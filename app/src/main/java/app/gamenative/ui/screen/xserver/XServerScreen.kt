@@ -6313,11 +6313,18 @@ private suspend fun setupWineSystemFiles(
     }
     // every launch, not only on a wincomponents change: containers made before the Wine 10 CLSID fix still
     // carry the winegstreamer.dll value, and a Wine version change moves the right DLL under the same toggle
+    val nativeWmDecoder = KeyValueSet(wincomponents).firstOrNull { it[0] == "wmdecoder" }?.get(1) == "1"
+    val builtinWmDecoderDlls = hasBuiltinWmDecoderDlls(imageFs)
     WineUtils.setWinComponentRegistryKeys(
         File(imageFs.rootDir, ImageFs.WINEPREFIX + "/system.reg"),
         "wmdecoder",
-        KeyValueSet(wincomponents).firstOrNull { it[0] == "wmdecoder" }?.get(1) == "1",
-        hasBuiltinWmDecoderDlls(imageFs),
+        nativeWmDecoder,
+        builtinWmDecoderDlls,
+    )
+    WineUtils.setWmDecoderDllOverrides(
+        File(imageFs.rootDir, ImageFs.WINEPREFIX + "/user.reg"),
+        nativeWmDecoder,
+        WineUtils.usesWineWmDecoders(container.wineVersion, builtinWmDecoderDlls),
     )
 
     OpenALRedist.applyForLaunch(container)
