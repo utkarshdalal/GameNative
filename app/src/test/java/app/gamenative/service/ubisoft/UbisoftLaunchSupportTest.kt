@@ -69,7 +69,7 @@ class UbisoftLaunchSupportTest {
         File(game, "bin/upc_r1_loader.dll").writeBytes(byteArrayOf(77, 90))
         assertTrue(UbisoftLaunchSupport.isUbisoftTitle(game))
 
-        for (directory in listOf("binaries/Win32", "Binaries/win32", "binaries/win32")) {
+        for (directory in listOf("Binaries/Win32", "binaries/Win32", "Binaries/win32", "binaries/win32")) {
             val differentlyCased = temporary.newFolder()
             File(differentlyCased, directory).mkdirs()
             File(differentlyCased, "$directory/uplay_r1_loader.dll").writeText("x")
