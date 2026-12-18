@@ -273,8 +273,8 @@ object FexCodePages {
         return !(p.contains("\\steam\\") && !p.contains("\\steamapps\\"))
     }
 
-    /** The host file of a Windows path as FEX records it (`\??\c:\...`), through the prefix's drive links, matching case. */
-    internal fun hostFile(containerRoot: File, drives: String?, path: String): File? {
+    /** Resolves a Windows path through the prefix's drive links, matching existing path casing. */
+    internal fun hostPath(containerRoot: File, drives: String?, path: String): File? {
         val p = path.replace('/', '\\').removePrefix("\\??\\").removePrefix("\\\\?\\")
         if (p.length < 4 || !p[0].isLetter() || p[1] != ':' || p[2] != '\\') return null
         val letter = p[0].lowercaseChar()
@@ -284,8 +284,12 @@ object FexCodePages {
                 Container.drivesIterator(all).firstOrNull { it[0].equals(letter.toString(), ignoreCase = true) }?.let { File(it[1]) }
             }
             ?: return null
-        return FileUtils.resolveCaseInsensitive(drive, p.substring(3)).takeIf { it.isFile }
+        return FileUtils.resolveCaseInsensitive(drive, p.substring(3))
     }
+
+    /** The host file of a Windows path as FEX records it (`\\??\\c:\\...`), through the prefix's drive links. */
+    internal fun hostFile(containerRoot: File, drives: String?, path: String): File? =
+        hostPath(containerRoot, drives, path)?.takeIf { it.isFile }
 
     /**
      * Uploads the pages the server lacks for the images in [snapshot], with the blocks of the

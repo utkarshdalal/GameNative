@@ -71,11 +71,6 @@ class UbisoftLaunchSupportEaExitTest {
             parentFile?.mkdirs()
             writeText("loader")
         }
-        File(installDir, "__Installer/installerdata.xml").apply {
-            parentFile?.mkdirs()
-            writeText("<installer/>")
-        }
-
         val container = mockk<Container>(relaxed = true)
         every { container.rootDir } returns containerRoot
         every { container.isLaunchHeadlessSteam } returns true
@@ -96,29 +91,63 @@ class UbisoftLaunchSupportEaExitTest {
     }
 
     @Test
-    fun `headless EA launch skips Ubisoft journal recovery`() = runBlocking {
+    fun `headless EA launch still recovers an interrupted Ubisoft journal locally`() = runBlocking {
         val container = mockk<Container>(relaxed = true)
         val installDir = temporary.newFolder("ea-ubisoft-game")
         addUbisoftAndEaMarkers(installDir)
         every { container.isLaunchHeadlessSteam } returns true
         every { container.isLaunchBionicSteam } returns false
+        coEvery { UbisoftCloudSavesManager.recoverPendingApply(container, 4523119) } returns false
 
-        assertEquals(true, UbisoftLaunchSupport.recoverBeforeLaunch(container, 4523119, installDir))
-        coVerify(exactly = 0) { UbisoftCloudSavesManager.recoverPendingApply(container, 4523119) }
+        assertEquals(false, UbisoftLaunchSupport.recoverBeforeLaunch(container, 4523119, installDir))
+        coVerify(exactly = 1) { UbisoftCloudSavesManager.recoverPendingApply(container, 4523119) }
     }
 
     @Test
     fun `absolute Ubisoft executable still recovers shared journal`() = runBlocking {
         val container = mockk<Container>(relaxed = true)
-        val installDir = temporary.newFolder("absolute-ubisoft-game")
+        val containerRoot = temporary.newFolder("absolute-container")
+        every { container.rootDir } returns containerRoot
+        val installDir = File(containerRoot, ".wine/drive_c/Games/UbisoftGame").apply { mkdirs() }
         addUbisoftMarker(installDir)
+        File(installDir, "game.exe").writeText("exe")
         every { container.isLaunchHeadlessSteam } returns true
         every { container.isLaunchBionicSteam } returns false
-        every { container.executablePath } returns "C:\\Games\\game.exe"
+        every { container.executablePath } returns "C:/Games/UbisoftGame/game.exe"
         coEvery { UbisoftCloudSavesManager.recoverPendingApply(container, 4523119) } returns false
 
         assertEquals(false, UbisoftLaunchSupport.recoverBeforeLaunch(container, 4523119, installDir))
         coVerify(exactly = 1) { UbisoftCloudSavesManager.recoverPendingApply(container, 4523119) }
+    }
+
+    @Test
+    fun `missing absolute Ubisoft executable still recovers shared journal`() = runBlocking {
+        val container = mockk<Container>(relaxed = true)
+        val containerRoot = temporary.newFolder("missing-exe-container")
+        every { container.rootDir } returns containerRoot
+        val installDir = File(containerRoot, ".wine/drive_c/Games/UbisoftGame").apply { mkdirs() }
+        addUbisoftMarker(installDir)
+        every { container.isLaunchHeadlessSteam } returns true
+        every { container.isLaunchBionicSteam } returns false
+        every { container.executablePath } returns "C:\\Games\\UbisoftGame\\not-installed-yet.exe"
+        coEvery { UbisoftCloudSavesManager.recoverPendingApply(container, 4523119) } returns false
+
+        assertEquals(false, UbisoftLaunchSupport.recoverBeforeLaunch(container, 4523119, installDir))
+        coVerify(exactly = 1) { UbisoftCloudSavesManager.recoverPendingApply(container, 4523119) }
+    }
+
+    @Test
+    fun `unrelated absolute executable skips Ubisoft journal recovery`() = runBlocking {
+        val container = mockk<Container>(relaxed = true)
+        every { container.rootDir } returns temporary.newFolder("unrelated-container")
+        val installDir = temporary.newFolder("unrelated-ubisoft-game")
+        addUbisoftMarker(installDir)
+        every { container.isLaunchHeadlessSteam } returns true
+        every { container.isLaunchBionicSteam } returns false
+        every { container.executablePath } returns "C:\\Windows\\Notepad.exe"
+
+        assertEquals(true, UbisoftLaunchSupport.recoverBeforeLaunch(container, 4523119, installDir))
+        coVerify(exactly = 0) { UbisoftCloudSavesManager.recoverPendingApply(container, 4523119) }
     }
 
     @Test

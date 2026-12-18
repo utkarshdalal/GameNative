@@ -7,6 +7,7 @@ import app.gamenative.service.SteamService
 import app.gamenative.service.ea.EaLaunchSupport
 import app.gamenative.service.rockstar.RockstarLaunchSupport
 import app.gamenative.utils.ContainerUtils
+import app.gamenative.utils.FexCodePages
 import com.winlator.container.Container
 import com.winlator.container.ContainerManager
 import com.winlator.core.WineRegistryEditor
@@ -91,10 +92,19 @@ object UbisoftLaunchSupport {
 
     private fun statusFile(prefixDriveC: File) = File(sessionDir(prefixDriveC), UbisoftConstants.STATUS_FILE)
 
-    /** Rolls back an interrupted local save apply before a Ubisoft stand-in launch. */
+    /** Whether an absolute executable belongs to this game's install tree. */
+    private fun absoluteExecutableBelongsToInstall(container: Container, installDir: File): Boolean {
+        if (!ContainerUtils.isAbsoluteWindowsPath(container.executablePath)) return true
+        val executable = FexCodePages.hostPath(container.rootDir, container.drives, container.executablePath)
+            ?: return false
+        return runCatching { executable.canonicalFile.toPath().startsWith(installDir.canonicalFile.toPath()) }
+            .getOrDefault(false)
+    }
+
+    /** Rolls back an interrupted local save apply before a Ubisoft launch that can use those saves. */
     suspend fun recoverBeforeLaunch(container: Container, steamAppId: Int, installDir: File): Boolean {
         val isUbisoftSaveConsumer = servesLaunch(container) { installDir } &&
-            !EaLaunchSupport.isHeadlessEaLaunch(container, GameSource.STEAM, steamAppId, installDir)
+            absoluteExecutableBelongsToInstall(container, installDir)
         return !isUbisoftSaveConsumer || UbisoftCloudSavesManager.recoverPendingApply(container, steamAppId)
     }
 
@@ -302,7 +312,10 @@ object UbisoftLaunchSupport {
     fun takeExitOutcome(context: Context, appId: String, steamAppId: Int): UbisoftExitOutcome? {
         val container = ContainerUtils.getContainer(context, appId)
         val installDir = File(SteamService.getAppDirPath(steamAppId))
-        if (!servesLaunch(container) { installDir }) return null
+        if (!servesLaunch(container) { installDir } ||
+            !absoluteExecutableBelongsToInstall(container, installDir) ||
+            EaLaunchSupport.isHeadlessEaLaunch(container, GameSource.STEAM, steamAppId, installDir)
+        ) return null
         val json = takeStatus(container) ?: return null
         json.optLong("productId").takeIf { it > 0 }?.let { rememberProductId(context, steamAppId, it) }
         val outcome = mapStatus(json)

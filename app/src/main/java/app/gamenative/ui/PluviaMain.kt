@@ -3549,7 +3549,7 @@ fun preLaunchApp(
 
         setLoadingMessage("Syncing cloud saves")
         setLoadingProgress(-1f)
-        if (container.isLaunchHeadlessSteam && gameSource == GameSource.STEAM) {
+        if (!bootToContainer && container.isLaunchHeadlessSteam && gameSource == GameSource.STEAM) {
             try {
                 val eaGameDir = File(SteamService.getAppDirPath(gameId))
                 // EA save recovery is independent of which Steam mode wins launch dispatch.
