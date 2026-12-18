@@ -5,9 +5,12 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import app.gamenative.service.SteamService
 import app.gamenative.utils.AssetUtils
+import com.winlator.container.Container
 import com.winlator.core.FileUtils
 import com.winlator.core.TarCompressorUtils
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.io.File
@@ -15,7 +18,7 @@ import java.io.File
 private const val MODE_0755 = 493
 
 object NeuralScalePayload {
-    const val VERSION = "20261205.3"
+    const val VERSION = "20261214.1"
     const val ARCHIVE = "neuralscale-$VERSION.tzst"
 
     private const val STAMP = ".payload.version"
@@ -95,5 +98,15 @@ object NeuralScalePayload {
         Timber.i("NeuralScale payload $VERSION ready at ${target.absolutePath}")
         readyState.value = true
         return target
+    }
+
+    fun ensureForContainer(context: Context, container: Container) {
+        if (!NeuralscaleSettings.supportsUpscaling(container)) return
+        val appContext = context.applicationContext
+        if (isReady(appContext.filesDir)) return
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching { ensure(appContext) }
+                .onFailure { Timber.w(it, "NeuralScale payload prefetch failed") }
+        }
     }
 }

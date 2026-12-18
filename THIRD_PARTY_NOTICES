@@ -442,10 +442,10 @@ bridge DLLs (`nvngx.dll`, `nvapi64.dll`, `amd_fidelityfx_{vk,dx12}.dll`, the FSR
 the author in the project's announcement thread, on condition of credit.
 
 The whole tree ships as one archive, `neuralscale-<version>.tzst` — 37.6 MB compressed,
-130.5 MB extracted, 102 files — carried in the APK's assets and unpacked into app-private
+143.0 MB extracted, 108 files — carried in the APK's assets and unpacked into app-private
 storage on first launch. It is what the pinned commit added under `assets/` and `jniLibs/`,
 plus the Vulkan layer this project builds from that commit's `app/src/main/cpp/fsr4npu/`.
-It carries four kinds of file:
+It carries five kinds of file:
 
 - **Windows bridge DLLs and the AMD shader/weight packs**, built from the same project's
   `app/src/main/cpp/fsr4npu_win/` and its `assets/fsr4/`, AMD MIT for the FidelityFX
@@ -457,10 +457,20 @@ It carries four kinds of file:
   not under this application's license; no licence text is reproduced here because the
   SDK is distributed by Qualcomm on acceptance of their agreement.
 - **Hexagon HTP skels**, proprietary to Qualcomm:
-  `adsp/libQnnHtpV79Skel.so`, `adsp/libQnnHtpV81Skel.so`.
+  `adsp/libQnnHtpV73Skel.so`, `adsp/libQnnHtpV79Skel.so`, `adsp/libQnnHtpV81Skel.so`, with
+  the matching `libQnnHtpV73Stub.so`, `V79Stub.so`, `V81Stub.so` beside `libQnnHtp.so`.
 - **The Vulkan layer**, `layer/libVkLayer_gamescope_npu.so`, built from the same project's
   `app/src/main/cpp/fsr4npu/` under GPL-3.0-or-later — the same license as this
   application — and audited through `gamenative-drm/tools/check-exports.sh`.
+- **The handheld NPU switch**, `npu/<kernel>/enable_cdsp_<kernel>.ko` — one directory per
+  kernel, `6.6.87` and `5.15.123` — and the two shell scripts beside them. The scripts are
+  `gamenative-drm`'s own, GPL-3.0-or-later. The modules register the CDSP platform device the vendors ship
+  disabled; they are **GPL-2.0**, by yantalibal-null (`yantalibal-null/Nexagon-sm8750`),
+  and both are built in `gamenative-drm`'s tree — the 6.6 image from that project's
+  `src/mod.c` plus the `mod_meta.S` from its `AYN_Odin3_Ultra_Hexagon_NPU_Guide.md` carried
+  unmodified (`neuralscale/npu/6.6.87/src/`, matching the device-tested image bit for bit,
+  sha256 `a06279d1…5c1c`), the 5.15 image by Kbuild from `neuralscale/npu/5.15.123/src/`. The
+  corresponding source therefore ships in the same repository as each binary.
 
 No per-arch NPU graph binaries are shipped: that backend compiles its graphs on device
 via `libQnnHtpPrepare.so`. A payload that cannot be staged costs the upscaler for that

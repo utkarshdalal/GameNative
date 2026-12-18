@@ -3582,11 +3582,6 @@
     <string name="neuralscale_npu_unavailable">Cet appareil ne peut pas atteindre de nœud de calcul Hexagon, les options NPU sont donc masquées.</string>
     <string name="neuralscale_full_gpu_withdrawn">FSR 4.1 Full est retiré sur cet appareil, FSR 4.1 Lite est donc utilisé à la place.</string>
     <string name="neuralscale_no_game_api">Aucun appel DLSS, XeSS ou FSR détecté, l’upscaler natif n’est donc pas utilisable sur ce jeu.</string>
-    <string name="neuralscale_no_resolution">FSR 4 rend dans un %1$s fixe, il n’est donc pas proposé pour cette taille d’écran.</string>
-    <string name="neuralscale_sync">Synchronisation NPU</string>
-    <string name="neuralscale_sync_async">Asynchrone</string>
-    <string name="neuralscale_sync_sync">Synchrone</string>
-    <string name="neuralscale_sync_description">Attend chaque inférence IA au lieu de fonctionner une image en avance.</string>
     <string name="neuralscale_sharpness">Netteté</string>
     <string name="neuralscale_spoof">GPU déclaré</string>
     <string name="neuralscale_spoof_off">Appareil (sans usurpation)</string>

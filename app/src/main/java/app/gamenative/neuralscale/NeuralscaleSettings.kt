@@ -2,7 +2,6 @@ package app.gamenative.neuralscale
 
 import android.util.Log
 import com.winlator.container.Container
-import com.winlator.core.AppUtils
 import com.winlator.core.WineRegistryEditor
 import com.winlator.core.envvars.EnvVars
 import java.io.File
@@ -10,7 +9,6 @@ import java.util.Locale
 
 object NeuralscaleSettings {
     const val EXTRA_BACKEND = "neuralscaleBackend"
-    const val EXTRA_SYNC = "neuralscaleSync"
     const val EXTRA_SHARPNESS = "neuralscaleSharpness"
     const val EXTRA_SPOOF = "neuralscaleSpoof"
     const val EXTRA_POWER = "neuralscalePower"
@@ -23,22 +21,13 @@ object NeuralscaleSettings {
     const val BACKEND_OFF = "off"
     const val BACKEND_AUTO = "auto"
     const val BACKEND_FSR3_GPU = "fsr3_gpu"
-    const val BACKEND_FSR4_0_NPU = "fsr4_0_npu"
     const val BACKEND_NPU_LITE = "fsr4_1_lite_npu"
     const val BACKEND_NPU_FULL = "fsr4_1_full_npu"
     const val BACKEND_GPU_LITE = "fsr4_1_lite_gpu"
     const val BACKEND_GPU_FULL = "fsr4_1_full_gpu"
     const val BACKEND_SGSR2_GPU = "sgsr2_gpu"
 
-    private val LEGACY = mapOf(
-        "gpu" to BACKEND_GPU_FULL,
-        "gpu_lite" to BACKEND_GPU_LITE,
-        "gpu_full" to BACKEND_GPU_FULL,
-        "npu" to BACKEND_NPU_LITE,
-        "xess3_gpu" to BACKEND_GPU_LITE,
-    )
-
-    private val NPU_BACKENDS = setOf(BACKEND_FSR4_0_NPU, BACKEND_NPU_LITE, BACKEND_NPU_FULL)
+    private val NPU_BACKENDS = setOf(BACKEND_NPU_LITE, BACKEND_NPU_FULL)
 
     private val API_FAMILIES = listOf(
         "DLSS" to setOf("NVIDIA_DLSS", "NVIDIA_DLSS_FrameGen"),
@@ -50,18 +39,10 @@ object NeuralscaleSettings {
     )
 
     private val ALL_BACKENDS = setOf(
-        BACKEND_OFF, BACKEND_AUTO, BACKEND_FSR3_GPU, BACKEND_FSR4_0_NPU,
+        BACKEND_OFF, BACKEND_AUTO, BACKEND_FSR3_GPU,
         BACKEND_NPU_LITE, BACKEND_NPU_FULL, BACKEND_GPU_LITE, BACKEND_GPU_FULL,
         BACKEND_SGSR2_GPU,
     )
-
-    private val FSR4_BACKENDS = setOf(
-        BACKEND_FSR4_0_NPU, BACKEND_NPU_LITE, BACKEND_NPU_FULL,
-        BACKEND_GPU_LITE, BACKEND_GPU_FULL,
-    )
-
-    const val SYNC_ASYNC = "async"
-    const val SYNC_SYNC = "sync"
 
     const val SPOOF_OFF = "off"
     const val SPOOF_DLSS = "rtx"
@@ -74,12 +55,8 @@ object NeuralscaleSettings {
     const val POWER_LOW = "low"
     const val POWER_BURST = "burst"
 
-    const val OUT_W = 1920
-    const val OUT_H = 1080
-
     const val BACKEND_DEFAULT = BACKEND_OFF
     const val GAME_APIS_NONE = "-"
-    const val SYNC_DEFAULT = SYNC_ASYNC
     const val SHARPNESS_DEFAULT = 55
     const val SPOOF_DEFAULT = SPOOF_OFF
     const val POWER_DEFAULT = POWER_TURBO
@@ -92,6 +69,8 @@ object NeuralscaleSettings {
     private const val QNN_SKEL_V79 = "libQnnHtpV79Skel.so"
     private const val QNN_SKEL_V81 = "libQnnHtpV81Skel.so"
     private const val ADSP_VENDOR = "/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp"
+
+    private val FULL_WEIGHTS = listOf("fsr411_full_zc_s8.wpack", "fsr411_full_zc_i8.wpack")
 
     private val SGSR2_SHADERS = listOf(
         "sgsr2_convert.spv", "sgsr2_activate.spv", "sgsr2_upscale.spv",
@@ -136,8 +115,7 @@ object NeuralscaleSettings {
     @JvmStatic
     fun backend(container: Container?): String {
         val raw = container?.getExtra(EXTRA_BACKEND, "").orEmpty()
-        LEGACY[raw]?.let { return it }
-        return raw.takeIf { it in ALL_BACKENDS } ?: BACKEND_DEFAULT
+        return raw.takeIf { it in ALL_BACKENDS } ?: BACKEND_AUTO
     }
 
     @JvmStatic
@@ -147,7 +125,6 @@ object NeuralscaleSettings {
                 isBionic = container.containerVariant.equals(Container.BIONIC, ignoreCase = true),
                 backend = backend(container),
                 gameApisCsv = gameApisCsv(container),
-                screenSize = container.screenSize,
             )
 
     @JvmStatic
@@ -155,35 +132,19 @@ object NeuralscaleSettings {
         isBionic: Boolean,
         backend: String,
         gameApisCsv: String,
-        screenSize: String?,
     ): Boolean =
         isBionic &&
             backend != BACKEND_OFF &&
-            gameCanUpscale(gameApisCsv) != false &&
-            serveBackendFor(backend, screenSize) != BACKEND_OFF
-
-    @JvmStatic
-    fun serveBackendFor(backend: String, screenSize: String?): String = when {
-        backend == BACKEND_OFF -> BACKEND_OFF
-        backendFits(backend, screenSize) -> backend
-        else -> BACKEND_SGSR2_GPU
-    }
-
-    @JvmStatic
-    fun backendFits(backend: String, screenSize: String?): Boolean =
-        backend !in FSR4_BACKENDS || resolutionOk(screenSize)
-
-    @JvmStatic
-    fun resolutionOk(container: Container?): Boolean = resolutionOk(container?.screenSize)
-
-    @JvmStatic
-    fun resolutionOk(screenSize: String?): Boolean {
-        val size = AppUtils.parseScreenSize(screenSize) ?: return false
-        return size[0] == OUT_W && size[1] == OUT_H
-    }
+            gameCanUpscale(gameApisCsv) != false
 
     @JvmStatic
     fun isNpu(backend: String): Boolean = backend in NPU_BACKENDS
+
+    @JvmStatic
+    fun supportsUpscaling(container: Container?): Boolean =
+        container != null &&
+            container.containerVariant.equals(Container.BIONIC, ignoreCase = true) &&
+            gameCanUpscale(gameApisCsv(container)) != false
 
     @JvmStatic
     fun gameApis(container: Container?): List<String>? {
@@ -214,10 +175,6 @@ object NeuralscaleSettings {
         GAME_APIS_NONE -> false
         else -> true
     }
-
-    @JvmStatic
-    fun sync(container: Container?): Boolean =
-        container?.getExtra(EXTRA_SYNC, "").orEmpty() == SYNC_SYNC
 
     @JvmStatic
     fun sharpness(container: Container?): Int =
@@ -273,17 +230,28 @@ object NeuralscaleSettings {
     }
 
     @JvmStatic
-    fun fullNpuPackReady(filesDir: File): Boolean =
-        File(File(File(filesDir, DIR), "1080"), "performance/pass-01-npu.spv").isFile
+    fun fullNpuPackReady(filesDir: File): Boolean = fullPackReady(filesDir)
 
     @JvmStatic
     fun usable(backend: String, filesDir: File): Boolean = when (backend) {
         BACKEND_AUTO -> true
         BACKEND_GPU_FULL -> false
         BACKEND_SGSR2_GPU -> sgsr2Ready(filesDir)
-        BACKEND_FSR4_0_NPU, BACKEND_NPU_LITE -> npuReady(filesDir)
-        BACKEND_NPU_FULL -> npuReady(filesDir) && fullNpuPackReady(filesDir)
+        BACKEND_NPU_LITE -> npuReady(filesDir)
+        BACKEND_NPU_FULL -> false
         else -> true
+    }
+
+    /**
+     * FSR 4.1.1 Full compiles its graph from these files on device. The old check looked for
+     * `1080/performance/pass-01-npu.spv`, a path that exists in neither this project nor the
+     * fork, so the Full rows were filtered out on every device.
+     */
+    private fun fullPackReady(filesDir: File): Boolean {
+        val dir = File(File(filesDir, DIR), "fsr411_full/performance")
+        return FULL_WEIGHTS.any { File(dir, it).isFile } &&
+            File(dir, "initializers.bin").isFile &&
+            File(dir, "pass-00.spv").isFile
     }
 
     private fun sgsr2Ready(filesDir: File): Boolean {
@@ -292,16 +260,14 @@ object NeuralscaleSettings {
     }
 
     @JvmStatic
-    fun offered(backend: String, filesDir: File, gameApisCsv: String, screenSize: String?): Boolean {
+    fun offered(backend: String, filesDir: File, gameApisCsv: String): Boolean {
         if (backend == BACKEND_OFF) return true
         if (gameCanUpscale(gameApisCsv) == false) return false
-        if (!backendFits(backend, screenSize)) return false
         return when (backend) {
             BACKEND_AUTO -> true
             BACKEND_GPU_FULL -> false
-            BACKEND_FSR4_0_NPU -> false
             BACKEND_FSR3_GPU, BACKEND_GPU_LITE, BACKEND_SGSR2_GPU -> true
-            BACKEND_NPU_FULL -> fullNpuPackReady(filesDir)
+            BACKEND_NPU_FULL -> false
             else -> npuReady(filesDir)
         }
     }
@@ -311,7 +277,7 @@ object NeuralscaleSettings {
         val chosen = backend(container)
         if (chosen != BACKEND_OFF && gameCanUpscale(gameApisCsv(container)) == false) return BACKEND_OFF
         if (chosen == BACKEND_OFF || chosen == BACKEND_AUTO) return chosen
-        val served = serveBackendFor(chosen, container?.screenSize)
+        val served = chosen
         return if (usable(served, filesDir)) served else BACKEND_GPU_LITE
     }
 
@@ -397,7 +363,6 @@ object NeuralscaleSettings {
         envVars.put("DM_FSR4_DIR", dir.path)
         envVars.put("GN_FSR4_ENGINE", backendIdFor(backend))
         envVars.put("GN_FSR4_BACKEND", backendIdFor(backend))
-        envVars.put("GN_FSR4_NPU_SYNC", if (sync(container)) "1" else "0")
         envVars.put("GN_FSR4_SHARPNESS", String.format(Locale.ENGLISH, "%.2f", sharpness(container) / 100f))
         envVars.put("GN_FSR4_POWER", power(container))
         envVars.put("GN_FSR4_PRESET", if (ultraPerf(container)) "ultraperf" else "auto")
@@ -613,7 +578,6 @@ object NeuralscaleSettings {
         val file = File(File(filesDir, DIR), "ctrl")
         val text = "enabled=${if (enabled(container)) 1 else 0}\n" +
             "backend=${backendIdFor(effectiveBackend(container, filesDir))}\n" +
-            "npu_sync=${if (sync(container)) 1 else 0}\n" +
             "sharpness=${sharpness(container) / 100f}\n" +
             "fps_limit=${fpsLimit(container)}\n" +
             "anti_throttle=${if (antiThrottle(container)) 1 else 0}\n" +

@@ -1,6 +1,7 @@
 package app.gamenative.filedetect
 
 import android.content.Context
+import app.gamenative.data.GameSource
 import app.gamenative.mods.FomodEnvironmentSnapshotBuilder
 import app.gamenative.mods.NativeBinaryArchitecture
 import app.gamenative.utils.ContainerUtils
@@ -11,6 +12,9 @@ import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.util.Locale
 import kotlin.streams.asSequence
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import timber.log.Timber
@@ -28,15 +32,17 @@ object GameFileDetection {
         val fileCount: Int,
     )
 
-    fun ensure(context: Context, container: Container) {
+    fun ensure(context: Context, container: Container, force: Boolean = false) {
         try {
             FileDetectionRules.refreshIfStale(context)
             val rulesVersion = FileDetectionRules.rulesVersion(context)
-            val existing = container.getSessionMetadata(METADATA_KEY)
-            if (existing.isNotEmpty() && runCatching { JSONObject(existing).optString("rv") }.getOrNull() == rulesVersion) return
+            if (!force) {
+                val existing = container.getSessionMetadata(METADATA_KEY)
+                if (existing.isNotEmpty() && runCatching { JSONObject(existing).optString("rv") }.getOrNull() == rulesVersion) return
+            }
 
             val stored = container.rootDir?.let { File(it, RESULT_FILE) }
-            val cached = stored?.takeIf { it.exists() }?.readText()
+            val cached = stored?.takeIf { !force && it.exists() }?.readText()
             val json = if (cached != null && runCatching { JSONObject(cached).optString("rv") }.getOrNull() == rulesVersion) {
                 cached
             } else {
@@ -55,6 +61,15 @@ object GameFileDetection {
             container.saveData()
         } catch (e: Exception) {
             Timber.tag("FileDetect").w(e, "File detection failed")
+        }
+    }
+
+    fun ensureForInstall(context: Context, source: GameSource, gameId: Int) {
+        val appId = "${source.containerPrefix}$gameId"
+        val appContext = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            val container = runCatching { ContainerUtils.getOrCreateContainer(appContext, appId) }.getOrNull() ?: return@launch
+            ensure(appContext, container, force = true)
         }
     }
 

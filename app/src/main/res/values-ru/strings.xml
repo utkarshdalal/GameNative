@@ -3553,11 +3553,6 @@ https://gamenative.app
     <string name="neuralscale_npu_unavailable">Это устройство не может подключиться к вычислительному узлу Hexagon, поэтому параметры NPU скрыты.</string>
     <string name="neuralscale_full_gpu_withdrawn">FSR 4.1 Full отозван на этом устройстве, поэтому вместо него используется FSR 4.1 Lite.</string>
     <string name="neuralscale_no_game_api">Вызов DLSS, XeSS или FSR не найден, поэтому встроенный апскейлер недоступен в этой игре.</string>
-    <string name="neuralscale_no_resolution">FSR 4 работает в фиксированном %1$s, поэтому при этом размере экрана он не предлагается.</string>
-    <string name="neuralscale_sync">Синхронизация NPU</string>
-    <string name="neuralscale_sync_async">Асинхронно</string>
-    <string name="neuralscale_sync_sync">Синхронно</string>
-    <string name="neuralscale_sync_description">Ожидает каждый вывод ИИ вместо работы на кадр вперёд.</string>
     <string name="neuralscale_sharpness">Резкость</string>
     <string name="neuralscale_spoof">Сообщаемый GPU</string>
     <string name="neuralscale_spoof_off">Устройство (без подмены)</string>
