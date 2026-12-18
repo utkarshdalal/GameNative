@@ -8,6 +8,7 @@ import com.winlator.contents.ContentsManager
 import com.winlator.core.DefaultVersion
 import java.io.File
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -45,6 +46,15 @@ class ManifestIdCorrelationTest {
         val ids = loadLocalManifest().items[ManifestContentTypes.FEXCORE].orEmpty().map { it.id }
         assertTrue("${DefaultVersion.FEXCORE} not in $ids", DefaultVersion.FEXCORE in ids)
         assertTrue("2611-gn-10 not in $ids", "2611-gn-10" in ids)
+    }
+
+    @Test
+    fun dxvkAndVkd3dCarryTheirArm64ecBuilds() {
+        val items = loadLocalManifest().items
+        val dxvk = items[ManifestContentTypes.DXVK].orEmpty().first { it.id == "3.2.1-gn2-1" }
+        assertEquals("3.2.1-gn2-arm64ec-1", dxvk.arm64ec?.id)
+        val vkd3d = items[ManifestContentTypes.VKD3D].orEmpty().first { it.id == "3.2-0" }
+        assertEquals("3.2-arm64ec-0", vkd3d.arm64ec?.id)
     }
 
     private fun loadLocalManifest(): ManifestData {

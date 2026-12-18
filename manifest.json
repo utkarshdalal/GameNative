@@ -1085,7 +1085,11 @@
         "id": "3.2-0",
         "name": "VKD3D 3.2",
         "url": "https://downloads.gamenative.app/dxwrapper/vkd3d-proton-3.2.wcp",
-        "variant": "bionic"
+        "variant": "bionic",
+        "arm64ec": {
+          "id": "3.2-arm64ec-0",
+          "url": "https://github.com/utkarshdalal/vkd3d-proton/releases/download/v3.2-arm64ec/vkd3d-proton-3.2-arm64ec.wcp"
+        }
       },
       {
         "id": "3.1-gn1-0",

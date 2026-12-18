@@ -14,10 +14,15 @@ class ManifestArm64ecPackageTest {
           {"id": "3.2.1-gn2-1", "name": "DXVK 3.2.1", "url": "https://x/dxvk.wcp", "variant": "bionic",
            "arm64ec": {"id": "3.2.1-gn2-arm64ec-1", "url": "https://x/dxvk-arm64ec.wcp"}},
           {"id": "2.7.1-1", "name": "DXVK 2.7.1", "url": "https://x/dxvk-2.7.1.wcp", "variant": "bionic"}
+        ], "vkd3d": [
+          {"id": "3.2-0", "name": "VKD3D 3.2", "url": "https://x/vkd3d.wcp", "variant": "bionic",
+           "arm64ec": {"id": "3.2-arm64ec-0", "url": "https://x/vkd3d-arm64ec.wcp"}},
+          {"id": "3.1-gn1-0", "name": "VKD3D 3.1", "url": "https://x/vkd3d-3.1.wcp", "variant": "bionic"}
         ]}}
         """.trimIndent(),
     )!!
     private val dxvk = manifest.items.getValue(ManifestContentTypes.DXVK)
+    private val vkd3d = manifest.items.getValue(ManifestContentTypes.VKD3D)
 
     @Test
     fun arm64ecProtonGetsTheArm64ecPackage() {
@@ -69,5 +74,26 @@ class ManifestArm64ecPackageTest {
         val x64 = ManifestComponentHelper.buildVersionOptionList(emptyList(), installed, dxvk, "proton-11.0-x86_64-3")
         assertTrue(x64.muted[x64.ids.indexOf("3.2.1-gn2-1")])
         assertTrue(x64.muted[x64.ids.indexOf("2.7.1-1")])
+    }
+
+    @Test
+    fun vkd3dEntryPicksItsArm64ecBuildOnArm64ecProtonOnly() {
+        val pkg = ManifestComponentHelper.packageForProton(vkd3d[0], "proton-11.0-arm64ec-3")
+        assertEquals("3.2-arm64ec-0", pkg.id)
+        assertEquals("https://x/vkd3d-arm64ec.wcp", pkg.url)
+        assertEquals("3.2-arm64ec-0", ManifestComponentHelper.versionForProton("3.2-0", "proton-11.0-arm64ec-3", vkd3d))
+        assertEquals("3.2-0", ManifestComponentHelper.versionForProton("3.2-0", "proton-11.0-x86_64-3", vkd3d))
+        assertSame(vkd3d[1], ManifestComponentHelper.packageForProton(vkd3d[1], "proton-11.0-arm64ec-3"))
+    }
+
+    @Test
+    fun installedVkd3dArm64ecBuildIsHiddenAndCountsOnArm64ecProtonOnly() {
+        val installed = listOf("3.2-arm64ec-0")
+        val arm64ec = ManifestComponentHelper.buildVersionOptionList(emptyList(), installed, vkd3d, "proton-11.0-arm64ec-3")
+        assertFalse("3.2-arm64ec-0" in arm64ec.ids)
+        assertFalse(arm64ec.muted[arm64ec.ids.indexOf("3.2-0")])
+        val x64 = ManifestComponentHelper.buildVersionOptionList(emptyList(), installed, vkd3d, "proton-11.0-x86_64-3")
+        assertFalse("3.2-arm64ec-0" in x64.ids)
+        assertTrue(x64.muted[x64.ids.indexOf("3.2-0")])
     }
 }
