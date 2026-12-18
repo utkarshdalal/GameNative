@@ -53,7 +53,7 @@ class UbisoftLaunchSupportEaExitTest {
     }
 
     @Test
-    fun `headless mode restored after Bionic run still handles Ubisoft status`() {
+    fun `headless Ubisoft launch handles status`() {
         val context = RuntimeEnvironment.getApplication() as Context
         val containerRoot = temporary.newFolder("container")
         val installDir = temporary.newFolder("game")

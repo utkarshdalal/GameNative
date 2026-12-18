@@ -2,7 +2,9 @@ package app.gamenative.service.ubisoft
 
 import android.content.Context
 import app.gamenative.PrefManager
+import app.gamenative.data.GameSource
 import app.gamenative.service.SteamService
+import app.gamenative.service.ea.EaLaunchSupport
 import app.gamenative.service.rockstar.RockstarLaunchSupport
 import app.gamenative.utils.ContainerUtils
 import com.winlator.container.Container
@@ -90,9 +92,12 @@ object UbisoftLaunchSupport {
     private fun statusFile(prefixDriveC: File) = File(sessionDir(prefixDriveC), UbisoftConstants.STATUS_FILE)
 
     /** Rolls back an interrupted local save apply before a Ubisoft stand-in launch. */
-    suspend fun recoverBeforeLaunch(container: Container, steamAppId: Int, installDir: File): Boolean =
-        if (!servesLaunch(container) { installDir }) true
-        else UbisoftCloudSavesManager.recoverPendingApply(container, steamAppId)
+    suspend fun recoverBeforeLaunch(container: Container, steamAppId: Int, installDir: File): Boolean {
+        val isStandInLaunch = servesLaunch(container) { installDir } &&
+            !ContainerUtils.isAbsoluteWindowsPath(container.executablePath) &&
+            !EaLaunchSupport.isHeadlessEaLaunch(container, GameSource.STEAM, steamAppId, installDir)
+        return !isStandInLaunch || UbisoftCloudSavesManager.recoverPendingApply(container, steamAppId)
+    }
 
     /** Removes a leftover stand-in result before a launch that will not run the stand-in. */
     fun discardPendingStatus(container: Container) {
