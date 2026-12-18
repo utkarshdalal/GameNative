@@ -1560,7 +1560,7 @@
     <string name="boot_progress_reading_interfaces">reading interfaces</string>
     <string name="boot_progress_graphics_driver">graphics driver %1$s</string>
     <string name="boot_progress_dxwrapper">dxwrapper %1$s</string>
-    <string name="dxvk_arm64_fallback">This DXVK only works with ARM64EC Proton. Using DXVK %1$s for this launch.</string>
+    <string name="dxwrapper_arm64_fallback">This %1$s only works with ARM64EC Proton. Using %1$s %2$s for this launch.</string>
     <string name="boot_progress_component">component %1$s</string>
     <string name="boot_progress_core_driver">core driver %1$s</string>
     <string name="settings_info_usage_analytics_title">Usage analytics</string>

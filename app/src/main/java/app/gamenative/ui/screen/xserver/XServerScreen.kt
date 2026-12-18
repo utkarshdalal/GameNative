@@ -6283,18 +6283,19 @@ private suspend fun setupWineSystemFiles(
         )
     }
 
-    val dxwrapper = dxvkForProton(context, container, contentsManager, xServerState.value.dxwrapper)
-    val arm64DxvkOnX64 = !container.wineVersion.contains("arm64ec") &&
-        isArm64Pe(File(imageFs.rootDir, ImageFs.WINEPREFIX + "/drive_c/windows/system32/d3d11.dll"))
+    val dxwrapper = dxWrapperForProton(context, container, contentsManager, xServerState.value.dxwrapper)
+    val arm64DxWrapperOnX64 = !container.wineVersion.contains("arm64ec") && listOf("d3d11.dll", "d3d12.dll").any {
+        isArm64Pe(File(imageFs.rootDir, ImageFs.WINEPREFIX + "/drive_c/windows/system32/$it"))
+    }
     val needReextract = ALWAYS_REEXTRACT || dxwrapper != container.getExtra("dxwrapper") || variantChanged || wineVersionChanged ||
-        arm64DxvkOnX64
+        arm64DxWrapperOnX64
 
     Timber.i("needReextract is " + needReextract)
     Timber.i("dxwrapper is $dxwrapper (selected ${xServerState.value.dxwrapper})")
     Timber.i("container.getExtra(\"dxwrapper\") is " + container.getExtra("dxwrapper"))
 
     if (needReextract) {
-        val dxvkApplied = extractDXWrapperFiles(
+        val dxWrapperApplied = extractDXWrapperFiles(
             context,
             firstTimeBoot,
             container,
@@ -6304,7 +6305,7 @@ private suspend fun setupWineSystemFiles(
             contentsManager,
             onExtractFileListener,
         )
-        container.putExtra("dxwrapper", if (dxvkApplied) dxwrapper else "")
+        container.putExtra("dxwrapper", if (dxWrapperApplied) dxwrapper else "")
         containerDataChanged = true
     }
 
@@ -6603,35 +6604,41 @@ private suspend fun extractDXWrapperComponent(
     }
 }
 
-/** [dxvk] (a "dxvk-<id>" dxwrapper) as the container's Proton uses it: the manifest entry's ARM64EC build on an ARM64EC Proton, when installed. */
-private suspend fun dxvkForProton(context: Context, container: Container, contentsManager: ContentsManager, dxvk: String): String {
-    if (!dxvk.startsWith("dxvk-") || !container.wineVersion.contains("arm64ec")) return dxvk
-    val entries = ManifestRepository.loadManifest(context).items[ManifestContentTypes.DXVK].orEmpty()
-    val arm64ec = "dxvk-" + ManifestComponentHelper.versionForProton(dxvk.removePrefix("dxvk-"), container.wineVersion, entries)
-    return if (arm64ec != dxvk && contentsManager.getProfileByEntryName(arm64ec) != null) arm64ec else dxvk
+/**
+ * [dxWrapper] (a "dxvk-<id>" or "vkd3d-<id>" dxwrapper) as the container's Proton uses it: the manifest entry's ARM64EC
+ * build on an ARM64EC Proton, when installed.
+ */
+private suspend fun dxWrapperForProton(context: Context, container: Container, contentsManager: ContentsManager, dxWrapper: String): String {
+    val type = dxWrapper.substringBefore('-')
+    if (type != ManifestContentTypes.DXVK && type != ManifestContentTypes.VKD3D) return dxWrapper
+    if (!container.wineVersion.contains("arm64ec")) return dxWrapper
+    val entries = ManifestRepository.loadManifest(context).items[type].orEmpty()
+    val arm64ec = "$type-" + ManifestComponentHelper.versionForProton(dxWrapper.removePrefix("$type-"), container.wineVersion, entries)
+    return if (arm64ec != dxWrapper && contentsManager.getProfileByEntryName(arm64ec) != null) arm64ec else dxWrapper
 }
 
 /**
- * Applies DXVK [dxvk] from its content profile, else from the dxwrapper assets. An ARM64 build on a Proton that is not
- * ARM64EC cannot load, so the default DXVK goes in its place for this launch and the result is false.
+ * Applies [dxWrapper] (DXVK or VKD3D) from its content profile, else from the dxwrapper assets. An ARM64 build on a
+ * Proton that is not ARM64EC cannot load, so the default version goes in its place for this launch and the result is false.
  */
-private suspend fun applyDxvk(
+private suspend fun applyDxWrapper(
     context: Context,
     container: Container,
     contentsManager: ContentsManager,
-    dxvk: String,
+    dxWrapper: String,
     windowsDir: File,
     onExtractFileListener: OnExtractFileListener?,
 ): Boolean {
-    val profile = contentsManager.getProfileByEntryName(dxvk)
+    val profile = contentsManager.getProfileByEntryName(dxWrapper)
     if (profile == null) {
-        extractDXWrapperComponent(context, dxvk, windowsDir, onExtractFileListener)
+        extractDXWrapperComponent(context, dxWrapper, windowsDir, onExtractFileListener)
         return true
     }
-    if (!container.wineVersion.contains("arm64ec") && isArm64Dxvk(context, profile)) {
-        Timber.w("$dxvk is an ARM64 build and ${container.wineVersion} is not ARM64EC: using DXVK ${DefaultVersion.DXVK}")
-        if (extractDXWrapperComponent(context, "dxvk-${DefaultVersion.DXVK}", windowsDir, onExtractFileListener)) {
-            SnackbarManager.show(context.getString(R.string.dxvk_arm64_fallback, DefaultVersion.DXVK))
+    if (!container.wineVersion.contains("arm64ec") && isArm64Build(context, profile)) {
+        val (name, default) = if (dxWrapper.startsWith("vkd3d-")) "VKD3D" to DefaultVersion.VKD3D else "DXVK" to DefaultVersion.DXVK
+        Timber.w("$dxWrapper is an ARM64 build and ${container.wineVersion} is not ARM64EC: using $name $default")
+        if (extractDXWrapperComponent(context, "${name.lowercase()}-$default", windowsDir, onExtractFileListener)) {
+            SnackbarManager.show(context.getString(R.string.dxwrapper_arm64_fallback, name, default))
         }
         return false
     }
@@ -6639,9 +6646,9 @@ private suspend fun applyDxvk(
     return true
 }
 
-private fun isArm64Dxvk(context: Context, profile: ContentProfile): Boolean {
-    val d3d11 = profile.fileList?.firstOrNull { it.target == "\${system32}/d3d11.dll" } ?: return false
-    return isArm64Pe(ContentsManager.getSourceFile(context, profile, d3d11.source))
+private fun isArm64Build(context: Context, profile: ContentProfile): Boolean {
+    val dll = profile.fileList?.firstOrNull { it.target.startsWith("\${system32}/") && it.target.endsWith(".dll") } ?: return false
+    return isArm64Pe(ContentsManager.getSourceFile(context, profile, dll.source))
 }
 
 private fun isArm64Pe(file: File): Boolean {
@@ -6649,7 +6656,7 @@ private fun isArm64Pe(file: File): Boolean {
     return info.machine == PeVersionReader.MACHINE_ARM64 || info.hybrid
 }
 
-/** Returns false when the selected DXVK was replaced by the default for this launch (see [applyDxvk]). */
+/** Returns false when the selected DXVK or VKD3D was replaced by the default for this launch (see [applyDxWrapper]). */
 private suspend fun extractDXWrapperFiles(
     context: Context,
     firstTimeBoot: Boolean,
@@ -6660,7 +6667,7 @@ private suspend fun extractDXWrapperFiles(
     contentsManager: ContentsManager,
     onExtractFileListener: OnExtractFileListener?,
 ): Boolean {
-    var dxvkApplied = true
+    var dxWrapperApplied = true
     val dlls = arrayOf(
         "d3d10.dll",
         "d3d10_1.dll",
@@ -6701,7 +6708,6 @@ private suspend fun extractDXWrapperFiles(
         }
         "vkd3d" -> {
             Timber.i("Extracting VKD3D D3D12 DLLs for dxwrapper: $dxwrapper")
-            val profile: ContentProfile? = contentsManager.getProfileByEntryName(dxwrapper)
             // Determine graphics driver to choose DXVK version
             val vortekLike = container.graphicsDriver == "vortek" || container.graphicsDriver == "adreno" || container.graphicsDriver == "sd-8-elite"
             val dxvkMinVersion = "2.6.1-gplasync"
@@ -6715,27 +6721,19 @@ private suspend fun extractDXWrapperFiles(
                 dxvkMinVersion
             }
             Timber.i("Extracting VKD3D DX version for dxwrapper: $dxvkVersionForVkd3d")
-            val dxvk = dxvkForProton(context, container, contentsManager, "dxvk-$dxvkVersionForVkd3d")
-            dxvkApplied = applyDxvk(context, container, contentsManager, dxvk, windowsDir, onExtractFileListener)
-
-            if (profile != null) {
-                Timber.d("Applying user-defined VKD3D content profile: " + dxwrapper)
-                contentsManager.applyContent(profile);
-            } else {
-                // Determine VKD3D version from state config
-                Timber.i("Extracting VKD3D D3D12 DLLs version: $dxwrapper")
-                extractDXWrapperComponent(context, dxwrapper, windowsDir, onExtractFileListener)
-            }
+            val dxvk = dxWrapperForProton(context, container, contentsManager, "dxvk-$dxvkVersionForVkd3d")
+            val dxvkApplied = applyDxWrapper(context, container, contentsManager, dxvk, windowsDir, onExtractFileListener)
+            dxWrapperApplied = applyDxWrapper(context, container, contentsManager, dxwrapper, windowsDir, onExtractFileListener) && dxvkApplied
         }
         else -> {
             // This block handles dxvk-VERSION strings
             Timber.i("Extracting DXVK/D8VK DLLs for dxwrapper: $dxwrapper")
             restoreOriginalDllFiles(context, container, containerManager, imageFs, "d3d12.dll", "d3d12core.dll", "ddraw.dll")
-            dxvkApplied = applyDxvk(context, container, contentsManager, dxwrapper, windowsDir, onExtractFileListener)
+            dxWrapperApplied = applyDxWrapper(context, container, contentsManager, dxwrapper, windowsDir, onExtractFileListener)
             extractDXWrapperComponent(context, "d8vk-${DefaultVersion.D8VK}", windowsDir, onExtractFileListener)
         }
     }
-    return dxvkApplied
+    return dxWrapperApplied
 }
 private fun cloneOriginalDllFiles(imageFs: ImageFs, vararg dlls: String) {
     val rootDir = imageFs.rootDir

@@ -3149,7 +3149,7 @@
     <string name="boot_progress_reading_interfaces">læser grænseflader</string>
     <string name="boot_progress_graphics_driver">grafikdriver %1$s</string>
     <string name="boot_progress_dxwrapper">dxwrapper %1$s</string>
-    <string name="dxvk_arm64_fallback">Denne DXVK virker kun med ARM64EC Proton. Bruger DXVK %1$s til denne start.</string>
+    <string name="dxwrapper_arm64_fallback">Denne %1$s virker kun med ARM64EC Proton. Bruger %1$s %2$s til denne start.</string>
     <string name="boot_progress_component">komponent %1$s</string>
     <string name="boot_progress_core_driver">kernedriver %1$s</string>
     <string name="boot_rec_badge">Anbefalet til dig</string>

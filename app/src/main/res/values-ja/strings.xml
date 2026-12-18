@@ -1463,7 +1463,7 @@
     <string name="boot_progress_reading_interfaces">インターフェースを読み込み中</string>
     <string name="boot_progress_graphics_driver">グラフィックドライバー %1$s</string>
     <string name="boot_progress_dxwrapper">dxwrapper %1$s</string>
-    <string name="dxvk_arm64_fallback">このDXVKはARM64EC Protonでのみ動作します。今回の起動ではDXVK %1$sを使用します。</string>
+    <string name="dxwrapper_arm64_fallback">この%1$sはARM64EC Protonでのみ動作します。今回の起動では%1$s %2$sを使用します。</string>
     <string name="boot_progress_component">コンポーネント %1$s</string>
     <string name="boot_progress_core_driver">コアドライバー %1$s</string>
     <string name="settings_info_usage_analytics_title">使用状況分析</string>
