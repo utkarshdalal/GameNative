@@ -3027,8 +3027,9 @@ fun preLaunchApp(
                     REAL_STEAM_CLIENT_ARCHIVE,
                 ).await()
             }
-            val isHeadlessEaLaunch = container.isLaunchHeadlessSteam && gameSource == GameSource.STEAM &&
-                EaLaunchSupport.isEaTitle(gameId, File(SteamService.getAppDirPath(gameId)))
+            val isHeadlessEaLaunch = EaLaunchSupport.isHeadlessEaLaunch(
+                container, gameSource, gameId, File(SteamService.getAppDirPath(gameId)),
+            )
             if (isHeadlessEaLaunch) {
                 setLoadingMessage(context.getString(R.string.ea_preparing))
                 app.gamenative.service.ea.EaHelperArchive.download(context) { setLoadingProgress(it) }
@@ -3524,7 +3525,7 @@ fun preLaunchApp(
         if (container.isLaunchHeadlessSteam && gameSource == GameSource.STEAM) {
             try {
                 val eaGameDir = File(SteamService.getAppDirPath(gameId))
-                if (EaLaunchSupport.isEaTitle(gameId, eaGameDir)) {
+                if (EaLaunchSupport.isHeadlessEaLaunch(container, gameSource, gameId, eaGameDir)) {
                     val eaPreference = when (eaPreferredSave) {
                         SaveLocation.Local -> EaCloudPreference.LOCAL
                         SaveLocation.Remote -> EaCloudPreference.REMOTE

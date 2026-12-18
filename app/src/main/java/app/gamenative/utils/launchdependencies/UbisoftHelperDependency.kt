@@ -16,7 +16,7 @@ object UbisoftHelperDependency : LaunchDependency {
     override fun appliesTo(container: Container, gameSource: GameSource, gameId: Int): Boolean =
         gameSource == GameSource.UBISOFT ||
             gameSource == GameSource.STEAM &&
-            !(container.isLaunchHeadlessSteam && EaLaunchSupport.isEaTitle(gameId, File(SteamService.getAppDirPath(gameId)))) &&
+            !EaLaunchSupport.isHeadlessEaLaunch(container, gameSource, gameId, File(SteamService.getAppDirPath(gameId))) &&
             UbisoftLaunchSupport.servesLaunch(container) { File(SteamService.getAppDirPath(gameId)) }
 
     override fun isSatisfied(context: Context, container: Container, gameSource: GameSource, gameId: Int): Boolean =
