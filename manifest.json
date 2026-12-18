@@ -16,6 +16,12 @@
         "variant": "bionic"
       },
       {
+        "id": "Turnip v27.0.0-R4",
+        "name": "Turnip_v27.0.0-R4",
+        "url": "https://downloads.gamenative.app/drivers/Turnip_v27.0.0-R4.zip",
+        "variant": "bionic"
+      },
+      {
         "id": "Turnip v27.0.0-R1",
         "name": "Turnip_v27.0.0-R1",
         "url": "https://downloads.gamenative.app/drivers/Turnip_v27.0.0-R1.zip",
