@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-11",
+  "updatedAt": "2026-12-18",
   "items": {
     "driver": [
       {
@@ -735,6 +735,18 @@
         "id": "3.1.1-0",
         "name": "DXVK 3.1.1",
         "url": "https://github.com/Arihany/WinlatorWCPHub/releases/download/DXVK/dxvk-3.1.1.wcp",
+        "variant": "bionic"
+      },
+      {
+        "id": "3.2.1-gn2-1",
+        "name": "DXVK 3.2.1",
+        "url": "https://github.com/GameNative/dxvk/releases/download/v3.2.1-gn2/dxvk-3.2.1-gn2.wcp",
+        "variant": "bionic"
+      },
+      {
+        "id": "3.2.1-gn2-arm64ec-1",
+        "name": "DXVK 3.2.1 (ARM64EC)",
+        "url": "https://github.com/GameNative/dxvk/releases/download/v3.2.1-gn2/dxvk-3.2.1-gn2-arm64ec.wcp",
         "variant": "bionic"
       },
       {
