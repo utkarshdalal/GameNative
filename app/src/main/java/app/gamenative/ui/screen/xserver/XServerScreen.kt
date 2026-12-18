@@ -6580,13 +6580,13 @@ private suspend fun extractDXWrapperComponent(
     componentId: String,
     windowsDir: File,
     onExtractFileListener: OnExtractFileListener?
-) {
+): Boolean {
     val componentFile = DXWrapperDownloader.ensureDXWrapperAvailable(context, componentId) { progress ->
         Timber.d("Downloading dxwrapper $componentId: ${(progress * 100).toInt()}%")
         BootProgress.download(BootProgress.text(R.string.boot_progress_dxwrapper, componentId), progress)
     }
 
-    if (componentFile == null) {
+    return if (componentFile == null) {
         // Legacy variant: use bundled asset
         Timber.d("Extracting dxwrapper $componentId from bundled assets")
         SharedComponents.extractAndLink(
@@ -6630,8 +6630,9 @@ private suspend fun applyDxvk(
     }
     if (!container.wineVersion.contains("arm64ec") && isArm64Dxvk(context, profile)) {
         Timber.w("$dxvk is an ARM64 build and ${container.wineVersion} is not ARM64EC: using DXVK ${DefaultVersion.DXVK}")
-        extractDXWrapperComponent(context, "dxvk-${DefaultVersion.DXVK}", windowsDir, onExtractFileListener)
-        SnackbarManager.show(context.getString(R.string.dxvk_arm64_fallback, DefaultVersion.DXVK))
+        if (extractDXWrapperComponent(context, "dxvk-${DefaultVersion.DXVK}", windowsDir, onExtractFileListener)) {
+            SnackbarManager.show(context.getString(R.string.dxvk_arm64_fallback, DefaultVersion.DXVK))
+        }
         return false
     }
     contentsManager.applyContent(profile)
