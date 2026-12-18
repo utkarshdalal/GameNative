@@ -135,6 +135,17 @@ class UbisoftCloudSavesManagerTest {
 
     private fun state() = UbisoftCloudSavesManager.loadState(target)
 
+    @Test fun exitSyncSuppressionIsConsumedOnce() {
+        UbisoftCloudSavesManager.suppressNextExitSync(1234)
+
+        assertTrue(UbisoftCloudSavesManager.consumeExitSyncSuppression(1234))
+        assertFalse(UbisoftCloudSavesManager.consumeExitSyncSuppression(1234))
+
+        UbisoftCloudSavesManager.suppressNextExitSync(1234)
+        UbisoftCloudSavesManager.clearExitSyncSuppression(1234)
+        assertFalse(UbisoftCloudSavesManager.consumeExitSyncSuppression(1234))
+    }
+
     @Test fun recoverPendingApplyRollsBackWithoutCloudAccess() = runBlocking {
         val save = localFile(1).apply { parentFile?.mkdirs(); writeText("partially applied") }
         val backup = File(target.stateDir, "backups/interrupted/1.save").apply {
@@ -186,6 +197,38 @@ class UbisoftCloudSavesManagerTest {
         assertEquals("{corrupt", File(recoveryCopy, "ubisoft_cloud/apply.json").readText())
         assertTrue(save.isFile)
         assertTrue(backup.isFile)
+    }
+
+    @Test fun recoverySnapshotsArePrunedToTheRetentionLimit() = runBlocking {
+        val root = target.stateDir.parentFile!!
+        val journal = File(target.stateDir, "apply.json").apply {
+            parentFile?.mkdirs()
+        }
+
+        repeat(8) {
+            journal.writeText("{corrupt")
+            assertNotNull(UbisoftCloudSavesManager.backupAndDiscardUnreadableApplyJournal(root, target.steamAppId))
+        }
+
+        val snapshots = requireNotNull(
+            UbisoftCloudSavesManager.recoveryBackupRoot(root, target.steamAppId).listFiles { file -> file.isDirectory },
+        )
+        assertEquals(5, snapshots.size)
+    }
+
+    @Test fun recoverySnapshotSurvivesPruningWhenExistingBackupsHaveFutureTimestamps() = runBlocking {
+        val root = target.stateDir.parentFile!!
+        val backupRoot = UbisoftCloudSavesManager.recoveryBackupRoot(root, target.steamAppId).apply { mkdirs() }
+        val futureTimestamp = System.currentTimeMillis() + 60_000
+        repeat(5) { offset -> File(backupRoot, (futureTimestamp + offset).toString()).mkdir() }
+        File(target.stateDir, "apply.json").apply { parentFile?.mkdirs(); writeText("{corrupt") }
+
+        val currentBackup = requireNotNull(
+            UbisoftCloudSavesManager.backupAndDiscardUnreadableApplyJournal(root, target.steamAppId),
+        )
+
+        assertTrue(currentBackup.isDirectory)
+        assertEquals(5, requireNotNull(backupRoot.listFiles { file -> file.isDirectory }).size)
     }
 
     @Test fun readableJournalWithFailedRollbackIsKeptAndCannotBeDiscarded() = runBlocking {

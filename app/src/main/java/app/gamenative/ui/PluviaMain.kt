@@ -478,6 +478,19 @@ fun PluviaMain(
         mutableStateOf(MessageDialogState(false))
     }
     val setMessageDialogState: (MessageDialogState) -> Unit = { msgDialogState = it }
+    LaunchedEffect(state.ubisoftJournalRecoveryMessage) {
+        val message = state.ubisoftJournalRecoveryMessage ?: return@LaunchedEffect
+        setMessageDialogState(
+            MessageDialogState(
+                visible = true,
+                type = DialogType.SYNC_FAIL,
+                title = context.getString(R.string.sync_error_title),
+                message = message,
+                dismissBtnText = context.getString(R.string.ok),
+            ),
+        )
+        viewModel.clearUbisoftJournalRecoveryMessage()
+    }
     var membershipPitchTrigger by rememberSaveable { mutableStateOf("launch") }
 
     var gameFeedbackState by rememberSaveable(stateSaver = GameFeedbackDialogState.Saver) {
@@ -1106,7 +1119,6 @@ fun PluviaMain(
         }
     }
 
-    val recoveryDialogScope = rememberCoroutineScope()
     ErrorSoundOnDialog(msgDialogState.visible, msgDialogState.type)
     val onDismissRequest: (() -> Unit)?
     val onDismissClick: (() -> Unit)?
@@ -1296,39 +1308,7 @@ fun PluviaMain(
                     return@confirm
                 }
                 setMessageDialogState(MessageDialogState(false))
-                viewModel.setLoadingDialogVisible(true)
-                recoveryDialogScope.launch {
-                    val backup = try {
-                        withContext(Dispatchers.IO) {
-                            val container = ContainerUtils.getContainer(context, recoveryAppId)
-                            UbisoftCloudSavesManager.backupAndDiscardUnreadableApplyJournal(
-                                container.rootDir,
-                                ContainerUtils.extractGameIdFromContainerId(recoveryAppId),
-                            )
-                        }
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (e: Throwable) {
-                        Timber.tag("UbisoftCloud").w(e, "Could not back up Ubisoft recovery data for $recoveryAppId")
-                        null
-                    } finally {
-                        viewModel.setLoadingDialogVisible(false)
-                    }
-                    val message = if (backup == null) {
-                        context.getString(R.string.ubisoft_journal_recovery_failed)
-                    } else {
-                        context.getString(R.string.ubisoft_journal_recovery_complete, backup.absolutePath)
-                    }
-                    setMessageDialogState(
-                        MessageDialogState(
-                            visible = true,
-                            type = DialogType.SYNC_FAIL,
-                            title = context.getString(R.string.sync_error_title),
-                            message = message,
-                            dismissBtnText = context.getString(R.string.ok),
-                        ),
-                    )
-                }
+                viewModel.recoverUnreadableUbisoftJournal(recoveryAppId)
             }
             onDismissClick = { setMessageDialogState(MessageDialogState(false)) }
             onDismissRequest = { setMessageDialogState(MessageDialogState(false)) }
@@ -3397,12 +3377,18 @@ fun preLaunchApp(
             return@launch
         }
 
+        if (gameSource == GameSource.STEAM) {
+            UbisoftCloudSavesManager.clearExitSyncSuppression(gameId)
+        }
         val ubisoftGameDir = File(SteamService.getAppDirPath(gameId))
         val ubisoftRecoveryFailed = gameSource == GameSource.STEAM &&
             !UbisoftLaunchSupport.recoverBeforeLaunch(container, gameId, ubisoftGameDir)
         if (ubisoftRecoveryFailed) {
             Timber.tag("UbisoftCloud").w("Could not recover an interrupted save apply before launching $appId")
-            if (!bootToContainer) {
+            if (bootToContainer) {
+                UbisoftCloudSavesManager.suppressNextExitSync(gameId)
+            } else {
+                UbisoftCloudSavesManager.forgetSession(gameId)
                 if (useTemporaryOverride) {
                     IntentLaunchManager.restoreOriginalConfiguration(context, appId)
                     IntentLaunchManager.clearTemporaryOverride(appId)

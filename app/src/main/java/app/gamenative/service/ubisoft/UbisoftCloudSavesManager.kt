@@ -83,6 +83,7 @@ object UbisoftCloudSavesManager {
     @Volatile private var uploadsOffLogged = false
 
     private val sessions = ConcurrentHashMap<Int, Session>()
+    private val exitSyncSuppressed = ConcurrentHashMap.newKeySet<Int>()
     private val mutexes = ConcurrentHashMap<Int, Mutex>()
     private val remembered = ConcurrentHashMap<Int, Remembered>()
     private val pulls = ConcurrentHashMap<Int, Long>()
@@ -156,7 +157,7 @@ object UbisoftCloudSavesManager {
                     if (!backupDir.exists()) return@withLock null
                     suffix++
                 }
-                try {
+                val recoveryBackup = try {
                     copyDirectory(stateDir, File(backupDir, "ubisoft_cloud"))
                     val saves = File(containerRoot, ".wine/drive_c/users")
                         .resolve(ImageFs.USER).resolve("Saved Games").resolve("Ubisoft")
@@ -169,6 +170,8 @@ object UbisoftCloudSavesManager {
                     runCatching { backupDir.deleteRecursively() }
                     null
                 }
+                if (recoveryBackup != null) pruneRecoveryBackups(backupRoot, recoveryBackup)
+                recoveryBackup
             }
         }
 
@@ -214,10 +217,22 @@ object UbisoftCloudSavesManager {
         remembered.remove(steamAppId)
     }
 
+    fun suppressNextExitSync(steamAppId: Int) {
+        exitSyncSuppressed.add(steamAppId)
+    }
+
+    fun clearExitSyncSuppression(steamAppId: Int) {
+        exitSyncSuppressed.remove(steamAppId)
+    }
+
+    fun consumeExitSyncSuppression(steamAppId: Int): Boolean =
+        exitSyncSuppressed.remove(steamAppId)
+
     internal fun hasSession(steamAppId: Int): Boolean = sessions.containsKey(steamAppId)
 
     internal fun resetForTest() {
         sessions.clear()
+        exitSyncSuppressed.clear()
         mutexes.clear()
         remembered.clear()
         pulls.clear()
@@ -656,6 +671,19 @@ object UbisoftCloudSavesManager {
             ?.drop(KEEP_BACKUPS)
             ?.filter { now - (it.name.toLongOrNull() ?: 0L) > BACKUP_MIN_AGE_MS }
             ?.forEach { it.deleteRecursively() }
+    }
+
+    private fun pruneRecoveryBackups(backupRoot: File, currentBackup: File) {
+        runCatching {
+            backupRoot.listFiles { file -> file.isDirectory }
+                ?.filterNot { it == currentBackup }
+                ?.sortedWith(
+                    compareByDescending<File> { it.name.substringBefore('-').toLongOrNull() ?: 0L }
+                        .thenByDescending { it.name.substringAfter('-', "0").toIntOrNull() ?: 0 },
+                )
+                ?.drop(KEEP_BACKUPS - 1)
+                ?.forEach { it.deleteRecursively() }
+        }.onFailure { Timber.tag(TAG).w(it, "Could not prune Ubisoft recovery backups") }
     }
 
     private fun move(from: File, to: File) {
