@@ -1,0 +1,13 @@
+LIBRARY kernel32.dll
+EXPORTS
+OpenFileMappingW
+CreateFileMappingW
+MapViewOfFile
+CreateFileW
+WriteFile
+CloseHandle
+MoveFileExW
+GetModuleFileNameW
+Sleep
+GetTickCount
+ExitProcess
