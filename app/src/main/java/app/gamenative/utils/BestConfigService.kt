@@ -715,7 +715,12 @@ object BestConfigService {
             val kvs = KeyValueSet(dxwrapperConfig)
             addDxWrapperRequest(kvs.get("version"), manifestDxvk, locallyAvailableDxvk, ContentProfile.ContentType.CONTENT_TYPE_DXVK)
             if (dxwrapper == "vkd3d") {
-                addDxWrapperRequest(kvs.get("vkd3dVersion"), manifestVkd3d, locallyAvailableVkd3d, ContentProfile.ContentType.CONTENT_TYPE_VKD3D)
+                addDxWrapperRequest(
+                    kvs.get("vkd3dVersion").ifEmpty { ManifestComponentHelper.defaultVkd3dVersion(containerVariant) },
+                    manifestVkd3d,
+                    locallyAvailableVkd3d,
+                    ContentProfile.ContentType.CONTENT_TYPE_VKD3D,
+                )
             }
         }
 

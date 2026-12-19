@@ -390,10 +390,7 @@ private fun DxWrapperRows(state: ContainerConfigState) {
                     ) {
                         val currentConfig = KeyValueSet(config.dxwrapperConfig)
                         currentConfig.put("version", selectedId)
-                        if (selectedId.contains("async", ignoreCase = true)) currentConfig.put("async", "1")
-                        else currentConfig.put("async", "0")
-                        if (selectedId.contains("gplasync", ignoreCase = true)) currentConfig.put("asyncCache", "1")
-                        else currentConfig.put("asyncCache", "0")
+                        ManifestComponentHelper.putAsyncFlags(currentConfig, selectedId)
                         state.config.value = config.copy(dxwrapperConfig = currentConfig.toString())
                     }
                     return@SettingsListDropdown
@@ -402,10 +399,7 @@ private fun DxWrapperRows(state: ContainerConfigState) {
                 val currentConfig = KeyValueSet(config.dxwrapperConfig)
                 currentConfig.put("version", version)
                 val envVarsSet = EnvVars(config.envVars)
-                if (version.contains("async", ignoreCase = true)) currentConfig.put("async", "1")
-                else currentConfig.put("async", "0")
-                if (version.contains("gplasync", ignoreCase = true)) currentConfig.put("asyncCache", "1")
-                else currentConfig.put("asyncCache", "0")
+                ManifestComponentHelper.putAsyncFlags(currentConfig, version)
                 state.config.value =
                     config.copy(dxwrapperConfig = currentConfig.toString(), envVars = envVarsSet.toString())
             },

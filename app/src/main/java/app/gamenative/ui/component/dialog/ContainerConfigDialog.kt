@@ -977,7 +977,7 @@ fun ContainerConfigDialog(
         fun vkd3dForcedVersion(): String {
             val driverType = StringUtils.parseIdentifier(graphicsDrivers[graphicsDriverIndex])
             val isVortekLike = config.containerVariant.equals(Container.GLIBC) && driverType == "vortek" || driverType == "adreno" || driverType == "sd-8-elite"
-            return if (isVortekLike) "2.6" else "2.14.1"
+            return if (isVortekLike) "2.6" else if (isBionicVariant) DefaultVersion.VKD3D else DefaultVersion.VKD3D_BUNDLED
         }
 
         val graphicsDriverVersionIndexRef = rememberSaveable {
@@ -1055,16 +1055,7 @@ fun ContainerConfigDialog(
             if (needsUpdate) {
                 kvs.put("version", version)
             }
-            if (version.contains("async", ignoreCase = true)) {
-                kvs.put("async", "1")
-            } else {
-                kvs.put("async", "0")
-            }
-            if (version.contains("gplasync", ignoreCase = true)) {
-                kvs.put("asyncCache", "1")
-            } else {
-                kvs.put("asyncCache", "0")
-            }
+            ManifestComponentHelper.putAsyncFlags(kvs, version)
             config = config.copy(envVars = envSet.toString(), dxwrapperConfig = kvs.toString())
         }
         val audioDriverIndexRef = rememberSaveable {
