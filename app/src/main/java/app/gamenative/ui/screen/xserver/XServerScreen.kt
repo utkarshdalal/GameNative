@@ -171,6 +171,7 @@ import app.gamenative.utils.GuestOutputTail
 import app.gamenative.utils.DebugRunParams
 import app.gamenative.utils.DebugRunParamsHolder
 import app.gamenative.utils.DotNetCoreDetector
+import app.gamenative.utils.DxWrapperSelection
 import app.gamenative.utils.ExecutableSelectionUtils
 import app.gamenative.utils.FexCodeCaches
 import app.gamenative.utils.FexCodeMaps
@@ -318,6 +319,7 @@ import com.winlator.PrefManager as WinlatorPrefManager
 // Always re-extract drivers and DXVK on every launch to handle cases of container corruption
 // where games randomly stop working. Set to false once corruption issues are resolved.
 private const val ALWAYS_REEXTRACT = true
+private const val LAYER_SEPARATOR = "+"
 
 // Guard to prevent duplicate game_exited events when multiple exit triggers fire simultaneously
 private val isExiting = AtomicBoolean(false)
@@ -2689,7 +2691,7 @@ fun XServerScreen(
                             // Where DXVK keeps this game's pipeline cache, for the session's compile count.
                             SessionPerfSampler.armStateCache(
                                 envVars.get("DXVK_STATE_CACHE_PATH").takeIf {
-                                    container.dxWrapper?.contains("dxvk") == true && envVars.get("DXVK_STATE_CACHE") != "0"
+                                    xServerState.value.dxwrapper.contains("dxvk") && envVars.get("DXVK_STATE_CACHE") != "0"
                                 },
                                 container.executablePath,
                             )
@@ -6269,22 +6271,22 @@ private suspend fun setupWineSystemFiles(
     // Always refresh components files
     refreshComponentsFiles(context)
 
-    // Normalize dxwrapper for state (dxvk includes version for extraction switch)
-    if (xServerState.value.dxwrapper == "dxvk") {
-        xServerState.value = xServerState.value.copy(
-            dxwrapper = "dxvk-" + xServerState.value.dxwrapperConfig?.get("version"),
-        )
+    val layers = DxWrapperSelection.layers(
+        xServerState.value.dxwrapper,
+        xServerState.value.dxwrapperConfig ?: KeyValueSet(),
+        container.graphicsDriver,
+        ::oldVulkan,
+        ManifestComponentHelper.defaultVkd3dVersion(container.containerVariant),
+    )
+    val dxwrapper = if (layers == null) {
+        dxWrapperForProton(context, container, contentsManager, xServerState.value.dxwrapper)
+    } else {
+        listOfNotNull(
+            dxWrapperForProton(context, container, contentsManager, "dxvk-${layers.dxvk}"),
+            layers.vkd3d?.let { dxWrapperForProton(context, container, contentsManager, "vkd3d-$it") },
+        ).joinToString(LAYER_SEPARATOR)
     }
-
-    // Also normalize VKD3D to include version like vkd3d-<version>
-    if (xServerState.value.dxwrapper == "vkd3d") {
-        xServerState.value = xServerState.value.copy(
-            dxwrapper = "vkd3d-" + xServerState.value.dxwrapperConfig?.get("vkd3dVersion").orEmpty()
-                .ifEmpty { ManifestComponentHelper.defaultVkd3dVersion(container.containerVariant) },
-        )
-    }
-
-    val dxwrapper = dxWrapperForProton(context, container, contentsManager, xServerState.value.dxwrapper)
+    if (layers != null) xServerState.value = xServerState.value.copy(dxwrapper = dxwrapper)
     val arm64DxWrapperOnX64 = !container.wineVersion.contains("arm64ec", ignoreCase = true) && listOf("d3d11.dll", "d3d12.dll").any {
         isArm64Pe(File(imageFs.rootDir, ImageFs.WINEPREFIX + "/drive_c/windows/system32/$it"))
     }
@@ -6655,6 +6657,8 @@ private suspend fun applyDxWrapper(
     return true
 }
 
+private fun oldVulkan(): Boolean = GPUHelper.vkGetApiVersionSafe() < GPUHelper.vkMakeVersion(1, 3, 0)
+
 private fun isArm64Build(context: Context, profile: ContentProfile): Boolean {
     val dll = profile.fileList?.firstOrNull { it.target.startsWith("\${system32}/") && it.target.endsWith(".dll") } ?: return false
     return isArm64Pe(ContentsManager.getSourceFile(context, profile, dll.source))
@@ -6694,7 +6698,7 @@ private suspend fun extractDXWrapperFiles(
     } else {
         dxwrapper.substringBefore('-')
     }
-    if (firstTimeBoot && splitDxWrapper != "vkd3d" && !container.isOverlay) cloneOriginalDllFiles(imageFs, *dlls)
+    if (firstTimeBoot && !container.isOverlay) cloneOriginalDllFiles(imageFs, *dlls)
     val rootDir = imageFs.getRootDir()
     val windowsDir = File(rootDir, ImageFs.WINEPREFIX + "/drive_c/windows")
 
@@ -6715,40 +6719,29 @@ private suspend fun extractDXWrapperFiles(
                 "$assetDir/ddraw.tzst", windowsDir, onExtractFileListener,
             )
         }
-        "vkd3d" -> {
-            Timber.i("Extracting VKD3D D3D12 DLLs for dxwrapper: $dxwrapper")
-            // Determine graphics driver to choose DXVK version
-            val vortekLike = container.graphicsDriver == "vortek" || container.graphicsDriver == "adreno" || container.graphicsDriver == "sd-8-elite"
-            val dxvkMinVersion = "2.6.1-gplasync"
-            val dxwrapperConfig = DXVKHelper.parseConfig(container.dxWrapperConfig)
-            val dxvkVersion = dxwrapperConfig.get("version", dxvkMinVersion)
-            val dxvkVersionForVkd3d = if (vortekLike && GPUHelper.vkGetApiVersionSafe() < GPUHelper.vkMakeVersion(1, 3, 0)) {
-                "1.10.3"
-            } else if (ManifestComponentHelper.isAtLeastVersion(dxvkVersion, 2, 1, 0)) {
-                dxvkVersion
-            } else {
-                dxvkMinVersion
-            }
-            Timber.i("Extracting VKD3D DX version for dxwrapper: $dxvkVersionForVkd3d")
-            val dxvk = dxWrapperForProton(context, container, contentsManager, "dxvk-$dxvkVersionForVkd3d")
-            val dxvkFallback = ManifestComponentHelper.bundledDxvkFallback(dxvkVersionForVkd3d, true, DefaultVersion.DXVK_BUNDLED)
-            val dxvkApplied = applyDxWrapper(
+        else -> {
+            val parts = dxwrapper.split(LAYER_SEPARATOR)
+            val vkd3d = parts.firstOrNull { it.startsWith("vkd3d-") }
+            val dxvk = parts.firstOrNull { !it.startsWith("vkd3d-") } ?: dxWrapperForProton(
+                context, container, contentsManager,
+                "dxvk-" + DxWrapperSelection.layers(
+                    DxWrapperSelection.VKD3D, DXVKHelper.parseConfig(container.dxWrapperConfig), container.graphicsDriver, ::oldVulkan,
+                )!!.dxvk,
+            )
+            Timber.i("Extracting DXVK/D8VK DLLs for dxwrapper: $dxwrapper")
+            val restored = if (vkd3d == null) arrayOf("d3d12.dll", "d3d12core.dll", "ddraw.dll") else arrayOf("ddraw.dll")
+            restoreOriginalDllFiles(context, container, containerManager, imageFs, *restored)
+            val dxvkFallback = ManifestComponentHelper.bundledDxvkFallback(
+                dxvk.substringAfter('-'), vkd3d != null, DefaultVersion.DXVK_BUNDLED,
+            )
+            dxWrapperApplied = applyDxWrapper(
                 context, container, contentsManager, dxvk, "dxvk-$dxvkFallback", windowsDir, onExtractFileListener,
             )
-            dxWrapperApplied = applyDxWrapper(
-                context, container, contentsManager, dxwrapper, "vkd3d-${DefaultVersion.VKD3D_BUNDLED}", windowsDir, onExtractFileListener,
-            ) && dxvkApplied
-        }
-        else -> {
-            // This block handles dxvk-VERSION strings
-            Timber.i("Extracting DXVK/D8VK DLLs for dxwrapper: $dxwrapper")
-            restoreOriginalDllFiles(context, container, containerManager, imageFs, "d3d12.dll", "d3d12core.dll", "ddraw.dll")
-            val dxvkFallback = ManifestComponentHelper.bundledDxvkFallback(
-                dxwrapper.substringAfter('-'), false, DefaultVersion.DXVK_BUNDLED,
-            )
-            dxWrapperApplied = applyDxWrapper(
-                context, container, contentsManager, dxwrapper, "dxvk-$dxvkFallback", windowsDir, onExtractFileListener,
-            )
+            if (vkd3d != null) {
+                dxWrapperApplied = applyDxWrapper(
+                    context, container, contentsManager, vkd3d, "vkd3d-${DefaultVersion.VKD3D_BUNDLED}", windowsDir, onExtractFileListener,
+                ) && dxWrapperApplied
+            }
             extractDXWrapperComponent(context, "d8vk-${DefaultVersion.D8VK}", windowsDir, onExtractFileListener)
         }
     }
@@ -7012,7 +7005,8 @@ private suspend fun extractGraphicsDriverFiles(
         }
         if (dxwrapper.contains("dxvk")) {
             DXVKHelper.setEnvVars(context, dxwrapperConfig, envVars)
-        } else if (dxwrapper.contains("vkd3d")) {
+        }
+        if (dxwrapper.contains("vkd3d")) {
             DXVKHelper.setVKD3DEnvVars(context, dxwrapperConfig, envVars)
         }
 
@@ -7141,12 +7135,12 @@ private suspend fun extractGraphicsDriverFiles(
 
         if (dxwrapper.contains("dxvk")) {
             DXVKHelper.setEnvVars(context, dxwrapperConfig, envVars)
-            val version = dxwrapperConfig.get("version")
-            if (version == "1.11.1-sarek") {
+            if (dxwrapper.split(LAYER_SEPARATOR).first() == "dxvk-1.11.1-sarek") {
                 Timber.tag("GraphicsDriverExtraction").d("Disabling Wrapper PATCH_OPCONSTCOMP SPIR-V pass")
                 envVars.put("WRAPPER_NO_PATCH_OPCONSTCOMP", "1")
             }
-        } else if (dxwrapper.contains("vkd3d")) {
+        }
+        if (dxwrapper.contains("vkd3d")) {
             DXVKHelper.setVKD3DEnvVars(context, dxwrapperConfig, envVars)
         }
 

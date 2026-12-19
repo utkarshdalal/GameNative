@@ -817,6 +817,8 @@
     <string name="sf_compat_mode">相容模式</string>
     <string name="sf_compat_mode_description">關閉以提升效能。開啟以修正顏色反轉並防止當機。</string>
     <string name="vkd3d_feature_level">VKD3D Feature Level</string>
+    <string name="vkd3d_version">VKD3D 版本</string>
+    <string name="vkd3d_needs_newer_dxvk">需要 DXVK 2.1.0 或更新版本</string>
     <string name="use_dri3">使用 DRI3</string>
     <string name="use_dri3_description">在某些裝置上停用此功能或許能修復圖形故障</string>
     <string name="use_legacy_renderer">使用舊版渲染器</string>
