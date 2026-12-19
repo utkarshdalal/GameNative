@@ -1,4 +1,13 @@
 <resources>
+    <string name="container_overview">Information</string>
+    <string name="container_cover">Cover</string>
+    <string name="container_option_image_types">Image Types</string>
+    <string name="container_dialog_image">Local image files are stored in the game folder.\n\nChoose Cover assigns a default cover. Use Choose Images to import one or more files with these names:\n\ncover (default)\ncoverh (horizontal)\ncoverv (vertical)\n\nSupported formats: PNG, JPEG, WebP.</string>
+    <string name="container_custom_name">Name</string>
+    <string name="container_custom_name_error">Could not save the custom name.</string>
+    <string name="container_choose_cover">Choose Cover</string>
+    <string name="container_choose_images">Choose Images</string>
+    <string name="container_image_import_error">Some cover images could not be imported.</string>
     <string name="app_name">GameNative</string>
     <string name="login_user">User Login</string>
     <string name="login_2fa">Two Factor</string>
