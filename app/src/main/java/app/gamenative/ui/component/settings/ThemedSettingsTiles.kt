@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -77,7 +78,9 @@ fun SettingsTileScaffold(
         title = title,
         modifier = Modifier
             .onFocusChanged { focused = it.hasFocus }
-            .themedRowFocus(focused, base = colors.containerColor)
+            .padding(horizontal = TileRingInset)
+            .themedRowFocus(focused, shape = PluviaTheme.shape(8.dp), base = colors.containerColor)
+            .outsetHorizontal(TileRingInset)
             .then(modifier),
         enabled = enabled,
         subtitle = subtitle,
@@ -147,6 +150,8 @@ fun SettingsSwitch(
     val interactionSource = remember { MutableInteractionSource() }
     SettingsTileScaffold(
         modifier = Modifier
+            .padding(horizontal = TileRingInset)
+            .clip(PluviaTheme.shape(8.dp))
             .toggleable(
                 value = state,
                 interactionSource = interactionSource,
@@ -155,7 +160,8 @@ fun SettingsSwitch(
                 role = Role.Switch,
                 onValueChange = { onCheckedChange(!state) },
             )
-            .settingsTileRing(interactionSource)
+            .focusRing(interactionSource, PluviaTheme.shape(8.dp), width = 2.dp)
+            .outsetHorizontal(TileRingInset)
             .then(modifier),
         enabled = enabled,
         title = title,
@@ -201,23 +207,17 @@ fun SettingsSwitch(
 @Composable
 internal fun Modifier.settingsTileClickable(enabled: Boolean, onClick: () -> Unit): Modifier {
     val interactionSource = remember { MutableInteractionSource() }
-    return clickable(
-        interactionSource = interactionSource,
-        indication = LocalIndication.current,
-        enabled = enabled,
-        onClick = onClick,
-    ).settingsTileRing(interactionSource)
-}
-
-/**
- * The tile's focus ring, drawn on a node inset from the tile's sides so its side edges stay off the screen bezel.
- * The content after it is grown back to the tile's full width, so layout and the touch target are unchanged.
- */
-@Composable
-private fun Modifier.settingsTileRing(interactionSource: MutableInteractionSource): Modifier =
-    padding(horizontal = TileRingInset)
+    return padding(horizontal = TileRingInset)
+        .clip(PluviaTheme.shape(8.dp))
+        .clickable(
+            interactionSource = interactionSource,
+            indication = LocalIndication.current,
+            enabled = enabled,
+            onClick = onClick,
+        )
         .focusRing(interactionSource, PluviaTheme.shape(8.dp), width = 2.dp)
         .outsetHorizontal(TileRingInset)
+}
 
 private fun Modifier.outsetHorizontal(outset: Dp): Modifier = layout { measurable, constraints ->
     val px = outset.roundToPx()
