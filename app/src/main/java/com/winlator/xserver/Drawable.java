@@ -5,7 +5,6 @@ import android.graphics.Bitmap;
 import com.winlator.core.Callback;
 import com.winlator.math.Mathf;
 import com.winlator.renderer.AHBImage;
-import com.winlator.renderer.GPUImage;
 import com.winlator.renderer.Texture;
 import com.winlator.renderer.NativeTexture;
 
@@ -29,15 +28,17 @@ public class Drawable extends XResource {
 
     private static native void copyAreaOp(short s, short s2, short s3, short s4, short s5, short s6, short s7, short s8, ByteBuffer byteBuffer, ByteBuffer byteBuffer2, int i);
 
-    private static native void drawAlphaMaskedBitmap(byte b, byte b2, byte b3, byte b4, byte b5, byte b6, ByteBuffer byteBuffer, ByteBuffer byteBuffer2, ByteBuffer byteBuffer3);
+    private static native int drawAlphaMaskedBitmapStrided(byte foreRed, byte foreGreen, byte foreBlue,
+            byte backRed, byte backGreen, byte backBlue, short width, short height,
+            ByteBuffer src, short srcStride, ByteBuffer mask, short maskStride, ByteBuffer dst, short dstStride);
 
-    private static native void drawBitmap(short s, short s2, ByteBuffer byteBuffer, ByteBuffer byteBuffer2);
+    private static native void drawBitmapStrided(short width, short height, ByteBuffer src, ByteBuffer dst, short dstStride);
 
     private static native void drawLine(short s, short s2, short s3, short s4, int i, short s5, short s6, ByteBuffer byteBuffer);
 
     private static native void fillRect(short s, short s2, short s3, short s4, int i, short s5, ByteBuffer byteBuffer);
 
-    private static native void fromBitmap(Bitmap bitmap, ByteBuffer byteBuffer);
+    private static native void fromBitmapStrided(Bitmap bitmap, ByteBuffer dst, short dstStride);
 
     public static void DRAWABLE_ASR_MODE(boolean value) {
         DRAWABLE_FOR_ASR = value;
@@ -49,6 +50,7 @@ public class Drawable extends XResource {
 
     static {
         System.loadLibrary("winlator_11");
+        System.loadLibrary("drawable");
     }
 
     public Drawable(int id, int width, int height, Visual visual) {
@@ -72,10 +74,10 @@ public class Drawable extends XResource {
         Drawable drawable = new Drawable(0, bitmap.getWidth(), bitmap.getHeight(), null);
         if (drawable.texture instanceof NativeTexture) {
             try (NativeTexture.BufferLock dstLock = ((NativeTexture)drawable.texture).lock(NativeTexture.LOCK_WRITE)) {
-                if (dstLock != null) fromBitmap(bitmap, dstLock.data);
+                if (dstLock != null) fromBitmapStrided(bitmap, dstLock.data, dstLock.stride);
             }
         } else {
-            fromBitmap(bitmap, drawable.data);
+            fromBitmapStrided(bitmap, drawable.data, drawable.width);
         }
         return drawable;
     }
@@ -94,6 +96,7 @@ public class Drawable extends XResource {
 
     public void setTexture(Texture texture) {
         this.texture = texture;
+        if (texture instanceof NativeTexture) data = null;
     }
 
     public ByteBuffer getData() {
@@ -154,7 +157,7 @@ public class Drawable extends XResource {
             try (NativeTexture.BufferLock dstLock = ((NativeTexture)texture).lock(NativeTexture.LOCK_WRITE)) {
                 if (dstLock == null) return;
                 if (depth == 1) {
-                    drawBitmap(width, height, data, dstLock.data);
+                    drawBitmapStrided(width, height, data, dstLock.data, dstLock.stride);
                 }
                 else if (depth == 24 || depth == 32) {
                     copyArea(srcX, srcY, dstX, dstY, width, height, totalWidth, dstLock.stride, data, dstLock.data);
@@ -167,7 +170,7 @@ public class Drawable extends XResource {
             ByteBuffer byteBuffer = this.data;
             if (byteBuffer == null) return;
             if (depth == 1) {
-                drawBitmap(width, height, data, byteBuffer);
+                drawBitmapStrided(width, height, data, byteBuffer, this.width);
             }
             else if (depth == 24 || depth == 32) {
                 copyArea(srcX, srcY, dstX, dstY, width, height, totalWidth, this.getStride(), data, this.data);
@@ -209,22 +212,28 @@ public class Drawable extends XResource {
     }
 
     public void copyArea(short srcX, short srcY, short dstX, short dstY, short width, short height, Drawable drawable, GraphicsContext.Function gcFunction) {
-        if (width <= 0 || height <= 0 || srcX < 0 || srcY < 0) return;
-
-        dstX = (short)Mathf.clamp(dstX, 0, this.width-1);
-        dstY = (short)Mathf.clamp(dstY, 0, this.height-1);
-        if ((dstX + width) > this.width) width = (short)(this.width - dstX);
-        if ((dstY + height) > this.height) height = (short)(this.height - dstY);
-        if (width <= 0 || height <= 0) return;
+        // Intersect both rectangles in copy-relative coordinates before narrowing to shorts.
+        int left = Math.max(0, Math.max(-srcX, -dstX));
+        int top = Math.max(0, Math.max(-srcY, -dstY));
+        int right = Math.min(width, Math.min(drawable.width - srcX, this.width - dstX));
+        int bottom = Math.min(height, Math.min(drawable.height - srcY, this.height - dstY));
+        if (right <= left || bottom <= top) return;
+        srcX += left;
+        dstX += left;
+        srcY += top;
+        dstY += top;
+        width = (short)(right - left);
+        height = (short)(bottom - top);
 
         NativeTexture srcTex = drawable.texture instanceof NativeTexture ? (NativeTexture)drawable.texture : null;
         NativeTexture dstTex = this.texture instanceof NativeTexture ? (NativeTexture)this.texture : null;
         if ((srcTex == null && drawable.data == null) || (dstTex == null && this.data == null)) return;
 
         if (srcTex != null || dstTex != null) {
+            int dstMode = gcFunction == GraphicsContext.Function.COPY ? NativeTexture.LOCK_WRITE
+                    : NativeTexture.LOCK_READ | NativeTexture.LOCK_WRITE;
             try (NativeTexture.MultiBufferLock locks = NativeTexture.lockMultiple(
-                    new NativeTexture[]{srcTex, dstTex},
-                    new int[]{NativeTexture.LOCK_READ, NativeTexture.LOCK_WRITE})) {
+                    new NativeTexture[]{srcTex, dstTex}, new int[]{NativeTexture.LOCK_READ, dstMode})) {
                 if (locks == null) return;
                 ByteBuffer srcBuf = srcTex != null ? locks.bufferFor(srcTex) : drawable.data;
                 ByteBuffer dstBuf = dstTex != null ? locks.bufferFor(dstTex) : this.data;
@@ -307,33 +316,27 @@ public class Drawable extends XResource {
         forceUpdate();
     }
 
-    public void drawAlphaMaskedBitmap(byte foreRed, byte foreGreen, byte foreBlue, byte backRed, byte backGreen, byte backBlue, Drawable srcDrawable, Drawable maskDrawable) {
+    // Negative on failure; otherwise the visibility of the mask read during compositing.
+    int drawAlphaMaskedBitmap(byte foreRed, byte foreGreen, byte foreBlue, byte backRed, byte backGreen, byte backBlue, Drawable srcDrawable, Drawable maskDrawable) {
         NativeTexture srcTex = srcDrawable.texture instanceof NativeTexture ? (NativeTexture)srcDrawable.texture : null;
         NativeTexture maskTex = maskDrawable.texture instanceof NativeTexture ? (NativeTexture)maskDrawable.texture : null;
         NativeTexture dstTex = this.texture instanceof NativeTexture ? (NativeTexture)this.texture : null;
-        if ((srcTex == null && srcDrawable.data == null) ||
-            (maskTex == null && maskDrawable.data == null) ||
-            (dstTex == null && this.data == null)) {
-            return;
+        int visible;
+        try (NativeTexture.MultiBufferLock locks = NativeTexture.lockMultiple(
+                new NativeTexture[]{srcTex, maskTex, dstTex},
+                new int[]{NativeTexture.LOCK_READ, NativeTexture.LOCK_READ, NativeTexture.LOCK_WRITE})) {
+            if (locks == null) return -1;
+            ByteBuffer src = srcTex != null ? locks.bufferFor(srcTex) : srcDrawable.data;
+            ByteBuffer mask = maskTex != null ? locks.bufferFor(maskTex) : maskDrawable.data;
+            ByteBuffer dst = dstTex != null ? locks.bufferFor(dstTex) : data;
+            if (src == null || mask == null || dst == null) return -1;
+            visible = drawAlphaMaskedBitmapStrided(foreRed, foreGreen, foreBlue, backRed, backGreen, backBlue,
+                    width, height, src, srcTex != null ? locks.strideFor(srcTex) : srcDrawable.width,
+                    mask, maskTex != null ? locks.strideFor(maskTex) : maskDrawable.width,
+                    dst, dstTex != null ? locks.strideFor(dstTex) : width);
         }
-
-        if (srcTex != null || maskTex != null || dstTex != null) {
-            try (NativeTexture.MultiBufferLock locks = NativeTexture.lockMultiple(
-                    new NativeTexture[]{srcTex, maskTex, dstTex},
-                    new int[]{NativeTexture.LOCK_READ, NativeTexture.LOCK_READ, NativeTexture.LOCK_WRITE})) {
-                if (locks == null) return;
-                ByteBuffer srcBuf = srcTex != null ? locks.bufferFor(srcTex) : srcDrawable.data;
-                ByteBuffer maskBuf = maskTex != null ? locks.bufferFor(maskTex) : maskDrawable.data;
-                ByteBuffer dstBuf = dstTex != null ? locks.bufferFor(dstTex) : this.data;
-                drawAlphaMaskedBitmap(foreRed, foreGreen, foreBlue, backRed, backGreen, backBlue, srcBuf, maskBuf, dstBuf);
-                dstBuf.rewind();
-            }
-        }
-        else {
-            drawAlphaMaskedBitmap(foreRed, foreGreen, foreBlue, backRed, backGreen, backBlue, srcDrawable.data, maskDrawable.data, this.data);
-            this.data.rewind();
-        }
-        forceUpdate();
+        if (visible >= 0) forceUpdate();
+        return visible;
     }
 
     public void forceUpdate() {

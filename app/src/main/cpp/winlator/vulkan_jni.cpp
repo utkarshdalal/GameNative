@@ -130,13 +130,13 @@ Java_com_winlator_renderer_VulkanRenderer_nativeSetCursorVisible(JNIEnv*, jobjec
 }
 extern "C" JNIEXPORT void JNICALL
 Java_com_winlator_renderer_VulkanRenderer_nativeUpdateCursorImage(
-    JNIEnv* env, jobject, jlong handle, jobject buf, jshort w, jshort h, jshort hotX, jshort hotY)
+    JNIEnv* env, jobject, jlong handle, jobject buf, jshort w, jshort h, jshort stride, jshort hotX, jshort hotY)
 {
     auto* r=reinterpret_cast<VulkanRendererContext*>(handle);
     if (!r||!buf) return;
     void* px=env->GetDirectBufferAddress(buf);
-    if (px && env->GetDirectBufferCapacity(buf)>=(jlong)w*h*4)
-        r->updateCursorImage(px,w,h,hotX,hotY);
+    if (px && w > 0 && h > 0 && stride >= w && env->GetDirectBufferCapacity(buf) >= (jlong)stride*h*4)
+        r->updateCursorImage(px,w,h,stride,hotX,hotY);
 }
 extern "C" JNIEXPORT void JNICALL
 Java_com_winlator_renderer_VulkanRenderer_nativeSetRenderList(
@@ -185,7 +185,8 @@ Java_com_winlator_renderer_VulkanRenderer_nativeScanoutSetCursorImage(
     auto* r = reinterpret_cast<VulkanRendererContext*>(handle);
     if (!r || !buf) return;
     void* px = env->GetDirectBufferAddress(buf);
-    if (px && env->GetDirectBufferCapacity(buf) >= (jlong)w*h*4)
+    if (stride <= 0) stride = w;
+    if (px && w > 0 && h > 0 && stride >= w && env->GetDirectBufferCapacity(buf) >= (jlong)stride*h*4)
         r->scanoutSetCursorImage(px, w, h, stride);
 }
 

@@ -372,13 +372,15 @@ public class PresentExtension implements Extension {
         if (GPUImage.isSupported() && !mask.isEmpty()) {
             Drawable content = window.getContent();
             final Texture oldTexture = content.getTexture();
-            if (oldTexture != null && !(oldTexture instanceof GPUImage)) {
-                XServerRenderer r = client.xServer.getRenderer();
-                if (r != null)
-                    r.getRendererView().queueEvent(() -> VortekRendererComponent.destroyTexture(oldTexture));
+            if (!(oldTexture instanceof GPUImage)) {
+                GPUImage image = new GPUImage(content.width, content.height);
+                if (image.isValid()) {
+                    content.setTexture(image);
+                    XServerRenderer r = client.xServer.getRenderer();
+                    if (r != null && oldTexture != null)
+                        r.getRendererView().queueEvent(() -> VortekRendererComponent.destroyTexture(oldTexture));
+                }
             }
-            if (!(content.getTexture() instanceof GPUImage))
-                content.setTexture(new GPUImage(content.width, content.height));
         }
 
         synchronized (events) {

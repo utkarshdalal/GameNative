@@ -1,0 +1,6 @@
+{
+    global:
+        Java_com_winlator_xserver_Drawable_*Strided;
+        Java_com_winlator_xserver_Pixmap_toBitmapStrided;
+    local: *;
+};

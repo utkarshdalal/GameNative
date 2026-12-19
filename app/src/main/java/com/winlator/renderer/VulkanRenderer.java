@@ -160,7 +160,7 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
     private native void nativeSetPointerPos(long handle, short x, short y);
     private native void nativeSetCursorVisible(long handle, boolean visible);
     private native void nativeUpdateCursorImage(long handle, java.nio.ByteBuffer pixels,
-        short width, short height, short hotX, short hotY);
+        short width, short height, short stride, short hotX, short hotY);
     private native void nativeSetRenderList(long handle, long[] ids, int[] xs, int[] ys, int count);
     private native void nativeRemoveWindow(long handle, long id);
 
@@ -524,17 +524,17 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
                 if (cd.getTexture() instanceof NativeTexture) {
                     try (NativeTexture.BufferLock lock = ((NativeTexture)cd.getTexture()).lock(NativeTexture.LOCK_READ)) {
                         if (lock != null && lock.data != null) {
-                            nativeUpdateCursorImage(nativeHandle, lock.data, cd.width, cd.height, hotX, hotY);
+                            nativeUpdateCursorImage(nativeHandle, lock.data, cd.width, cd.height, lock.stride, hotX, hotY);
                             if (nativeMode) {
                                 nativeScanoutSetCursorImage(nativeHandle, lock.data, cd.width, cd.height, lock.stride);
                             }
                         }
                     }
                 } else if (cd.getBuffer() != null) {
-                    nativeUpdateCursorImage(nativeHandle, cd.getBuffer(), cd.width, cd.height, hotX, hotY);
+                    java.nio.ByteBuffer buf = cd.getBuffer();
+                    short stride = (short)(buf.capacity() / (cd.height * 4));
+                    nativeUpdateCursorImage(nativeHandle, buf, cd.width, cd.height, stride, hotX, hotY);
                     if (nativeMode) {
-                        java.nio.ByteBuffer buf = cd.getBuffer();
-                        short stride = (short)(buf.capacity() / (cd.height * 4));
                         nativeScanoutSetCursorImage(nativeHandle, buf, cd.width, cd.height, stride);
                     }
                 }
@@ -575,7 +575,6 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
                     }
                     return;
                 }
-                return;
             }
             java.nio.ByteBuffer buf = pixmap.getBuffer();
             if (buf == null) return;
@@ -627,7 +626,6 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
                     }
                     return;
                 }
-                return;
             }
             java.nio.ByteBuffer buf = drawable.getBuffer();
             if (buf == null) return;

@@ -78,10 +78,17 @@ static int setPixelOp(int srcColor, int dstColor, enum GCFunction gcFunction) {
     }
 }
 
+static bool fitsPixels(JNIEnv *env, jobject data, int stride, int width, int height) {
+    return width > 0 && height > 0 && stride >= width &&
+           (*env)->GetDirectBufferCapacity(env, data) >= (jlong)stride * height * 4;
+}
+
 JNIEXPORT void JNICALL
-Java_com_winlator_xserver_Drawable_drawBitmap(JNIEnv *env, jclass obj,
-                                              jshort width, jshort height, jobject srcData,
-                                              jobject dstData) {
+Java_com_winlator_xserver_Drawable_drawBitmapStrided(JNIEnv *env, jclass obj,
+        jshort width, jshort height, jobject srcData, jobject dstData, jshort dstStride) {
+    (void)obj;
+    if (!fitsPixels(env, dstData, dstStride, width, height) ||
+        (*env)->GetDirectBufferCapacity(env, srcData) < (jlong)getBitmapBytePad(width) * height) return;
     uint8_t *srcDataAddr = (*env)->GetDirectBufferAddress(env, srcData);
     int *dstDataAddr = (*env)->GetDirectBufferAddress(env, dstData);
 
@@ -92,7 +99,7 @@ Java_com_winlator_xserver_Drawable_drawBitmap(JNIEnv *env, jclass obj,
 
     int stride = getBitmapBytePad(width);
     for (int16_t y = 0, x; y < height; y++) {
-        for (x = 0; x < width; x++) *dstDataAddr++ = getBit(srcDataAddr, x) ? WHITE : BLACK;
+        for (x = 0; x < width; x++) dstDataAddr[y * dstStride + x] = getBit(srcDataAddr, x) ? WHITE : BLACK;
         srcDataAddr += stride;
     }
 }
@@ -103,6 +110,7 @@ Java_com_winlator_xserver_Drawable_copyArea(JNIEnv *env, jclass obj, jshort srcX
                                             jshort width, jshort height, jshort srcStride,
                                             jshort dstStride, jobject srcData,
                                             jobject dstData, jboolean needsSwapRB) {
+    (void)obj;
     uint8_t *srcDataAddr = (*env)->GetDirectBufferAddress(env, srcData);
     uint8_t *dstDataAddr = (*env)->GetDirectBufferAddress(env, dstData);
 
@@ -147,6 +155,7 @@ Java_com_winlator_xserver_Drawable_copyAreaOp(JNIEnv *env, jclass obj, jshort sr
                                               jshort width, jshort height, jshort srcStride,
                                               jshort dstStride, jobject srcData,
                                               jobject dstData, int gcFunction, jboolean needsSwapRB) {
+    (void)obj;
     uint8_t *srcDataAddr = (*env)->GetDirectBufferAddress(env, srcData);
     uint8_t *dstDataAddr = (*env)->GetDirectBufferAddress(env, dstData);
 
@@ -185,6 +194,7 @@ JNIEXPORT void JNICALL
 Java_com_winlator_xserver_Drawable_fillRect(JNIEnv *env, jclass obj, jshort x, jshort y,
                                             jshort width, jshort height, jint color, jshort stride,
                                             jobject data, jboolean needsSwapRB) {
+    (void)obj;
     uint8_t *dataAddr = (*env)->GetDirectBufferAddress(env, data);
 
     if (!dataAddr) {
@@ -221,6 +231,7 @@ JNIEXPORT void JNICALL
 Java_com_winlator_xserver_Drawable_drawLine(JNIEnv *env, jclass obj, jshort x0, jshort y0,
                                             jshort x1, jshort y1, jint color, jshort lineWidth,
                                             jshort stride, jobject data, jboolean needsSwapRB) {
+    (void)obj;
     uint8_t *dataAddr = (*env)->GetDirectBufferAddress(env, data);
 
     if (!dataAddr) {
@@ -275,35 +286,43 @@ Java_com_winlator_xserver_Drawable_drawLine(JNIEnv *env, jclass obj, jshort x0, 
     free(row);
 }
 
-JNIEXPORT void JNICALL
-Java_com_winlator_xserver_Drawable_drawAlphaMaskedBitmap(JNIEnv *env, jclass obj,
-                                                         jbyte foreRed, jbyte foreGreen,
-                                                         jbyte foreBlue, jbyte backRed,
-                                                         jbyte backGreen, jbyte backBlue,
-                                                         jobject srcData, jobject maskData,
-                                                         jobject dstData) {
+JNIEXPORT jint JNICALL
+Java_com_winlator_xserver_Drawable_drawAlphaMaskedBitmapStrided(JNIEnv *env, jclass obj,
+        jbyte foreRed, jbyte foreGreen, jbyte foreBlue, jbyte backRed, jbyte backGreen, jbyte backBlue,
+        jshort width, jshort height, jobject srcData, jshort srcStride, jobject maskData, jshort maskStride,
+        jobject dstData, jshort dstStride) {
+    (void)obj;
+    if (!fitsPixels(env, srcData, srcStride, width, height) ||
+        !fitsPixels(env, maskData, maskStride, width, height) ||
+        !fitsPixels(env, dstData, dstStride, width, height)) return -1;
     int *srcDataAddr = (*env)->GetDirectBufferAddress(env, srcData);
     int *maskDataAddr = (*env)->GetDirectBufferAddress(env, maskData);
     int *dstDataAddr = (*env)->GetDirectBufferAddress(env, dstData);
 
     if (!srcDataAddr || !maskDataAddr || !dstDataAddr) {
         printf("Error: NULL buffer address in drawAlphaMaskedBitmap\n");
-        return;
+        return -1;
     }
 
     int foreColor = packColor(foreRed, foreGreen, foreBlue);
     int backColor = packColor(backRed, backGreen, backBlue);
 
-    jlong dstLength = (*env)->GetDirectBufferCapacity(env, dstData) / 4;
-    for (int i = 0; i < dstLength; i++) {
-        dstDataAddr[i] = maskDataAddr[i] == WHITE ? (srcDataAddr[i] == WHITE ? foreColor : backColor) | 0xff000000 : 0x00000000;
+    bool visible = false;
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            bool opaque = maskDataAddr[y * maskStride + x] != 0;
+            visible |= opaque;
+            int color = srcDataAddr[y * srcStride + x] == WHITE ? foreColor : backColor;
+            dstDataAddr[y * dstStride + x] = opaque ? color | 0xff000000 : 0;
+        }
     }
+    return visible;
 }
 
-/* replace the whole JNI body */
 JNIEXPORT void JNICALL
-Java_com_winlator_xserver_Drawable_fromBitmap(JNIEnv *env, jclass obj,
-                                              jobject bitmap, jobject data) {
+Java_com_winlator_xserver_Drawable_fromBitmapStrided(JNIEnv *env, jclass obj,
+        jobject bitmap, jobject data, jshort dstStride) {
+    (void)obj;
     uint8_t *dst = (*env)->GetDirectBufferAddress(env, data);
     if (!dst) {
         printf("Error: NULL buffer address in fromBitmap\n");
@@ -313,21 +332,24 @@ Java_com_winlator_xserver_Drawable_fromBitmap(JNIEnv *env, jclass obj,
     AndroidBitmapInfo info;
     uint8_t *pixels;
 
-    if (AndroidBitmap_getInfo(env, bitmap, &info) < 0) return;
+    if (AndroidBitmap_getInfo(env, bitmap, &info) < 0 || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 ||
+        !fitsPixels(env, data, dstStride, info.width, info.height)) return;
     if (AndroidBitmap_lockPixels(env, bitmap, (void **)&pixels) < 0) return;
 
-    memcpy(dst, pixels, (size_t)info.width * info.height * 4);
+    for (uint32_t y = 0; y < info.height; ++y)
+        memcpy(dst + (size_t)y * dstStride * 4, pixels + (size_t)y * info.stride, (size_t)info.width * 4);
 
     AndroidBitmap_unlockPixels(env, bitmap);
 }
 
 JNIEXPORT void JNICALL
-Java_com_winlator_xserver_Pixmap_toBitmap(JNIEnv *env, jclass obj, jobject colorData,
-                                          jobject maskData, jobject bitmap) {
+Java_com_winlator_xserver_Pixmap_toBitmapStrided(JNIEnv *env, jclass obj, jobject colorData,
+        jshort colorStride, jobject maskData, jshort maskStride, jobject bitmap) {
+    (void)obj;
     char *colorDataAddr = (*env)->GetDirectBufferAddress(env, colorData);
     char *maskDataAddr = maskData ? (*env)->GetDirectBufferAddress(env, maskData) : NULL;
 
-    if (!colorDataAddr) {
+    if (!colorDataAddr || (maskData && !maskDataAddr)) {
         printf("Error: NULL color data address in toBitmap\n");
         return;
     }
@@ -339,16 +361,24 @@ Java_com_winlator_xserver_Pixmap_toBitmap(JNIEnv *env, jclass obj, jobject color
         printf("Error: Failed to get bitmap info in toBitmap\n");
         return;
     }
+    if (info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 ||
+        !fitsPixels(env, colorData, colorStride, info.width, info.height) ||
+        (maskData && !fitsPixels(env, maskData, maskStride, info.width, info.height))) return;
     if (AndroidBitmap_lockPixels(env, bitmap, (void**)&pixels) < 0) {
         printf("Error: Failed to lock bitmap pixels in toBitmap\n");
         return;
     }
 
-    for (int i = 0, size = info.width * info.height * 4; i < size; i += 4) {
-        pixels[i+2] = colorDataAddr[i+0];
-        pixels[i+1] = colorDataAddr[i+1];
-        pixels[i+0] = colorDataAddr[i+2];
-        pixels[i+3] = maskDataAddr ? maskDataAddr[i+0] : colorDataAddr[i+3];
+    for (uint32_t y = 0; y < info.height; ++y) {
+        const char *color = colorDataAddr + (size_t)y * colorStride * 4;
+        const char *mask = maskDataAddr ? maskDataAddr + (size_t)y * maskStride * 4 : NULL;
+        uint8_t *row = pixels + (size_t)y * info.stride;
+        for (uint32_t i = 0; i < info.width * 4; i += 4) {
+            row[i+2] = color[i];
+            row[i+1] = color[i+1];
+            row[i] = color[i+2];
+            row[i+3] = mask ? mask[i] : color[i+3];
+        }
     }
 
     AndroidBitmap_unlockPixels(env, bitmap);
