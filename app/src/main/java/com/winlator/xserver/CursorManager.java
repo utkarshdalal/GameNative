@@ -2,6 +2,8 @@ package com.winlator.xserver;
 
 import android.util.SparseArray;
 
+import com.winlator.renderer.NativeTexture;
+
 import java.nio.IntBuffer;
 
 public class CursorManager extends XResourceManager {
@@ -31,6 +33,17 @@ public class CursorManager extends XResourceManager {
     }
 
     private static boolean isEmptyMaskImage(Drawable maskImage) {
+        if (maskImage.getTexture() instanceof NativeTexture) {
+            try (NativeTexture.BufferLock maskLock = ((NativeTexture)maskImage.getTexture()).lock(NativeTexture.LOCK_READ)) {
+                if (maskLock == null) return true;
+                IntBuffer maskData = maskLock.data.asIntBuffer();
+                for (int i = 0; i < maskData.capacity(); i++) {
+                    if (maskData.get(i) != 0x000000) return false;
+                }
+                return true;
+            }
+        }
+        if (maskImage.getData() == null) return true;
         IntBuffer maskData = maskImage.getData().asIntBuffer();
         boolean result = true;
         for (int i = 0; i < maskData.capacity(); i++) {

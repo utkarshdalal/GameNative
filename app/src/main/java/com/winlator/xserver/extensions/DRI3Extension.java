@@ -153,6 +153,10 @@ public class DRI3Extension implements Extension {
     private void pixmapFromHardwareBuffer(XClient client, int pixmapId, short width, short height, byte depth, int fd) throws IOException, XRequestError {
         try {
             NativeTexture image = Drawable.IS_ASR() ? new AHBImage(fd) : new GPUImage(fd);
+            if (!image.isValid()) {
+                image.destroy();
+                throw new BadAlloc();
+            }
             Drawable drawable = client.xServer.drawableManager.createDrawable(pixmapId, image.getStride(), height, depth);
             drawable.setTexture(image);
 

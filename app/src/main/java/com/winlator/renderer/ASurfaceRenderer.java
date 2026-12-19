@@ -454,9 +454,18 @@ public class ASurfaceRenderer implements WindowManager.OnWindowModificationListe
         if (!containerCursorVisible) return;
         Drawable cd = cursor != null ? cursor.cursorImage : rootCursorDrawable;
         if (cursor != null && !cursor.isVisible()) return;
-        if (cd == null || cd.getBuffer() == null) return;
+        if (cd == null) return;
         synchronized (cd.renderLock) {
+            if (cd.getTexture() instanceof NativeTexture nt) {
+                try (NativeTexture.BufferLock lock = nt.lock(NativeTexture.LOCK_READ)) {
+                    if (lock != null && lock.data != null) {
+                        nativeScanoutSetCursorImage(lock.data, cd.width, cd.height, lock.stride);
+                    }
+                }
+                return;
+            }
             ByteBuffer buf = cd.getBuffer();
+            if (buf == null) return;
             nativeScanoutSetCursorImage(buf, cd.width, cd.height,
                     (short)(buf.capacity() / (cd.height * 4)));
         }
