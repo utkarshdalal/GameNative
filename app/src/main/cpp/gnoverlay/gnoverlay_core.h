@@ -54,9 +54,11 @@ enum { GNO_NONE = 0, GNO_UPPER = 1, GNO_LOWER = 2 };
  * Result of path resolution.
  * GNO_IN: path is the overlay-relative path ("" for the root), textually normalised.
  * GNO_PASS: path (only filled by gno_resolve_abs) is the absolute normalised path.
+ * dir: the caller's path ended in "/" or "/.", so a final symlink is always followed.
  */
 typedef struct gno_res {
     int kind;
+    int dir;
     char path[GNO_PATH_MAX];
 } gno_res;
 
