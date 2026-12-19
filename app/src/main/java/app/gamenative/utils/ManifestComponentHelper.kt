@@ -348,7 +348,7 @@ object ManifestComponentHelper {
     fun defaultDxvkVersion(containerVariant: String?): String =
         if (Container.BIONIC.equals(containerVariant, ignoreCase = true)) DefaultVersion.DXVK else DefaultVersion.DXVK_BUNDLED
 
-    /** The DXVK a vkd3d container loads for D3D9-11: [configured] when it can carry vkd3d-proton, else [default]. */
+    /** The DXVK a vkd3d container loads for D3D9-11: [configured] when it can carry vkd3d-proton, else [default], else 2.6.1-gplasync when [default] cannot either. */
     fun dxvkForVkd3d(configured: String, default: String): String = when {
         isAtLeastVersion(configured, 2, 1, 0) -> configured
         isAtLeastVersion(default, 2, 1, 0) -> default

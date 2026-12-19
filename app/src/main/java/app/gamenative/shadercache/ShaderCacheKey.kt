@@ -58,7 +58,10 @@ data class ShaderCacheKey(val game: String, val dxvk: String?, val vkd3d: String
 
         /** The key of [game] in [container], or with the default settings a new container gets when it is null. */
         fun of(game: String, container: Container?): ShaderCacheKey = if (container == null) {
-            of(game, PrefManager.dxWrapper, PrefManager.dxWrapperConfig, PrefManager.graphicsDriver)
+            of(
+                game, PrefManager.dxWrapper, PrefManager.dxWrapperConfig, PrefManager.graphicsDriver,
+                ManifestComponentHelper.defaultDxvkVersion(PrefManager.containerVariant),
+            )
         } else {
             of(
                 game, container.dxWrapper, container.dxWrapperConfig, container.graphicsDriver,
