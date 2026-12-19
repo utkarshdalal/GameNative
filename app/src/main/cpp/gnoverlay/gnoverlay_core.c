@@ -302,7 +302,9 @@ static int resolve_common(int dirfd, const char *path, gno_res *r, int want_abs)
         return GNO_PASS;
     }
     if (is_hidden(rel)) return fail(ENOENT);
+    size_t n = strlen(path);
     r->kind = GNO_IN;
+    r->dir = path[n - 1] == '/' || (n > 1 && path[n - 1] == '.' && path[n - 2] == '/');
     memmove(r->path, rel, strlen(rel) + 1);
     return GNO_IN;
 }
@@ -527,7 +529,7 @@ int gno_read_path(gno_res *r, int follow, char *out)
         strcpy(out, r->path);
         return 0;
     }
-    if (follow) {
+    if (follow || r->dir) {
         int k = gno_follow(r, out);
         if (k < 0) return -1;
         if (k == 1) return 0;

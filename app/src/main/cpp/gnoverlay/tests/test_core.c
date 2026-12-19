@@ -342,6 +342,9 @@ static void test_lookup_and_symlinks(void)
     struct stat st;
     CHECK(h_stat(P(U, "dosdevices/c:"), &st, 0) == 0 && S_ISLNK(st.st_mode));
     CHECK(h_stat(P(U, "dosdevices/c:"), &st, 1) == 0 && S_ISDIR(st.st_mode));
+    CHECK(h_stat(P(U, "dosdevices/c:/"), &st, 0) == 0 && S_ISDIR(st.st_mode));
+    CHECK(h_stat(P(U, "dosdevices/c:/."), &st, 0) == 0 && S_ISDIR(st.st_mode));
+    CHECK(h_stat(P(U, "dosdevices/z:/"), &st, 0) == 0 && S_ISDIR(st.st_mode));
     CHECK(h_stat(P(U, "dosdevices/z:/etc"), &st, 1) == 0 && S_ISDIR(st.st_mode));
     CHECK(h_stat(P(U, "nope/x"), &st, 1) < 0 && errno == ENOENT);
     CHECK(h_stat(P(U, "system.reg/x"), &st, 1) < 0 && (errno == ENOENT || errno == ENOTDIR));
