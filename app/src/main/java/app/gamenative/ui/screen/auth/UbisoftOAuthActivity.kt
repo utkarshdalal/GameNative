@@ -2,6 +2,7 @@ package app.gamenative.ui.screen.auth
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -9,6 +10,8 @@ import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.collectAsState
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import app.gamenative.service.ubisoft.UbisoftHelperConfig
 import app.gamenative.service.ubisoft.UbisoftLoginGate
 import app.gamenative.service.ubisoft.UbisoftWebLogin
@@ -93,6 +96,7 @@ class UbisoftOAuthActivity : ComponentActivity() {
                     isVisible = true,
                     url = loginUrl,
                     onDismissRequest = { done(null) },
+                    onWebViewCreated = { view -> if (savedInstanceState == null) forgetStoredSession(view, loginUrl) },
                     onPageFinished = { url, view ->
                         webView = view
                         if (isLanding(url) && attempts == 0) poller.post(readStorage)
@@ -102,8 +106,27 @@ class UbisoftOAuthActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * The page keeps the last account in its storage and signs it back in without asking. Empty that
+     * storage before the page's own scripts run, once, so the login form shows.
+     */
+    private fun forgetStoredSession(view: WebView, loginUrl: String) {
+        runCatching {
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                Timber.w("Ubisoft sign-in: this WebView cannot clear the stored session")
+                return
+            }
+            val uri = Uri.parse(loginUrl)
+            WebViewCompat.addDocumentStartJavaScript(view, FORGET_SCRIPT, setOf("${uri.scheme}://${uri.host}"))
+        }.onFailure { Timber.w(it, "Ubisoft sign-in: stored session not cleared") }
+    }
+
     companion object {
         private const val MAX_ATTEMPTS = 15
+
+        /** sessionStorage lasts for this sign-in window only, so the new session written later is kept. */
+        private const val FORGET_SCRIPT = "(function(){try{if(sessionStorage.getItem('gnFresh'))return;" +
+            "sessionStorage.setItem('gnFresh','1');localStorage.clear();}catch(e){}})()"
 
         /** Every storage value that is a JSON object, as one JSON array. */
         private const val STORAGE_SCRIPT = "(function(){var out=[];try{for(var i=0;i<localStorage.length;i++){" +
