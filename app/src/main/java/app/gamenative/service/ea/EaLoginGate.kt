@@ -18,6 +18,7 @@ object EaLoginGate {
         if (EaAuthManager.isLoggedIn(context)) return Result.success(Unit)
         val deferred = CompletableDeferred<String?>()
         pending = deferred
+        EaAuthManager.clearWebSession()
         val intent = Intent(context, EaOAuthActivity::class.java)
         if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
