@@ -84,18 +84,6 @@ static pthread_mutex_t vjoy_close_mutex = PTHREAD_MUTEX_INITIALIZER;
 static size_t g_shm_map_size = 0;
 static int g_is_wine = 0;
 
-static void build_gamepad_dir(char *out, size_t size)
-{
-    const char *base = getenv("EVSHIM_BASE_PATH");
-
-    // fallback
-    if (!base || !*base) {
-        base = "/data/data/app.gamenative/files";
-    }
-
-    snprintf(out, size, "%s/gamepad_shm", base);
-}
-
 static int mkdir_gameshm(const char *path)
 {
     struct stat st;
@@ -118,12 +106,12 @@ static int mkdir_gameshm(const char *path)
 
 // mmap setup
 // java side still need to get the shm here to get the futex word address
-static void setup_shm(int players)
+static void setup_shm(int players, const char *base)
 {
     g_shm_map_size = (size_t)sysconf(_SC_PAGESIZE);
 
     char gamepad_dir[PATH_MAX];
-    build_gamepad_dir(gamepad_dir, sizeof(gamepad_dir));
+    snprintf(gamepad_dir, sizeof(gamepad_dir), "%s/gamepad_shm", base);
 
     if (mkdir_gameshm(gamepad_dir) < 0) {
         LOGE("evshim: failed to create/check dir '%s': %s\n",
@@ -133,6 +121,8 @@ static void setup_shm(int players)
     }
 
     for (int i = 0; i < players; i++) {
+        if (shm[i]) continue;
+
         char path[PATH_MAX];
         snprintf(path, sizeof(path),
                  "%s/gamepad%s.mem",
@@ -492,14 +482,22 @@ static void initialize_all_pads(void)
         vjoy_instances[i] = -1;
     }
 
-    setup_shm(players);
-
     if (g_is_wine) {
+        const char *base = getenv("EVSHIM_BASE_PATH");
+        setup_shm(players, base && *base ? base : "/data/data/app.gamenative/files");
         LOGI("evshim: Wine process init (%d player(s))\n", players);
         initialize_wine(players);
-    } else {
-        ALOGI("evshim: Java process init (%d player(s))\n", players);
     }
+}
+
+JNIEXPORT void JNICALL
+Java_com_winlator_winhandler_WinHandler_initializeGamepadShm(JNIEnv *env, jclass cls, jstring files_dir)
+{
+    const char *base = (*env)->GetStringUTFChars(env, files_dir, NULL);
+    if (!base) return;
+
+    setup_shm(MAX_GAMEPADS, base);
+    (*env)->ReleaseStringUTFChars(env, files_dir, base);
 }
 
 JNIEXPORT void JNICALL
