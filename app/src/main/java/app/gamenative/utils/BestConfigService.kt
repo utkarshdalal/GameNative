@@ -128,6 +128,7 @@ object BestConfigService {
                 put("androidSdk", Build.VERSION.SDK_INT)
                 put("androidVersion", Build.VERSION.RELEASE)
                 put("appVersionCode", BuildConfig.VERSION_CODE)
+                put("appVersionName", BuildConfig.VERSION_NAME)
                 val memInfo = ActivityManager.MemoryInfo()
                 (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.getMemoryInfo(memInfo)
                 if (memInfo.totalMem > 0) put("ramTotalMb", memInfo.totalMem / (1024L * 1024L))
