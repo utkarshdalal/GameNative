@@ -1700,7 +1700,7 @@ fun ContainerConfigDialog(
                             modifier = Modifier
                                 .width(172.dp)
                                 .fillMaxHeight()
-                                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.92f))
+                                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.95f))
                                 .padding(top = topInset, bottom = bottomInset, start = startInset),
                         ) {
                             Column(
@@ -1739,7 +1739,7 @@ fun ContainerConfigDialog(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .background(MaterialTheme.colorScheme.background)
+                                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.95f))
                                 .padding(top = topInset, bottom = bottomInset, end = endInset),
                         ) {
                             Text(
