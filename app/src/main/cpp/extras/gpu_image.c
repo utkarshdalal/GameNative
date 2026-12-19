@@ -10,12 +10,55 @@
 #include <GLES2/gl2.h>
 #include <GLES2/gl2ext.h>
 #include <jni.h>
+#include <limits.h>
+#include <stdint.h>
 #include <unistd.h>
 #include <string.h>
 
 #define LOG_TAG "System.out"
 #define printf(...) __android_log_print(ANDROID_LOG_DEBUG, LOG_TAG, __VA_ARGS__)
 #define HAL_PIXEL_FORMAT_BGRA_8888 5
+#define GPU_IMAGE_LOCK_READ 1
+#define GPU_IMAGE_LOCK_WRITE 2
+
+static int describeAndSetStride(JNIEnv *env, jobject obj, AHardwareBuffer *hardwareBuffer, AHardwareBuffer_Desc *outDesc) {
+    AHardwareBuffer_Desc buffDesc;
+    memset(&buffDesc, 0, sizeof(buffDesc));
+    AHardwareBuffer_describe(hardwareBuffer, &buffDesc);
+
+    if (buffDesc.width == 0 || buffDesc.height == 0 || buffDesc.stride == 0 || buffDesc.stride > SHRT_MAX) {
+        printf("Invalid AHardwareBuffer dimensions/stride: %ux%u stride=%u\n",
+               buffDesc.width, buffDesc.height, buffDesc.stride);
+        return -1;
+    }
+
+    if ((uint64_t)buffDesc.stride * (uint64_t)buffDesc.height > (uint64_t)(INT64_MAX / 4)) {
+        printf("AHardwareBuffer byte size overflow: %u x %u\n", buffDesc.stride, buffDesc.height);
+        return -1;
+    }
+
+    jclass cls = (*env)->GetObjectClass(env, obj);
+    if (cls == NULL) {
+        printf("Failed to get Java class reference\n");
+        return -1;
+    }
+
+    jmethodID setStride = (*env)->GetMethodID(env, cls, "setStride", "(S)V");
+    (*env)->DeleteLocalRef(env, cls);
+    if (setStride == NULL) {
+        printf("Failed to get setStride method ID\n");
+        return -1;
+    }
+
+    (*env)->CallVoidMethod(env, obj, setStride, (jshort)buffDesc.stride);
+    if ((*env)->ExceptionCheck(env)) {
+        printf("Exception raised while calling setStride\n");
+        return -1;
+    }
+
+    if (outDesc) *outDesc = buffDesc;
+    return 0;
+}
 
 // Function to create an EGL image from a hardware buffer
 EGLImageKHR createImageKHR(AHardwareBuffer* hardwareBuffer, int textureId) {
@@ -71,11 +114,18 @@ EGLImageKHR createImageKHR(AHardwareBuffer* hardwareBuffer, int textureId) {
 
 // Function to create a hardware buffer
 AHardwareBuffer* createHardwareBuffer(int width, int height) {
+    if (width <= 0 || height <= 0) {
+        printf("Invalid AHardwareBuffer dimensions: %dx%d\n", width, height);
+        return NULL;
+    }
+
     AHardwareBuffer_Desc buffDesc = {};
     buffDesc.width = width;
     buffDesc.height = height;
     buffDesc.layers = 1;
-    buffDesc.usage = AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN;
+    buffDesc.usage = AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
+                     AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN |
+                     AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN;
     buffDesc.format = HAL_PIXEL_FORMAT_BGRA_8888;
 
     AHardwareBuffer *hardwareBuffer = NULL;
@@ -89,18 +139,22 @@ AHardwareBuffer* createHardwareBuffer(int width, int height) {
 
 // JNI method to extract a hardware buffer from a socketpair
 JNIEXPORT jlong JNICALL
-Java_com_winlator_renderer_GPUImage_hardwareBufferFromSocket(JNIEnv *env, jclass obj, jint fd) {
-    AHardwareBuffer *ahb;
-
+Java_com_winlator_renderer_GPUImage_hardwareBufferFromSocket(JNIEnv *env, jobject obj, jint fd) {
+    AHardwareBuffer *ahb = NULL;
     uint8_t buf = 1;
 
     if ((write(fd, &buf, 1)) == -1) {
-        printf("Failed to write data to socketpair");
+        printf("Failed to write data to socketpair\n");
         return 0;
     }
 
-    if ((AHardwareBuffer_recvHandleFromUnixSocket(fd, &ahb)) != 0) {
-        printf("Failed to extract hardware buffer from socketpair");
+    if ((AHardwareBuffer_recvHandleFromUnixSocket(fd, &ahb)) != 0 || ahb == NULL) {
+        printf("Failed to extract hardware buffer from socketpair\n");
+        return 0;
+    }
+
+    if (describeAndSetStride(env, obj, ahb, NULL) != 0) {
+        AHardwareBuffer_release(ahb);
         return 0;
     }
 
@@ -109,18 +163,24 @@ Java_com_winlator_renderer_GPUImage_hardwareBufferFromSocket(JNIEnv *env, jclass
 
 // JNI method to create a hardware buffer
 JNIEXPORT jlong JNICALL
-Java_com_winlator_renderer_GPUImage_createHardwareBuffer(JNIEnv *env, jclass obj, jshort width, jshort height) {
+Java_com_winlator_renderer_GPUImage_createHardwareBuffer(JNIEnv *env, jobject obj, jshort width, jshort height) {
     AHardwareBuffer *buffer = createHardwareBuffer(width, height);
     if (!buffer) {
         printf("Failed to create hardware buffer\n");
         return 0;
     }
+
+    if (describeAndSetStride(env, obj, buffer, NULL) != 0) {
+        AHardwareBuffer_release(buffer);
+        return 0;
+    }
+
     return (jlong)buffer;
 }
 
 // JNI method to create an EGL image
 JNIEXPORT jlong JNICALL
-Java_com_winlator_renderer_GPUImage_createImageKHR(JNIEnv *env, jclass obj, jlong hardwareBufferPtr, jint textureId) {
+Java_com_winlator_renderer_GPUImage_createImageKHR(JNIEnv *env, jobject obj, jlong hardwareBufferPtr, jint textureId) {
     AHardwareBuffer* hardwareBuffer = (AHardwareBuffer*)hardwareBufferPtr;
     if (!hardwareBuffer) {
         printf("Invalid AHardwareBuffer pointer\n");
@@ -129,69 +189,73 @@ Java_com_winlator_renderer_GPUImage_createImageKHR(JNIEnv *env, jclass obj, jlon
     return (jlong)createImageKHR(hardwareBuffer, textureId);
 }
 
-// JNI method to destroy a hardware buffer
+// JNI method to acquire an extra reference to a hardware buffer
+JNIEXPORT void JNICALL
+Java_com_winlator_renderer_GPUImage_acquireHardwareBuffer(JNIEnv *env, jclass obj, jlong hardwareBufferPtr) {
+    AHardwareBuffer* hardwareBuffer = (AHardwareBuffer*)hardwareBufferPtr;
+    if (hardwareBuffer) {
+        AHardwareBuffer_acquire(hardwareBuffer);
+    }
+}
+
+// JNI method to destroy/release a hardware buffer reference (must not double-unlock)
 JNIEXPORT void JNICALL
 Java_com_winlator_renderer_GPUImage_destroyHardwareBuffer(JNIEnv *env, jclass obj, jlong hardwareBufferPtr) {
     AHardwareBuffer* hardwareBuffer = (AHardwareBuffer*)hardwareBufferPtr;
     if (hardwareBuffer) {
-        AHardwareBuffer_unlock(hardwareBuffer, NULL);
         AHardwareBuffer_release(hardwareBuffer);
     }
 }
 
-// JNI method to lock a hardware buffer
+// JNI method to lock a hardware buffer for a scoped CPU operation
 JNIEXPORT jobject JNICALL
-Java_com_winlator_renderer_GPUImage_lockHardwareBuffer(JNIEnv *env, jclass obj, jlong hardwareBufferPtr) {
+Java_com_winlator_renderer_GPUImage_lockHardwareBuffer(JNIEnv *env, jobject obj, jlong hardwareBufferPtr, jint accessMode) {
     AHardwareBuffer* hardwareBuffer = (AHardwareBuffer*)hardwareBufferPtr;
     if (!hardwareBuffer) {
         printf("Invalid AHardwareBuffer pointer\n");
         return NULL;
     }
 
-    void *virtualAddr;
-    if (AHardwareBuffer_lock(hardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, NULL, &virtualAddr) != 0) {
-        printf("Failed to lock AHardwareBuffer\n");
+    if ((accessMode & ~(GPU_IMAGE_LOCK_READ | GPU_IMAGE_LOCK_WRITE)) != 0 || accessMode == 0) {
+        printf("Invalid AHardwareBuffer access mode: %d\n", accessMode);
+        return NULL;
+    }
+
+    uint64_t usage = 0;
+    if (accessMode & GPU_IMAGE_LOCK_READ) usage |= AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN;
+    if (accessMode & GPU_IMAGE_LOCK_WRITE) usage |= AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN;
+
+    void *virtualAddr = NULL;
+    if (AHardwareBuffer_lock(hardwareBuffer, usage, -1, NULL, &virtualAddr) != 0 || virtualAddr == NULL) {
+        printf("Failed to lock AHardwareBuffer (usage=0x%llx)\n", (unsigned long long)usage);
         return NULL;
     }
 
     AHardwareBuffer_Desc buffDesc;
-    AHardwareBuffer_describe(hardwareBuffer, &buffDesc);
-
-    jclass cls = (*env)->GetObjectClass(env, obj);
-    if (cls == NULL) {
-        printf("Failed to get Java class reference\n");
+    if (describeAndSetStride(env, obj, hardwareBuffer, &buffDesc) != 0) {
         AHardwareBuffer_unlock(hardwareBuffer, NULL);
         return NULL;
     }
 
-    jmethodID setStride = (*env)->GetMethodID(env, cls, "setStride", "(S)V");
-    if (setStride == NULL) {
-        printf("Failed to get setStride method ID\n");
-        AHardwareBuffer_unlock(hardwareBuffer, NULL);
-        return NULL;
-    }
-    (*env)->CallVoidMethod(env, obj, setStride, (jshort)buffDesc.stride);
-
-    jlong size = buffDesc.stride * buffDesc.height * 4;
+    jlong size = (jlong)buffDesc.stride * (jlong)buffDesc.height * 4;
     jobject buffer = (*env)->NewDirectByteBuffer(env, virtualAddr, size);
-    if (buffer == NULL) {
+    if (buffer == NULL || (*env)->ExceptionCheck(env)) {
         printf("Failed to create Java ByteBuffer\n");
         AHardwareBuffer_unlock(hardwareBuffer, NULL);
+        return NULL;
     }
 
     return buffer;
 }
 
-// JNI method to unlock a hardware buffer; returns release fence FD (-1 if none)
+// JNI method to unlock a hardware buffer synchronously so CPU reads/writes complete before return
 JNIEXPORT jint JNICALL
 Java_com_winlator_renderer_GPUImage_unlockHardwareBuffer(JNIEnv *env, jclass obj, jlong hardwareBufferPtr) {
     AHardwareBuffer* hardwareBuffer = (AHardwareBuffer*)hardwareBufferPtr;
     if (hardwareBuffer) {
-        int32_t fenceFd = -1;
-        if (AHardwareBuffer_unlock(hardwareBuffer, &fenceFd) != 0) {
-            return -1;
+        if (AHardwareBuffer_unlock(hardwareBuffer, NULL) != 0) {
+            printf("Failed to unlock AHardwareBuffer\n");
         }
-        return (jint)fenceFd;
     }
     return -1;
 }
