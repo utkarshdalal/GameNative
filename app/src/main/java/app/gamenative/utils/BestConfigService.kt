@@ -274,13 +274,6 @@ object BestConfigService {
         if (matchedGpu.isEmpty()) return filteredJson
         val matched = matchedGpu.lowercase(Locale.ENGLISH)
 
-        if (GPUInformation.isAdreno6xx(context) && !matched.matches(Regex(".*adreno.*\\b6[0-9]{2}\\b.*"))) {
-            val kvs = KeyValueSet(filteredJson.optString("dxwrapperConfig", ""))
-            kvs.put("version", "1.11.1-sarek")
-            filteredJson.put("dxwrapper", "dxvk")
-            filteredJson.put("dxwrapperConfig", kvs.toString())
-        }
-
         if (GPUInformation.isAdreno85x(context) && !matched.matches(Regex(".*adreno.*\\b85[0-9]\\b.*"))) {
             val kvs = KeyValueSet(filteredJson.optString("graphicsDriverConfig", ""))
             kvs.put("version", ContainerUtils.WRAPPER_ADRENO_85X)
