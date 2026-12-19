@@ -12,6 +12,7 @@ import com.winlator.box86_64.Box86_64PresetManager
 import com.winlator.container.Container
 import com.winlator.contents.ContentProfile
 import com.winlator.core.DefaultVersion
+import com.winlator.core.GPUHelper
 import com.winlator.core.GPUInformation
 import com.winlator.core.KeyValueSet
 import com.winlator.core.envvars.EnvVars
@@ -459,17 +460,20 @@ object BestConfigService {
         )
 
         // Validate DXVK version
-        if (dxwrapper == "dxvk" && dxwrapperConfig.isNotEmpty()) {
+        if (DxWrapperSelection.isCombined(dxwrapper) && dxwrapperConfig.isNotEmpty()) {
             val kvs = KeyValueSet(dxwrapperConfig)
             val version = kvs.get("version")
-            if (version.isNotEmpty() && !ManifestComponentHelper.versionExists(version, availableDxvk)) {
+            val replacedAtLaunch = dxwrapper == DxWrapperSelection.VKD3D && !DxWrapperSelection.dxvkCarriesVkd3d(version)
+            if (version.isNotEmpty() && !replacedAtLaunch && !ManifestComponentHelper.versionExists(version, availableDxvk)) {
                 Timber.tag("BestConfigService").w("DXVK version $version not found")
                 missing.add("DXVK $version")
             }
         }
 
         // Validate VKD3D version
-        if (dxwrapper == "vkd3d" && dxwrapperConfig.isNotEmpty()) {
+        if (DxWrapperSelection.isCombined(dxwrapper) && dxwrapperConfig.isNotEmpty() &&
+            (dxwrapper == DxWrapperSelection.VKD3D || DxWrapperSelection.dxvkCarriesVkd3d(KeyValueSet(dxwrapperConfig).get("version")))
+        ) {
             val kvs = KeyValueSet(dxwrapperConfig)
             val version = kvs.get("vkd3dVersion")
             if (version.isNotEmpty() && !ManifestComponentHelper.versionExists(version, availableVkd3d)) {
@@ -705,21 +709,18 @@ object BestConfigService {
             addRequest(ManifestComponentHelper.packageForProton(entry, wineVersion), type)
         }
 
-        if ((dxwrapper == "dxvk" || dxwrapper == "vkd3d") && dxwrapperConfig.isNotEmpty()) {
-            val kvs = KeyValueSet(dxwrapperConfig)
-            val dxvkVersion = if (dxwrapper == "vkd3d") {
-                ManifestComponentHelper.dxvkForVkd3d(kvs.get("version"), ManifestComponentHelper.defaultDxvkVersion(containerVariant))
-            } else {
-                kvs.get("version")
-            }
-            addDxWrapperRequest(dxvkVersion, manifestDxvk, locallyAvailableDxvk, ContentProfile.ContentType.CONTENT_TYPE_DXVK)
-            if (dxwrapper == "vkd3d") {
-                addDxWrapperRequest(
-                    kvs.get("vkd3dVersion").ifEmpty { ManifestComponentHelper.defaultVkd3dVersion(containerVariant) },
-                    manifestVkd3d,
-                    locallyAvailableVkd3d,
-                    ContentProfile.ContentType.CONTENT_TYPE_VKD3D,
-                )
+        val layers = if (dxwrapperConfig.isEmpty()) null else DxWrapperSelection.layers(
+            dxwrapper,
+            KeyValueSet(dxwrapperConfig),
+            filteredJson.optString("graphicsDriver", ""),
+            { GPUHelper.vkGetApiVersionSafe() < GPUHelper.vkMakeVersion(1, 3, 0) },
+            ManifestComponentHelper.defaultVkd3dVersion(containerVariant),
+            ManifestComponentHelper.defaultDxvkVersion(containerVariant),
+        )
+        if (layers != null) {
+            addDxWrapperRequest(layers.dxvk, manifestDxvk, locallyAvailableDxvk, ContentProfile.ContentType.CONTENT_TYPE_DXVK)
+            layers.vkd3d?.let {
+                addDxWrapperRequest(it, manifestVkd3d, locallyAvailableVkd3d, ContentProfile.ContentType.CONTENT_TYPE_VKD3D)
             }
         }
 
