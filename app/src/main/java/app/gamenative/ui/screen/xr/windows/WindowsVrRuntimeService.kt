@@ -3,6 +3,7 @@ package app.gamenative.ui.screen.xr.windows
 import android.content.Context
 import app.gamenative.CrashHandler
 import app.gamenative.ui.util.SnackbarManager
+import app.gamenative.utils.DxWrapperSelection
 import com.winlator.container.Container
 import com.winlator.core.ProcessHelper
 import com.winlator.core.envvars.EnvVars
@@ -39,7 +40,7 @@ class WindowsVrRuntimeService(context: Context) : Closeable {
             check(container.wineVersion.contains("arm64ec", ignoreCase = true)) {
                 "Windows VR requires a supported ARM64EC Wine or Proton build"
             }
-            check(container.dxWrapper.contains("dxvk", ignoreCase = true)) {
+            check(DxWrapperSelection.isCombined(container.dxWrapper) || container.dxWrapper.contains("dxvk", ignoreCase = true)) {
                 "Windows VR D3D11 requires DXVK native interop"
             }
             diagnostics.record("launch", "Preparing Windows OpenXR payload")
