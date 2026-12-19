@@ -54,6 +54,7 @@ public class ASurfaceRenderer implements WindowManager.OnWindowModificationListe
     private boolean gameCursorVisible = true;
     private final Drawable rootCursorDrawable;
     private Cursor lastCursor = null;
+    private boolean cursorUploadPending;
     private boolean surfaceInitialized = false;
     private int renderListSize = 0;
     private Rect cachedDesktopDst = null;
@@ -149,7 +150,7 @@ public class ASurfaceRenderer implements WindowManager.OnWindowModificationListe
     private native void nativeInitScanout();
     private native boolean nativeReattachSurface(Surface surface);
     private native void nativeDestroyScanout();
-    private native void nativeSetWindowBuffer(long contentId, long ahbPtr, int fenceFd, long windowId, long serial, AHBImage ahbImage, int slot, boolean sfCompatMode);
+    native void nativeSetWindowBuffer(long contentId, long ahbPtr, int fenceFd, long windowId, long serial, AHBImage ahbImage, int slot, boolean sfCompatMode);
     static native boolean nativePrepareCpuSourceBuffers(long ahb0, long ahb1, long ahb2);
     static native void nativeReleaseCpuSourceBuffers(long ahb0, long ahb1, long ahb2);
     private native void nativeScanoutSetCursorVisibility(boolean visible);
@@ -451,23 +452,26 @@ public class ASurfaceRenderer implements WindowManager.OnWindowModificationListe
     }
 
     private void sendCursorToNative(Cursor cursor) {
-        if (!containerCursorVisible) return;
+        cursorUploadPending = !uploadCursor(cursor);
+    }
+
+    private boolean uploadCursor(Cursor cursor) {
+        if (!containerCursorVisible || (cursor != null && !cursor.isVisible())) return false;
         Drawable cd = cursor != null ? cursor.cursorImage : rootCursorDrawable;
-        if (cursor != null && !cursor.isVisible()) return;
-        if (cd == null) return;
+        if (cd == null) return false;
         synchronized (cd.renderLock) {
             if (cd.getTexture() instanceof NativeTexture nt) {
                 try (NativeTexture.BufferLock lock = nt.lock(NativeTexture.LOCK_READ)) {
-                    if (lock != null && lock.data != null) {
-                        nativeScanoutSetCursorImage(lock.data, cd.width, cd.height, lock.stride);
-                    }
+                    if (lock == null) return false;
+                    nativeScanoutSetCursorImage(lock.data, cd.width, cd.height, lock.stride);
+                    return true;
                 }
-                return;
             }
             ByteBuffer buf = cd.getBuffer();
-            if (buf == null) return;
+            if (buf == null) return false;
             nativeScanoutSetCursorImage(buf, cd.width, cd.height,
                     (short)(buf.capacity() / (cd.height * 4)));
+            return true;
         }
     }
 
@@ -481,15 +485,8 @@ public class ASurfaceRenderer implements WindowManager.OnWindowModificationListe
         }
         synchronized (drawable.renderLock) {
             if (drawable.getTexture() instanceof AHBImage g) {
-                g.prepareScanoutSources();
-                long ahbPtr = g.getScanoutHardwareBufferPtr();
-                if (ahbPtr != 0) {
-                    int acquireFence = g.consumeAcquireFence();
-                    // Disable swap R/B in cpu path as it is handled with drawable.
-                    // An RGBA_8888 slot already holds R,G,B,A bytes: SurfaceFlinger takes it as is, and the
-                    // BGRA-to-RGBA blit (which swaps an RGBA-declared source) must not touch it.
-                    boolean convert = sfCompatMode && !g.isScanoutRgba();
-                    nativeSetWindowBuffer(windowId, ahbPtr, acquireFence, 0, 0, g, g.getLastUsedSlot(), convert);
+                // RGBA slots already have their channels swapped by the CPU copy.
+                if (g.submitScanout(this, windowId, sfCompatMode && !g.isScanoutRgba())) {
                     if (hudRef != null && skipFPSCount.get() >= 1) {
                         hudRef.update();
                         skipFPSCount.set(0);
@@ -573,7 +570,7 @@ public class ASurfaceRenderer implements WindowManager.OnWindowModificationListe
         Cursor cursor = pw != null ? pw.attributes.getCursor() : null;
 
         if (cursor != null) {
-            if (cursor != lastCursor) {
+            if (cursor != lastCursor || cursorUploadPending) {
                 lastCursor = cursor;
                 sendCursorToNative(cursor);
             }

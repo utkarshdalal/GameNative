@@ -9,11 +9,9 @@ public class AHBImage extends NativeTexture {
     private volatile short stride;
     private int width = -1;
     private int height = -1;
-    private final Object fenceLock = new Object();
-    private int[] swapchainFences = new int[]{-1, -1, -1};
-    private int lastUsedSlot = 0;
-    private int lastAcquireFence = -1;
-    private long[] swapchainAhbs = new long[3];
+    private final int[] swapchainFences = {-1, -1, -1};
+    private final int[] acquireFence = new int[1];
+    private final long[] swapchainAhbs = new long[3];
     private int swapchainIndex = 0;
     private long preparedRendererGeneration = -1;
     private static boolean supported = false;
@@ -134,7 +132,7 @@ public class AHBImage extends NativeTexture {
         return true;
     }
 
-    void prepareScanoutSources() {
+    synchronized void prepareScanoutSources() {
         if (!hasCompleteScanoutSwapchain()) return;
 
         final long generation = ASurfaceRenderer.getNativeContextGeneration();
@@ -162,69 +160,35 @@ public class AHBImage extends NativeTexture {
         }
     }
 
-    public long getScanoutHardwareBufferPtr() {
+    // Serialize with destroy() so the slot stays owned through native submission.
+    // The native converter returns its source fence synchronously on this thread.
+    synchronized boolean submitScanout(ASurfaceRenderer renderer, int windowId, boolean convert) {
+        if (!hasCompleteScanoutSwapchain() || hardwareBufferPtr == 0) return false;
+        prepareScanoutSources();
+        int slot = swapchainIndex;
+        long dst = swapchainAhbs[slot];
         cpuLock.lock();
-        long srcRef = 0;
-        long dstRef = 0;
-        int slot;
         try {
-            synchronized (stateLock) {
-                if (!hasCompleteScanoutSwapchain() || hardwareBufferPtr == 0) return 0;
-                slot = swapchainIndex;
-                long rawDst = swapchainAhbs[slot];
-                if (rawDst == 0) return 0;
-                acquireHardwareBuffer(hardwareBufferPtr);
-                srcRef = hardwareBufferPtr;
-                acquireHardwareBuffer(rawDst);
-                dstRef = rawDst;
-            }
-
-            int waitFence;
-            synchronized (fenceLock) {
-                waitFence = swapchainFences[slot];
-                swapchainFences[slot] = -1;
-            }
-
-            if (lastAcquireFence >= 0) {
-                nativeCloseFd(lastAcquireFence);
-                lastAcquireFence = -1;
-            }
-
-            lastAcquireFence = copyHardwareBuffer(srcRef, dstRef, (short)width, (short)height, waitFence, scanoutRgba);
-
-            lastUsedSlot = slot;
-            swapchainIndex = (slot + 1) % swapchainAhbs.length;
-            return dstRef;
+            if (!copyHardwareBuffer(hardwareBufferPtr, dst, (short)width, (short)height,
+                    swapchainFences[slot], scanoutRgba, acquireFence)) return false;
         } finally {
-            if (dstRef != 0) destroyHardwareBuffer(dstRef);
-            if (srcRef != 0) destroyHardwareBuffer(srcRef);
             cpuLock.unlock();
         }
-    }
-
-    public int getLastUsedSlot() {
-        return lastUsedSlot;
-    }
-
-    public int consumeAcquireFence() {
-        int fence = lastAcquireFence;
-        lastAcquireFence = -1;
-        return fence;
+        setSwapchainFence(slot, -1);
+        swapchainIndex = (slot + 1) % swapchainAhbs.length;
+        renderer.nativeSetWindowBuffer(windowId, dst, acquireFence[0], 0, 0, this, slot, convert);
+        return true;
     }
 
     @Keep
-    public void setSwapchainFence(int slot, int fence) {
+    public synchronized void setSwapchainFence(int slot, int fence) {
         if (slot < 0 || slot >= swapchainFences.length) {
             if (fence >= 0) nativeCloseFd(fence);
             return;
         }
 
-        synchronized (fenceLock) {
-            if (swapchainFences[slot] >= 0) {
-                nativeCloseFd(swapchainFences[slot]);
-            }
-            swapchainFences[slot] = fence;
-        }
+        if (swapchainFences[slot] >= 0) nativeCloseFd(swapchainFences[slot]);
+        swapchainFences[slot] = fence;
     }
 
     public int getHeight() { return height; }
@@ -237,20 +201,9 @@ public class AHBImage extends NativeTexture {
     }
 
     @Override
-    public void destroy() {
+    public synchronized void destroy() {
         releaseScanoutSources();
-        if (lastAcquireFence >= 0) {
-            nativeCloseFd(lastAcquireFence);
-            lastAcquireFence = -1;
-        }
-        synchronized (fenceLock) {
-            for (int i = 0; i < swapchainFences.length; i++) {
-                if (swapchainFences[i] >= 0) {
-                    nativeCloseFd(swapchainFences[i]);
-                    swapchainFences[i] = -1;
-                }
-            }
-        }
+        for (int i = 0; i < swapchainFences.length; i++) setSwapchainFence(i, -1);
         long[] toReleaseSwapchain = new long[swapchainAhbs.length];
         long toReleaseFront;
         synchronized (stateLock) {
@@ -292,7 +245,8 @@ public class AHBImage extends NativeTexture {
 
     private static native int unlockHardwareBuffer(long hardwareBufferPtr);
 
-    private native int copyHardwareBuffer(long srcPtr, long dstPtr, short width, short height, int waitFence, boolean swapRB);
+    private native boolean copyHardwareBuffer(long srcPtr, long dstPtr, short width, short height,
+                                              int waitFence, boolean swapRB, int[] fenceOut);
 
     private native short getStride(long ptr);
 

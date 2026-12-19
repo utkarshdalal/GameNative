@@ -70,7 +70,8 @@ Java_com_winlator_renderer_ASurfaceRenderer_nativeScanoutSetCursorImage(
 {
     if (!buf) return;
     void* px = env->GetDirectBufferAddress(buf);
-    if (px && env->GetDirectBufferCapacity(buf) >= (jlong)w * h * 4) {
+    if (stride <= 0) stride = w;
+    if (px && w > 0 && h > 0 && stride >= w && env->GetDirectBufferCapacity(buf) >= (jlong)stride * h * 4) {
         std::shared_lock lk(g_ctxMutex);
         if (auto* r = g_ctx) r->scanoutSetCursorImage(px, w, h, stride);
     }

@@ -214,7 +214,8 @@ void ASurfaceRendererContext::scanoutSetCursorImage(void* pixels, short w, short
     if (stride <= 0)
         stride = w;
 
-    uint32_t srcStride = (uint32_t)w;
+    if (stride < w) return;
+    uint32_t srcStride = (uint32_t)stride;
     if (scanoutCursorBuf && (scanoutCursorBufW != w || scanoutCursorBufH != h)) {
         if (scanoutCursorFence >= 0) { close(scanoutCursorFence); scanoutCursorFence = -1; }
         AHardwareBuffer_release(scanoutCursorBuf);
@@ -233,6 +234,10 @@ void ASurfaceRendererContext::scanoutSetCursorImage(void* pixels, short w, short
     uint32_t dstStride = dstDesc.stride;
     void* dst = nullptr;
     if (AHardwareBuffer_lock(scanoutCursorBuf, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, nullptr, &dst) != 0) return;
+    if (!dst) {
+        AHardwareBuffer_unlock(scanoutCursorBuf, nullptr);
+        return;
+    }
     const uint32_t* src = reinterpret_cast<const uint32_t*>(pixels);
     auto* dstPx = reinterpret_cast<uint32_t*>(dst);
     if (dstStride == (uint32_t)w && srcStride == (uint32_t)w) {
@@ -440,12 +445,19 @@ void ASurfaceRendererContext::setWindowBuffer(JNIEnv* env, int64_t contentId, AH
         ST_APPLY(transaction);
         ST_DELETE(transaction);
     } else {
-        // Return the source fence back to the source
-        returnSourceFence(env, ahbImage, sourceSlot, sourceAcquireFenceFd);
-
-        // Use the source buffer directly on the SurfaceControl
+        // ST_SETBUF takes ownership. Java must never close the same fd on slot reuse.
+        int slotFence = -1;
+        if (ahbImage && sourceAcquireFenceFd >= 0) {
+            slotFence = fcntl(sourceAcquireFenceFd, F_DUPFD_CLOEXEC, 0);
+            if (slotFence < 0) {
+                returnSourceFence(env, ahbImage, sourceSlot, sourceAcquireFenceFd);
+                return;
+            }
+        }
+        returnSourceFence(env, ahbImage, sourceSlot, slotFence);
         void* transaction = ST_CREATE();
         if (!transaction) {
+            if (sourceAcquireFenceFd >= 0) close(sourceAcquireFenceFd);
             return;
         }
 

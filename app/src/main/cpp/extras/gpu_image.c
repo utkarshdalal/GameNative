@@ -17,7 +17,7 @@
 
 #define LOG_TAG "System.out"
 #define printf(...) __android_log_print(ANDROID_LOG_DEBUG, LOG_TAG, __VA_ARGS__)
-#define HAL_PIXEL_FORMAT_BGRA_8888 5
+#include "../ahb_pixels.h"
 #define GPU_IMAGE_LOCK_READ 1
 #define GPU_IMAGE_LOCK_WRITE 2
 
@@ -26,14 +26,9 @@ static int describeAndSetStride(JNIEnv *env, jobject obj, AHardwareBuffer *hardw
     memset(&buffDesc, 0, sizeof(buffDesc));
     AHardwareBuffer_describe(hardwareBuffer, &buffDesc);
 
-    if (buffDesc.width == 0 || buffDesc.height == 0 || buffDesc.stride == 0 || buffDesc.stride > SHRT_MAX) {
-        printf("Invalid AHardwareBuffer dimensions/stride: %ux%u stride=%u\n",
-               buffDesc.width, buffDesc.height, buffDesc.stride);
-        return -1;
-    }
-
-    if ((uint64_t)buffDesc.stride * (uint64_t)buffDesc.height > (uint64_t)(INT64_MAX / 4)) {
-        printf("AHardwareBuffer byte size overflow: %u x %u\n", buffDesc.stride, buffDesc.height);
+    if (!valid_pixel_buffer(&buffDesc)) {
+        printf("Invalid AHardwareBuffer format=%u %ux%u stride=%u\n",
+               buffDesc.format, buffDesc.width, buffDesc.height, buffDesc.stride);
         return -1;
     }
 
@@ -108,7 +103,7 @@ EGLImageKHR createImageKHR(AHardwareBuffer* hardwareBuffer, int textureId) {
     }
 
     glBindTexture(GL_TEXTURE_2D, 0);
-
+    AHardwareBuffer_release(hardwareBuffer);
     return imageKHR;
 }
 
@@ -163,7 +158,7 @@ Java_com_winlator_renderer_GPUImage_hardwareBufferFromSocket(JNIEnv *env, jobjec
 
 // JNI method to create a hardware buffer
 JNIEXPORT jlong JNICALL
-Java_com_winlator_renderer_GPUImage_createHardwareBuffer(JNIEnv *env, jobject obj, jshort width, jshort height) {
+Java_com_winlator_renderer_GPUImage_createScopedBuffer(JNIEnv *env, jobject obj, jshort width, jshort height) {
     AHardwareBuffer *buffer = createHardwareBuffer(width, height);
     if (!buffer) {
         printf("Failed to create hardware buffer\n");
@@ -180,7 +175,9 @@ Java_com_winlator_renderer_GPUImage_createHardwareBuffer(JNIEnv *env, jobject ob
 
 // JNI method to create an EGL image
 JNIEXPORT jlong JNICALL
-Java_com_winlator_renderer_GPUImage_createImageKHR(JNIEnv *env, jobject obj, jlong hardwareBufferPtr, jint textureId) {
+Java_com_winlator_renderer_GPUImage_createScopedImageKHR(JNIEnv *env, jobject obj, jlong hardwareBufferPtr, jint textureId) {
+    (void)env;
+    (void)obj;
     AHardwareBuffer* hardwareBuffer = (AHardwareBuffer*)hardwareBufferPtr;
     if (!hardwareBuffer) {
         printf("Invalid AHardwareBuffer pointer\n");
@@ -192,6 +189,8 @@ Java_com_winlator_renderer_GPUImage_createImageKHR(JNIEnv *env, jobject obj, jlo
 // JNI method to acquire an extra reference to a hardware buffer
 JNIEXPORT void JNICALL
 Java_com_winlator_renderer_GPUImage_acquireHardwareBuffer(JNIEnv *env, jclass obj, jlong hardwareBufferPtr) {
+    (void)env;
+    (void)obj;
     AHardwareBuffer* hardwareBuffer = (AHardwareBuffer*)hardwareBufferPtr;
     if (hardwareBuffer) {
         AHardwareBuffer_acquire(hardwareBuffer);
@@ -200,7 +199,9 @@ Java_com_winlator_renderer_GPUImage_acquireHardwareBuffer(JNIEnv *env, jclass ob
 
 // JNI method to destroy/release a hardware buffer reference (must not double-unlock)
 JNIEXPORT void JNICALL
-Java_com_winlator_renderer_GPUImage_destroyHardwareBuffer(JNIEnv *env, jclass obj, jlong hardwareBufferPtr) {
+Java_com_winlator_renderer_GPUImage_releaseScopedBuffer(JNIEnv *env, jclass obj, jlong hardwareBufferPtr) {
+    (void)env;
+    (void)obj;
     AHardwareBuffer* hardwareBuffer = (AHardwareBuffer*)hardwareBufferPtr;
     if (hardwareBuffer) {
         AHardwareBuffer_release(hardwareBuffer);
@@ -209,7 +210,7 @@ Java_com_winlator_renderer_GPUImage_destroyHardwareBuffer(JNIEnv *env, jclass ob
 
 // JNI method to lock a hardware buffer for a scoped CPU operation
 JNIEXPORT jobject JNICALL
-Java_com_winlator_renderer_GPUImage_lockHardwareBuffer(JNIEnv *env, jobject obj, jlong hardwareBufferPtr, jint accessMode) {
+Java_com_winlator_renderer_GPUImage_lockScopedBuffer(JNIEnv *env, jobject obj, jlong hardwareBufferPtr, jint accessMode) {
     AHardwareBuffer* hardwareBuffer = (AHardwareBuffer*)hardwareBufferPtr;
     if (!hardwareBuffer) {
         printf("Invalid AHardwareBuffer pointer\n");
@@ -226,7 +227,9 @@ Java_com_winlator_renderer_GPUImage_lockHardwareBuffer(JNIEnv *env, jobject obj,
     if (accessMode & GPU_IMAGE_LOCK_WRITE) usage |= AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN;
 
     void *virtualAddr = NULL;
-    if (AHardwareBuffer_lock(hardwareBuffer, usage, -1, NULL, &virtualAddr) != 0 || virtualAddr == NULL) {
+    int result = AHardwareBuffer_lock(hardwareBuffer, usage, -1, NULL, &virtualAddr);
+    if (result != 0 || !virtualAddr) {
+        if (result == 0) AHardwareBuffer_unlock(hardwareBuffer, NULL);
         printf("Failed to lock AHardwareBuffer (usage=0x%llx)\n", (unsigned long long)usage);
         return NULL;
     }
@@ -251,6 +254,8 @@ Java_com_winlator_renderer_GPUImage_lockHardwareBuffer(JNIEnv *env, jobject obj,
 // JNI method to unlock a hardware buffer synchronously so CPU reads/writes complete before return
 JNIEXPORT jint JNICALL
 Java_com_winlator_renderer_GPUImage_unlockHardwareBuffer(JNIEnv *env, jclass obj, jlong hardwareBufferPtr) {
+    (void)env;
+    (void)obj;
     AHardwareBuffer* hardwareBuffer = (AHardwareBuffer*)hardwareBufferPtr;
     if (hardwareBuffer) {
         if (AHardwareBuffer_unlock(hardwareBuffer, NULL) != 0) {
@@ -262,7 +267,9 @@ Java_com_winlator_renderer_GPUImage_unlockHardwareBuffer(JNIEnv *env, jclass obj
 
 // JNI method to destroy an EGL image
 JNIEXPORT void JNICALL
-Java_com_winlator_renderer_GPUImage_destroyImageKHR(JNIEnv *env, jclass obj, jlong imageKHRPtr) {
+Java_com_winlator_renderer_GPUImage_destroyScopedImageKHR(JNIEnv *env, jclass obj, jlong imageKHRPtr) {
+    (void)env;
+    (void)obj;
     EGLImageKHR imageKHR = (EGLImageKHR)imageKHRPtr;
     if (imageKHR) {
         EGLDisplay eglDisplay = eglGetDisplay(EGL_DEFAULT_DISPLAY);

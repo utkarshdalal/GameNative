@@ -15,7 +15,7 @@ public class GPUImage extends NativeTexture {
     }
 
     public GPUImage(short width, short height) {
-        hardwareBufferPtr = createHardwareBuffer(width, height);
+        hardwareBufferPtr = createScopedBuffer(width, height);
         if (hardwareBufferPtr == 0) {
             System.err.println("Error: Failed to create hardware buffer");
         }
@@ -39,12 +39,12 @@ public class GPUImage extends NativeTexture {
 
     @Override
     protected void nativeReleaseHardwareBuffer(long ptr) {
-        destroyHardwareBuffer(ptr);
+        releaseScopedBuffer(ptr);
     }
 
     @Override
     protected ByteBuffer nativeLockHardwareBuffer(long ptr, int accessMode) {
-        return lockHardwareBuffer(ptr, accessMode);
+        return lockScopedBuffer(ptr, accessMode);
     }
 
     @Override
@@ -60,16 +60,16 @@ public class GPUImage extends NativeTexture {
         if (ref != 0) {
             long imgPtr = 0;
             try {
-                imgPtr = createImageKHR(ref, textureId);
+                imgPtr = createScopedImageKHR(ref, textureId);
             } finally {
-                destroyHardwareBuffer(ref);
+                releaseScopedBuffer(ref);
             }
             if (imgPtr != 0) {
                 synchronized (stateLock) {
                     if (hardwareBufferPtr != 0) {
                         imageKHRPtr = imgPtr;
                     } else {
-                        destroyImageKHR(imgPtr);
+                        destroyScopedImageKHR(imgPtr);
                     }
                 }
             } else {
@@ -79,7 +79,7 @@ public class GPUImage extends NativeTexture {
                     toRelease = hardwareBufferPtr;
                     hardwareBufferPtr = 0;
                 }
-                if (toRelease != 0) destroyHardwareBuffer(toRelease);
+                if (toRelease != 0) releaseScopedBuffer(toRelease);
             }
         }
     }
@@ -118,10 +118,10 @@ public class GPUImage extends NativeTexture {
             hardwareBufferPtr = 0;
         }
         if (imgPtr != 0) {
-            destroyImageKHR(imgPtr);
+            destroyScopedImageKHR(imgPtr);
         }
         if (bufPtr != 0) {
-            destroyHardwareBuffer(bufPtr);
+            releaseScopedBuffer(bufPtr);
         }
         super.destroy();
     }
@@ -155,17 +155,18 @@ public class GPUImage extends NativeTexture {
 
     private native long hardwareBufferFromSocket(int fd);
 
-    private native long createHardwareBuffer(short width, short height);
+    // Avoid legacy GPUImage JNI symbols also exported by libwinlator_11.
+    private native long createScopedBuffer(short width, short height);
 
     private static native void acquireHardwareBuffer(long hardwareBufferPtr);
 
-    private static native void destroyHardwareBuffer(long hardwareBufferPtr);
+    private static native void releaseScopedBuffer(long hardwareBufferPtr);
 
-    private native ByteBuffer lockHardwareBuffer(long hardwareBufferPtr, int accessMode);
+    private native ByteBuffer lockScopedBuffer(long hardwareBufferPtr, int accessMode);
 
     private static native int unlockHardwareBuffer(long hardwareBufferPtr);
 
-    private native long createImageKHR(long hardwareBufferPtr, int textureId);
+    private native long createScopedImageKHR(long hardwareBufferPtr, int textureId);
 
-    private static native void destroyImageKHR(long imageKHRPtr);
+    private static native void destroyScopedImageKHR(long imageKHRPtr);
 }

@@ -117,6 +117,9 @@ public abstract class NativeTexture extends Texture {
      * flags and ordering lock acquisition by native pointer address to prevent deadlocks.
      */
     public static MultiBufferLock lockMultiple(NativeTexture[] requestedImages, int[] requestedModes) {
+        if (requestedImages == null || requestedModes == null || requestedImages.length != requestedModes.length) {
+            throw new IllegalArgumentException("Expected one access mode per texture");
+        }
         int max = requestedImages.length;
         NativeTexture[] owners = new NativeTexture[max];
         long[] refs = new long[max];
@@ -140,8 +143,8 @@ public abstract class NativeTexture extends Texture {
                     }
                 }
                 if (found >= 0) {
-                    modes[found] |= requestedModes[i];
                     img.nativeReleaseHardwareBuffer(ref);
+                    modes[found] |= requestedModes[i];
                 } else {
                     owners[count] = img;
                     refs[count] = ref;
