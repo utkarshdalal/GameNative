@@ -8,6 +8,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.concurrent.ConcurrentHashMap;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -53,9 +54,11 @@ public class ExternalController {
         final ControlsProfile.StickDigitalMode directionModeLeft;
         final ControlsProfile.StickDigitalMode directionModeRight;
         final Object owner;
+        final boolean enabled;
 
         StickTuningConfig(@Nullable ControlsProfile profile, @Nullable Object owner) {
             boolean tuningEnabled = profile != null && profile.isStickTuningConfigured();
+            enabled = tuningEnabled;
             deadzoneLeft = tuningEnabled
                     ? profile.getLeftStickDeadzone()
                     : ControlsProfile.MIN_STICK_DEADZONE;
@@ -91,6 +94,8 @@ public class ExternalController {
     private int deviceId = -1;
     private byte triggerType = TRIGGER_IS_AXIS;
     private final ArrayList<ExternalControllerBinding> controllerBindings = new ArrayList<>();
+    // Bumped on add and remove, so a cache of the bindings also notices a swap that keeps the count.
+    private int controllerBindingsVersion;
     public final GamepadState state = new GamepadState();
     private boolean processTriggerButtonOnMotionEvent = true;
     private float rawThumbLX;
@@ -99,6 +104,8 @@ public class ExternalController {
     private float rawThumbRY;
     private int snappedLeftDirection = StickVectorProcessor.DIRECTION_NONE;
     private int snappedRightDirection = StickVectorProcessor.DIRECTION_NONE;
+    // Reused by tuneStick() instead of allocating on every stick event.
+    private final StickVectorProcessor.MutableVector tunedStick = new StickVectorProcessor.MutableVector();
 
     /** Applies {@code profile}'s stick tuning until its owner releases the shared configuration. */
     public static synchronized void setStickTuning(ControlsProfile profile, @NonNull Object owner) {
@@ -192,6 +199,7 @@ public class ExternalController {
     public void addControllerBinding(ExternalControllerBinding controllerBinding) {
         if (getControllerBinding(controllerBinding.getKeyCodeForAxis()) == null) {
             this.controllerBindings.add(controllerBinding);
+            this.controllerBindingsVersion++;
         }
     }
 
@@ -200,11 +208,15 @@ public class ExternalController {
     }
 
     public void removeControllerBinding(ExternalControllerBinding controllerBinding) {
-        this.controllerBindings.remove(controllerBinding);
+        if (this.controllerBindings.remove(controllerBinding)) this.controllerBindingsVersion++;
     }
 
     public int getControllerBindingCount() {
         return this.controllerBindings.size();
+    }
+
+    public int getControllerBindingsVersion() {
+        return this.controllerBindingsVersion;
     }
 
     public ArrayList<ExternalControllerBinding> getControllerBindings() {
@@ -245,28 +257,35 @@ public class ExternalController {
         return JoyConSupport.axisValue(reported, retained, value);
     }
 
-    private void processJoystickInput(MotionEvent event, int historyPos) {
+    private void processJoystickInput(MotionEvent event, InputDevice device, boolean isJoyCon, int historyPos) {
         boolean z = false;
-        rawThumbLX = updateRawAxis(event, MotionEvent.AXIS_X, historyPos, rawThumbLX);
-        rawThumbLY = updateRawAxis(event, MotionEvent.AXIS_Y, historyPos, rawThumbLY);
-        rawThumbRX = updateRawAxis(event, MotionEvent.AXIS_Z, historyPos, rawThumbRX);
-        rawThumbRY = updateRawAxis(event, MotionEvent.AXIS_RZ, historyPos, rawThumbRY);
+        int source = event.getSource();
+        rawThumbLX = updateRawAxis(event, device, source, MotionEvent.AXIS_X, historyPos, rawThumbLX);
+        rawThumbLY = updateRawAxis(event, device, source, MotionEvent.AXIS_Y, historyPos, rawThumbLY);
+        rawThumbRX = updateRawAxis(event, device, source, MotionEvent.AXIS_Z, historyPos, rawThumbRX);
+        rawThumbRY = updateRawAxis(event, device, source, MotionEvent.AXIS_RZ, historyPos, rawThumbRY);
         StickTuningConfig tuning = stickTuning;
-        StickVectorProcessor.Vector left = StickVectorProcessor.tune(
-                rawThumbLX, rawThumbLY,
-                tuning.deadzoneLeft, tuning.sensitivityLeft, tuning.deadzoneModeLeft);
-        StickVectorProcessor.Vector right = StickVectorProcessor.tune(
-                rawThumbRX, rawThumbRY,
-                tuning.deadzoneRight, tuning.sensitivityRight, tuning.deadzoneModeRight);
-        left = applyDirectionSnapping(left, tuning.directionModeLeft, false);
-        right = applyDirectionSnapping(right, tuning.directionModeRight, true);
-        this.state.thumbLX = left.x;
-        this.state.thumbLY = left.y;
-        this.state.thumbRX = right.x;
-        this.state.thumbRY = right.y;
-        if (historyPos == -1 && !JoyConSupport.isJoyCon(event.getDevice())) {
-            float axisX = getCenteredAxis(event, MotionEvent.AXIS_HAT_X, historyPos);
-            float axisY = getCenteredAxis(event, MotionEvent.AXIS_HAT_Y, historyPos);
+        if (tuning.enabled) {
+            tuneStick(rawThumbLX, rawThumbLY, tuning.deadzoneLeft, tuning.sensitivityLeft,
+                    tuning.deadzoneModeLeft, tuning.directionModeLeft, false);
+            this.state.thumbLX = tunedStick.x;
+            this.state.thumbLY = tunedStick.y;
+            tuneStick(rawThumbRX, rawThumbRY, tuning.deadzoneRight, tuning.sensitivityRight,
+                    tuning.deadzoneModeRight, tuning.directionModeRight, true);
+            this.state.thumbRX = tunedStick.x;
+            this.state.thumbRY = tunedStick.y;
+        } else {
+            // Untuned: tune() would be the identity, so skip its math.
+            snappedLeftDirection = StickVectorProcessor.DIRECTION_NONE;
+            snappedRightDirection = StickVectorProcessor.DIRECTION_NONE;
+            this.state.thumbLX = Mathf.clamp(rawThumbLX, -1, 1);
+            this.state.thumbLY = Mathf.clamp(rawThumbLY, -1, 1);
+            this.state.thumbRX = Mathf.clamp(rawThumbRX, -1, 1);
+            this.state.thumbRY = Mathf.clamp(rawThumbRY, -1, 1);
+        }
+        if (historyPos == -1 && !isJoyCon) {
+            float axisX = getCenteredAxis(event, MotionEvent.AXIS_HAT_X, -1);
+            float axisY = getCenteredAxis(event, MotionEvent.AXIS_HAT_Y, -1);
             GamepadState gamepadState = this.state;
             gamepadState.dpad[0] = axisY == -1.0f;
             GamepadState gamepadState2 = this.state;
@@ -282,8 +301,29 @@ public class ExternalController {
         }
     }
 
+    private void tuneStick(
+            float x,
+            float y,
+            float deadzone,
+            float sensitivity,
+            ControlsProfile.StickDeadzoneMode deadzoneMode,
+            ControlsProfile.StickDigitalMode directionMode,
+            boolean rightStick) {
+        StickVectorProcessor.tune(x, y, deadzone, sensitivity, deadzoneMode, tunedStick);
+        applyDirectionSnapping(tunedStick, directionMode, rightStick);
+    }
+
     StickVectorProcessor.Vector applyDirectionSnapping(
             StickVectorProcessor.Vector vector,
+            ControlsProfile.StickDigitalMode mode,
+            boolean rightStick) {
+        StickVectorProcessor.MutableVector snapped = new StickVectorProcessor.MutableVector(vector.x, vector.y);
+        applyDirectionSnapping(snapped, mode, rightStick);
+        return snapped.toVector();
+    }
+
+    private void applyDirectionSnapping(
+            StickVectorProcessor.MutableVector vector,
             ControlsProfile.StickDigitalMode mode,
             boolean rightStick) {
         ControlsProfile.StickDigitalMode resolvedMode = mode != null
@@ -292,24 +332,25 @@ public class ExternalController {
         if (resolvedMode == ControlsProfile.StickDigitalMode.UNRESTRICTED) {
             if (rightStick) snappedRightDirection = StickVectorProcessor.DIRECTION_NONE;
             else snappedLeftDirection = StickVectorProcessor.DIRECTION_NONE;
-            return vector;
+            return;
         }
         int previousDirection = rightStick ? snappedRightDirection : snappedLeftDirection;
         int direction = StickVectorProcessor.snapDirection(
                 vector.x, vector.y, resolvedMode, previousDirection);
         if (rightStick) snappedRightDirection = direction;
         else snappedLeftDirection = direction;
-        return StickVectorProcessor.snapToDirection(vector.x, vector.y, direction);
+        StickVectorProcessor.snapToDirection(vector.x, vector.y, direction, vector);
     }
 
-    private static float updateRawAxis(MotionEvent event, int axis, int historyPos, float retained) {
-        InputDevice device = event.getDevice();
-        boolean reported = device != null && device.getMotionRange(axis, event.getSource()) != null;
-        return resolveRawAxis(
-            reported,
-            retained,
-            getCenteredAxis(event, axis, historyPos)
-        );
+    private static float updateRawAxis(
+            MotionEvent event, InputDevice device, int source, int axis, int historyPos, float retained) {
+        InputDevice.MotionRange range = device != null ? device.getMotionRange(axis, source) : null;
+        float value = 0.0f;
+        if (range != null) {
+            float raw = historyPos < 0 ? event.getAxisValue(axis) : event.getHistoricalAxisValue(axis, historyPos);
+            if (Math.abs(raw) > range.getFlat()) value = raw;
+        }
+        return resolveRawAxis(range != null, retained, value);
     }
 
     private void processTriggerButton(MotionEvent event) {
@@ -359,16 +400,29 @@ public class ExternalController {
 
     public boolean updateStateFromMotionEvent(MotionEvent event) {
         if (isJoystickDevice(event)) {
-            if (triggerType == TRIGGER_IS_AXIS && !JoyConSupport.isJoyCon(event.getDevice()))
+            InputDevice device = event.getDevice();
+            boolean isJoyCon = JoyConSupport.isJoyCon(device);
+            if (triggerType == TRIGGER_IS_AXIS && !isJoyCon)
                 processTriggerButton(event);
             else if (triggerType == TRIGGER_IS_BUTTON && isXboxController())
                 processXboxTriggerButton(event);
-            int historySize = event.getHistorySize();
-            for (int i = 0; i < historySize; i++) processJoystickInput(event, i);
-            processJoystickInput(event, -1);
+            // Only the newest sample of a batch counts, except under direction snapping, whose hysteresis follows each one.
+            if (snapsDirections(stickTuning)) {
+                int historySize = event.getHistorySize();
+                for (int i = 0; i < historySize; i++) processJoystickInput(event, device, isJoyCon, i);
+            }
+            processJoystickInput(event, device, isJoyCon, -1);
             return true;
         }
         return false;
+    }
+
+    private static boolean snapsDirections(StickTuningConfig tuning) {
+        return tuning.enabled && (isSnapping(tuning.directionModeLeft) || isSnapping(tuning.directionModeRight));
+    }
+
+    private static boolean isSnapping(@Nullable ControlsProfile.StickDigitalMode mode) {
+        return mode != null && mode != ControlsProfile.StickDigitalMode.UNRESTRICTED;
     }
 
     public boolean updateStateFromKeyEvent(KeyEvent event) {
@@ -470,8 +524,33 @@ public class ExternalController {
         return null;
     }
 
+    // hasKeys() is a binder call, and this runs on every input event. A changed device comes back as a new InputDevice.
+    private static final class GameControllerCheck {
+        final InputDevice device;
+        final boolean isGameController;
+
+        GameControllerCheck(InputDevice device, boolean isGameController) {
+            this.device = device;
+            this.isGameController = isGameController;
+        }
+    }
+
+    private static final ConcurrentHashMap<Integer, GameControllerCheck> gameControllerChecks = new ConcurrentHashMap<>();
+
+    public static void forgetDevice(int deviceId) {
+        gameControllerChecks.remove(deviceId);
+    }
+
     public static boolean isGameController(InputDevice device) {
         if (device == null) return false;
+        GameControllerCheck cached = gameControllerChecks.get(device.getId());
+        if (cached != null && cached.device == device) return cached.isGameController;
+        boolean result = computeIsGameController(device);
+        gameControllerChecks.put(device.getId(), new GameControllerCheck(device, result));
+        return result;
+    }
+
+    private static boolean computeIsGameController(InputDevice device) {
         if (device.isVirtual()) return false;
 
         boolean isGamepad = device.supportsSource(InputDevice.SOURCE_GAMEPAD);
