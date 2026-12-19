@@ -97,16 +97,19 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -490,6 +493,17 @@ private fun Modifier.configTabContentFocus(focus: ConfigTabFocus): Modifier =
             }
         }
         .focusGroup()
+
+@Composable
+private fun Modifier.dialogRowFocusClip(): Modifier {
+    val px = with(LocalDensity.current) { 6.dp.roundToPx() }
+    return padding(horizontal = 6.dp)
+        .clip(PluviaTheme.shape(8.dp))
+        .layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints.offset(horizontal = 2 * px))
+            layout(constraints.maxWidth, placeable.height) { placeable.place(-px, 0) }
+        }
+}
 
 @Composable
 private fun ConfigDialogActions(
@@ -1742,6 +1756,7 @@ fun ContainerConfigDialog(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
+                                    .dialogRowFocusClip()
                                     .padding(top = 8.dp)
                                     .configTabContentFocus(tabFocus)
                                     .verticalScroll(scrollState),
