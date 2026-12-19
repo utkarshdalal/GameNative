@@ -706,7 +706,12 @@ object BestConfigService {
 
         if ((dxwrapper == "dxvk" || dxwrapper == "vkd3d") && dxwrapperConfig.isNotEmpty()) {
             val kvs = KeyValueSet(dxwrapperConfig)
-            addDxWrapperRequest(kvs.get("version"), manifestDxvk, locallyAvailableDxvk, ContentProfile.ContentType.CONTENT_TYPE_DXVK)
+            val dxvkVersion = if (dxwrapper == "vkd3d") {
+                ManifestComponentHelper.dxvkForVkd3d(kvs.get("version"), ManifestComponentHelper.defaultDxvkVersion(containerVariant))
+            } else {
+                kvs.get("version")
+            }
+            addDxWrapperRequest(dxvkVersion, manifestDxvk, locallyAvailableDxvk, ContentProfile.ContentType.CONTENT_TYPE_DXVK)
             if (dxwrapper == "vkd3d") {
                 addDxWrapperRequest(
                     kvs.get("vkd3dVersion").ifEmpty { ManifestComponentHelper.defaultVkd3dVersion(containerVariant) },

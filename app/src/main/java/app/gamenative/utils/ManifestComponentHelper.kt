@@ -345,6 +345,16 @@ object ManifestComponentHelper {
     fun defaultVkd3dVersion(containerVariant: String?): String =
         if (Container.BIONIC.equals(containerVariant, ignoreCase = true)) DefaultVersion.VKD3D else DefaultVersion.VKD3D_BUNDLED
 
+    fun defaultDxvkVersion(containerVariant: String?): String =
+        if (Container.BIONIC.equals(containerVariant, ignoreCase = true)) DefaultVersion.DXVK else DefaultVersion.DXVK_BUNDLED
+
+    /** The DXVK a vkd3d container loads for D3D9-11: [configured] when it can carry vkd3d-proton, else [default]. */
+    fun dxvkForVkd3d(configured: String, default: String): String = when {
+        isAtLeastVersion(configured, 2, 1, 0) -> configured
+        isAtLeastVersion(default, 2, 1, 0) -> default
+        else -> VKD3D_MIN_DXVK
+    }
+
     /**
      * The bundled DXVK that stands in for [requested] when it cannot be loaded: one as old as [requested] when that is
      * older than 2.1.0 (old Vulkan), else one that can carry vkd3d-proton when [vkd3dActive].

@@ -3,8 +3,10 @@ package app.gamenative.shadercache
 import app.gamenative.PrefManager
 import app.gamenative.service.amazon.AmazonService
 import app.gamenative.service.epic.EpicService
+import app.gamenative.utils.ManifestComponentHelper
 import app.gamenative.utils.ModDllOverrides
 import com.winlator.container.Container
+import com.winlator.core.DefaultVersion
 import com.winlator.core.GPUHelper
 import com.winlator.core.KeyValueSet
 import java.io.File
@@ -42,7 +44,6 @@ data class ShaderCacheKey(val game: String, val dxvk: String?, val vkd3d: String
         private const val CUSTOM_HASH_BYTES = 1 shl 20
         private const val CUSTOM_GAME_PREFIX = "CUSTOM_GAME_"
         private const val EXTRA_OBSERVED = "fossilizeLayers"
-        private const val VKD3D_MIN_DXVK = "2.6.1-gplasync"
         private val VERSION = Regex("(\\d+)\\.(\\d+)(?:\\.(\\d+))?")
         private val VORTEK_LIKE_DRIVERS = setOf("vortek", "adreno", "sd-8-elite")
         private val STORE_GAME_ID = Regex("[0-9A-Za-z_-]{1,64}")
@@ -59,7 +60,10 @@ data class ShaderCacheKey(val game: String, val dxvk: String?, val vkd3d: String
         fun of(game: String, container: Container?): ShaderCacheKey = if (container == null) {
             of(game, PrefManager.dxWrapper, PrefManager.dxWrapperConfig, PrefManager.graphicsDriver)
         } else {
-            of(game, container.dxWrapper, container.dxWrapperConfig, container.graphicsDriver)
+            of(
+                game, container.dxWrapper, container.dxWrapperConfig, container.graphicsDriver,
+                ManifestComponentHelper.defaultDxvkVersion(container.containerVariant),
+            )
                 .withObserved(container.getExtra(EXTRA_OBSERVED, ""), wrapperSignature(container))
         }
 
@@ -72,17 +76,17 @@ data class ShaderCacheKey(val game: String, val dxvk: String?, val vkd3d: String
             dxWrapper: String,
             dxWrapperConfig: String,
             graphicsDriver: String,
+            defaultDxvk: String = DefaultVersion.DXVK,
             oldVulkan: () -> Boolean = { GPUHelper.vkGetApiVersionSafe() < GPUHelper.vkMakeVersion(1, 3, 0) },
         ): ShaderCacheKey {
             val config = KeyValueSet(dxWrapperConfig)
             return when (dxWrapper.substringBefore('-')) {
                 "dxvk" -> ShaderCacheKey(game, dxvkKey(config.get("version")), null)
                 "vkd3d" -> {
-                    val configured = config.get("version", VKD3D_MIN_DXVK)
-                    val dxvk = when {
-                        graphicsDriver in VORTEK_LIKE_DRIVERS && oldVulkan() -> "1.10.3"
-                        (triple(configured) ?: Triple(0, 0, 0)).let { (a, b, _) -> a > 2 || (a == 2 && b >= 1) } -> configured
-                        else -> VKD3D_MIN_DXVK
+                    val dxvk = if (graphicsDriver in VORTEK_LIKE_DRIVERS && oldVulkan()) {
+                        "1.10.3"
+                    } else {
+                        ManifestComponentHelper.dxvkForVkd3d(config.get("version"), defaultDxvk)
                     }
                     ShaderCacheKey(game, dxvkKey(dxvk), vkd3dKey(config.get("vkd3dVersion")))
                 }
