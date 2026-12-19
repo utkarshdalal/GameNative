@@ -1578,6 +1578,9 @@
 	<string name="main_launch_anyway">Pornește oricum</string>
 	<string name="main_wait">Așteaptă</string>
 	<string name="main_sync_failed">Sincronizarea fișierelor de salvare a eșuat: %s.</string>
+    <string name="ubisoft_journal_recovery_message">Jurnalul de recuperare Ubisoft nu poate fi citit. Înainte de resetare, GameNative va copia salvările Ubisoft actuale și datele de recuperare în:\n%1$s\nJocul nu va porni automat; pornește-l din nou după ce verifici copia. Continui?</string>
+    <string name="ubisoft_journal_recovery_complete">Datele de recuperare au fost copiate, iar jurnalul ilizibil a fost resetat. Copie:\n%1$s\nPornește din nou jocul când ești gata.</string>
+    <string name="ubisoft_journal_recovery_failed">GameNative nu a putut copia datele de recuperare sau reseta jurnalul. Jurnalul a fost păstrat, iar jocul nu a pornit.</string>
 
 	<!-- PluviaMain: Pending Operations -->
 	<string name="main_upload_in_progress_title">Upload în curs</string>

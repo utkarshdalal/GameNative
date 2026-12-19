@@ -1700,6 +1700,9 @@
     <string name="main_launch_anyway">Yine de başlat</string>
     <string name="main_wait">Bekle</string>
     <string name="main_sync_failed">Kayıt dosyaları eşitlenemedi: %s.</string>
+    <string name="ubisoft_journal_recovery_message">Ubisoft kurtarma günlüğü okunamıyor. Sıfırlamadan önce GameNative mevcut Ubisoft kayıtlarını ve kurtarma verilerini şu konuma yedekleyecek:\n%1$s\nOyun otomatik olarak başlamayacak; yedeği inceledikten sonra oyunu yeniden başlat. Devam edilsin mi?</string>
+    <string name="ubisoft_journal_recovery_complete">Kurtarma verileri yedeklendi ve okunamayan günlük sıfırlandı. Yedek konumu:\n%1$s\nHazır olduğunda oyunu yeniden başlat.</string>
+    <string name="ubisoft_journal_recovery_failed">GameNative kurtarma verilerini yedekleyemedi veya günlüğü sıfırlayamadı. Günlük korundu ve oyun başlatılmadı.</string>
     <string name="main_upload_in_progress_title">Yükleme sürüyor</string>
     <string name="main_upload_in_progress_message">%2$s (%3$s) cihazında %1$s oynadınız ve o oturumun kaydı hâlâ yükleniyor.\nDaha sonra tekrar deneyin.</string>
     <string name="main_pending_upload_title">Bekleyen yükleme</string>

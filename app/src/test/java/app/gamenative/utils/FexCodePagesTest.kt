@@ -520,6 +520,19 @@ class FexCodePagesTest {
     }
 
     @Test
+    fun `configured game drive resolves without a Steam common path link`() {
+        val root = tmp.newFolder("mapped-container")
+        val installDir = tmp.newFolder("custom-library-game")
+        val executable = File(installDir, "game.exe").apply { writeBytes(ByteArray(4)) }
+        val conflictingPrefixDrive = File(root, ".wine/dosdevices/e:/other-library").apply { mkdirs() }
+        File(conflictingPrefixDrive, "game.exe").writeBytes(ByteArray(4))
+
+        val resolved = FexCodePages.hostPath(root, "E:${installDir.absolutePath}", "E:\\game.exe")
+
+        assertEquals(executable.canonicalPath, resolved?.canonicalPath)
+    }
+
+    @Test
     fun `without a drive link C is the prefix's drive_c`() {
         val root = tmp.newFolder("bare")
         val exe = File(root, ".wine/drive_c/Games/Game.exe").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(4)) }

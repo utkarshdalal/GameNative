@@ -1568,6 +1568,9 @@
     <string name="main_launch_anyway">어쨌든 실행</string>
     <string name="main_wait">대기</string>
     <string name="main_sync_failed">저장 파일 동기화 실패: %s.</string>
+    <string name="ubisoft_journal_recovery_message">Ubisoft 복구 저널을 읽을 수 없습니다. 초기화하기 전에 현재 Ubisoft 저장 파일과 복구 데이터를 다음 위치에 백업합니다:\n%1$s\n게임은 자동으로 시작되지 않습니다. 백업을 확인한 후 다시 시작하세요. 계속할까요?</string>
+    <string name="ubisoft_journal_recovery_complete">복구 데이터를 백업하고 읽을 수 없는 저널을 초기화했습니다. 백업 위치:\n%1$s\n준비되면 게임을 다시 시작하세요.</string>
+    <string name="ubisoft_journal_recovery_failed">복구 데이터를 백업하거나 저널을 초기화하지 못했습니다. 저널은 유지되었으며 게임은 시작되지 않았습니다.</string>
 
     <!-- PluviaMain: Pending Operations -->
     <string name="main_upload_in_progress_title">업로드 진행 중</string>

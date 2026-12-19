@@ -1,8 +1,10 @@
 package app.gamenative.service.ea
 
 import android.content.Context
+import app.gamenative.data.GameSource
 import app.gamenative.data.LaunchInfo
 import app.gamenative.service.SteamService
+import app.gamenative.utils.ContainerUtils
 import com.winlator.container.Container
 import com.winlator.core.WineRegistryEditor
 import java.io.File
@@ -14,6 +16,18 @@ import timber.log.Timber
  * server the game talks to once the stub has started it.
  */
 object EaLaunchSupport {
+    /** Whether this game is routed through the EA integration for a Steam Headless launch. */
+    fun isHeadlessEaLaunch(
+        container: Container,
+        gameSource: GameSource,
+        steamAppId: Int,
+        gameDir: File?,
+        executablePath: String = container.executablePath,
+    ): Boolean =
+        gameSource == GameSource.STEAM && container.isLaunchHeadlessSteam && !container.isLaunchBionicSteam &&
+            !ContainerUtils.isAbsoluteWindowsPath(executablePath) &&
+            isEaTitle(steamAppId, gameDir)
+
     fun isEaLaunch(launchInfo: LaunchInfo?): Boolean {
         val exe = launchInfo?.executable?.lowercase() ?: return false
         return exe.startsWith("link2ea://") || exe.startsWith("steam2ea://")

@@ -1573,6 +1573,9 @@
     <string name="main_launch_anyway">Avvia comunque</string>
     <string name="main_wait">Attendi</string>
     <string name="main_sync_failed">Impossibile sincronizzare i file di salvataggio: %s.</string>
+    <string name="ubisoft_journal_recovery_message">Il registro di ripristino Ubisoft non è leggibile. Prima di reimpostarlo, GameNative salverà una copia dei salvataggi Ubisoft attuali e dei dati di ripristino in:\n%1$s\nIl gioco non si avvierà automaticamente; avvialo di nuovo dopo aver controllato la copia. Continuare?</string>
+    <string name="ubisoft_journal_recovery_complete">I dati di ripristino sono stati salvati e il registro illeggibile è stato reimpostato. Copia di sicurezza:\n%1$s\nAvvia di nuovo il gioco quando vuoi.</string>
+    <string name="ubisoft_journal_recovery_failed">GameNative non è riuscito a salvare i dati di ripristino o a reimpostare il registro. Il registro è stato conservato e il gioco non è stato avviato.</string>
 
     <!-- PluviaMain: Pending Operations -->
     <string name="main_upload_in_progress_title">Caricamento in Corso</string>

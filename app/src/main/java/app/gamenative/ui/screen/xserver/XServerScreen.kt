@@ -5638,7 +5638,7 @@ private fun getWineStartCommand(
             // Mirror Steam's LaunchApp: the app's launch config supplies executable,
             // arguments and working dir; a user-chosen exe in the container wins,
             // and keeps the config's arguments only when it is the same executable.
-            val isEaLaunch = EaLaunchSupport.isEaTitle(gameId, File(appDirPath))
+            val isEaLaunch = EaLaunchSupport.isHeadlessEaLaunch(container, GameSource.STEAM, gameId, File(appDirPath))
             val isRockstar = RockstarLaunchSupport.isRockstarTitle(File(appDirPath))
             realSteamRockstarDirectory = if (isRockstar) File(appDirPath) else null
             // The prefix pattern can be unpacked after the pre-launch step and replaces the registry files.

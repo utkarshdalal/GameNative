@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import app.gamenative.BuildConfig
 import app.gamenative.PluviaApp
 import app.gamenative.PrefManager
+import app.gamenative.R
 import app.gamenative.billing.Membership
 import app.gamenative.data.BootAdRepository
 import app.gamenative.data.GameProcessInfo
@@ -418,6 +419,38 @@ class MainViewModel @Inject constructor(
 
     fun setLoadingDialogVisible(value: Boolean) {
         _state.update { it.copy(loadingDialogVisible = value) }
+    }
+
+    fun recoverUnreadableUbisoftJournal(appId: String) {
+        viewModelScope.launch {
+            setLoadingDialogVisible(true)
+            val backup = try {
+                withContext(Dispatchers.IO) {
+                    val container = ContainerUtils.getContainer(appContext, appId)
+                    app.gamenative.service.ubisoft.UbisoftCloudSavesManager.backupAndDiscardUnreadableApplyJournal(
+                        container.rootDir,
+                        ContainerUtils.extractGameIdFromContainerId(appId),
+                    )
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Timber.tag("UbisoftCloud").w(e, "Could not back up Ubisoft recovery data for $appId")
+                null
+            } finally {
+                setLoadingDialogVisible(false)
+            }
+            val message = if (backup == null) {
+                appContext.getString(R.string.ubisoft_journal_recovery_failed)
+            } else {
+                appContext.getString(R.string.ubisoft_journal_recovery_complete, backup.absolutePath)
+            }
+            _state.update { it.copy(ubisoftJournalRecoveryMessage = message) }
+        }
+    }
+
+    fun clearUbisoftJournalRecoveryMessage() {
+        _state.update { it.copy(ubisoftJournalRecoveryMessage = null) }
     }
 
     fun setLoadingDialogProgress(value: Float) {
@@ -938,6 +971,14 @@ class MainViewModel @Inject constructor(
     }
 
     private suspend fun handleExitCloudSync(context: Context, appId: String) {
+        val gameSource = ContainerUtils.extractGameSourceFromContainerId(appId)
+        val gameId = ContainerUtils.extractGameIdFromContainerId(appId)
+        if (gameSource == GameSource.STEAM &&
+            app.gamenative.service.ubisoft.UbisoftCloudSavesManager.consumeExitSyncSuppression(gameId)
+        ) {
+            Timber.tag("Exit").i("Ubisoft save recovery failed for $appId — skipping cloud sync on exit")
+            return
+        }
         if (ContainerUtils.isLocalSavesOnly(context, appId)) {
             Timber.tag("Exit").i("Local saves only for $appId — skipping cloud sync on exit")
             return

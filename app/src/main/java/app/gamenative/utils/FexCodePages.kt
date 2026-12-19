@@ -273,18 +273,31 @@ object FexCodePages {
         return !(p.contains("\\steam\\") && !p.contains("\\steamapps\\"))
     }
 
-    /** The host file of a Windows path as FEX records it (`\??\c:\...`), through the prefix's drive links, matching case. */
-    internal fun hostFile(containerRoot: File, drives: String?, path: String): File? {
+    /** Resolves an absolute Windows path, preferring the container's configured drive mapping. */
+    internal fun hostPath(containerRoot: File, drives: String?, path: String): File? =
+        resolveHostPath(containerRoot, drives, path, preferConfiguredDrive = true)
+
+    /** The host file of a Windows path as FEX records it (`\\??\\c:\\...`), through prefix drive links. */
+    internal fun hostFile(containerRoot: File, drives: String?, path: String): File? =
+        resolveHostPath(containerRoot, drives, path, preferConfiguredDrive = false)?.takeIf { it.isFile }
+
+    private fun resolveHostPath(
+        containerRoot: File,
+        drives: String?,
+        path: String,
+        preferConfiguredDrive: Boolean,
+    ): File? {
         val p = path.replace('/', '\\').removePrefix("\\??\\").removePrefix("\\\\?\\")
         if (p.length < 4 || !p[0].isLetter() || p[1] != ':' || p[2] != '\\') return null
         val letter = p[0].lowercaseChar()
-        val drive = File(containerRoot, ".wine/dosdevices/$letter:").takeIf { it.exists() }
+        val configuredDrive = drives?.let { all ->
+            Container.drivesIterator(all).firstOrNull { it[0].equals(letter.toString(), ignoreCase = true) }?.let { File(it[1]) }
+        }
+        val prefixDrive = File(containerRoot, ".wine/dosdevices/$letter:").takeIf { it.exists() }
             ?: File(containerRoot, ".wine/drive_c").takeIf { letter == 'c' && it.isDirectory }
-            ?: drives?.let { all ->
-                Container.drivesIterator(all).firstOrNull { it[0].equals(letter.toString(), ignoreCase = true) }?.let { File(it[1]) }
-            }
+        val drive = (if (preferConfiguredDrive) configuredDrive ?: prefixDrive else prefixDrive ?: configuredDrive)
             ?: return null
-        return FileUtils.resolveCaseInsensitive(drive, p.substring(3)).takeIf { it.isFile }
+        return FileUtils.resolveCaseInsensitive(drive, p.substring(3))
     }
 
     /**

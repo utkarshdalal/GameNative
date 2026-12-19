@@ -2,9 +2,12 @@ package app.gamenative.service.ubisoft
 
 import android.content.Context
 import app.gamenative.PrefManager
+import app.gamenative.data.GameSource
 import app.gamenative.service.SteamService
+import app.gamenative.service.ea.EaLaunchSupport
 import app.gamenative.service.rockstar.RockstarLaunchSupport
 import app.gamenative.utils.ContainerUtils
+import app.gamenative.utils.FexCodePages
 import com.winlator.container.Container
 import com.winlator.container.ContainerManager
 import com.winlator.core.WineRegistryEditor
@@ -31,6 +34,7 @@ sealed class UbisoftExitOutcome {
  */
 object UbisoftLaunchSupport {
     private const val PRODUCTS_FILE = "ubisoft/products.properties"
+    private const val UBISOFT_LOADER_DIRECTORY = "Binaries/Win32"
     private val loaders = setOf(
         "upc_r1_loader.dll", "upc_r1_loader64.dll",
         "uplay_r1_loader.dll", "uplay_r1_loader64.dll",
@@ -40,7 +44,10 @@ object UbisoftLaunchSupport {
     private val rejectRetried = mutableSetOf<Int>()
     private val detected = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
-    /** The game ships one of the launcher's loader DLLs in its root or one folder down. Files only, never app ids. */
+    /**
+     * The game ships one of the launcher's loader DLLs in its root, one folder down, or under
+     * Binaries/Win32. Files only, never app ids.
+     */
     fun isUbisoftTitle(installDir: File): Boolean {
         if (installDir.path in detected) return true
         if (!installDir.isDirectory) return false
@@ -48,10 +55,30 @@ object UbisoftLaunchSupport {
     }
 
     private fun scanForLoader(installDir: File): Boolean {
-        val dirs = listOf(installDir) + installDir.listFiles().orEmpty()
-            .filter { it.isDirectory && it.name != UbisoftHelperDeployment.DIRECTORY }
+        val rootEntries = installDir.listFiles().orEmpty()
+        val dirs = listOf(installDir) + rootEntries
+            .filter { it.isDirectory && it.name != UbisoftHelperDeployment.DIRECTORY } +
+            resolveDirectoriesCaseInsensitive(rootEntries, UBISOFT_LOADER_DIRECTORY)
         return dirs.any { dir -> dir.listFiles().orEmpty().any { it.name.lowercase() in loaders && it.isFile } } &&
             !RockstarLaunchSupport.isRockstarTitle(installDir)
+    }
+
+    /** Collects every case-matching directory at the end of the bounded path. */
+    private fun resolveDirectoriesCaseInsensitive(
+        rootEntries: Array<out File>,
+        relativePath: String,
+    ): List<File> {
+        val segments = relativePath.split('/')
+        val matches = mutableListOf<File>()
+        fun collect(entries: Array<out File>, index: Int) {
+            for (directory in entries) {
+                if (!directory.isDirectory || !directory.name.equals(segments[index], ignoreCase = true)) continue
+                if (index == segments.lastIndex) matches += directory
+                else collect(directory.listFiles().orEmpty(), index + 1)
+            }
+        }
+        collect(rootEntries, 0)
+        return matches
     }
 
     /** For a Steam game: the launch goes through the stand-in. */
@@ -64,6 +91,27 @@ object UbisoftLaunchSupport {
     private fun sessionDir(prefixDriveC: File) = File(prefixDriveC, UbisoftConstants.SESSION_DIR)
 
     private fun statusFile(prefixDriveC: File) = File(sessionDir(prefixDriveC), UbisoftConstants.STATUS_FILE)
+
+    /** Whether an absolute executable belongs to this game's install tree. */
+    private fun absoluteExecutableBelongsToInstall(container: Container, installDir: File): Boolean {
+        if (!ContainerUtils.isAbsoluteWindowsPath(container.executablePath)) return true
+        val executable = FexCodePages.hostPath(container.rootDir, container.drives, container.executablePath)
+            ?: return false
+        return runCatching { executable.canonicalFile.toPath().startsWith(installDir.canonicalFile.toPath()) }
+            .getOrDefault(false)
+    }
+
+    /** Rolls back an interrupted local save apply before a Ubisoft launch that can use those saves. */
+    suspend fun recoverBeforeLaunch(container: Container, steamAppId: Int, installDir: File): Boolean {
+        val isUbisoftSaveConsumer = servesLaunch(container) { installDir } &&
+            absoluteExecutableBelongsToInstall(container, installDir)
+        return !isUbisoftSaveConsumer || UbisoftCloudSavesManager.recoverPendingApply(container, steamAppId)
+    }
+
+    /** Removes a leftover stand-in result before a launch that will not run the stand-in. */
+    fun discardPendingStatus(container: Container) {
+        statusFile(driveC(container)).delete()
+    }
 
     private fun driveC(container: Container) = File(container.rootDir, ".wine/drive_c")
 
@@ -263,7 +311,11 @@ object UbisoftLaunchSupport {
     /** Reads and removes the stub's status after a run; null when the run needs nothing from the app. */
     fun takeExitOutcome(context: Context, appId: String, steamAppId: Int): UbisoftExitOutcome? {
         val container = ContainerUtils.getContainer(context, appId)
-        if (!servesLaunch(container) { File(SteamService.getAppDirPath(steamAppId)) }) return null
+        val installDir = File(SteamService.getAppDirPath(steamAppId))
+        if (!servesLaunch(container) { installDir } ||
+            !absoluteExecutableBelongsToInstall(container, installDir) ||
+            EaLaunchSupport.isHeadlessEaLaunch(container, GameSource.STEAM, steamAppId, installDir)
+        ) return null
         val json = takeStatus(container) ?: return null
         json.optLong("productId").takeIf { it > 0 }?.let { rememberProductId(context, steamAppId, it) }
         val outcome = mapStatus(json)

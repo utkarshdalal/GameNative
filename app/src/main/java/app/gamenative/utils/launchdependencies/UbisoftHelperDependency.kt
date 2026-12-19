@@ -4,6 +4,7 @@ import android.content.Context
 import app.gamenative.R
 import app.gamenative.data.GameSource
 import app.gamenative.service.SteamService
+import app.gamenative.service.ea.EaLaunchSupport
 import app.gamenative.service.ubisoft.UbisoftHelperArchive
 import app.gamenative.service.ubisoft.UbisoftLaunchSupport
 import app.gamenative.service.ubisoft.UbisoftRuntime
@@ -14,7 +15,9 @@ import java.io.File
 object UbisoftHelperDependency : LaunchDependency {
     override fun appliesTo(container: Container, gameSource: GameSource, gameId: Int): Boolean =
         gameSource == GameSource.UBISOFT ||
-            gameSource == GameSource.STEAM && UbisoftLaunchSupport.servesLaunch(container) { File(SteamService.getAppDirPath(gameId)) }
+            gameSource == GameSource.STEAM &&
+            !EaLaunchSupport.isHeadlessEaLaunch(container, gameSource, gameId, File(SteamService.getAppDirPath(gameId))) &&
+            UbisoftLaunchSupport.servesLaunch(container) { File(SteamService.getAppDirPath(gameId)) }
 
     override fun isSatisfied(context: Context, container: Container, gameSource: GameSource, gameId: Int): Boolean =
         UbisoftHelperArchive.isReady(context.filesDir) && UbisoftRuntime.isCached(context.filesDir)

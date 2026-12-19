@@ -83,6 +83,7 @@ object UbisoftCloudSavesManager {
     @Volatile private var uploadsOffLogged = false
 
     private val sessions = ConcurrentHashMap<Int, Session>()
+    private val exitSyncSuppressed = ConcurrentHashMap.newKeySet<Int>()
     private val mutexes = ConcurrentHashMap<Int, Mutex>()
     private val remembered = ConcurrentHashMap<Int, Remembered>()
     private val pulls = ConcurrentHashMap<Int, Long>()
@@ -111,6 +112,68 @@ object UbisoftCloudSavesManager {
             }
         }
     }
+
+    /** Rolls back an interrupted local apply without resolving an account or contacting Ubisoft. */
+    suspend fun recoverPendingApply(container: Container, steamAppId: Int): Boolean =
+        recoverPendingApply(container.rootDir, steamAppId)
+
+    internal suspend fun recoverPendingApply(containerRoot: File, steamAppId: Int): Boolean = withContext(Dispatchers.IO) {
+        mutexFor(steamAppId).withLock {
+            recoverJournal(File(containerRoot, STATE_DIR))
+        }
+    }
+
+    internal suspend fun pendingApplyJournalIsUnreadable(containerRoot: File, steamAppId: Int): Boolean =
+        withContext(Dispatchers.IO) {
+            mutexFor(steamAppId).withLock {
+                val journal = journalFile(File(containerRoot, STATE_DIR))
+                if (!journal.isFile) return@withLock false
+                val text = runCatching { journal.readText() }.getOrNull() ?: return@withLock false
+                runCatching { parseApplyJournal(text) }.isFailure
+            }
+        }
+
+    internal fun recoveryBackupRoot(containerRoot: File, steamAppId: Int): File =
+        File(containerRoot, ".ubisoft_recovery/$steamAppId")
+
+    /** Keeps a copy of the saves and sync state before removing an unreadable journal. */
+    internal suspend fun backupAndDiscardUnreadableApplyJournal(containerRoot: File, steamAppId: Int): File? =
+        withContext(Dispatchers.IO) {
+            mutexFor(steamAppId).withLock {
+                val stateDir = File(containerRoot, STATE_DIR)
+                val journal = journalFile(stateDir)
+                val original = runCatching { journal.readBytes() }.getOrNull() ?: return@withLock null
+                if (runCatching { parseApplyJournal(String(original, Charsets.UTF_8)) }.isSuccess) return@withLock null
+
+                val backupRoot = recoveryBackupRoot(containerRoot, steamAppId)
+                if (!backupRoot.isDirectory && !backupRoot.mkdirs()) return@withLock null
+                val timestamp = System.currentTimeMillis()
+                var suffix = 0
+                var backupDir: File
+                while (true) {
+                    val name = if (suffix == 0) timestamp.toString() else "$timestamp-$suffix"
+                    backupDir = File(backupRoot, name)
+                    if (backupDir.mkdir()) break
+                    if (!backupDir.exists()) return@withLock null
+                    suffix++
+                }
+                val recoveryBackup = try {
+                    copyDirectory(stateDir, File(backupDir, "ubisoft_cloud"))
+                    val saves = File(containerRoot, ".wine/drive_c/users")
+                        .resolve(ImageFs.USER).resolve("Saved Games").resolve("Ubisoft")
+                    copyDirectory(saves, File(backupDir, "saves"))
+                    if (!journal.readBytes().contentEquals(original) || !journal.delete()) throw SyncAbort("journal changed or could not be removed")
+                    backupDir
+                } catch (e: Throwable) {
+                    if (e is CancellationException) throw e
+                    Timber.tag(TAG).w("Could not preserve corrupt Ubisoft recovery data: ${describe(e)}")
+                    runCatching { backupDir.deleteRecursively() }
+                    null
+                }
+                if (recoveryBackup != null) pruneRecoveryBackups(backupRoot, recoveryBackup)
+                recoveryBackup
+            }
+        }
 
     suspend fun syncAfterExit(context: Context, container: Container, steamAppId: Int): Boolean = withContext(Dispatchers.IO) {
         mutexFor(steamAppId).withLock {
@@ -154,10 +217,22 @@ object UbisoftCloudSavesManager {
         remembered.remove(steamAppId)
     }
 
+    fun suppressNextExitSync(steamAppId: Int) {
+        exitSyncSuppressed.add(steamAppId)
+    }
+
+    fun clearExitSyncSuppression(steamAppId: Int) {
+        exitSyncSuppressed.remove(steamAppId)
+    }
+
+    fun consumeExitSyncSuppression(steamAppId: Int): Boolean =
+        exitSyncSuppressed.remove(steamAppId)
+
     internal fun hasSession(steamAppId: Int): Boolean = sessions.containsKey(steamAppId)
 
     internal fun resetForTest() {
         sessions.clear()
+        exitSyncSuppressed.clear()
         mutexes.clear()
         remembered.clear()
         pulls.clear()
@@ -571,7 +646,7 @@ object UbisoftCloudSavesManager {
                 steps += Op(dest, backup, true, temp.length(), temp.lastModified()) to temp
             }
             val ops = steps.map { it.first }
-            val journal = journalFile(target)
+            val journal = journalFile(target.stateDir)
             writeJournal(journal, ops)
             try {
                 for ((op, temp) in steps) {
@@ -596,6 +671,19 @@ object UbisoftCloudSavesManager {
             ?.drop(KEEP_BACKUPS)
             ?.filter { now - (it.name.toLongOrNull() ?: 0L) > BACKUP_MIN_AGE_MS }
             ?.forEach { it.deleteRecursively() }
+    }
+
+    private fun pruneRecoveryBackups(backupRoot: File, currentBackup: File) {
+        runCatching {
+            backupRoot.listFiles { file -> file.isDirectory }
+                ?.filterNot { it == currentBackup }
+                ?.sortedWith(
+                    compareByDescending<File> { it.name.substringBefore('-').toLongOrNull() ?: 0L }
+                        .thenByDescending { it.name.substringAfter('-', "0").toIntOrNull() ?: 0 },
+                )
+                ?.drop(KEEP_BACKUPS - 1)
+                ?.forEach { it.deleteRecursively() }
+        }.onFailure { Timber.tag(TAG).w(it, "Could not prune Ubisoft recovery backups") }
     }
 
     private fun move(from: File, to: File) {
@@ -627,7 +715,7 @@ object UbisoftCloudSavesManager {
         }
     }
 
-    private fun journalFile(target: Target) = File(target.stateDir, "apply.json")
+    private fun journalFile(stateDir: File) = File(stateDir, "apply.json")
 
     private fun writeJournal(journal: File, ops: List<Op>) {
         val array = JSONArray()
@@ -656,26 +744,50 @@ object UbisoftCloudSavesManager {
         if (!journal.delete()) Timber.tag(TAG).w("Could not delete the finished apply journal")
     }
 
-    private fun recoverJournal(target: Target): Boolean {
-        val journal = journalFile(target)
+    private fun recoverJournal(target: Target): Boolean = recoverJournal(target.stateDir)
+
+    private fun parseApplyJournal(text: String): List<Op> {
+        val json = JSONObject(text)
+        if (json.optBoolean("done")) return emptyList()
+        val array = json.getJSONArray("ops")
+        return (0 until array.length()).map { i ->
+            val entry = array.getJSONObject(i)
+            Op(
+                File(entry.getString("target")),
+                entry.optString("backup").takeIf { it.isNotEmpty() }?.let { File(it) },
+                entry.getBoolean("placed"),
+                entry.optLong("size", -1),
+                entry.optLong("modified", -1),
+            )
+        }
+    }
+
+    private fun copyDirectory(source: File, destination: File) {
+        if (!source.exists()) return
+        if (!source.isDirectory) throw SyncAbort("recovery data is not a directory")
+        for (entry in source.walkTopDown().onFail { _, exception -> throw exception }) {
+            val copy = File(destination, entry.relativeTo(source).path)
+            if (entry.isDirectory) {
+                if (!copy.isDirectory && !copy.mkdirs()) throw SyncAbort("could not back up recovery data")
+            } else {
+                val parent = copy.parentFile ?: throw SyncAbort("could not back up recovery data")
+                if (!parent.isDirectory && !parent.mkdirs()) throw SyncAbort("could not back up recovery data")
+                entry.copyTo(copy)
+            }
+        }
+    }
+
+    private fun recoverJournal(stateDir: File): Boolean {
+        val journal = journalFile(stateDir)
         if (!journal.exists()) return true
         return try {
-            val json = JSONObject(journal.readText())
+            val text = journal.readText()
+            val json = JSONObject(text)
             if (json.optBoolean("done")) {
                 journal.delete()
                 return true
             }
-            val array = json.getJSONArray("ops")
-            val ops = (0 until array.length()).map { i ->
-                val entry = array.getJSONObject(i)
-                Op(
-                    File(entry.getString("target")),
-                    entry.optString("backup").takeIf { it.isNotEmpty() }?.let { File(it) },
-                    entry.getBoolean("placed"),
-                    entry.optLong("size", -1),
-                    entry.optLong("modified", -1),
-                )
-            }
+            val ops = parseApplyJournal(text)
             rollback(ops)
             if (!journal.delete()) throw SyncAbort("could not delete the apply journal")
             Timber.tag(TAG).w("Cloud save apply journal found, rolled back ${ops.size} step(s)")

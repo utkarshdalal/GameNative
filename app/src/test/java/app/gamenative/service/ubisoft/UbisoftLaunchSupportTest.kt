@@ -60,7 +60,7 @@ class UbisoftLaunchSupportTest {
         assertEquals(UbisoftExitOutcome.Failed(3), map(3, status = "banned"))
     }
 
-    @Test fun detectsLoaderFilesOnlyInTheRootOrOneLevelDown() {
+    @Test fun detectsLoaderFilesInSupportedLocations() {
         val game = temporary.newFolder()
         assertFalse(UbisoftLaunchSupport.isUbisoftTitle(game))
         File(game, "bin").mkdirs()
@@ -68,6 +68,13 @@ class UbisoftLaunchSupportTest {
         assertFalse(UbisoftLaunchSupport.isUbisoftTitle(game))
         File(game, "bin/upc_r1_loader.dll").writeBytes(byteArrayOf(77, 90))
         assertTrue(UbisoftLaunchSupport.isUbisoftTitle(game))
+
+        for (directory in listOf("Binaries/Win32", "binaries/Win32", "Binaries/win32", "binaries/win32")) {
+            val differentlyCased = temporary.newFolder()
+            File(differentlyCased, directory).mkdirs()
+            File(differentlyCased, "$directory/uplay_r1_loader.dll").writeText("x")
+            assertTrue("Should detect loader under $directory", UbisoftLaunchSupport.isUbisoftTitle(differentlyCased))
+        }
 
         val deep = temporary.newFolder()
         File(deep, "a/b").mkdirs()
@@ -87,6 +94,38 @@ class UbisoftLaunchSupportTest {
         File(rockstar, "uplay_r1_loader.dll").writeText("x")
         File(rockstar, "socialclub.dll").writeText("x")
         assertFalse(UbisoftLaunchSupport.isUbisoftTitle(rockstar))
+    }
+
+    @Test fun detectsLoaderFromLaterCaseMatchingWin32Sibling() {
+        val game = temporary.newFolder()
+        File(game, "Binaries/Win32").mkdirs()
+        File(game, "binaries/Win32").mkdirs()
+        val siblings = game.listFiles().orEmpty().filter {
+            it.isDirectory && it.name.equals("Binaries", ignoreCase = true)
+        }
+        org.junit.Assume.assumeTrue("Requires a case-sensitive filesystem", siblings.size == 2)
+        File(siblings[0], "Win32").mkdirs()
+        File(siblings[1], "Win32/uplay_r1_loader.dll").apply {
+            parentFile?.mkdirs()
+            writeText("x")
+        }
+        assertTrue(UbisoftLaunchSupport.isUbisoftTitle(game))
+    }
+
+    @Test fun resolvesLoaderFromAnotherCaseMatchingSibling() {
+        val game = temporary.newFolder()
+        File(game, "Binaries").mkdirs()
+        File(game, "binaries").mkdirs()
+        val siblings = game.listFiles().orEmpty().filter {
+            it.isDirectory && it.name.equals("Binaries", ignoreCase = true)
+        }
+        org.junit.Assume.assumeTrue("Requires a case-sensitive filesystem", siblings.size == 2)
+        File(siblings[0], "NotWin32").mkdirs()
+        File(siblings[1], "Win32/uplay_r1_loader.dll").apply {
+            parentFile?.mkdirs()
+            writeText("x")
+        }
+        assertTrue(UbisoftLaunchSupport.isUbisoftTitle(game))
     }
 
     @Test fun stubArgumentsQuoteTheOriginalExe() {
