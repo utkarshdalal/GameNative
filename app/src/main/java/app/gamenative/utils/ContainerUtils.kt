@@ -54,11 +54,12 @@ object ContainerUtils {
         val name: String,
     )
 
-    const val WRAPPER_TURNIP_CAPABLE = "Turnip v26.2.0 R4"
+    const val WRAPPER_TURNIP_CAPABLE = "Turnip v27.0.0-R4"
     const val WRAPPER_ADRENO_85X = "Rutabaga-26.10.10"
     const val WRAPPER_ADRENO_8ELITE_GEN5 = "Turnip Adreno Driver T26 (@Mr_Purple_666)"
     const val WRAPPER_ADRENO_8ELITE = "Turnip Gen8 V41"
     const val WRAPPER_ADRENO_A12 = "Turnip v26.1.0 A12 Fix"
+    const val DXVK_DEFAULT = "3.2.1-gn2-1"
 
     val wrapperDriverDefaults: List<String> =
         listOf(
@@ -75,20 +76,20 @@ object ContainerUtils {
             DefaultVersion.VARIANT = Container.BIONIC
             DefaultVersion.WINE_VERSION = "proton-11.0-3-arm64ec-4"
             DefaultVersion.DEFAULT_GRAPHICS_DRIVER = "Wrapper"
-            DefaultVersion.DXVK = if (GPUInformation.isAdreno6xx(context)) "1.11.1-sarek" else "2.4.1-gplasync"
-            DefaultVersion.VKD3D = "2.14.1"
+            val systemDriver = GPUInformation.isAdreno710_720_732(context)
+            DefaultVersion.DXVK_BUNDLED = if (GPUInformation.isAdreno6xx(context)) "1.11.1-sarek" else "2.4.1-gplasync"
+            DefaultVersion.DXVK = if (systemDriver) DefaultVersion.DXVK_BUNDLED else DXVK_DEFAULT
             // The bundled Turnip package has no device-table entries for the
             // Adreno 710/720/732 family, so use the device's system driver.
-            DefaultVersion.WRAPPER =
-                if (GPUInformation.isAdreno710_720_732(context)) "System" else WRAPPER_TURNIP_CAPABLE
+            DefaultVersion.WRAPPER = if (systemDriver) "System" else WRAPPER_TURNIP_CAPABLE
             DefaultVersion.STEAM_TYPE = Container.STEAM_TYPE_HEADLESS
             DefaultVersion.ASYNC_CACHE = "1"
         } else if (GPUInformation.isAdrenoA12(context)) {
             DefaultVersion.VARIANT = Container.BIONIC
             DefaultVersion.WINE_VERSION = "proton-11.0-3-arm64ec-4"
             DefaultVersion.DEFAULT_GRAPHICS_DRIVER = "Wrapper"
-            DefaultVersion.DXVK = "2.4.1-gplasync"
-            DefaultVersion.VKD3D = "2.14.1"
+            DefaultVersion.DXVK_BUNDLED = "2.4.1-gplasync"
+            DefaultVersion.DXVK = DXVK_DEFAULT
             DefaultVersion.WRAPPER = WRAPPER_ADRENO_A12
             DefaultVersion.STEAM_TYPE = Container.STEAM_TYPE_HEADLESS
             DefaultVersion.ASYNC_CACHE = "1"
@@ -96,8 +97,8 @@ object ContainerUtils {
             DefaultVersion.VARIANT = Container.BIONIC
             DefaultVersion.WINE_VERSION = "proton-11.0-3-arm64ec-4"
             DefaultVersion.DEFAULT_GRAPHICS_DRIVER = "Wrapper"
-            DefaultVersion.DXVK = "2.4.1-gplasync"
-            DefaultVersion.VKD3D = "2.14.1"
+            DefaultVersion.DXVK_BUNDLED = "2.4.1-gplasync"
+            DefaultVersion.DXVK = DXVK_DEFAULT
             DefaultVersion.WRAPPER = WRAPPER_ADRENO_85X
             DefaultVersion.STEAM_TYPE = Container.STEAM_TYPE_HEADLESS
             DefaultVersion.ASYNC_CACHE = "1"
@@ -105,8 +106,8 @@ object ContainerUtils {
             DefaultVersion.VARIANT = Container.BIONIC
             DefaultVersion.WINE_VERSION = "proton-11.0-3-arm64ec-4"
             DefaultVersion.DEFAULT_GRAPHICS_DRIVER = "Wrapper"
-            DefaultVersion.DXVK = "2.4.1-gplasync"
-            DefaultVersion.VKD3D = "2.14.1"
+            DefaultVersion.DXVK_BUNDLED = "2.4.1-gplasync"
+            DefaultVersion.DXVK = DXVK_DEFAULT
             DefaultVersion.WRAPPER = WRAPPER_ADRENO_8ELITE_GEN5
             DefaultVersion.STEAM_TYPE = Container.STEAM_TYPE_HEADLESS
             DefaultVersion.ASYNC_CACHE = "1"
@@ -114,20 +115,21 @@ object ContainerUtils {
             DefaultVersion.VARIANT = Container.BIONIC
             DefaultVersion.WINE_VERSION = "proton-11.0-3-arm64ec-4"
             DefaultVersion.DEFAULT_GRAPHICS_DRIVER = "Wrapper"
-            DefaultVersion.DXVK = "2.4.1-gplasync"
-            DefaultVersion.VKD3D = "2.14.1"
+            DefaultVersion.DXVK_BUNDLED = "2.4.1-gplasync"
+            DefaultVersion.DXVK = DXVK_DEFAULT
             DefaultVersion.WRAPPER = WRAPPER_ADRENO_8ELITE
             DefaultVersion.STEAM_TYPE = Container.STEAM_TYPE_HEADLESS
             DefaultVersion.ASYNC_CACHE = "1"
         } else {
             DefaultVersion.VARIANT = Container.BIONIC
             DefaultVersion.WINE_VERSION = "proton-11.0-3-arm64ec-4"
-            DefaultVersion.DEFAULT_GRAPHICS_DRIVER =
-                if (GPUInformation.isAdrenoGPU(context)) "Wrapper" else "Wrapper-gamenative"
-            DefaultVersion.DXVK = "async-1.10.3"
-            DefaultVersion.VKD3D = "2.14.1"
+            // An Adreno that reaches here runs the device's system driver, which DXVK 3 does not support.
+            val systemDriver = GPUInformation.isAdrenoGPU(context)
+            DefaultVersion.DEFAULT_GRAPHICS_DRIVER = if (systemDriver) "Wrapper" else "Wrapper-gamenative"
+            DefaultVersion.DXVK_BUNDLED = "async-1.10.3"
+            DefaultVersion.DXVK = if (systemDriver) DefaultVersion.DXVK_BUNDLED else DXVK_DEFAULT
             DefaultVersion.STEAM_TYPE = Container.STEAM_TYPE_HEADLESS
-            DefaultVersion.ASYNC_CACHE = "0"
+            DefaultVersion.ASYNC_CACHE = if (systemDriver) "0" else "1"
         }
         DefaultVersion.DISPLAY_SERVER = Container.defaultDisplayServer(
             GPUInformation.getRenderer(context).orEmpty().contains("adreno", ignoreCase = true),

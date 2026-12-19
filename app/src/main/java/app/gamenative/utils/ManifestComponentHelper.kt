@@ -5,7 +5,10 @@ import app.gamenative.BuildConfig
 import com.winlator.contents.AdrenotoolsManager
 import com.winlator.contents.ContentProfile
 import com.winlator.contents.ContentsManager
+import com.winlator.container.Container
+import com.winlator.core.DefaultVersion
 import com.winlator.core.GPUHelper
+import com.winlator.core.KeyValueSet
 import com.winlator.core.StringUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -13,6 +16,10 @@ import java.io.File
 import java.util.Locale
 
 object ManifestComponentHelper {
+    const val VKD3D_MIN_DXVK = "2.6.1-gplasync"
+    private const val OLD_VULKAN_BUNDLED_DXVK = "async-1.10.3"
+    private val GAMENATIVE_BUILD = Regex("-gn\\d+(-|$)")
+
     fun parseSemVerTriplet(value: String): Triple<Int, Int, Int>? {
         val match = Regex("(\\d+)\\.(\\d+)(?:\\.(\\d+))?").find(value) ?: return null
         val major = match.groupValues.getOrNull(1)?.toIntOrNull() ?: return null
@@ -321,5 +328,33 @@ object ManifestComponentHelper {
         val entry = findManifestEntryForVersion(version, entries) ?: return version
         val pkg = packageForProton(entry, wineVersion)
         return if (pkg === entry) version else pkg.id
+    }
+
+    fun supportsAsync(dxvkVersion: String): Boolean =
+        dxvkVersion.contains("async", ignoreCase = true) || GAMENATIVE_BUILD.containsMatchIn(dxvkVersion)
+
+    fun supportsGplAsyncCache(dxvkVersion: String): Boolean =
+        dxvkVersion.contains("gplasync", ignoreCase = true) || GAMENATIVE_BUILD.containsMatchIn(dxvkVersion)
+
+    /** Sets the async flags of [config] to what [dxvkVersion] supports. */
+    fun putAsyncFlags(config: KeyValueSet, dxvkVersion: String) {
+        config.put("async", if (supportsAsync(dxvkVersion)) "1" else "0")
+        config.put("asyncCache", if (supportsGplAsyncCache(dxvkVersion)) "1" else "0")
+    }
+
+    fun defaultVkd3dVersion(containerVariant: String?): String =
+        if (Container.BIONIC.equals(containerVariant, ignoreCase = true)) DefaultVersion.VKD3D else DefaultVersion.VKD3D_BUNDLED
+
+    /**
+     * The bundled DXVK that stands in for [requested] when it cannot be loaded: one as old as [requested] when that is
+     * older than 2.1.0 (old Vulkan), else one that can carry vkd3d-proton when [vkd3dActive].
+     */
+    fun bundledDxvkFallback(requested: String, vkd3dActive: Boolean, bundled: String): String {
+        val bundledCarries = isAtLeastVersion(bundled, 2, 1, 0)
+        return if (isAtLeastVersion(requested, 2, 1, 0)) {
+            bundled.takeIf { bundledCarries || !vkd3dActive } ?: VKD3D_MIN_DXVK
+        } else {
+            bundled.takeUnless { bundledCarries } ?: OLD_VULKAN_BUNDLED_DXVK
+        }
     }
 }
