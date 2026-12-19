@@ -1,12 +1,18 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-18",
+  "updatedAt": "2026-12-19",
   "items": {
     "driver": [
       {
         "id": "Rutabaga-26.10.10",
         "name": "Turnip_Rutabaga_26.10.10",
         "url": "https://downloads.gamenative.app/drivers/Turnip_Rutabaga_26.10.10.zip",
+        "variant": "bionic"
+      },
+      {
+        "id": "Turnip v27.0.0-GN1",
+        "name": "Turnip_v27.0.0-GN1",
+        "url": "https://github.com/GameNative/mesa-turnip/releases/download/v27.0.0-gn1/v27.0.0-gn1-27.0.0-devel-20d9886155.zip",
         "variant": "bionic"
       },
       {
