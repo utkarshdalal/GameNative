@@ -1,5 +1,6 @@
 package app.gamenative.service.ubisoft
 
+import app.gamenative.utils.FileUtils
 import java.io.File
 
 /**
@@ -223,9 +224,10 @@ class UbisoftGameStart(
      */
     fun inInstall(installDir: File): UbisoftGameStart {
         val working = workingDirectory?.takeIf { it.isNotEmpty() } ?: return this
-        if (find(installDir, executable) != null) return this
+        fun isFile(relative: String) = FileUtils.findFileCaseInsensitive(installDir, relative)?.isFile == true
+        if (isFile(executable)) return this
         val nested = "$working/$executable"
-        return if (find(installDir, nested) != null) UbisoftGameStart(nested, workingDirectory, arguments) else this
+        return if (isFile(nested)) UbisoftGameStart(nested, workingDirectory, arguments) else this
     }
 
     /** One registry value the launcher writes at install time; [hive] is HKLM or HKCU. */
@@ -277,12 +279,6 @@ class UbisoftGameStart(
         }
 
         private fun looksAbsolute(path: String) = path.length >= 2 && path[1] == ':'
-
-        /** The file at [relative] under [root], names matched as Windows matches them. */
-        private fun find(root: File, relative: String): File? =
-            relative.split('/').fold<String, File?>(root) { dir, part ->
-                dir?.listFiles()?.firstOrNull { it.name.equals(part, ignoreCase = true) }
-            }
 
         private fun value(registry: List<UbisoftManifest.RegistryValue>, key: String, language: String?): String? {
             val entry = registry.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: return null
