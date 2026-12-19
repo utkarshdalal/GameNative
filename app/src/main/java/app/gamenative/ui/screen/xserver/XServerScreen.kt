@@ -6636,9 +6636,14 @@ private suspend fun applyDxWrapper(
     val version = fallback.substringAfter('-')
     val profile = contentsManager.getProfileByEntryName(dxWrapper)
     if (profile == null) {
-        val extracted = runCatching { extractDXWrapperComponent(context, dxWrapper, windowsDir, onExtractFileListener) }
-            .onFailure { Timber.e(it, "Failed to get $dxWrapper") }
-            .getOrDefault(false)
+        val extracted = try {
+            extractDXWrapperComponent(context, dxWrapper, windowsDir, onExtractFileListener)
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to get $dxWrapper")
+            false
+        }
         if (extracted || dxWrapper == fallback) return true
         Timber.w("$dxWrapper is not available: using $name $version for this launch")
         extractDXWrapperComponent(context, fallback, windowsDir, onExtractFileListener)

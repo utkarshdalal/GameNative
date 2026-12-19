@@ -123,12 +123,13 @@ object ContainerUtils {
         } else {
             DefaultVersion.VARIANT = Container.BIONIC
             DefaultVersion.WINE_VERSION = "proton-11.0-3-arm64ec-4"
-            DefaultVersion.DEFAULT_GRAPHICS_DRIVER =
-                if (GPUInformation.isAdrenoGPU(context)) "Wrapper" else "Wrapper-gamenative"
+            // An Adreno that reaches here runs the device's system driver, which DXVK 3 does not support.
+            val systemDriver = GPUInformation.isAdrenoGPU(context)
+            DefaultVersion.DEFAULT_GRAPHICS_DRIVER = if (systemDriver) "Wrapper" else "Wrapper-gamenative"
             DefaultVersion.DXVK_BUNDLED = "async-1.10.3"
-            DefaultVersion.DXVK = DXVK_DEFAULT
+            DefaultVersion.DXVK = if (systemDriver) DefaultVersion.DXVK_BUNDLED else DXVK_DEFAULT
             DefaultVersion.STEAM_TYPE = Container.STEAM_TYPE_HEADLESS
-            DefaultVersion.ASYNC_CACHE = "1"
+            DefaultVersion.ASYNC_CACHE = if (systemDriver) "0" else "1"
         }
         DefaultVersion.DISPLAY_SERVER = Container.defaultDisplayServer(
             GPUInformation.getRenderer(context).orEmpty().contains("adreno", ignoreCase = true),
