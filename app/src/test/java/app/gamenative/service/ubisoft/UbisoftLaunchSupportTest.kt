@@ -110,4 +110,18 @@ class UbisoftLaunchSupportTest {
         file.writeText("..\\up.exe")
         assertNull(UbisoftHelperDeployment.gameExecutable(game))
     }
+
+    @Test fun executableIsFoundInTheWorkingDirectory() {
+        val game = temporary.newFolder("chronicles")
+        File(game, "Binaries/Win32").mkdirs()
+        File(game, "Binaries/Win32/Game.exe").writeText("")
+        File(game, "Root.exe").writeText("")
+        val nested = UbisoftGameStart("game.exe", "binaries/win32", "-a").inInstall(game)
+        assertEquals("binaries/win32/game.exe", nested.executable)
+        assertEquals("binaries/win32", nested.workingDirectory)
+        assertEquals("-a", nested.arguments)
+        assertEquals("Root.exe", UbisoftGameStart("Root.exe", "Binaries/Win32", "").inInstall(game).executable)
+        assertEquals("Missing.exe", UbisoftGameStart("Missing.exe", "Binaries/Win32", "").inInstall(game).executable)
+        assertEquals("Game.exe", UbisoftGameStart("Game.exe", null, "").inInstall(game).executable)
+    }
 }
