@@ -147,7 +147,7 @@ object UbisoftLaunchSupport {
         val config = UbisoftInstaller.readConfig(installDir) ?: error("The Ubisoft game in ${installDir.name} has no configuration")
         val start = UbisoftGameStart.resolve(config, manifest.registry, record.language, appId)
             ?: error("The configuration of Ubisoft product ${record.productId} names no executable this app can resolve")
-        return StandaloneStart(record, manifest, start)
+        return StandaloneStart(record, manifest, start.inInstall(installDir))
     }
 
     /**
