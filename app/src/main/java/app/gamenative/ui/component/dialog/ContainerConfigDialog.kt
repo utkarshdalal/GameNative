@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -22,7 +25,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
@@ -111,7 +113,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import app.gamenative.BuildConfig
+import app.gamenative.PrefManager
 import app.gamenative.data.GameSource
 import app.gamenative.R
 import app.gamenative.ui.theme.ThemedAlertDialog
@@ -140,7 +146,6 @@ import app.gamenative.service.SteamService
 import app.gamenative.service.download.SteamDownloadMode
 import app.gamenative.utils.ManifestComponentHelper.VersionOptionList
 import app.gamenative.utils.ManifestRepository
-import app.gamenative.utils.PaddingUtils
 import com.winlator.contents.ContentProfile
 import com.alorma.compose.settings.ui.SettingsGroup
 import app.gamenative.ui.component.settings.SettingsMenuLink
@@ -550,6 +555,13 @@ private fun ConfigDialogBackdropDim(alpha: Float) {
         val original = window?.attributes?.dimAmount
         if (window != null) {
             window.attributes = window.attributes.apply { dimAmount = alpha }
+            val controller = WindowCompat.getInsetsController(window, view)
+            if (PrefManager.hideStatusBarWhenNotInGame) {
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            } else {
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            }
         }
         onDispose {
             if (window != null && original != null) {
@@ -1598,6 +1610,7 @@ fun ContainerConfigDialog(
             properties = DialogProperties(
                 usePlatformDefaultWidth = false,
                 dismissOnClickOutside = false,
+                decorFitsSystemWindows = false,
             ),
             content = {
                 val scrollState = rememberScrollState()
@@ -1608,7 +1621,8 @@ fun ContainerConfigDialog(
                     modifier = Modifier.fillMaxSize().tabBumpers(selectedTabState),
                     containerColor = Color.Transparent,
                     contentColor = MaterialTheme.colorScheme.onBackground,
-                ) { paddingValues ->
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                ) {
                     var selectedTab by selectedTabState
                     val tabs = listOf(
                         stringResource(R.string.container_config_tab_general),
@@ -1658,10 +1672,12 @@ fun ContainerConfigDialog(
                     LaunchedEffect(isHtml5Variant) {
                         if (!tabEnabled[selectedTab]) selectedTab = 0
                     }
-                    val topInset = PaddingUtils.statusBarAwarePadding().calculateTopPadding() + paddingValues.calculateTopPadding()
-                    val bottomInset = 32.dp + paddingValues.calculateBottomPadding()
-                    val startInset = paddingValues.calculateStartPadding(LayoutDirection.Ltr)
-                    val endInset = paddingValues.calculateEndPadding(LayoutDirection.Ltr)
+                    val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
+                    val gap = 12.dp
+                    val topInset = bars.calculateTopPadding() + gap
+                    val bottomInset = bars.calculateBottomPadding() + gap
+                    val startInset = bars.calculateStartPadding(LayoutDirection.Ltr)
+                    val endInset = bars.calculateEndPadding(LayoutDirection.Ltr)
                     val visibleTabs = tabs.indices.filter { !(isHtml5Variant && it == 3) }
                     val tabDirty = List(CONFIG_TAB_COUNT) { tab -> initialConfig.withTabFields(config, tab) != initialConfig }
                     val anyUnsaved = initialConfig != config
