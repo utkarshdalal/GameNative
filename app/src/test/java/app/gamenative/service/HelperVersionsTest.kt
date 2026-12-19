@@ -60,4 +60,14 @@ class HelperVersionsTest {
         assertThrows(IllegalStateException::class.java) { HelperVersions.checked(archive, hash) }
         assertFalse(archive.exists())
     }
+
+    @Test fun aReleaseWithAnUnreadableMinimumAppVersionIsNotOffered() {
+        val json = """{"rgschost":{"releases":[
+            {"version":"20270103","sha256":"$hash","minApp":"soon"},
+            {"version":"20270102","sha256":"$hash","minApp":-1},
+            {"version":"20270101","sha256":"$hash"}],"socialClubVerified":null}}"""
+        val entry = HelperVersions.parse(json, "rgschost", 30, "20261211")
+        assertEquals("20270101", entry.release?.version)
+        assertNull(entry.settings["socialClubVerified"])
+    }
 }

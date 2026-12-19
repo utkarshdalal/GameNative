@@ -8,6 +8,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
@@ -52,12 +53,12 @@ object HelperVersions {
             val item = element as? JsonObject ?: return@mapNotNull null
             val version = item["version"]?.jsonPrimitive?.content ?: return@mapNotNull null
             val sha256 = item["sha256"]?.jsonPrimitive?.content?.lowercase() ?: return@mapNotNull null
-            val minApp = item["minApp"]?.jsonPrimitive?.intOrNull ?: 0
+            val minApp = item["minApp"]?.let { it.jsonPrimitive.intOrNull?.takeIf { code -> code >= 0 } ?: return@mapNotNull null } ?: 0
             val rank = order(version) ?: return@mapNotNull null
             if (!hashForm.matches(sha256) || minApp > appVersionCode || compare(rank, floor) <= 0) return@mapNotNull null
             Release(version, sha256) to rank
         }.maxWithOrNull { a, b -> compare(a.second, b.second) }?.first
-        val settings = entry.filterValues { it is JsonPrimitive }
+        val settings = entry.filterValues { it is JsonPrimitive && it !is JsonNull }
             .mapValues { it.value.jsonPrimitive.content }
         Entry(release, settings)
     }.getOrElse {

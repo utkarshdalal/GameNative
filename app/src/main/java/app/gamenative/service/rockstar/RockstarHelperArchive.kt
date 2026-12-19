@@ -22,7 +22,7 @@ object RockstarHelperArchive {
     const val SIGNIN_SHIM = "rockstar-signin-shim.js"
     private const val HELPER = "rgschost"
 
-    /** The newest Social Club build a helper has signed in with, unless the server names a later one. */
+    /** The newest Social Club build a helper has signed in with; a build the server names replaces it. */
     private const val SOCIAL_CLUB_VERIFIED = "2.4.0.319"
     private val required = setOf(
         "rgscstub.exe", "scpatch.dll", "bink2w64.dll",
@@ -38,7 +38,8 @@ object RockstarHelperArchive {
 
     fun version(filesDir: File): String = served(filesDir).release?.version ?: VERSION
 
-    fun socialClubVerified(filesDir: File): String = served(filesDir).settings["socialClubVerified"] ?: SOCIAL_CLUB_VERIFIED
+    fun socialClubVerified(filesDir: File): String =
+        served(filesDir).settings["socialClubVerified"]?.takeIf { it.matches(Regex("""\d+(\.\d+){3}""")) } ?: SOCIAL_CLUB_VERIFIED
 
     private fun directory(filesDir: File, version: String) = File(filesDir, "rockstar/rgschost-$version")
 
