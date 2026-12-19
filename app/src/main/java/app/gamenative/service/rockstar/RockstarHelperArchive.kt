@@ -118,10 +118,7 @@ object RockstarHelperArchive {
             if (!archive.isFile && !online) continue
             try {
                 if (!archive.isFile) SteamService.fetchFileWithFallback(archive.name, archive, context, onProgress)
-                if (release.sha256 != null && HelperVersions.sha256(archive) != release.sha256) {
-                    archive.delete()
-                    error("Rockstar helper ${release.version} does not match its published hash")
-                }
+                HelperVersions.checked(archive, release.sha256)
                 return@withContext extract(target) { archive.inputStream() }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e

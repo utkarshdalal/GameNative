@@ -71,8 +71,11 @@ object HelperVersions {
         return if (file.isFile) parse(runCatching { file.readText() }.getOrDefault(""), helper, appVersionCode, compiled) else nothing
     }
 
-    /** Asks the server once, briefly. A failure keeps the last answer. */
+    @Volatile private var asked: Pair<File, Long>? = null
+
+    /** Asks the server briefly. An answer is kept for ten minutes, a failure for two; a failure keeps the last answer. */
     suspend fun refresh(filesDir: File) = withContext(Dispatchers.IO) {
+        if (asked?.let { it.first == filesDir && System.nanoTime() < it.second } == true) return@withContext
         val http = SteamUtils.http.newBuilder().callTimeout(3, TimeUnit.SECONDS).build()
         for (host in hosts) {
             try {
@@ -84,13 +87,24 @@ object HelperVersions {
                 val part = File(filesDir, "$FILE.part")
                 part.writeText(text)
                 if (!part.renameTo(File(filesDir, FILE))) part.delete()
+                asked = filesDir to System.nanoTime() + TimeUnit.MINUTES.toNanos(10)
                 return@withContext
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Timber.w(e, "Helper versions: no answer from %s", host)
+                Timber.w("Helper versions: no answer from %s (%s)", host, e.toString())
             }
         }
+        asked = filesDir to System.nanoTime() + TimeUnit.MINUTES.toNanos(2)
+    }
+
+    /** [archive] when it matches [sha256]; a file that does not match is deleted. */
+    fun checked(archive: File, sha256: String?): File {
+        if (sha256 != null && sha256(archive) != sha256) {
+            archive.delete()
+            error("${archive.name} does not match its published hash")
+        }
+        return archive
     }
 
     fun sha256(file: File): String {

@@ -2,6 +2,8 @@ package app.gamenative.service
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -49,5 +51,13 @@ class HelperVersionsTest {
         assertEquals("20270101", HelperVersions.read(files, "rgschost", 30, "20261211").release?.version)
         val file = File(files, "abc").apply { writeText("abc") }
         assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", HelperVersions.sha256(file))
+    }
+
+    @Test fun anArchiveThatDoesNotMatchItsHashIsDeleted() {
+        val archive = File(temporary.newFolder(), "rgschost-20270101.tzst").apply { writeText("abc") }
+        assertEquals(archive, HelperVersions.checked(archive, null))
+        assertEquals(archive, HelperVersions.checked(archive, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"))
+        assertThrows(IllegalStateException::class.java) { HelperVersions.checked(archive, hash) }
+        assertFalse(archive.exists())
     }
 }
