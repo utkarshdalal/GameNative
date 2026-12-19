@@ -1026,8 +1026,9 @@ fun ContainerConfigDialog(
             val foundIndex = context.ids.indexOfFirst {
                 it == configuredVersion || StringUtils.parseIdentifier(it) == normalizedConfiguredVersion
             }
+            val defaultDxvk = if (isBionicVariant) DefaultVersion.DXVK else DefaultVersion.DXVK_BUNDLED
             val defaultIndex = context.ids.indexOfFirst {
-                it == DefaultVersion.DXVK || StringUtils.parseIdentifier(it) == StringUtils.parseIdentifier(DefaultVersion.DXVK)
+                it == defaultDxvk || StringUtils.parseIdentifier(it) == StringUtils.parseIdentifier(defaultDxvk)
             }.coerceAtLeast(0)
             val newIdx = if (foundIndex >= 0) foundIndex else defaultIndex
             if (dxvkVersionIndex != newIdx) dxvkVersionIndex = newIdx
@@ -1042,7 +1043,7 @@ fun ContainerConfigDialog(
             // Ensure index within range or default
             val selectedVersion = context.ids.getOrNull(dxvkVersionIndex).orEmpty()
             val version = if (selectedVersion.isEmpty()) {
-                if (context.isVortekLike) "async-1.10.3" else DefaultVersion.DXVK
+                if (context.isVortekLike) "async-1.10.3" else if (isBionicVariant) DefaultVersion.DXVK else DefaultVersion.DXVK_BUNDLED
             } else selectedVersion
             val envSet = EnvVars(config.envVars)
             // Update dxwrapperConfig version regardless of wrapper type (allows DXVK config even when VKD3D is selected)
