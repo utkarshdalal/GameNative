@@ -31,6 +31,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -460,7 +461,7 @@ private fun Html5SaveAction(
         interactionSource = interactionSource,
         shape = shape,
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-        modifier = modifier.height(34.dp).focusRing(interactionSource, shape, width = 2.dp),
+        modifier = modifier.focusRing(interactionSource, shape, width = 2.dp),
     ) {
         if (saveInProgress) {
             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -513,17 +514,13 @@ private fun ConfigDialogActions(
     unsaved: Boolean,
     config: ContainerData,
     onSave: (ContainerData) -> Unit,
+    row: Boolean = false,
 ) {
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            val shape = PluviaTheme.shape(8.dp)
+        val shape = PluviaTheme.shape(8.dp)
+        val save: @Composable (Modifier) -> Unit = { buttonModifier ->
             if (html5 != null && html5Active) {
-                Html5SaveAction(unsaved = unsaved, modifier = Modifier.fillMaxWidth()) { onComplete -> html5.onSave(config, onComplete) }
+                Html5SaveAction(unsaved = unsaved, modifier = buttonModifier) { onComplete -> html5.onSave(config, onComplete) }
             } else {
                 val saveInteraction = remember { MutableInteractionSource() }
                 Button(
@@ -531,10 +528,7 @@ private fun ConfigDialogActions(
                     interactionSource = saveInteraction,
                     shape = shape,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(34.dp)
-                        .focusRing(saveInteraction, shape, width = 2.dp),
+                    modifier = buttonModifier.focusRing(saveInteraction, shape, width = 2.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.save) + if (unsaved) " *" else "",
@@ -543,18 +537,39 @@ private fun ConfigDialogActions(
                     )
                 }
             }
+        }
+        val cancel: @Composable (Modifier) -> Unit = { buttonModifier ->
             val cancelInteraction = remember { MutableInteractionSource() }
             FilledTonalButton(
                 onClick = onClose,
                 interactionSource = cancelInteraction,
                 shape = shape,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(34.dp)
-                    .focusRing(cancelInteraction, shape, width = 2.dp),
+                modifier = buttonModifier.focusRing(cancelInteraction, shape, width = 2.dp),
             ) {
                 Text(text = stringResource(R.string.cancel), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            }
+        }
+        if (row) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                cancel(Modifier.weight(1f).height(40.dp))
+                save(Modifier.weight(1f).height(40.dp))
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 4.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                save(Modifier.fillMaxWidth().height(34.dp))
+                cancel(Modifier.fillMaxWidth().height(34.dp))
             }
         }
     }
@@ -593,6 +608,7 @@ private fun ConfigTabItem(
     enabled: Boolean,
     interactionSource: MutableInteractionSource,
     modifier: Modifier = Modifier,
+    iconOnly: Boolean = false,
     onClick: () -> Unit,
 ) {
     val contentColor = when {
@@ -604,7 +620,7 @@ private fun ConfigTabItem(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 32.dp)
+            .heightIn(min = if (iconOnly) 40.dp else 32.dp)
             .clip(shape)
             .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
             .onFocusChanged { state ->
@@ -618,15 +634,24 @@ private fun ConfigTabItem(
                 role = Role.Tab,
                 onClick = onClick,
             ),
-        contentAlignment = Alignment.CenterStart,
+        contentAlignment = if (iconOnly) Alignment.Center else Alignment.CenterStart,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(imageVector = icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(text = label, color = contentColor, fontSize = 13.sp, maxLines = 2)
+        if (iconOnly) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = contentColor,
+                modifier = Modifier.size(18.dp),
+            )
+        } else {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(imageVector = icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(text = label, color = contentColor, fontSize = 13.sp, maxLines = 2)
+            }
         }
     }
 }
@@ -1695,89 +1720,125 @@ fun ContainerConfigDialog(
                     val visibleTabs = tabs.indices.filter { !(isHtml5Variant && it == 3) }
                     val tabDirty = List(CONFIG_TAB_COUNT) { tab -> initialConfig.withTabFields(config, tab) != initialConfig }
                     val anyUnsaved = initialConfig != config
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        Column(
-                            modifier = Modifier
-                                .width(172.dp)
-                                .fillMaxHeight()
-                                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.95f))
-                                .padding(top = topInset, bottom = bottomInset, start = startInset),
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(start = 4.dp, end = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                visibleTabs.forEach { index ->
-                                    val tabInteraction = remember { MutableInteractionSource() }
-                                    ConfigTabItem(
-                                        label = tabs[index] + if (tabDirty[index]) " *" else "",
-                                        icon = tabIcons[index],
-                                        selected = selectedTab == index,
-                                        enabled = tabEnabled[index],
-                                        interactionSource = tabInteraction,
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val compact = maxHeight > maxWidth
+                        val paneBackground = MaterialTheme.colorScheme.background.copy(alpha = 0.95f)
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier
+                                        .width(if (compact) 56.dp else 172.dp)
+                                        .fillMaxHeight()
+                                        .background(paneBackground)
+                                        .padding(
+                                            top = topInset,
+                                            bottom = if (compact) 0.dp else bottomInset,
+                                            start = startInset,
+                                        ),
+                                ) {
+                                    Column(
                                         modifier = Modifier
-                                            .configTabFocus(index == selectedTab, tabFocus)
-                                            .focusRing(tabInteraction, PluviaTheme.shape(8.dp), width = 2.dp),
-                                        onClick = { selectedTab = index },
+                                            .weight(1f)
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(start = 4.dp, end = if (compact) 4.dp else 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        visibleTabs.forEach { index ->
+                                            val tabInteraction = remember { MutableInteractionSource() }
+                                            ConfigTabItem(
+                                                label = tabs[index] + if (tabDirty[index]) " *" else "",
+                                                icon = tabIcons[index],
+                                                selected = selectedTab == index,
+                                                enabled = tabEnabled[index],
+                                                interactionSource = tabInteraction,
+                                                iconOnly = compact,
+                                                modifier = Modifier
+                                                    .configTabFocus(index == selectedTab, tabFocus)
+                                                    .focusRing(tabInteraction, PluviaTheme.shape(8.dp), width = 2.dp),
+                                                onClick = { selectedTab = index },
+                                            )
+                                        }
+                                    }
+                                    if (!compact) {
+                                        ConfigDialogActions(
+                                            onClose = onDismissCheck,
+                                            html5 = html5,
+                                            html5Active = initialConfig.containerVariant == Container.CONTAINER_VARIANT_HTML5 ||
+                                                config.containerVariant == Container.CONTAINER_VARIANT_HTML5,
+                                            unsaved = anyUnsaved,
+                                            config = config,
+                                            onSave = onSave,
+                                        )
+                                    }
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .background(paneBackground)
+                                        .padding(
+                                            top = topInset,
+                                            bottom = if (compact) 0.dp else bottomInset,
+                                            end = endInset,
+                                        ),
+                                ) {
+                                    Text(
+                                        text = tabs[selectedTab],
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontSize = 20.sp,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        modifier = Modifier.padding(start = if (compact) 12.dp else 16.dp, bottom = 10.dp),
                                     )
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth()
+                                            .dialogRowFocusClip()
+                                            .padding(top = 8.dp)
+                                            .configTabContentFocus(tabFocus)
+                                            .verticalScroll(scrollState),
+                                    ) {
+                                        if (selectedTab == 0) {
+                                            GeneralTabContent(
+                                                state,
+                                                nonzeroResolutionError,
+                                                isHtml5 = isHtml5Variant,
+                                                isSteamGame = html5?.appId?.let { ContainerUtils.extractGameSourceFromContainerId(it) == GameSource.STEAM } == true,
+                                                isEpicGame = html5?.appId?.let { ContainerUtils.extractGameSourceFromContainerId(it) == GameSource.EPIC } == true,
+                                            )
+                                        }
+                                        if (selectedTab == 1) GraphicsTabContent(state, default, isHtml5Variant)
+                                        if (selectedTab == 2) EmulationTabContent(state)
+                                        if (selectedTab == 3 && !isHtml5Variant) ControllerTabContent(state, default)
+                                        if (selectedTab == 4) WineTabContent(state)
+                                        if (selectedTab == 5) WinComponentsTabContent(state)
+                                        if (selectedTab == 6) EnvironmentTabContent(state)
+                                        if (selectedTab == 7) DrivesTabContent(state)
+                                        if (selectedTab == 8) AdvancedTabContent(state)
+                                    }
                                 }
                             }
-                            ConfigDialogActions(
-                                onClose = onDismissCheck,
-                                html5 = html5,
-                                html5Active = initialConfig.containerVariant == Container.CONTAINER_VARIANT_HTML5 ||
-                                    config.containerVariant == Container.CONTAINER_VARIANT_HTML5,
-                                unsaved = anyUnsaved,
-                                config = config,
-                                onSave = onSave,
-                            )
-                        }
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.95f))
-                                .padding(top = topInset, bottom = bottomInset, end = endInset),
-                        ) {
-                            Text(
-                                text = tabs[selectedTab],
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontSize = 20.sp,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.padding(start = 16.dp, bottom = 10.dp),
-                            )
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                                    .dialogRowFocusClip()
-                                    .padding(top = 8.dp)
-                                    .configTabContentFocus(tabFocus)
-                                    .verticalScroll(scrollState),
-                            ) {
-                                if (selectedTab == 0) {
-                                    GeneralTabContent(
-                                        state,
-                                        nonzeroResolutionError,
-                                        isHtml5 = isHtml5Variant,
-                                        isSteamGame = html5?.appId?.let { ContainerUtils.extractGameSourceFromContainerId(it) == GameSource.STEAM } == true,
-                                        isEpicGame = html5?.appId?.let { ContainerUtils.extractGameSourceFromContainerId(it) == GameSource.EPIC } == true,
+                            if (compact) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(paneBackground)
+                                        .padding(start = startInset, end = endInset, bottom = bottomInset),
+                                ) {
+                                    ConfigDialogActions(
+                                        onClose = onDismissCheck,
+                                        html5 = html5,
+                                        html5Active = initialConfig.containerVariant == Container.CONTAINER_VARIANT_HTML5 ||
+                                            config.containerVariant == Container.CONTAINER_VARIANT_HTML5,
+                                        unsaved = anyUnsaved,
+                                        config = config,
+                                        onSave = onSave,
+                                        row = true,
                                     )
                                 }
-                                if (selectedTab == 1) GraphicsTabContent(state, default, isHtml5Variant)
-                                if (selectedTab == 2) EmulationTabContent(state)
-                                if (selectedTab == 3 && !isHtml5Variant) ControllerTabContent(state, default)
-                                if (selectedTab == 4) WineTabContent(state)
-                                if (selectedTab == 5) WinComponentsTabContent(state)
-                                if (selectedTab == 6) EnvironmentTabContent(state)
-                                if (selectedTab == 7) DrivesTabContent(state)
-                                if (selectedTab == 8) AdvancedTabContent(state)
                             }
                         }
                     }
