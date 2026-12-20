@@ -510,9 +510,12 @@ private fun Modifier.dialogRowFocusClip(): Modifier {
         }
 }
 
-// narrow screens (a phone in portrait): the sidebar shows icons only, so the settings keep most of the width.
+// in portrait, and on any narrow screen, the sidebar shows icons only, so the settings keep most of the width.
 @Composable
-private fun configSidebarCompact(): Boolean = LocalConfiguration.current.screenWidthDp < 600
+private fun configSidebarCompact(): Boolean {
+    val configuration = LocalConfiguration.current
+    return configuration.orientation == Configuration.ORIENTATION_PORTRAIT || configuration.screenWidthDp < 600
+}
 
 @Composable
 private fun ConfigUnsavedDot(modifier: Modifier = Modifier) {
