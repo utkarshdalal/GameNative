@@ -43,6 +43,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * covers whatever the first one did not finish (the app closed, a launch stopped it). Each image is
  * recompiled only when its cumulative map grew by [REBUILD_GROWTH_PERCENT]; a new FEX build or FEX
  * setting deletes every cache, because FEX does not check that a cache matches the build that loads it.
+ * An image whose compile fails or gets stuck (a packed exe whose file is not the code that ran) is
+ * not compiled again until the FEX build or settings change.
  */
 object FexCodeCaches {
 
@@ -58,6 +60,15 @@ object FexCodeCaches {
     // About 1,250 blocks a second on a Snapdragon 8 Gen 2, so this covers maps far larger than the
     // biggest seen (327k blocks for one exe).
     private const val COMPILE_TIMEOUT_MS = 10 * 60 * 1000L
+
+    // One image may take a minute plus 5 ms a block (a sixth of that rate) before it is judged stuck.
+    private const val IMAGE_BUDGET_BASE_MS = 60_000L
+    private const val IMAGE_BUDGET_MS_PER_BLOCK = 5L
+
+    // Recorded blocks ran, so their first instruction decodes; this many that do not mean the file is not the code that ran.
+    private const val MIN_INVALID_ENTRIES = 32
+    private const val BLOCKS_PER_INVALID_ENTRY = 1000
+    private val INVALID_ENTRY = Regex("Invalid instruction in entry block: ([0-9A-Fa-f]+)")
     private const val STOP_WAIT_MS = 5_000L
     private const val WINE_EXIT_WAIT_MS = 15_000L
     private const val POLL_MS = 250L
@@ -620,20 +631,29 @@ object FexCodeCaches {
         val unset = arrayOf("FEX_ENABLECODECACHINGWIP", "FEX_CODEMAPEXTENSIONS") + FexCodeMaps.captureOptions().keys
         val run = scope.async { launcher.execShellCommand("wine cmd /c $WIN_WORK_DIR\\compile.bat", true, env, unset) }
         var ended: String? = null
-        var shown = 0
+        var overran = false
+        // The batch runs the images in order, so the number of exit files is the index of the one compiling.
+        var running = 0
+        var runningSince = SystemClock.uptimeMillis()
         while (run.isActive) {
             mode.stopRequested()?.let { ended = "stopped: $it" }
-            if (ended == null && SystemClock.elapsedRealtime() - started > COMPILE_TIMEOUT_MS) ended = "hit the ${COMPILE_TIMEOUT_MS / 60_000}-minute limit"
-            if (ended != null) break
-            if (mode.beforeLaunch) {
-                val done = logs.list().orEmpty().count { it.endsWith(".exit.txt") }
-                if (done != shown && done < images.size) {
-                    shown = done
-                    mode.onProgress(done, images.size)
+            val done = logs.list().orEmpty().count { it.endsWith(".exit.txt") }
+            if (done != running) {
+                running = done
+                runningSince = SystemClock.uptimeMillis()
+                if (mode.beforeLaunch && done < images.size) mode.onProgress(done, images.size)
+            }
+            images.getOrNull(running)?.second?.takeIf { ended == null }?.let { entry ->
+                if (SystemClock.uptimeMillis() - runningSince >= imageBudgetMs(entry.optInt("blocks"))) {
+                    overran = true
+                    ended = "spent the time budget of ${entry.optString("name")}"
                 }
             }
+            if (ended == null && SystemClock.elapsedRealtime() - started > COMPILE_TIMEOUT_MS) ended = "hit the ${COMPILE_TIMEOUT_MS / 60_000}-minute limit"
+            if (ended != null) break
             withTimeoutOrNull(POLL_MS) { run.join() }
         }
+        val runningMs = SystemClock.uptimeMillis() - runningSince
         ended?.let { reason -> Timber.tag(TAG).w("Compile for ${container.id} $reason; killing its Wine processes") }
         // Before a launch the compile's wineserver must not linger: the guest would attach to it.
         if (ended != null || mode.beforeLaunch) {
@@ -641,16 +661,16 @@ object FexCodeCaches {
                 .onFailure { Timber.tag(TAG).w(it, "wineserver -k after the compile failed") }
             withTimeoutOrNull(STOP_WAIT_MS) { run.join() }
         }
-        if (run.isCompleted && !run.isCancelled) {
-            val output = runCatching { run.await() }.getOrDefault("")
-            if (output.isNotBlank()) Timber.tag(TAG).i("Wine output:\n${tail(output)}")
-        }
+        val wineOutput = if (run.isCompleted && !run.isCancelled) runCatching { run.await() }.getOrDefault("") else ""
+        if (wineOutput.isNotBlank()) Timber.tag(TAG).i("Wine output:\n${tail(wineOutput)}")
+        val stuck = images.getOrNull(running)?.takeIf { ended != null }?.let { stuckReason(it.second.optInt("blocks"), runningMs, wineOutput) }
 
         val cacheDir = cacheDir(container).apply { mkdirs() }
         var produced = 0
         var producedBytes = 0L
         var failed = 0
-        for ((key, entry) in images) {
+        for ((index, image) in images.withIndex()) {
+            val (key, entry) = image
             val name = entry.optString("name")
             val blocks = entry.optInt("blocks")
             val output = staging.listFiles { f -> f.isFile && f.name.endsWith("-$key$CACHE_SUFFIX") }?.firstOrNull()
@@ -661,7 +681,7 @@ object FexCodeCaches {
                 val target = File(cacheDir, output.name)
                 if (output.renameTo(target)) {
                     entry.put("builtBlocks", blocks).put("cacheName", target.name).put("cacheSize", target.length())
-                    entry.remove("failedBlocks")
+                    entry.remove("uncacheableBlocks")
                     entry.remove("evictedAtBlocks")
                     produced++
                     producedBytes += target.length()
@@ -669,13 +689,18 @@ object FexCodeCaches {
                 } else {
                     Timber.tag(TAG).w("Could not move ${output.name} into ${cacheDir.path}")
                 }
-            } else if (exit != null) {
+            } else if (exit != null && (ended == null || index < running)) {
+                // A stop kills the compiler, so only an image that ended before it is judged by its exit code.
                 failed++
-                entry.put("failedBlocks", blocks)
+                entry.put("uncacheableBlocks", blocks)
                 Timber.tag(TAG).w(
-                    "Compile of $name ($key) failed (exit $exit):\n" +
+                    "Compile of $name ($key) failed (exit $exit); not compiled again with this FEX build and settings:\n" +
                         tail(listOf("out", "err").joinToString("\n") { File(logs, "$key.$it.txt").takeIf { f -> f.isFile }?.readText().orEmpty() }),
                 )
+            } else if (index == running && stuck != null) {
+                failed++
+                entry.put("uncacheableBlocks", blocks)
+                Timber.tag(TAG).w("Compile of $name ($key) $stuck; not compiled again with this FEX build and settings")
             } else {
                 Timber.tag(TAG).i("Not compiled: $name ($key); the run ended before it")
             }
@@ -687,7 +712,25 @@ object FexCodeCaches {
             "Compile finished for ${container.id} in %.1f s%s: %d caches written (%s), %d failed; container caches now %s"
                 .format(Locale.ROOT, (SystemClock.elapsedRealtime() - started) / 1000.0, ended?.let { " ($it)" }.orEmpty(), produced, mb(producedBytes), failed, mb(total)),
         )
-        return Outcome(images.size, produced, ended)
+        if (!overran) return Outcome(images.size, produced, ended)
+        mode.stopRequested()?.let { return Outcome(images.size, produced, "stopped: $it") }
+        val rest = compile(context, container, launcher, state, mode)
+        return Outcome(images.size, produced + (rest?.produced ?: 0), rest?.ended)
+    }
+
+    internal fun imageBudgetMs(blocks: Int): Long = IMAGE_BUDGET_BASE_MS + blocks * IMAGE_BUDGET_MS_PER_BLOCK
+
+    /**
+     * Why the image a stopped compile was on can never be cached, or null when the stop says nothing
+     * about it: it used its whole [imageBudgetMs], or the compiler hit invalid instructions at the start
+     * of many recorded blocks. The Wine output of the run is credited to the image it ended on.
+     */
+    internal fun stuckReason(blocks: Int, ranMs: Long, wineOutput: String): String? {
+        val budget = imageBudgetMs(blocks)
+        if (ranMs >= budget) return "took over ${budget / 1000} s for $blocks blocks"
+        val invalid = INVALID_ENTRY.findAll(wineOutput).map { it.groupValues[1].uppercase(Locale.ROOT) }.toSet().size
+        if (invalid >= maxOf(MIN_INVALID_ENTRIES, blocks / BLOCKS_PER_INVALID_ENTRY)) return "hit $invalid invalid entry blocks"
+        return null
     }
 
     private suspend fun waitForWineToExit(container: Container, stopRequested: () -> String?): Boolean {
@@ -714,14 +757,18 @@ object FexCodeCaches {
         }
     }
 
-    /** Images to build, most blocks first, and the recorded blocks that wait below the rebuild threshold. */
-    private class Selection(val images: List<Pair<String, JSONObject>>, val waitingBlocks: Int)
+    /**
+     * Images to build, fewest blocks first so a stuck large image cannot hold back the small ones, and
+     * the recorded blocks that wait below the rebuild threshold.
+     */
+    internal class Selection(val images: List<Pair<String, JSONObject>>, val waitingBlocks: Int)
 
     /**
      * Images with no cache, or whose cumulative map grew by [REBUILD_GROWTH_PERCENT] of the blocks their
-     * cache was built from. A compile rebuilds the whole cache, so a few misses wait for the next rebuild.
+     * cache was built from, and not marked as never cacheable with this FEX build and settings. A compile
+     * rebuilds the whole cache, so a few misses wait for the next rebuild.
      */
-    private fun selectImages(container: Container, state: JSONObject, log: Boolean = true): Selection {
+    internal fun selectImages(container: Container, state: JSONObject, log: Boolean = true): Selection {
         val entries = imagesOf(state)
         val selected = mutableListOf<Pair<String, JSONObject>>()
         var upToDate = 0
@@ -741,8 +788,9 @@ object FexCodeCaches {
                     continue
                 }
             }
-            if (entry.optInt("failedBlocks", -1) == blocks) {
-                if (log) Timber.tag(TAG).i("Skip $name ($key): its compile failed at $blocks blocks and the map has not grown")
+            val uncacheableAt = entry.optInt("uncacheableBlocks")
+            if (uncacheableAt > 0) {
+                if (log) Timber.tag(TAG).i("Skip $name ($key): its compile failed or got stuck at $uncacheableAt blocks with this FEX build and settings")
                 continue
             }
             val evictedAt = entry.optInt("evictedAtBlocks")
@@ -753,7 +801,7 @@ object FexCodeCaches {
             selected += key to entry
         }
         if (upToDate > 0 && log) Timber.tag(TAG).i("$upToDate images have a current cache; $waiting new blocks below the rebuild threshold")
-        return Selection(selected.sortedByDescending { it.second.optInt("blocks") }, waiting)
+        return Selection(selected.sortedBy { it.second.optInt("blocks") }, waiting)
     }
 
     /** Deletes caches until the container's total is under [STORAGE_CAP_BYTES]; returns the total left. */
@@ -807,7 +855,7 @@ object FexCodeCaches {
      * for, including caches from before this state existed. The maps stay: they do not depend on the
      * FEX build. Returns whether [state] changed.
      */
-    private fun invalidateIfBuildChanged(container: Container, state: JSONObject, build: String): Boolean {
+    internal fun invalidateIfBuildChanged(container: Container, state: JSONObject, build: String): Boolean {
         val old = state.optString("build")
         if (old == build) return false
         val caches = cacheDir(container).listFiles { f -> f.isFile }.orEmpty()
@@ -820,6 +868,7 @@ object FexCodeCaches {
                 remove("cacheName")
                 remove("cacheSize")
                 remove("failedBlocks")
+                remove("uncacheableBlocks")
                 remove("evictedAtBlocks")
             }
         }
