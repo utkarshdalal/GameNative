@@ -1024,6 +1024,9 @@
     <string name="allowed_orientations">허용된 방향</string>
     <string name="select_wine_debug_channels">Wine 디버그 채널 선택</string>
     <string name="cpu_label">CPU%d</string>
+    <string name="cpu_cluster_prime">프라임</string>
+    <string name="cpu_cluster_performance">성능</string>
+    <string name="cpu_cluster_efficiency">효율</string>
     <string name="describe_what_happened">무슨 일이 있었는지 설명해 주세요</string>
     <string name="get_support_on_discord">Discord에서 지원 받기</string>
 

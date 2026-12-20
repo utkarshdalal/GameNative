@@ -346,6 +346,9 @@
     <string name="copy_size_from_element">Скопировать размер из элемента</string>
     <string name="copy_toast_msg">Ссылка скопирована в буфер обмена</string>
     <string name="cpu_label">CPU%d</string>
+    <string name="cpu_cluster_prime">Prime</string>
+    <string name="cpu_cluster_performance">Производительные</string>
+    <string name="cpu_cluster_efficiency">Энергоэффективные</string>
     <string name="create">Создать</string>
     <string name="create_shortcut">Создать ярлык</string>
     <string name="current_binding">Текущая: %1$s</string>

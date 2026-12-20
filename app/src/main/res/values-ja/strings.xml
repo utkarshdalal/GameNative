@@ -1186,6 +1186,9 @@
     <string name="allowed_orientations">画面方向</string>
     <string name="select_wine_debug_channels">Wine デバッグ チャンネルの選択</string>
     <string name="cpu_label">CPU%d</string>
+    <string name="cpu_cluster_prime">プライム</string>
+    <string name="cpu_cluster_performance">パフォーマンス</string>
+    <string name="cpu_cluster_efficiency">高効率</string>
     <string name="describe_what_happened">何が起こったのか説明してください</string>
     <string name="get_support_on_discord">Discord でサポートを受ける</string>
 

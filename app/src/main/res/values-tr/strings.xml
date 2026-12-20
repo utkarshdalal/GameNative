@@ -1094,6 +1094,9 @@
     <string name="allowed_orientations">İzin verilen yönler</string>
     <string name="select_wine_debug_channels">Wine hata ayıklama kanallarını seç</string>
     <string name="cpu_label">CPU%d</string>
+    <string name="cpu_cluster_prime">Prime</string>
+    <string name="cpu_cluster_performance">Performans</string>
+    <string name="cpu_cluster_efficiency">Verimlilik</string>
     <string name="describe_what_happened">Ne olduğunu anlatın</string>
     <string name="get_support_on_discord">Discord’da destek alın</string>
     <string name="driver_manager">Sürücü yöneticisi</string>

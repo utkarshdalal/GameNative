@@ -991,6 +991,9 @@
     <string name="allowed_orientations">Erlaubte Ausrichtungen</string>
     <string name="select_wine_debug_channels">Wine-Debug-Kanäle wählen</string>
     <string name="cpu_label">CPU%d</string>
+    <string name="cpu_cluster_prime">Prime</string>
+    <string name="cpu_cluster_performance">Leistung</string>
+    <string name="cpu_cluster_efficiency">Effizienz</string>
     <string name="describe_what_happened">Beschreibe, was passiert ist</string>
     <string name="get_support_on_discord">Support über Discord erhalten</string>
     <!-- Driver Manager -->

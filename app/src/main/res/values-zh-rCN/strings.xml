@@ -1011,6 +1011,9 @@
     <string name="allowed_orientations">允许的屏幕方向</string>
     <string name="select_wine_debug_channels">选择 Wine 调试通道</string>
     <string name="cpu_label">CPU%d</string>
+    <string name="cpu_cluster_prime">超大核</string>
+    <string name="cpu_cluster_performance">性能核</string>
+    <string name="cpu_cluster_efficiency">能效核</string>
     <string name="describe_what_happened">描述发生了什么</string>
     <string name="get_support_on_discord">在 Discord 上获取支持</string>
 
