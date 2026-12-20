@@ -301,7 +301,7 @@ class ImmersiveXrActivity : androidx.activity.ComponentActivity() {
                                 appId = appId,
                                 launchInstanceId = currentLaunchInstanceId,
                             ) {
-                                onComplete?.invoke()
+                                if (!replacementRequested) onComplete?.invoke()
                                 finishOrRecreateForReplacement()
                             }
                         }
@@ -318,19 +318,21 @@ class ImmersiveXrActivity : androidx.activity.ComponentActivity() {
                         }
                     },
                     onGameLaunchError = { error ->
-                        viewModel.onGameLaunchError(error)
-                        val vrEnabled = if (immersiveSettingsLoaded) {
-                            windowsVrEnabled
-                        } else {
-                            (cachedContainer ?: runCatching { ContainerUtils.getContainer(this@ImmersiveXrActivity, appId) }.getOrNull())
-                                ?.let { app.gamenative.ui.screen.xr.windows.WindowsVrRuntimeConfig.from(it).enabled }
-                                ?: windowsVrEnabled
+                        if (!replacementRequested) {
+                            viewModel.onGameLaunchError(error)
+                            val vrEnabled = if (immersiveSettingsLoaded) {
+                                windowsVrEnabled
+                            } else {
+                                (cachedContainer ?: runCatching { ContainerUtils.getContainer(this@ImmersiveXrActivity, appId) }.getOrNull())
+                                    ?.let { app.gamenative.ui.screen.xr.windows.WindowsVrRuntimeConfig.from(it).enabled }
+                                    ?: windowsVrEnabled
+                            }
+                            if (vrEnabled) {
+                                runOnUiThread { windowsVrStatus = "Guest stopped: $error" }
+                                windowsVrRuntimeService?.onGuestProcessError(error)
+                            }
+                            finish()
                         }
-                        if (vrEnabled) {
-                            runOnUiThread { windowsVrStatus = "Guest stopped: $error" }
-                            windowsVrRuntimeService?.onGuestProcessError(error)
-                        }
-                        finish()
                     },
                     immersiveHooks = ImmersiveSessionHooks(
                         windowsVr = windowsVrRuntimeService,

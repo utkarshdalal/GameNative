@@ -625,6 +625,7 @@ fun PluviaMain(
         } else if (
             (SteamService.keepAlive && (PluviaApp.xEnvironment != null || PluviaApp.activeWebView != null)) ||
             debugReportState.visible || debugPaywallReason != null || membershipPlansVisible ||
+            msgDialogState.visible || pendingSaveAppId != null ||
             launchResolutionInProgress || launchPreparationInProgress ||
             (state.launchedAppId.isNotBlank() &&
                 navController.currentDestination?.route in setOf(PluviaScreen.XServer.route, PluviaScreen.WebView.route))
@@ -731,7 +732,8 @@ fun PluviaMain(
         val resolutionGeneration = launchResolutionGeneration
         launchResolutionInProgress = true
         var isWaitingForResolution = false
-        val resolve = {
+        val resolve = resolve@{
+            if (launchResolutionGeneration != resolutionGeneration) return@resolve
             when (val resolution = resolveGameAppId(context, appId)) {
                 is GameResolutionResult.Success -> {
                     if (isWaitingForResolution) viewModel.setLoadingDialogVisible(false)
@@ -867,11 +869,14 @@ fun PluviaMain(
         launchPreparationInProgress,
         pendingLaunchGeneration,
         state.launchedAppId,
+        msgDialogState.visible,
+        pendingSaveAppId,
         debugReportState.visible,
         debugPaywallReason,
         membershipPlansVisible,
     ) {
         if (launchResolutionInProgress || launchPreparationInProgress ||
+            msgDialogState.visible || pendingSaveAppId != null ||
             debugReportState.visible || debugPaywallReason != null || membershipPlansVisible
         ) return@LaunchedEffect
         val pending = MainActivity.peekPendingLaunchRequest() ?: return@LaunchedEffect
@@ -905,6 +910,11 @@ fun PluviaMain(
                     Timber.i("[PluviaMain]: Received ExternalGameLaunch UI event for app ${event.appId}")
 
                     val serviceUnavailable = needsDeferLaunch(context, event.appId)
+                    if (launchResolutionInProgress && !launchPreparationInProgress) {
+                        launchResolutionGeneration++
+                        launchResolutionInProgress = false
+                        viewModel.setLoadingDialogVisible(false)
+                    }
                     val launchBusy = launchResolutionInProgress || launchPreparationInProgress
                     if (serviceUnavailable || launchBusy) {
                         MainActivity.setPendingLaunchRequest(
@@ -928,12 +938,22 @@ fun PluviaMain(
                         event.appId,
                         false,
                         { finalAppId ->
-                            launchIntentApp(
+                            val disposition = launchIntentApp(
                                 finalAppId,
                                 event.containerConfig,
                                 event.execArgs,
                                 event.appId.takeIf { event.containerConfig != null },
                             )
+                            if (disposition == IntentLaunchDisposition.BLOCKED) {
+                                MainActivity.setPendingLaunchRequest(
+                                    IntentLaunchManager.LaunchRequest(
+                                        appId = event.appId,
+                                        containerConfig = event.containerConfig,
+                                        execArgs = event.execArgs,
+                                    )
+                                )
+                                pendingLaunchGeneration++
+                            }
                         },
                         {},
                     )
