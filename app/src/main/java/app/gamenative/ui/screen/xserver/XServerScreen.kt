@@ -6663,6 +6663,10 @@ private suspend fun applyDxWrapper(
     return true
 }
 
+/** The DXVK version in a launch wrapper string such as "dxvk-3.2.1-gn2-1+vkd3d-3.2-0", else the stored one. */
+private fun loadedDxvkVersion(dxwrapper: String, config: KeyValueSet): String =
+    dxwrapper.split(LAYER_SEPARATOR).first().takeIf { it.startsWith("dxvk-") }?.substringAfter("dxvk-") ?: config.get("version")
+
 private fun oldVulkan(): Boolean = GPUHelper.vkGetApiVersionSafe() < GPUHelper.vkMakeVersion(1, 3, 0)
 
 private fun isArm64Build(context: Context, profile: ContentProfile): Boolean {
@@ -7011,7 +7015,7 @@ private suspend fun extractGraphicsDriverFiles(
             sentinel.writeText(cacheId)
         }
         if (dxwrapper.contains("dxvk")) {
-            DXVKHelper.setEnvVars(context, dxwrapperConfig, envVars)
+            DXVKHelper.setEnvVars(context, dxwrapperConfig, envVars, loadedDxvkVersion(dxwrapper, dxwrapperConfig))
         }
         if (dxwrapper.contains("vkd3d")) {
             DXVKHelper.setVKD3DEnvVars(context, dxwrapperConfig, envVars)
@@ -7141,7 +7145,7 @@ private suspend fun extractGraphicsDriverFiles(
         val rootDir: File? = imageFs.getRootDir()
 
         if (dxwrapper.contains("dxvk")) {
-            DXVKHelper.setEnvVars(context, dxwrapperConfig, envVars)
+            DXVKHelper.setEnvVars(context, dxwrapperConfig, envVars, loadedDxvkVersion(dxwrapper, dxwrapperConfig))
             if (dxwrapper.split(LAYER_SEPARATOR).first() == "dxvk-1.11.1-sarek") {
                 Timber.tag("GraphicsDriverExtraction").d("Disabling Wrapper PATCH_OPCONSTCOMP SPIR-V pass")
                 envVars.put("WRAPPER_NO_PATCH_OPCONSTCOMP", "1")
