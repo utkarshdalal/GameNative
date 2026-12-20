@@ -87,7 +87,8 @@ ls -la "$JNI_DIR"/libfossilize_layer.so "$JNI_DIR"/libfossilize_replay.so
 # libraries that bind to the container's copies and fail to link (Samsung, Xiaomi HyperOS).
 READELF="$NDK/toolchains/llvm/prebuilt/$HOST_TAG/bin/llvm-readelf"
 for lib in libfossilize_layer.so libfossilize_replay.so; do
-    if "$READELF" -d "$JNI_DIR/$lib" | grep -q 'NEEDED.*libandroid\.so'; then
+    needed="$("$READELF" -d "$JNI_DIR/$lib")"
+    if grep -q 'NEEDED.*libandroid\.so' <<<"$needed"; then
         echo "$lib needs libandroid.so" >&2
         exit 1
     fi
