@@ -815,6 +815,8 @@
     <string name="sf_compat_mode">兼容模式</string>
     <string name="sf_compat_mode_description">关闭以提升性能。开启以修正颜色反转并防止崩溃。</string>
     <string name="vkd3d_feature_level">VKD3D 功能级别</string>
+    <string name="vkd3d_version">VKD3D 版本</string>
+    <string name="vkd3d_needs_newer_dxvk">需要 DXVK 2.1.0 或更高版本</string>
     <string name="use_dri3">使用 DRI3</string>
     <string name="use_dri3_description">在某些设备上禁用此功能或许能修复图形故障</string>
     <string name="use_legacy_renderer">使用旧版渲染器</string>
@@ -1011,6 +1013,9 @@
     <string name="allowed_orientations">允许的屏幕方向</string>
     <string name="select_wine_debug_channels">选择 Wine 调试通道</string>
     <string name="cpu_label">CPU%d</string>
+    <string name="cpu_cluster_prime">超大核</string>
+    <string name="cpu_cluster_performance">性能核</string>
+    <string name="cpu_cluster_efficiency">能效核</string>
     <string name="describe_what_happened">描述发生了什么</string>
     <string name="get_support_on_discord">在 Discord 上获取支持</string>
 
@@ -3279,6 +3284,7 @@
     <string name="boot_progress_reading_interfaces">正在读取接口</string>
     <string name="boot_progress_graphics_driver">图形驱动 %1$s</string>
     <string name="boot_progress_dxwrapper">dxwrapper %1$s</string>
+    <string name="dxwrapper_arm64_fallback">此 %1$s 仅适用于 ARM64EC Proton。本次启动将使用 %1$s %2$s。</string>
     <string name="boot_progress_component">组件 %1$s</string>
     <string name="boot_progress_core_driver">核心驱动 %1$s</string>
     <string name="boot_rec_badge">为你推荐</string>

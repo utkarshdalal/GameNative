@@ -85,6 +85,12 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
     private String fexcorePreset = FEXCorePreset.INTERMEDIATE;
     private Callback<Integer> terminationCallback;
     private static final Object lock = new Object();
+    static final String GST_FEATURE_RANK = "ximagesink:3000,avdec_wmav1:PRIMARY,avdec_wmav2:PRIMARY,avdec_wmapro:PRIMARY,avdec_wmalossless:PRIMARY,avdec_wmavoice:PRIMARY";
+
+    static String gstFeatureRank(String containerRank) {
+        return containerRank == null || containerRank.isEmpty() ? GST_FEATURE_RANK : GST_FEATURE_RANK + "," + containerRank;
+    }
+
     private boolean wow64Mode = true;
     private final ContentsManager contentsManager;
     private final ContentProfile wineProfile;
@@ -374,7 +380,7 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         envVars.put("PREFIX", rootDir.getPath() + "/usr");
         envVars.put("WINE_DISABLE_FULLSCREEN_HACK", "1");
         envVars.put("ENABLE_UTIL_LAYER", "1");
-        envVars.put("GST_PLUGIN_FEATURE_RANK", "ximagesink:3000");
+        envVars.put("GST_PLUGIN_FEATURE_RANK", GST_FEATURE_RANK);
         envVars.put("ALSA_CONFIG_PATH", rootDir.getPath() + "/usr/share/alsa/alsa.conf" + ":" + rootDir.getPath() + "/usr/etc/alsa/conf.d/android_aserver.conf");
         envVars.put("ALSA_PLUGIN_DIR", rootDir.getPath() + "/usr/lib/alsa-lib");
         envVars.put("OPENSSL_CONF", rootDir.getPath() + "/usr/etc/tls/openssl.cnf");
@@ -456,6 +462,7 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         // Merge any additional environment variables from external sources
         if (this.envVars != null) {
             envVars.putAll(this.envVars);
+            envVars.put("GST_PLUGIN_FEATURE_RANK", gstFeatureRank(this.envVars.get("GST_PLUGIN_FEATURE_RANK")));
         }
 
         // Code-map capture (input for offline code caches, uploaded after exit) is decided here, after

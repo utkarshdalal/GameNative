@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-11",
+  "updatedAt": "2026-12-19",
   "items": {
     "driver": [
       {
@@ -10,9 +10,27 @@
         "variant": "bionic"
       },
       {
+        "id": "Turnip v27.0.0-GN1",
+        "name": "Turnip_v27.0.0-GN1",
+        "url": "https://github.com/GameNative/mesa-turnip/releases/download/v27.0.0-gn1/Turnip_v27.0.0-GN1.zip",
+        "variant": "bionic"
+      },
+      {
+        "id": "Turnip Gen8 V41",
+        "name": "Turnip_Gen8_V41",
+        "url": "https://downloads.gamenative.app/drivers/Turnip_Gen8_V41.zip",
+        "variant": "bionic"
+      },
+      {
         "id": "Turnip Gen8 V38",
         "name": "Turnip_Gen8_V38",
         "url": "https://downloads.gamenative.app/drivers/Turnip_Gen8_V38.zip",
+        "variant": "bionic"
+      },
+      {
+        "id": "Turnip v27.0.0-R4",
+        "name": "Turnip_v27.0.0-R4",
+        "url": "https://downloads.gamenative.app/drivers/Turnip_v27.0.0-R4.zip",
         "variant": "bionic"
       },
       {
@@ -738,6 +756,16 @@
         "variant": "bionic"
       },
       {
+        "id": "3.2.1-gn2-1",
+        "name": "DXVK 3.2.1",
+        "url": "https://downloads.gamenative.app/dxwrapper/dxvk-3.2.1-gn2.wcp",
+        "variant": "bionic",
+        "arm64ec": {
+          "id": "3.2.1-gn2-arm64ec-1",
+          "url": "https://downloads.gamenative.app/dxwrapper/dxvk-3.2.1-gn2-arm64ec.wcp"
+        }
+      },
+      {
         "id": "1.10.3",
         "name": "DXVK 1.10.3",
         "url": "https://downloads.gamenative.app/dxwrapper/dxvk-1.10.3.tzst",
@@ -972,6 +1000,24 @@
         "name": "Proton 11.0-3 ARM64ec (3)",
         "url": "https://downloads.gamenative.app/proton-11.0-3-arm64ec-3.wcp",
         "variant": "bionic"
+      },
+      {
+        "id": "proton-11.0-3-arm64ec-4",
+        "name": "Proton 11.0-3 ARM64ec (4)",
+        "url": "https://downloads.gamenative.app/proton-11.0-3-arm64ec-4.wcp",
+        "variant": "bionic"
+      },
+      {
+        "id": "proton-11.0-3-arm64ec-5",
+        "name": "Proton 11.0-3 ARM64ec (5)",
+        "url": "https://downloads.gamenative.app/proton-11.0-3-arm64ec-5.wcp",
+        "variant": "bionic"
+      },
+      {
+        "id": "proton-11.0-3-x86_64-4",
+        "name": "Proton 11.0-3 x86-64 (4)",
+        "url": "https://downloads.gamenative.app/proton-11.0-3-x86_64-4.wcp",
+        "variant": "bionic"
       }
     ],
     "fexcore": [
@@ -1069,7 +1115,11 @@
         "id": "3.2-0",
         "name": "VKD3D 3.2",
         "url": "https://downloads.gamenative.app/dxwrapper/vkd3d-proton-3.2.wcp",
-        "variant": "bionic"
+        "variant": "bionic",
+        "arm64ec": {
+          "id": "3.2-arm64ec-0",
+          "url": "https://downloads.gamenative.app/dxwrapper/vkd3d-proton-3.2-arm64ec.wcp"
+        }
       },
       {
         "id": "3.1-gn1-0",

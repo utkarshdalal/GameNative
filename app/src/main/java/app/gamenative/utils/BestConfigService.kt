@@ -12,6 +12,7 @@ import com.winlator.box86_64.Box86_64PresetManager
 import com.winlator.container.Container
 import com.winlator.contents.ContentProfile
 import com.winlator.core.DefaultVersion
+import com.winlator.core.GPUHelper
 import com.winlator.core.GPUInformation
 import com.winlator.core.KeyValueSet
 import com.winlator.core.envvars.EnvVars
@@ -128,6 +129,7 @@ object BestConfigService {
                 put("androidSdk", Build.VERSION.SDK_INT)
                 put("androidVersion", Build.VERSION.RELEASE)
                 put("appVersionCode", BuildConfig.VERSION_CODE)
+                put("appVersionName", BuildConfig.VERSION_NAME)
                 val memInfo = ActivityManager.MemoryInfo()
                 (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.getMemoryInfo(memInfo)
                 if (memInfo.totalMem > 0) put("ramTotalMb", memInfo.totalMem / (1024L * 1024L))
@@ -273,13 +275,6 @@ object BestConfigService {
     ): JSONObject {
         if (matchedGpu.isEmpty()) return filteredJson
         val matched = matchedGpu.lowercase(Locale.ENGLISH)
-
-        if (GPUInformation.isAdreno6xx(context) && !matched.matches(Regex(".*adreno.*\\b6[0-9]{2}\\b.*"))) {
-            val kvs = KeyValueSet(filteredJson.optString("dxwrapperConfig", ""))
-            kvs.put("version", "1.11.1-sarek")
-            filteredJson.put("dxwrapper", "dxvk")
-            filteredJson.put("dxwrapperConfig", kvs.toString())
-        }
 
         if (GPUInformation.isAdreno85x(context) && !matched.matches(Regex(".*adreno.*\\b85[0-9]\\b.*"))) {
             val kvs = KeyValueSet(filteredJson.optString("graphicsDriverConfig", ""))
@@ -465,17 +460,20 @@ object BestConfigService {
         )
 
         // Validate DXVK version
-        if (dxwrapper == "dxvk" && dxwrapperConfig.isNotEmpty()) {
+        if (DxWrapperSelection.isCombined(dxwrapper) && dxwrapperConfig.isNotEmpty()) {
             val kvs = KeyValueSet(dxwrapperConfig)
             val version = kvs.get("version")
-            if (version.isNotEmpty() && !ManifestComponentHelper.versionExists(version, availableDxvk)) {
+            val replacedAtLaunch = dxwrapper == DxWrapperSelection.VKD3D && !DxWrapperSelection.dxvkCarriesVkd3d(version)
+            if (version.isNotEmpty() && !replacedAtLaunch && !ManifestComponentHelper.versionExists(version, availableDxvk)) {
                 Timber.tag("BestConfigService").w("DXVK version $version not found")
                 missing.add("DXVK $version")
             }
         }
 
         // Validate VKD3D version
-        if (dxwrapper == "vkd3d" && dxwrapperConfig.isNotEmpty()) {
+        if (DxWrapperSelection.isCombined(dxwrapper) && dxwrapperConfig.isNotEmpty() &&
+            (dxwrapper == DxWrapperSelection.VKD3D || DxWrapperSelection.dxvkCarriesVkd3d(KeyValueSet(dxwrapperConfig).get("version")))
+        ) {
             val kvs = KeyValueSet(dxwrapperConfig)
             val version = kvs.get("vkd3dVersion")
             if (version.isNotEmpty() && !ManifestComponentHelper.versionExists(version, availableVkd3d)) {
@@ -701,26 +699,28 @@ object BestConfigService {
             }
         }
 
-        if (dxwrapper == "dxvk" && dxwrapperConfig.isNotEmpty()) {
-            val kvs = KeyValueSet(dxwrapperConfig)
-            val version = kvs.get("version")
-            if (version.isNotEmpty() && !ManifestComponentHelper.versionExists(version, locallyAvailableDxvk)) {
-                // Not locally available: if it exists in the manifest, enqueue it for download
-                val entry = ManifestComponentHelper.findManifestEntryForVersion(version, manifestDxvk)
-                if (entry != null) {
-                    addRequest(entry, ContentProfile.ContentType.CONTENT_TYPE_DXVK)
-                }
-            }
+        // A dxwrapper version that is not locally available is enqueued for download when the manifest has it,
+        // as the build the container's Proton uses
+        fun addDxWrapperRequest(version: String, manifest: List<ManifestEntry>, available: List<String>, type: ContentProfile.ContentType) {
+            if (version.isEmpty()) return
+            val needed = ManifestComponentHelper.versionForProton(version, wineVersion, manifest)
+            if (ManifestComponentHelper.versionExists(needed, available)) return
+            val entry = ManifestComponentHelper.findManifestEntryForVersion(version, manifest) ?: return
+            addRequest(ManifestComponentHelper.packageForProton(entry, wineVersion), type)
         }
 
-        if (dxwrapper == "vkd3d" && dxwrapperConfig.isNotEmpty()) {
-            val kvs = KeyValueSet(dxwrapperConfig)
-            val version = kvs.get("vkd3dVersion")
-            if (version.isNotEmpty() && !ManifestComponentHelper.versionExists(version, locallyAvailableVkd3d)) {
-                val entry = ManifestComponentHelper.findManifestEntryForVersion(version, manifestVkd3d)
-                if (entry != null) {
-                    addRequest(entry, ContentProfile.ContentType.CONTENT_TYPE_VKD3D)
-                }
+        val layers = if (dxwrapperConfig.isEmpty()) null else DxWrapperSelection.layers(
+            dxwrapper,
+            KeyValueSet(dxwrapperConfig),
+            filteredJson.optString("graphicsDriver", ""),
+            { GPUHelper.vkGetApiVersionSafe() < GPUHelper.vkMakeVersion(1, 3, 0) },
+            ManifestComponentHelper.defaultVkd3dVersion(containerVariant),
+            ManifestComponentHelper.defaultDxvkVersion(containerVariant),
+        )
+        if (layers != null) {
+            addDxWrapperRequest(layers.dxvk, manifestDxvk, locallyAvailableDxvk, ContentProfile.ContentType.CONTENT_TYPE_DXVK)
+            layers.vkd3d?.let {
+                addDxWrapperRequest(it, manifestVkd3d, locallyAvailableVkd3d, ContentProfile.ContentType.CONTENT_TYPE_VKD3D)
             }
         }
 

@@ -61,6 +61,7 @@ import app.gamenative.enums.SaveLocation
 import app.gamenative.enums.SyncResult
 import app.gamenative.events.AndroidEvent
 import app.gamenative.events.SteamEvent
+import app.gamenative.filedetect.GameFileDetection
 import app.gamenative.utils.ContainerUtils
 import app.gamenative.utils.DepotManifestFiles
 import app.gamenative.utils.FileUtils
@@ -3110,6 +3111,7 @@ class SteamService : Service(), IChallengeUrlChanged {
                         // Remove the job here — Play button becomes visible after this
                         removeDownloadJob(appId)
                         PluviaApp.events.emit(AndroidEvent.LibraryInstallStatusChanged(appId, GameSource.STEAM))
+                        instance?.let { GameFileDetection.ensureForInstall(it.applicationContext, GameSource.STEAM, appId) }
 
                         // Remove the downloading app info (and the recorded mode with it)
                         instance?.downloadingAppInfoDao?.deleteApp(appId)

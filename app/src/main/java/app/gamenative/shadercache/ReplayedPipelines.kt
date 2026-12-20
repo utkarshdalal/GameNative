@@ -16,6 +16,7 @@ import java.security.MessageDigest
 internal object ReplayedPipelines {
     private const val FLAG_RAW = 1
     private const val PENDING = "pending"
+    private const val REPLAYER_FILENAME = ".replayer"
 
     // Graphics, compute and raytracing pipelines.
     private val PIPELINE_TAGS = listOf(6, 7, 9).map { "%0${FozArchive.TAG_CHARS}x".format(it) }.toSet()
@@ -56,6 +57,20 @@ internal object ReplayedPipelines {
         if (new.isEmpty()) return
         val targets = bases(dir, driver).ifEmpty { listOf(File(dir, "${prefix(driver)}.$PENDING.foz")) }
         targets.forEach { write(it, pipelineNames(it) + new) }
+    }
+
+    /**
+     * Drops what was marked before a fossilize-replay process wrote anything, once per [replayer] build: a build that
+     * could not start on this device left only such marks, and another build may start.
+     */
+    fun dropPendingOf(dir: File, replayer: String) {
+        val stamp = File(dir, REPLAYER_FILENAME)
+        if (runCatching { stamp.readText() }.getOrNull() == replayer) return
+        dir.listFiles()?.filter { it.isFile && it.name.endsWith(".$PENDING.foz") }?.forEach { it.delete() }
+        runCatching {
+            dir.mkdirs()
+            stamp.writeText(replayer)
+        }
     }
 
     private fun prefix(driver: String): String {

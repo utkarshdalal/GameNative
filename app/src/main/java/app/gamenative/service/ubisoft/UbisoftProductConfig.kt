@@ -1,5 +1,8 @@
 package app.gamenative.service.ubisoft
 
+import app.gamenative.utils.FileUtils
+import java.io.File
+
 /**
  * A product's configuration, the YAML document the ownership service sends with each owned game:
  * display name, artwork, how the launcher starts the game, and whether another store runs it.
@@ -215,6 +218,18 @@ class UbisoftGameStart(
     val workingDirectory: String?,
     val arguments: String,
 ) {
+    /**
+     * This start with the executable found in [installDir]: some configurations give the
+     * executable relative to the working directory, not to the install folder.
+     */
+    fun inInstall(installDir: File): UbisoftGameStart {
+        val working = workingDirectory?.takeIf { it.isNotEmpty() } ?: return this
+        fun isFile(relative: String) = FileUtils.findFileCaseInsensitive(installDir, relative)?.isFile == true
+        if (isFile(executable)) return this
+        val nested = "$working/$executable"
+        return if (isFile(nested)) UbisoftGameStart(nested, workingDirectory, arguments) else this
+    }
+
     /** One registry value the launcher writes at install time; [hive] is HKLM or HKCU. */
     class RegistryWrite(val hive: String, val key: String, val name: String, val text: String?, val number: Long?)
 

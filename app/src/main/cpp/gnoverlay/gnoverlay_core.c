@@ -282,7 +282,7 @@ int gno_candidate(const char *p)
     return 0;
 }
 
-static int resolve_common(int dirfd, const char *path, gno_res *r, int want_abs)
+static int resolve_lexical(int dirfd, const char *path, gno_res *r, int want_abs)
 {
     char abs[PM];
     if (gno_normalize(dirfd, path, abs, sizeof(abs)) < 0) {
@@ -302,9 +302,47 @@ static int resolve_common(int dirfd, const char *path, gno_res *r, int want_abs)
         return GNO_PASS;
     }
     if (is_hidden(rel)) return fail(ENOENT);
+    size_t n = strlen(path);
     r->kind = GNO_IN;
+    r->dir = path[n - 1] == '/' || (n > 1 && path[n - 1] == '.' && path[n - 2] == '/');
     memmove(r->path, rel, strlen(rel) + 1);
     return GNO_IN;
+}
+
+static const char *first_dotdot(const char *p)
+{
+    for (const char *s = p; *s; s++)
+        if (s > p && s[-1] == '/' && s[0] == '.' && s[1] == '.' && (s[2] == '/' || !s[2])) return s;
+    return NULL;
+}
+
+/*
+ * "<link>/.." is the parent of the link's target, as in the kernel, not the folder that holds the
+ * link. Wine compares a drive root with its parent to find mount points.
+ */
+static int resolve_common(int dirfd, const char *path, gno_res *r, int want_abs)
+{
+    char sub[PM * 2];
+    for (int i = 0; i < MAX_FOLLOW; i++) {
+        const char *dd = first_dotdot(path);
+        size_t hl = dd ? (size_t)(dd - path) : 0;
+        if (!dd || hl >= PM) break;
+        char head[PM], out[PM], next[PM * 2];
+        struct stat st;
+        memcpy(head, path, hl);
+        head[hl] = 0;
+        if (resolve_lexical(dirfd, head, r, 0) != GNO_IN) break;
+        int e = errno;
+        int side = gno_lookup(r, &st, NULL);
+        int k = side != GNO_NONE && S_ISLNK(st.st_mode) ? gno_follow(r, out) : -1;
+        if (k == 0 && side_path(g_upper, r->path, out) < 0) k = -1;
+        errno = e;
+        if (k < 0 || snprintf(next, sizeof(next), "%s/%s", out, dd) >= (int)sizeof(next)) break;
+        strcpy(sub, next);
+        path = sub;
+        dirfd = AT_FDCWD;
+    }
+    return resolve_lexical(dirfd, path, r, want_abs);
 }
 
 int gno_resolve(int dirfd, const char *path, gno_res *r)
@@ -527,7 +565,7 @@ int gno_read_path(gno_res *r, int follow, char *out)
         strcpy(out, r->path);
         return 0;
     }
-    if (follow) {
+    if (follow || r->dir) {
         int k = gno_follow(r, out);
         if (k < 0) return -1;
         if (k == 1) return 0;

@@ -47,6 +47,7 @@ object GameFixesRegistry {
         STEAM_Fix_1293830,
         STEAM_Fix_1637320,
         STEAM_Fix_1962700,
+        STEAM_Fix_2694490,
         STEAM_Fix_2868840,
         STEAM_Fix_3373660,
         STEAM_Fix_3602270,

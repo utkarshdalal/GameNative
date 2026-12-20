@@ -15,6 +15,7 @@ import app.gamenative.data.GameSource
 import app.gamenative.db.dao.AmazonGameDao
 import app.gamenative.enums.Marker
 import app.gamenative.events.AndroidEvent
+import app.gamenative.filedetect.GameFileDetection
 import app.gamenative.service.download.GameDownloadService
 import app.gamenative.service.download.NativeTreeDelete
 import app.gamenative.service.NotificationHelper
@@ -514,6 +515,7 @@ class AmazonService : Service() {
                         PluviaApp.events.emitJava(
                             AndroidEvent.LibraryInstallStatusChanged(game.appId, GameSource.AMAZON)
                         )
+                        GameFileDetection.ensureForInstall(context, GameSource.AMAZON, game.appId)
 
                         // Unregister from queue (will auto-resume next paused download)
                         GameDownloadService.unregisterDownload(context, GameSource.AMAZON, productId)

@@ -92,12 +92,15 @@ object RockstarLaunchSupport {
             Timber.tag("preLaunchApp").w(signIn.exceptionOrNull(), "Rockstar sign-in did not complete")
             return context.getString(R.string.rockstar_login_failed, signIn.exceptionOrNull()?.message ?: "")
         }
+        val verified = RockstarHelperArchive.socialClubVerified(context.filesDir)
         if (!RockstarRuntime.isInstalled(prefixDriveC)) {
             val installer = RockstarRuntime.installer(gameDir) ?: return context.getString(R.string.rockstar_installer_missing)
             setLoadingMessage(context.getString(R.string.rockstar_runtime_installing))
-            withContext(Dispatchers.IO) { RockstarRuntime.install(context, installer, prefixDriveC) { setLoadingProgress(it) } }
+            withContext(Dispatchers.IO) { RockstarRuntime.install(context, installer, prefixDriveC, verified) { setLoadingProgress(it) } }
         }
-        withContext(Dispatchers.IO) { RockstarRuntime.ensureX86(context, RockstarRuntime.installer(gameDir), prefixDriveC) { setLoadingProgress(it) } }
+        withContext(Dispatchers.IO) {
+            RockstarRuntime.ensureX86(context, RockstarRuntime.installer(gameDir), prefixDriveC, verified) { setLoadingProgress(it) }
+        }
         return try {
             withContext(Dispatchers.IO) {
                 check(placeToken(context, gameDir) || hasUsableToken(gameDir)) {

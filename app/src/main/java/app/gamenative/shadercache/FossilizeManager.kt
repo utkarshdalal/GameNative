@@ -284,6 +284,10 @@ object FossilizeManager {
                 Timber.tag(TAG).i("%s not bundled; skipping shader replay", REPLAY_BIN)
                 return
             }
+            // Before anything is marked under this build, so that what its sessions record stays marked.
+            synchronized(replayedLock) {
+                ReplayedPipelines.dropPendingOf(replayedDir(container), "${replayBin.length()}-${replayBin.lastModified()}")
+            }
             val key = ShaderCacheKey.of(container) ?: run {
                 Timber.tag(TAG).i("No shader cache key for %s", container.id)
                 return
