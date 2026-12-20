@@ -202,7 +202,7 @@ object LastInput {
     fun onMotion(event: MotionEvent) {
         if (event.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
             // a resting stick still reports small values
-            if (StickAxes.any { abs(event.getAxisValue(it)) > 0.5f }) isController = true
+            if (!isController && StickAxes.any { abs(event.getAxisValue(it)) > 0.5f }) isController = true
             return
         }
         if (event.actionMasked != MotionEvent.ACTION_DOWN) return
