@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,7 +38,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ViewList
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Memory
@@ -94,6 +97,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -444,6 +448,7 @@ private fun ContainerData.withTabFields(other: ContainerData, tab: Int): Contain
 @Composable
 private fun Html5SaveAction(
     unsaved: Boolean,
+    compact: Boolean,
     modifier: Modifier = Modifier,
     save: (onComplete: () -> Unit) -> Unit,
 ) {
@@ -459,14 +464,14 @@ private fun Html5SaveAction(
         enabled = !saveInProgress,
         interactionSource = interactionSource,
         shape = shape,
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+        contentPadding = PaddingValues(horizontal = if (compact) 0.dp else 8.dp, vertical = 0.dp),
         modifier = modifier.height(34.dp).focusRing(interactionSource, shape, width = 2.dp),
     ) {
         if (saveInProgress) {
             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-            Spacer(Modifier.width(8.dp))
+            if (!compact) Spacer(Modifier.width(8.dp))
         }
-        Text(text = stringResource(R.string.save) + if (unsaved) " *" else "", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        if (!compact || !saveInProgress) ConfigSaveLabel(unsaved, compact)
     }
 }
 
@@ -505,12 +510,38 @@ private fun Modifier.dialogRowFocusClip(): Modifier {
         }
 }
 
+// narrow screens (a phone in portrait): the sidebar shows icons only, so the settings keep most of the width.
+@Composable
+private fun configSidebarCompact(): Boolean = LocalConfiguration.current.screenWidthDp < 600
+
+@Composable
+private fun ConfigUnsavedDot(modifier: Modifier = Modifier) {
+    Box(modifier.size(6.dp).background(LocalContentColor.current, PluviaTheme.shape(3.dp)))
+}
+
+@Composable
+private fun ConfigSaveLabel(unsaved: Boolean, compact: Boolean) {
+    if (compact) {
+        Box {
+            Icon(Icons.Default.Save, stringResource(R.string.save), modifier = Modifier.size(18.dp))
+            if (unsaved) ConfigUnsavedDot(Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-3).dp))
+        }
+    } else {
+        Text(
+            text = stringResource(R.string.save) + if (unsaved) " *" else "",
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+        )
+    }
+}
+
 @Composable
 private fun ConfigDialogActions(
     onClose: () -> Unit,
     html5: Html5DialogOptions?,
     html5Active: Boolean,
     unsaved: Boolean,
+    compact: Boolean,
     config: ContainerData,
     onSave: (ContainerData) -> Unit,
 ) {
@@ -523,24 +554,20 @@ private fun ConfigDialogActions(
         ) {
             val shape = PluviaTheme.shape(8.dp)
             if (html5 != null && html5Active) {
-                Html5SaveAction(unsaved = unsaved, modifier = Modifier.fillMaxWidth()) { onComplete -> html5.onSave(config, onComplete) }
+                Html5SaveAction(unsaved = unsaved, compact = compact, modifier = Modifier.fillMaxWidth()) { onComplete -> html5.onSave(config, onComplete) }
             } else {
                 val saveInteraction = remember { MutableInteractionSource() }
                 Button(
                     onClick = { onSave(config) },
                     interactionSource = saveInteraction,
                     shape = shape,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = if (compact) 0.dp else 8.dp, vertical = 0.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(34.dp)
                         .focusRing(saveInteraction, shape, width = 2.dp),
                 ) {
-                    Text(
-                        text = stringResource(R.string.save) + if (unsaved) " *" else "",
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                    )
+                    ConfigSaveLabel(unsaved, compact)
                 }
             }
             val cancelInteraction = remember { MutableInteractionSource() }
@@ -548,13 +575,17 @@ private fun ConfigDialogActions(
                 onClick = onClose,
                 interactionSource = cancelInteraction,
                 shape = shape,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                contentPadding = PaddingValues(horizontal = if (compact) 0.dp else 8.dp, vertical = 0.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(34.dp)
                     .focusRing(cancelInteraction, shape, width = 2.dp),
             ) {
-                Text(text = stringResource(R.string.cancel), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                if (compact) {
+                    Icon(Icons.Default.Close, stringResource(R.string.cancel), modifier = Modifier.size(18.dp))
+                } else {
+                    Text(text = stringResource(R.string.cancel), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                }
             }
         }
     }
@@ -591,6 +622,8 @@ private fun ConfigTabItem(
     icon: ImageVector,
     selected: Boolean,
     enabled: Boolean,
+    dirty: Boolean,
+    compact: Boolean,
     interactionSource: MutableInteractionSource,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
@@ -604,7 +637,7 @@ private fun ConfigTabItem(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 32.dp)
+            .heightIn(min = if (compact) 40.dp else 32.dp)
             .clip(shape)
             .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
             .onFocusChanged { state ->
@@ -618,15 +651,24 @@ private fun ConfigTabItem(
                 role = Role.Tab,
                 onClick = onClick,
             ),
-        contentAlignment = Alignment.CenterStart,
+        contentAlignment = if (compact) Alignment.Center else Alignment.CenterStart,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(imageVector = icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(text = label, color = contentColor, fontSize = 13.sp, maxLines = 2)
+        if (compact) {
+            Icon(imageVector = icon, contentDescription = label, tint = contentColor, modifier = Modifier.size(20.dp))
+            if (dirty) {
+                CompositionLocalProvider(LocalContentColor provides contentColor) {
+                    ConfigUnsavedDot(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 7.dp))
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(imageVector = icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(text = label + if (dirty) " *" else "", color = contentColor, fontSize = 13.sp, maxLines = 2)
+            }
         }
     }
 }
@@ -1695,10 +1737,11 @@ fun ContainerConfigDialog(
                     val visibleTabs = tabs.indices.filter { !(isHtml5Variant && it == 3) }
                     val tabDirty = List(CONFIG_TAB_COUNT) { tab -> initialConfig.withTabFields(config, tab) != initialConfig }
                     val anyUnsaved = initialConfig != config
+                    val compactSidebar = configSidebarCompact()
                     Row(modifier = Modifier.fillMaxSize()) {
                         Column(
                             modifier = Modifier
-                                .width(172.dp)
+                                .width(if (compactSidebar) 56.dp else 172.dp)
                                 .fillMaxHeight()
                                 .background(MaterialTheme.colorScheme.background.copy(alpha = 0.95f))
                                 .padding(top = topInset, bottom = bottomInset, start = startInset),
@@ -1713,10 +1756,12 @@ fun ContainerConfigDialog(
                                 visibleTabs.forEach { index ->
                                     val tabInteraction = remember { MutableInteractionSource() }
                                     ConfigTabItem(
-                                        label = tabs[index] + if (tabDirty[index]) " *" else "",
+                                        label = tabs[index],
                                         icon = tabIcons[index],
                                         selected = selectedTab == index,
                                         enabled = tabEnabled[index],
+                                        dirty = tabDirty[index],
+                                        compact = compactSidebar,
                                         interactionSource = tabInteraction,
                                         modifier = Modifier
                                             .configTabFocus(index == selectedTab, tabFocus)
@@ -1731,6 +1776,7 @@ fun ContainerConfigDialog(
                                 html5Active = initialConfig.containerVariant == Container.CONTAINER_VARIANT_HTML5 ||
                                     config.containerVariant == Container.CONTAINER_VARIANT_HTML5,
                                 unsaved = anyUnsaved,
+                                compact = compactSidebar,
                                 config = config,
                                 onSave = onSave,
                             )
