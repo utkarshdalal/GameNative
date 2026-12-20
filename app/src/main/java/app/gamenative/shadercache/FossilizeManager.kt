@@ -301,6 +301,7 @@ object FossilizeManager {
             val driver = driverIdentity(container)
             val pipelines = databases.flatMapTo(HashSet()) { ReplayedPipelines.pipelineNames(it.file) }
             val new = synchronized(replayedLock) {
+                ReplayedPipelines.dropPendingOf(replayedDir(container), "${replayBin.length()}-${replayBin.lastModified()}")
                 ReplayedPipelines.fold(replayedDir(container), driver)
                 pipelines - ReplayedPipelines.known(replayedDir(container), driver)
             }
