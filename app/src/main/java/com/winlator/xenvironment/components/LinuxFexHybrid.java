@@ -73,8 +73,8 @@ public final class LinuxFexHybrid {
     /** Written into a runtime's directory once all of its depots are downloaded. */
     public static final String AC_RUNTIME_COMPLETE = ".complete";
     /** FEX, the root filesystem, the Vulkan bridge and the x86-64 dlls, extracted at the top of {@link #DIR_NAME}. */
-    public static final String RUNTIME_ARCHIVE = "x64-guest-runtime-20261209.tzst";
-    public static final String RUNTIME_SHA256 = "143a0ecec7d73612333b67d8dec508b49978e481209d92174c4c03a4144c0bd1";
+    public static final String RUNTIME_ARCHIVE = "x64-guest-runtime-20261220.tzst";
+    public static final String RUNTIME_SHA256 = "b9c99ea772d8855e17be21c78d6a1432b718ed607ff1ef98c52eabc2b1076c55";
     /** Top-level directories of {@link #RUNTIME_ARCHIVE}; nothing else under {@link #DIR_NAME} belongs to it. */
     public static final String[] RUNTIME_DIRS = {FEX_DIR, "rootfs", NATIVE_VK_DIR};
     /** Commit the Proton tree was built from; its first {@link #WINE_COMMIT_LENGTH} characters name the matching x86-64 Wine. */
