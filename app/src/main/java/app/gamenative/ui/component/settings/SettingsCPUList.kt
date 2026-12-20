@@ -3,7 +3,8 @@ package app.gamenative.ui.component.settings
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Checkbox
@@ -11,6 +12,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -22,6 +24,7 @@ import com.alorma.compose.settings.ui.base.internal.SettingsTileColors
 import com.alorma.compose.settings.ui.base.internal.SettingsTileDefaults
 import app.gamenative.ui.component.settings.SettingsTileScaffold
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsCPUList(
     modifier: Modifier = Modifier,
@@ -46,13 +49,14 @@ fun SettingsCPUList(
         action = action,
         subtitle = {
             val cpuAffinity = value.split(",").mapNotNull { it.toIntOrNull() }
-            Row(
+            // wraps to more lines where the cores do not fit in one (portrait, many cores)
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 for (cpu in 0 until Runtime.getRuntime().availableProcessors()) {
                     val isLastSelectedCpu = cpuAffinity.size == 1 && cpuAffinity.contains(cpu)
-                    Column {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         // the tile itself is not focusable here, so each checkbox is its own D-pad stop
                         val interactionSource = remember { MutableInteractionSource() }
                         Checkbox(
@@ -69,7 +73,7 @@ fun SettingsCPUList(
                                 onValueChange(newAffinity.joinToString(","))
                             },
                         )
-                        Text(stringResource(R.string.cpu_label, cpu))
+                        Text(stringResource(R.string.cpu_label, cpu), maxLines = 1, softWrap = false)
                     }
                 }
             }
