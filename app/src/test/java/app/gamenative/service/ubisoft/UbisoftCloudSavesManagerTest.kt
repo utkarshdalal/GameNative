@@ -135,15 +135,12 @@ class UbisoftCloudSavesManagerTest {
 
     private fun state() = UbisoftCloudSavesManager.loadState(target)
 
-    @Test fun exitSyncSuppressionIsConsumedOnce() {
-        UbisoftCloudSavesManager.suppressNextExitSync(1234)
+    @Test fun exitSyncSuppressionIsScopedToLaunchInstance() {
+        UbisoftCloudSavesManager.suppressExitSyncForLaunch(1234, "failed-container-launch")
 
-        assertTrue(UbisoftCloudSavesManager.consumeExitSyncSuppression(1234))
-        assertFalse(UbisoftCloudSavesManager.consumeExitSyncSuppression(1234))
-
-        UbisoftCloudSavesManager.suppressNextExitSync(1234)
-        UbisoftCloudSavesManager.clearExitSyncSuppression(1234)
-        assertFalse(UbisoftCloudSavesManager.consumeExitSyncSuppression(1234))
+        assertFalse(UbisoftCloudSavesManager.consumeExitSyncSuppression(1234, "later-launch"))
+        assertTrue(UbisoftCloudSavesManager.consumeExitSyncSuppression(1234, "failed-container-launch"))
+        assertFalse(UbisoftCloudSavesManager.consumeExitSyncSuppression(1234, "failed-container-launch"))
     }
 
     @Test fun recoverPendingApplyRollsBackWithoutCloudAccess() = runBlocking {

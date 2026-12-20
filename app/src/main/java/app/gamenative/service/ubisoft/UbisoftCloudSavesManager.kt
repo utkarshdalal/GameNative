@@ -83,7 +83,8 @@ object UbisoftCloudSavesManager {
     @Volatile private var uploadsOffLogged = false
 
     private val sessions = ConcurrentHashMap<Int, Session>()
-    private val exitSyncSuppressed = ConcurrentHashMap.newKeySet<Int>()
+    private data class ExitSyncSuppression(val steamAppId: Int, val launchInstanceId: String)
+    private val exitSyncSuppressed = ConcurrentHashMap.newKeySet<ExitSyncSuppression>()
     private val mutexes = ConcurrentHashMap<Int, Mutex>()
     private val remembered = ConcurrentHashMap<Int, Remembered>()
     private val pulls = ConcurrentHashMap<Int, Long>()
@@ -217,16 +218,12 @@ object UbisoftCloudSavesManager {
         remembered.remove(steamAppId)
     }
 
-    fun suppressNextExitSync(steamAppId: Int) {
-        exitSyncSuppressed.add(steamAppId)
+    fun suppressExitSyncForLaunch(steamAppId: Int, launchInstanceId: String) {
+        exitSyncSuppressed.add(ExitSyncSuppression(steamAppId, launchInstanceId))
     }
 
-    fun clearExitSyncSuppression(steamAppId: Int) {
-        exitSyncSuppressed.remove(steamAppId)
-    }
-
-    fun consumeExitSyncSuppression(steamAppId: Int): Boolean =
-        exitSyncSuppressed.remove(steamAppId)
+    fun consumeExitSyncSuppression(steamAppId: Int, launchInstanceId: String): Boolean =
+        exitSyncSuppressed.remove(ExitSyncSuppression(steamAppId, launchInstanceId))
 
     internal fun hasSession(steamAppId: Int): Boolean = sessions.containsKey(steamAppId)
 

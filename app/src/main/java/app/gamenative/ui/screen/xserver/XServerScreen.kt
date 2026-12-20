@@ -324,6 +324,25 @@ private val guestSession = AtomicInteger(0)
 // The current launch's cancel flag, set by exit(). Each launch has its own, so a new screen can't clear an older launch's.
 @Volatile
 private var launchCancelled = AtomicBoolean(false)
+@Volatile
+private var launchSetupFuture: java.util.concurrent.Future<*>? = null
+@Volatile
+private var launchCancelTokenCreated = false
+@Volatile
+private var cancelNextLaunchSetup = false
+
+internal fun requestCancelCurrentLaunchSetup() {
+    cancelNextLaunchSetup = !launchCancelTokenCreated
+    launchCancelled.set(true)
+}
+
+internal fun resetLaunchSetupCancellation() {
+    launchCancelTokenCreated = false
+    cancelNextLaunchSetup = false
+}
+
+internal fun captureCurrentLaunchSetup(): java.util.concurrent.Future<*>? = launchSetupFuture
+
 private val windowActivity = WindowActivity()
 
 private const val EXIT_PROCESS_TIMEOUT_MS = 30_000L
@@ -634,7 +653,13 @@ fun XServerScreen(
     val container = remember(appId) {
         ContainerUtils.getContainer(context, appId)
     }
-    val launchCancel = remember(appId) { AtomicBoolean(false).also { launchCancelled = it } }
+    val launchCancel = remember(appId) {
+        AtomicBoolean(cancelNextLaunchSetup).also {
+            launchCancelTokenCreated = true
+            cancelNextLaunchSetup = false
+            launchCancelled = it
+        }
+    }
     val ui = remember { XServerScreenState(container, context) }
     val activity = remember(context) { BrightnessManager.findActivity(context) }
     LaunchedEffect(appId) { GameSessionId.bind() }
@@ -2508,8 +2533,9 @@ fun XServerScreen(
                         Thread(r, "WineSetup-Thread").apply { isDaemon = false }
                     }
 
-                    setupExecutor.submit {
+                    val setupTask = java.util.concurrent.FutureTask<Unit> {
                         try {
+                            if (launchCancel.get()) throw java.util.concurrent.CancellationException("Launch cancelled before Wine setup")
                             // guards activateContainer + the wine prefix work below; see requireWineRuntime.
                             requireWineRuntime(container, bootToContainer)
                             BootProgress.start(context)
@@ -2752,11 +2778,14 @@ fun XServerScreen(
                             runCatching { NeuralScaleNpu.endSession() }
                                 .onFailure { Timber.w(it, "Error releasing NPU session after setup failure") }
                             PluviaApp.xEnvironment = null
+                            if (PluviaApp.activeWebView == null) SteamService.keepAlive = false
                             if (!launchCancel.get()) onGameLaunchError?.invoke("Failed to setup wine: ${e.message}")
                         } finally {
                             setupExecutor.shutdown()
                         }
                     }
+                    launchSetupFuture = setupTask
+                    setupExecutor.execute(setupTask)
                 }
             }
             PluviaApp.xServerView = xServerView

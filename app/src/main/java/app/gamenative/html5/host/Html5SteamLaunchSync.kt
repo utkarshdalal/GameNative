@@ -32,9 +32,11 @@ internal suspend fun runHtml5SteamCloudSync(
     setLoadingProgress: (Float) -> Unit,
     setLoadingMessage: (String) -> Unit,
     setMessageDialogState: (MessageDialogState) -> Unit,
-    onSuccess: (Context, String) -> Unit,
+    onSuccess: (Context, String, String?) -> Unit,
+    onPreparationFinished: () -> Unit,
     useTemporaryOverride: Boolean,
     retryCount: Int,
+    launchInstanceId: String?,
     bootToContainer: Boolean,
 ) {
     setLoadingMessage("Syncing cloud saves")
@@ -108,7 +110,9 @@ internal suspend fun runHtml5SteamCloudSync(
                     setLoadingMessage = setLoadingMessage,
                     setMessageDialogState = setMessageDialogState,
                     onSuccess = onSuccess,
+                    onPreparationFinished = onPreparationFinished,
                     retryCount = retryCount + 1,
+                    launchInstanceId = launchInstanceId,
                     bootToContainer = bootToContainer,
                 )
             } else {
@@ -273,6 +277,6 @@ internal suspend fun runHtml5SteamCloudSync(
 
         SyncResult.UpToDate,
         SyncResult.Success,
-        -> onSuccess(context, appId)
+        -> onSuccess(context, appId, launchInstanceId)
     }
 }
