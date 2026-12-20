@@ -47,7 +47,9 @@ import app.gamenative.data.LibraryItem
 import app.gamenative.data.StoreDetailsRepository
 import app.gamenative.data.withoutTitleOnlyDescription
 import app.gamenative.events.AndroidEvent
+import app.gamenative.filedetect.GameFileDetection
 import app.gamenative.mods.ModContainerResolver
+import app.gamenative.neuralscale.NeuralScalePayload
 import app.gamenative.mods.NexusModManager
 import app.gamenative.html5.Html5OptInService
 import app.gamenative.html5.host.Html5Routing
@@ -1720,6 +1722,9 @@ abstract class BaseAppScreen {
             uiScope.launch {
                 // html5 settings (inputMap, renderScale) live in the html5 sidecar, not the wine Container
                 containerData = withContext(Dispatchers.IO) {
+                    val container = ContainerUtils.getOrCreateContainer(context, libraryItem.appId)
+                    GameFileDetection.ensure(context, container)
+                    NeuralScalePayload.ensureForContainer(context, container)
                     ContainerUtils.mergeHtml5SidecarFields(loadContainerData(context, libraryItem), libraryItem.appId)
                 }
                 html5Available = withContext(Dispatchers.IO) { Html5OptInService.isWebViewCapable(libraryItem.appId) }

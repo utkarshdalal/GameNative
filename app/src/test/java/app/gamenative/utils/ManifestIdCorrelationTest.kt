@@ -32,6 +32,9 @@ class ManifestIdCorrelationTest {
                     verifyTzstEntry(typeKey, entry)
                 } else {
                     verifyContentEntry(typeKey, entry)
+                    if (entry.arm64ec != null) {
+                        verifyContentEntry(typeKey, ManifestComponentHelper.packageForProton(entry, "proton-arm64ec"))
+                    }
                 }
             }
         }

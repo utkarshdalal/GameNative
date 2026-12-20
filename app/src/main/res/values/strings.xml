@@ -1110,6 +1110,8 @@
     <string name="sf_compat_mode">Compatibility Mode</string>
     <string name="sf_compat_mode_description">Turn off for better performance. Keep on to fix inverted colors and prevent crashes.</string>
     <string name="vkd3d_feature_level">VKD3D Feature Level</string>
+    <string name="vkd3d_version">VKD3D Version</string>
+    <string name="vkd3d_needs_newer_dxvk">Needs DXVK 2.1.0 or newer</string>
     <string name="use_dri3">Use DRI3</string>
     <string name="use_dri3_description">Disabling may fix graphical glitches on some devices</string>
     <string name="use_legacy_renderer">Use Legacy Renderer</string>
@@ -1279,6 +1281,9 @@
     <string name="allowed_orientations">Allowed Orientations</string>
     <string name="select_wine_debug_channels">Select Wine Debug Channels</string>
     <string name="cpu_label">CPU%d</string>
+    <string name="cpu_cluster_prime">Prime</string>
+    <string name="cpu_cluster_performance">Performance</string>
+    <string name="cpu_cluster_efficiency">Efficiency</string>
     <string name="describe_what_happened">Describe what happened</string>
     <string name="get_support_on_discord">Get support on Discord</string>
 
@@ -1560,6 +1565,7 @@
     <string name="boot_progress_reading_interfaces">reading interfaces</string>
     <string name="boot_progress_graphics_driver">graphics driver %1$s</string>
     <string name="boot_progress_dxwrapper">dxwrapper %1$s</string>
+    <string name="dxwrapper_arm64_fallback">This %1$s only works with ARM64EC Proton. Using %1$s %2$s for this launch.</string>
     <string name="boot_progress_component">component %1$s</string>
     <string name="boot_progress_core_driver">core driver %1$s</string>
     <string name="settings_info_usage_analytics_title">Usage analytics</string>

@@ -5,7 +5,10 @@ import app.gamenative.BuildConfig
 import com.winlator.contents.AdrenotoolsManager
 import com.winlator.contents.ContentProfile
 import com.winlator.contents.ContentsManager
+import com.winlator.container.Container
+import com.winlator.core.DefaultVersion
 import com.winlator.core.GPUHelper
+import com.winlator.core.KeyValueSet
 import com.winlator.core.StringUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -13,6 +16,10 @@ import java.io.File
 import java.util.Locale
 
 object ManifestComponentHelper {
+    const val VKD3D_MIN_DXVK = "2.6.1-gplasync"
+    private const val OLD_VULKAN_BUNDLED_DXVK = "async-1.10.3"
+    private val GAMENATIVE_BUILD = Regex("-gn\\d+(-|$)")
+
     fun parseSemVerTriplet(value: String): Triple<Int, Int, Int>? {
         val match = Regex("(\\d+)\\.(\\d+)(?:\\.(\\d+))?").find(value) ?: return null
         val major = match.groupValues.getOrNull(1)?.toIntOrNull() ?: return null
@@ -185,18 +192,26 @@ object ManifestComponentHelper {
         return (base + installed + manifest.map { it.id }).distinct()
     }
 
-    fun buildVersionOptionList(base: List<String>, installed: List<String>, manifest: List<ManifestEntry>, ): VersionOptionList {
+    fun buildVersionOptionList(
+        base: List<String>,
+        installed: List<String>,
+        manifest: List<ManifestEntry>,
+        wineVersion: String = "",
+    ): VersionOptionList {
         val options = LinkedHashMap<String, VersionOption>()
+        val arm64ecBuilds = manifest.mapNotNull { it.arm64ec?.id }.toSet()
 
-        (base + installed).forEach { label ->
+        (base + installed.filterNot { it in arm64ecBuilds }).forEach { label ->
             options[label] = VersionOption(label, label, false, true)
         }
 
         val availableIds = options.keys.toSet()
         manifest.forEach { entry ->
-            if (!options.containsKey(entry.id)) {
-                val isInstalled = availableIds.contains(entry.id)
-                options[entry.id] = VersionOption(entry.id, entry.id, isManifest = true, isInstalled = isInstalled)
+            val pkg = packageForProton(entry, wineVersion)
+            if (pkg !== entry) {
+                options[entry.id] = VersionOption(entry.id, entry.id, isManifest = true, isInstalled = pkg.id in installed)
+            } else if (!options.containsKey(entry.id)) {
+                options[entry.id] = VersionOption(entry.id, entry.id, isManifest = true, isInstalled = availableIds.contains(entry.id))
             }
         }
 
@@ -228,8 +243,6 @@ object ManifestComponentHelper {
         containerVariant: String,
         graphicsDrivers: List<String>,
         graphicsDriverIndex: Int,
-        dxWrappers: List<String>,
-        dxWrapperIndex: Int,
         inspectionMode: Boolean,
         isBionicVariant: Boolean,
         dxvkVersionsBase: List<String>,
@@ -241,9 +254,6 @@ object ManifestComponentHelper {
         val isVortekLike = containerVariant.equals("glibc", ignoreCase = true) &&
             driverType in listOf("vortek", "adreno", "sd-8-elite")
 
-        val isVKD3D = StringUtils.parseIdentifier(
-            dxWrappers.getOrNull(dxWrapperIndex).orEmpty(),
-        ) == "vkd3d"
         val constrainedLabels = listOf("1.10.3", "1.10.9-sarek", "1.9.2", "async-1.10.3")
         val constrainedIds = constrainedLabels.map { StringUtils.parseIdentifier(it) }
         val useConstrained =
@@ -263,25 +273,7 @@ object ManifestComponentHelper {
             else if (isBionicVariant) dxvkOptions.muted
             else emptyList()
 
-        val (finalLabels, finalIds, finalMuted) = if (isVKD3D) {
-            val allowedIndices = ids.mapIndexedNotNull { index, id ->
-                if (isAtLeastVersion(id, 2, 1, 0)) index else null
-            }
-            if (allowedIndices.isNotEmpty()) {
-                Triple(
-                    allowedIndices.map { labels[it] },
-                    allowedIndices.map { ids[it] },
-                    if (muted.isNotEmpty()) allowedIndices.map { muted[it] } else emptyList(),
-                )
-            } else {
-                Triple(labels, ids, muted)
-            }
-        } else {
-            Triple(labels, ids, muted)
-        }
-
-        // Always return DXVK options regardless of wrapper selection (allows DXVK config even when VKD3D is selected)
-        return DxvkContext(isVortekLike, finalLabels, finalIds, finalMuted)
+        return DxvkContext(isVortekLike, labels, ids, muted)
     }
 
     fun versionExists(version: String, available: List<String>): Boolean {
@@ -298,6 +290,58 @@ object ManifestComponentHelper {
         if (normalized.isEmpty()) return null
         return entries.firstOrNull { entry ->
             normalized.equals(entry.id, ignoreCase = true) || normalized.equals(entry.name, ignoreCase = true)
+        }
+    }
+
+    /** The package of [entry] a container on [wineVersion] uses: the entry's ARM64EC build on an ARM64EC Proton, else the entry. */
+    fun packageForProton(entry: ManifestEntry, wineVersion: String): ManifestEntry {
+        val arm64ec = entry.arm64ec?.takeIf { it.id.isNotBlank() && it.url.isNotBlank() } ?: return entry
+        if (!wineVersion.contains("arm64ec", ignoreCase = true)) return entry
+        return entry.copy(id = arm64ec.id, url = arm64ec.url, arm64ec = null)
+    }
+
+    /** The content id a container on [wineVersion] uses for the selected [version] (see [packageForProton]). */
+    fun versionForProton(version: String, wineVersion: String, entries: List<ManifestEntry>): String {
+        val entry = findManifestEntryForVersion(version, entries) ?: return version
+        val pkg = packageForProton(entry, wineVersion)
+        return if (pkg === entry) version else pkg.id
+    }
+
+    fun supportsAsync(dxvkVersion: String): Boolean =
+        dxvkVersion.contains("async", ignoreCase = true) || GAMENATIVE_BUILD.containsMatchIn(dxvkVersion)
+
+    fun supportsGplAsyncCache(dxvkVersion: String): Boolean =
+        dxvkVersion.contains("gplasync", ignoreCase = true) || GAMENATIVE_BUILD.containsMatchIn(dxvkVersion)
+
+    /** Sets the async flags of [config] to what [dxvkVersion] supports. */
+    fun putAsyncFlags(config: KeyValueSet, dxvkVersion: String) {
+        config.put("async", if (supportsAsync(dxvkVersion)) "1" else "0")
+        config.put("asyncCache", if (supportsGplAsyncCache(dxvkVersion)) "1" else "0")
+    }
+
+    fun defaultVkd3dVersion(containerVariant: String?): String =
+        if (Container.BIONIC.equals(containerVariant, ignoreCase = true)) DefaultVersion.VKD3D else DefaultVersion.VKD3D_BUNDLED
+
+    fun defaultDxvkVersion(containerVariant: String?): String =
+        if (Container.BIONIC.equals(containerVariant, ignoreCase = true)) DefaultVersion.DXVK else DefaultVersion.DXVK_BUNDLED
+
+    /** The DXVK a vkd3d container loads for D3D9-11: [configured] when it can carry vkd3d-proton, else [default], else 2.6.1-gplasync when [default] cannot either. */
+    fun dxvkForVkd3d(configured: String, default: String): String = when {
+        isAtLeastVersion(configured, 2, 1, 0) -> configured
+        isAtLeastVersion(default, 2, 1, 0) -> default
+        else -> VKD3D_MIN_DXVK
+    }
+
+    /**
+     * The bundled DXVK that stands in for [requested] when it cannot be loaded: one as old as [requested] when that is
+     * older than 2.1.0 (old Vulkan), else one that can carry vkd3d-proton when [vkd3dActive].
+     */
+    fun bundledDxvkFallback(requested: String, vkd3dActive: Boolean, bundled: String): String {
+        val bundledCarries = isAtLeastVersion(bundled, 2, 1, 0)
+        return if (isAtLeastVersion(requested, 2, 1, 0)) {
+            bundled.takeIf { bundledCarries || !vkd3dActive } ?: VKD3D_MIN_DXVK
+        } else {
+            bundled.takeUnless { bundledCarries } ?: OLD_VULKAN_BUNDLED_DXVK
         }
     }
 }

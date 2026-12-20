@@ -141,6 +141,12 @@ object NeuralscaleSettings {
     fun isNpu(backend: String): Boolean = backend in NPU_BACKENDS
 
     @JvmStatic
+    fun supportsUpscaling(container: Container?): Boolean =
+        container != null &&
+            container.containerVariant.equals(Container.BIONIC, ignoreCase = true) &&
+            gameCanUpscale(gameApisCsv(container)) != false
+
+    @JvmStatic
     fun gameApis(container: Container?): List<String>? {
         val root = container?.rootDir ?: return null
         val file = File(root, "file_detection.json")

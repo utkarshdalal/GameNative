@@ -836,6 +836,8 @@
     <string name="sf_compat_mode">Tryb zgodności</string>
     <string name="sf_compat_mode_description">Wyłącz dla lepszej wydajności. Włącz, aby naprawić odwrócone kolory i zapobiec awariom.</string>
     <string name="vkd3d_feature_level">Poziom funkcji VKD3D</string>
+    <string name="vkd3d_version">Wersja VKD3D</string>
+    <string name="vkd3d_needs_newer_dxvk">Wymaga DXVK 2.1.0 lub nowszego</string>
     <string name="use_dri3">Użyj DRI3</string>
     <string name="use_dri3_description">Wyłączenie może naprawić błędy graficzne na niektórych urządzeniach</string>
     <string name="use_legacy_renderer">Użyj starszego renderera</string>
@@ -1032,6 +1034,9 @@
     <string name="allowed_orientations">Dozwolone orientacje</string>
     <string name="select_wine_debug_channels">Wybierz kanały debugowania Wine</string>
     <string name="cpu_label">CPU%d</string>
+    <string name="cpu_cluster_prime">Prime</string>
+    <string name="cpu_cluster_performance">Wydajność</string>
+    <string name="cpu_cluster_efficiency">Energooszczędne</string>
     <string name="describe_what_happened">Opisz co się stało</string>
     <string name="get_support_on_discord">Uzyskaj pomoc na Discordzie</string>
 
@@ -3319,6 +3324,7 @@
     <string name="boot_progress_reading_interfaces">odczytywanie interfejsów</string>
     <string name="boot_progress_graphics_driver">sterownik graficzny %1$s</string>
     <string name="boot_progress_dxwrapper">dxwrapper %1$s</string>
+    <string name="dxwrapper_arm64_fallback">Ten %1$s działa tylko z Protonem ARM64EC. Przy tym uruchomieniu używany jest %1$s %2$s.</string>
     <string name="boot_progress_component">składnik %1$s</string>
     <string name="boot_progress_core_driver">sterownik główny %1$s</string>
     <string name="boot_rec_badge">Polecane dla Ciebie</string>

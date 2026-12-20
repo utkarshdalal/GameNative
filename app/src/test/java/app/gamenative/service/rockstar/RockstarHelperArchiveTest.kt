@@ -110,4 +110,24 @@ class RockstarHelperArchiveTest {
         assertFalse(RockstarHelperArchive.isReady(files))
         assertFalse(File(files, "outside").exists())
     }
+
+    @Test fun usesTheVersionTheServerNamed() {
+        val files = temporary.newFolder()
+        File(files, "helper-versions.json").writeText(
+            """{"rgschost":{"releases":[{"version":"20990101","sha256":"${"a".repeat(64)}"}],"socialClubVerified":"2.4.0.400"}}""",
+        )
+        assertEquals("20990101", RockstarHelperArchive.version(files))
+        assertEquals("2.4.0.400", RockstarHelperArchive.socialClubVerified(files))
+        val destination = RockstarHelperArchive.ensureExtracted(files) { rockstarTestArchive().inputStream() }
+        assertEquals("rgschost-20990101", destination.name)
+        assertEquals(destination, RockstarHelperArchive.installedDirectory(files))
+    }
+
+    @Test fun aWithdrawnVersionIsNotUsedWhileTheCompiledOneIsThere() {
+        val files = temporary.newFolder()
+        assertEquals(RockstarHelperArchive.VERSION, RockstarHelperArchive.version(files))
+        val compiled = RockstarHelperArchive.ensureExtracted(files) { rockstarTestArchive().inputStream() }
+        compiled.copyRecursively(File(compiled.parentFile, "rgschost-20990101"))
+        assertEquals(compiled, RockstarHelperArchive.installedDirectory(files))
+    }
 }

@@ -800,6 +800,8 @@
     <string name="sf_compat_mode">Kompatibilitätsmodus</string>
     <string name="sf_compat_mode_description">Zum Verbessern der Leistung ausschalten. Eingeschaltet lassen, um invertierte Farben zu korrigieren und Abstürze zu verhindern.</string>
     <string name="vkd3d_feature_level">VKD3D-Featurelevel</string>
+    <string name="vkd3d_version">VKD3D-Version</string>
+    <string name="vkd3d_needs_newer_dxvk">Erfordert DXVK 2.1.0 oder neuer</string>
     <string name="use_dri3">DRI3 verwenden</string>
     <string name="use_dri3_description">Deaktivieren kann Grafikprobleme auf manchen Geräten beheben</string>
     <string name="use_legacy_renderer">Alten Renderer verwenden</string>
@@ -991,6 +993,9 @@
     <string name="allowed_orientations">Erlaubte Ausrichtungen</string>
     <string name="select_wine_debug_channels">Wine-Debug-Kanäle wählen</string>
     <string name="cpu_label">CPU%d</string>
+    <string name="cpu_cluster_prime">Prime</string>
+    <string name="cpu_cluster_performance">Leistung</string>
+    <string name="cpu_cluster_efficiency">Effizienz</string>
     <string name="describe_what_happened">Beschreibe, was passiert ist</string>
     <string name="get_support_on_discord">Support über Discord erhalten</string>
     <!-- Driver Manager -->
@@ -3219,6 +3224,7 @@
     <string name="boot_progress_reading_interfaces">Schnittstellen werden gelesen</string>
     <string name="boot_progress_graphics_driver">Grafiktreiber %1$s</string>
     <string name="boot_progress_dxwrapper">dxwrapper %1$s</string>
+    <string name="dxwrapper_arm64_fallback">Diese %1$s-Version funktioniert nur mit ARM64EC-Proton. Für diesen Start wird %1$s %2$s verwendet.</string>
     <string name="boot_progress_component">Komponente %1$s</string>
     <string name="boot_progress_core_driver">Kerntreiber %1$s</string>
     <string name="boot_rec_badge">Für dich empfohlen</string>

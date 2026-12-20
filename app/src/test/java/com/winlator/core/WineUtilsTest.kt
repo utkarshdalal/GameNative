@@ -12,6 +12,7 @@ import io.mockk.runs
 import io.mockk.unmockkAll
 import io.mockk.verify
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,5 +62,48 @@ class WineUtilsTest {
 
         verify { FileUtils.symlink("../drive_c", "$expectedDosdevicesPath/c:") }
         verify { FileUtils.symlink(canonicalRoot, "$expectedDosdevicesPath/z:") }
+    }
+
+    @Test
+    fun usesWineWmDecoders_onlyOnArm64ecProton11AndNewerWithBuiltinDlls() {
+        assertEquals(true, WineUtils.usesWineWmDecoders("proton-11.0-3-arm64ec-2", true))
+        assertEquals(true, WineUtils.usesWineWmDecoders("proton-12.0-arm64ec", true))
+        assertEquals(true, WineUtils.usesWineWmDecoders("proton-11-arm64ec-0", true))
+        assertEquals(false, WineUtils.usesWineWmDecoders("proton-10-arm64ec", true))
+        assertEquals(false, WineUtils.usesWineWmDecoders("proton-11.0-3-arm64ec-2", false))
+        assertEquals(false, WineUtils.usesWineWmDecoders("proton-10.0-4-arm64ec-1", true))
+        assertEquals(false, WineUtils.usesWineWmDecoders("proton-9.0-arm64ec", true))
+        assertEquals(false, WineUtils.usesWineWmDecoders("proton-11.0-1-x86_64", true))
+        assertEquals(false, WineUtils.usesWineWmDecoders("wine-9.2-x86_64", true))
+    }
+
+    private fun wmDecoderOverrides(useNative: Boolean, wineDecoders: Boolean): List<String?> {
+        val key = "Software\\Wine\\DllOverrides"
+        val userReg = File(rootDir, ".wine/user.reg").apply { writeText("REGEDIT4\n") }
+        WineRegistryEditor(userReg).use { editor ->
+            editor.setCreateKeyIfNotExist(true)
+            for (dll in listOf("wmvcore", "wmvdecod", "wmadmod")) editor.setStringValue(key, dll, "native,builtin")
+        }
+
+        WineUtils.setWmDecoderDllOverrides(userReg, useNative, wineDecoders)
+
+        return WineRegistryEditor(userReg).use { editor ->
+            listOf("wmvcore", "wmvdecod", "wmadmod").map { editor.getStringValue(key, it) }
+        }
+    }
+
+    @Test
+    fun setWmDecoderDllOverrides_servesDecodersFromWineAndKeepsNativeReader() {
+        assertEquals(listOf("native,builtin", "builtin", "builtin"), wmDecoderOverrides(useNative = true, wineDecoders = true))
+    }
+
+    @Test
+    fun setWmDecoderDllOverrides_keepsNativeDecodersWithoutWineDecoders() {
+        assertEquals(listOf("native,builtin", "native,builtin", "native,builtin"), wmDecoderOverrides(useNative = true, wineDecoders = false))
+    }
+
+    @Test
+    fun setWmDecoderDllOverrides_removesDecoderOverridesWhenNotNative() {
+        assertEquals(listOf("native,builtin", null, null), wmDecoderOverrides(useNative = false, wineDecoders = true))
     }
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.Settings
 import android.util.Base64
+import android.webkit.CookieManager
 import app.gamenative.Crypto
 import java.io.File
 import java.security.SecureRandom
@@ -62,7 +63,34 @@ object EaAuthManager {
     fun logout(context: Context) {
         credentialsFile(context).delete()
         cached = null
+        clearWebSession()
     }
+
+    /**
+     * EA's login page keeps its own session in the WebView cookies and signs the same account back in
+     * without asking. Expire every EA cookie so the next sign-in shows the login form.
+     */
+    fun clearWebSession() {
+        runCatching {
+            val cm = CookieManager.getInstance()
+            fun names(url: String) = cm.getCookie(url).orEmpty().split(';')
+                .map { it.substringBefore('=').trim() }.filter { it.isNotEmpty() }
+            for (url in WEB_SESSION_URLS) {
+                val uri = Uri.parse(url)
+                val segments = uri.pathSegments
+                val paths = (0..segments.size).map { "/" + segments.take(it).joinToString("/") }
+                val domains = listOf("", "; domain=${uri.host}", "; domain=.ea.com")
+                for (name in names(url)) for (path in paths) for (domain in domains) {
+                    cm.setCookie(url, "$name=; Max-Age=0; path=$path$domain; Secure")
+                }
+            }
+            cm.flush()
+            val left = WEB_SESSION_URLS.flatMap { names(it) }.distinct()
+            if (left.isNotEmpty()) Timber.w("EA web session: cookies still present: %s", left)
+        }.onFailure { Timber.w(it, "EA web session not cleared") }
+    }
+
+    private val WEB_SESSION_URLS = listOf(EaConstants.AUTH_ENDPOINT, "https://signin.ea.com/p/juno/login")
 
     /** Builds the login page URL; a fresh PKCE verifier is kept for the following code exchange. */
     fun buildLoginUrl(context: Context): String {

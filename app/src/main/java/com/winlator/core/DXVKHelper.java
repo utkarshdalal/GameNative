@@ -2,6 +2,7 @@ package com.winlator.core;
 
 import android.content.Context;
 
+import app.gamenative.utils.ManifestComponentHelper;
 import com.winlator.core.envvars.EnvVars;
 import com.winlator.xenvironment.ImageFs;
 
@@ -15,7 +16,8 @@ public class DXVKHelper {
         return new KeyValueSet(data);
     }
 
-    public static void setEnvVars(Context context, KeyValueSet config, EnvVars envVars) {
+    /** [version] is the DXVK the launch loads, which can differ from the stored one. */
+    public static void setEnvVars(Context context, KeyValueSet config, EnvVars envVars, String version) {
         ImageFs imageFs = ImageFs.find(context);
         envVars.put("DXVK_STATE_CACHE_PATH", "/data/data/app.gamenative/files/imagefs"+ImageFs.CACHE_PATH);
         envVars.put("DXVK_LOG_LEVEL", "none");
@@ -55,18 +57,22 @@ public class DXVKHelper {
             content += "dxvk.numCompilerThreads = "+numCompilerThreads+"\n";
         }
 
-        String async = config.get("async");
-        if (!async.isEmpty() && !async.equals("0"))
-            envVars.put("DXVK_ASYNC", "1");
-
-        String asyncCache = config.get("asyncCache");
-        if (!asyncCache.isEmpty() && !asyncCache.equals("0"))
-            envVars.put("DXVK_GPLASYNCCACHE", "1");
+        // What the loaded DXVK supports decides async: a config from the server or an import keeps the keys of the
+        // DXVK it was recorded with.
+        boolean async = version.isEmpty() ? isOn(config.get("async")) : ManifestComponentHelper.INSTANCE.supportsAsync(version);
+        boolean asyncCache = version.isEmpty()
+                ? isOn(config.get("asyncCache")) : ManifestComponentHelper.INSTANCE.supportsGplAsyncCache(version);
+        if (async) envVars.put("DXVK_ASYNC", "1");
+        if (asyncCache) envVars.put("DXVK_GPLASYNCCACHE", "1");
         content = content + '\"';
 
 
         envVars.put("DXVK_CONFIG_FILE", rootDir + ImageFs.CONFIG_PATH+"/dxvk.conf");
         envVars.put("DXVK_CONFIG", content);
+    }
+
+    private static boolean isOn(String value) {
+        return !value.isEmpty() && !value.equals("0");
     }
 
     public static void setVKD3DEnvVars(Context context, KeyValueSet config, EnvVars envVars) {

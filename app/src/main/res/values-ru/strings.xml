@@ -346,6 +346,9 @@
     <string name="copy_size_from_element">Скопировать размер из элемента</string>
     <string name="copy_toast_msg">Ссылка скопирована в буфер обмена</string>
     <string name="cpu_label">CPU%d</string>
+    <string name="cpu_cluster_prime">Prime</string>
+    <string name="cpu_cluster_performance">Производительные</string>
+    <string name="cpu_cluster_efficiency">Энергоэффективные</string>
     <string name="create">Создать</string>
     <string name="create_shortcut">Создать ярлык</string>
     <string name="current_binding">Текущая: %1$s</string>
@@ -1862,6 +1865,8 @@ https://gamenative.app
     <string name="xaudio">XAudio</string>
     <string name="video_memory_size">Размер видеопамяти</string>
     <string name="vkd3d_feature_level">Уровень функций VKD3D</string>
+    <string name="vkd3d_version">Версия VKD3D</string>
+    <string name="vkd3d_needs_newer_dxvk">Требуется DXVK 2.1.0 или новее</string>
     <string name="vulkan_version">Версия Vulkan</string>
     <string name="width">Ширина</string>
     <string name="win_proton_example">Например: proton-10.0-ARM64ec.wcp</string>
@@ -3232,6 +3237,7 @@ https://gamenative.app
     <string name="boot_progress_reading_interfaces">чтение интерфейсов</string>
     <string name="boot_progress_graphics_driver">графический драйвер %1$s</string>
     <string name="boot_progress_dxwrapper">dxwrapper %1$s</string>
+    <string name="dxwrapper_arm64_fallback">Этот %1$s работает только с Proton ARM64EC. Для этого запуска используется %1$s %2$s.</string>
     <string name="boot_progress_component">компонент %1$s</string>
     <string name="boot_progress_core_driver">основной драйвер %1$s</string>
     <string name="boot_rec_badge">Рекомендовано для вас</string>

@@ -830,6 +830,8 @@
     <string name="sf_compat_mode">Mod de compatibilitate</string>
     <string name="sf_compat_mode_description">Dezactivează pentru performanță mai bună. Lasă activat pentru a corecta culorile inversate și a preveni blocările.</string>
 	<string name="vkd3d_feature_level">Nivel funcțional VKD3D</string>
+	<string name="vkd3d_version">Versiune VKD3D</string>
+	<string name="vkd3d_needs_newer_dxvk">Necesită DXVK 2.1.0 sau mai nou</string>
 	<string name="use_dri3">Folosește DRI3</string>
 	<string name="use_dri3_description">Dezactivarea poate rezolva artefacte grafice pe unele dispozitive</string>
 	<string name="use_legacy_renderer">Folosește redarea veche</string>
@@ -1026,6 +1028,9 @@
 	<string name="allowed_orientations">Orientări permise</string>
 	<string name="select_wine_debug_channels">Selectează canalele de debug Wine</string>
 	<string name="cpu_label">CPU%d</string>
+	<string name="cpu_cluster_prime">Prime</string>
+	<string name="cpu_cluster_performance">Performanță</string>
+	<string name="cpu_cluster_efficiency">Eficiență</string>
 	<string name="describe_what_happened">Descrie ce s-a întâmplat</string>
 	<string name="get_support_on_discord">Obține suport pe Discord</string>
 
@@ -3261,6 +3266,7 @@
     <string name="boot_progress_reading_interfaces">se citesc interfețele</string>
     <string name="boot_progress_graphics_driver">driver grafic %1$s</string>
     <string name="boot_progress_dxwrapper">dxwrapper %1$s</string>
+    <string name="dxwrapper_arm64_fallback">Acest %1$s funcționează doar cu Proton ARM64EC. Pentru această lansare se folosește %1$s %2$s.</string>
     <string name="boot_progress_component">componentă %1$s</string>
     <string name="boot_progress_core_driver">driver de bază %1$s</string>
     <string name="boot_rec_badge">Recomandat pentru tine</string>

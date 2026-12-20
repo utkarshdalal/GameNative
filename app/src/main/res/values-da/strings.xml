@@ -657,6 +657,8 @@
     <string name="sf_compat_mode">Kompatibilitetstilstand</string>
     <string name="sf_compat_mode_description">Slå fra for bedre ydeevne. Lad være tændt for at rette omvendte farver og forhindre nedbrud.</string>
     <string name="vkd3d_feature_level">VKD3D Feature Level</string>
+    <string name="vkd3d_version">VKD3D-version</string>
+    <string name="vkd3d_needs_newer_dxvk">Kræver DXVK 2.1.0 eller nyere</string>
     <string name="use_dri3">Brug DRI3</string>
     <string name="use_dri3_description">Deaktivering kan løse grafiske fejl på nogle enheder</string>
     <string name="use_legacy_renderer">Brug ældre renderer</string>
@@ -840,6 +842,9 @@
     <string name="allowed_orientations">Tilladte orienteringer</string>
     <string name="select_wine_debug_channels">Vælg Wine debug-kanaler</string>
     <string name="cpu_label">CPU%d</string>
+    <string name="cpu_cluster_prime">Prime</string>
+    <string name="cpu_cluster_performance">Ydeevne</string>
+    <string name="cpu_cluster_efficiency">Effektivitet</string>
     <string name="describe_what_happened">Beskriv hvad der skete</string>
     <string name="get_support_on_discord">Få support på Discord</string>
 
@@ -3149,6 +3154,7 @@
     <string name="boot_progress_reading_interfaces">læser grænseflader</string>
     <string name="boot_progress_graphics_driver">grafikdriver %1$s</string>
     <string name="boot_progress_dxwrapper">dxwrapper %1$s</string>
+    <string name="dxwrapper_arm64_fallback">Denne %1$s virker kun med ARM64EC Proton. Bruger %1$s %2$s til denne start.</string>
     <string name="boot_progress_component">komponent %1$s</string>
     <string name="boot_progress_core_driver">kernedriver %1$s</string>
     <string name="boot_rec_badge">Anbefalet til dig</string>

@@ -9,6 +9,14 @@ data class ManifestEntry(
     val url: String,
     val variant: String? = null,
     val arch: String? = null,
+    val arm64ec: ManifestPackage? = null,
+)
+
+/** A second build of an entry: installs as its own content [id], picked in place of the entry on an ARM64EC Proton. */
+@Serializable
+data class ManifestPackage(
+    val id: String = "",
+    val url: String = "",
 )
 
 @Serializable

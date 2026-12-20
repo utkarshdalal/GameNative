@@ -829,6 +829,8 @@
     <string name="sf_compat_mode">Modalità compatibilità</string>
     <string name="sf_compat_mode_description">Disattiva per prestazioni migliori. Mantieni attivo per correggere i colori invertiti e prevenire arresti anomali.</string>
     <string name="vkd3d_feature_level">Livello Funzionalità VKD3D</string>
+    <string name="vkd3d_version">Versione VKD3D</string>
+    <string name="vkd3d_needs_newer_dxvk">Richiede DXVK 2.1.0 o successivo</string>
     <string name="use_dri3">Usa DRI3</string>
     <string name="use_dri3_description">Disabilitare può correggere glitch grafici su alcuni dispositivi</string>
     <string name="use_legacy_renderer">Usa renderer legacy</string>
@@ -1017,6 +1019,9 @@
     <string name="allowed_orientations">Orientamenti Consentiti</string>
     <string name="select_wine_debug_channels">Seleziona Canali Debug Wine</string>
     <string name="cpu_label">CPU%d</string>
+    <string name="cpu_cluster_prime">Prime</string>
+    <string name="cpu_cluster_performance">Prestazioni</string>
+    <string name="cpu_cluster_efficiency">Efficienza</string>
     <string name="describe_what_happened">Descrivi cosa è successo</string>
     <string name="get_support_on_discord">Ottieni supporto su Discord</string>
 
@@ -3270,6 +3275,7 @@
     <string name="boot_progress_reading_interfaces">lettura delle interfacce</string>
     <string name="boot_progress_graphics_driver">driver grafico %1$s</string>
     <string name="boot_progress_dxwrapper">dxwrapper %1$s</string>
+    <string name="dxwrapper_arm64_fallback">Questo %1$s funziona solo con Proton ARM64EC. Per questo avvio viene usato %1$s %2$s.</string>
     <string name="boot_progress_component">componente %1$s</string>
     <string name="boot_progress_core_driver">driver principale %1$s</string>
     <string name="boot_rec_badge">Consigliato per te</string>

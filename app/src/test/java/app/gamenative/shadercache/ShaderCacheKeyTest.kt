@@ -86,10 +86,33 @@ class ShaderCacheKeyTest {
         assertTrue(ShaderCacheKey.of("g", "wined3d", config, "wrapper") { true }.pools.isEmpty())
     }
 
+    @Test fun dxvkContainersAlsoLoadVkd3dWhenTheirDxvkCarriesIt() {
+        assertEquals(
+            ShaderCacheKey("g", "dxvk-3.2.1", "vkd3d-3.0.0"),
+            ShaderCacheKey.of("g", "dxvk", "version=3.2.1-gn2-1,vkd3dVersion=3.0b", "wrapper") { false },
+        )
+        assertEquals(
+            ShaderCacheKey("g", "dxvk-3.2.1", null),
+            ShaderCacheKey.of("g", "dxvk", "version=3.2.1-gn2-1,vkd3dVersion=3.0b", "vortek") { true },
+        )
+        assertEquals(
+            ShaderCacheKey("g", "dxvk-2.7.1", null),
+            ShaderCacheKey.of("g", "dxvk-async-1.10.3", "version=2.7.1,vkd3dVersion=3.0b", "wrapper") { false },
+        )
+    }
+
     @Test fun vkd3dContainersAlsoLoadTheDxvkTheLaunchPicks() {
         val old = "version=async-1.10.3,vkd3dVersion=3.0b"
         assertEquals(ShaderCacheKey("g", "dxvk-2.6.1", "vkd3d-3.0.0"), ShaderCacheKey.of("g", "vkd3d", old, "wrapper") { false })
         assertEquals(ShaderCacheKey("g", "dxvk-2.6.1", "vkd3d-2.14.1"), ShaderCacheKey.of("g", "vkd3d", "vkd3dVersion=2.14.1", "wrapper") { false })
+        assertEquals(
+            ShaderCacheKey("g", "dxvk-3.2.1", "vkd3d-3.0.0"),
+            ShaderCacheKey.of("g", "vkd3d", old, "wrapper", "3.2.1-gn2-1") { false },
+        )
+        assertEquals(
+            ShaderCacheKey("g", "dxvk-2.6.1", "vkd3d-3.0.0"),
+            ShaderCacheKey.of("g", "vkd3d", old, "wrapper", "async-1.10.3") { false },
+        )
         assertEquals(
             ShaderCacheKey("g", "dxvk-2.7.1", "vkd3d-3.0.0"),
             ShaderCacheKey.of("g", "vkd3d", "version=2.7.1-1-gplasync-0,vkd3dVersion=3.0b", "wrapper") { false },

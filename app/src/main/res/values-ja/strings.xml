@@ -1022,6 +1022,8 @@
     <string name="sf_compat_mode">互換モード</string>
     <string name="sf_compat_mode_description">オフにするとパフォーマンスが向上します。色の反転を修正し、クラッシュを防ぐにはオンのままにします。</string>
     <string name="vkd3d_feature_level">VKD3D 機能レベル</string>
+    <string name="vkd3d_version">VKD3Dバージョン</string>
+    <string name="vkd3d_needs_newer_dxvk">DXVK 2.1.0 以降が必要です</string>
     <string name="use_dri3">DRI3 を使用する</string>
     <string name="use_dri3_description">無効にすると、一部のデバイスでのグラフィックの不具合が修正される場合があります</string>
     <string name="use_legacy_renderer">レガシーレンダラーを使用する</string>
@@ -1186,6 +1188,9 @@
     <string name="allowed_orientations">画面方向</string>
     <string name="select_wine_debug_channels">Wine デバッグ チャンネルの選択</string>
     <string name="cpu_label">CPU%d</string>
+    <string name="cpu_cluster_prime">プライム</string>
+    <string name="cpu_cluster_performance">パフォーマンス</string>
+    <string name="cpu_cluster_efficiency">高効率</string>
     <string name="describe_what_happened">何が起こったのか説明してください</string>
     <string name="get_support_on_discord">Discord でサポートを受ける</string>
 
@@ -1463,6 +1468,7 @@
     <string name="boot_progress_reading_interfaces">インターフェースを読み込み中</string>
     <string name="boot_progress_graphics_driver">グラフィックドライバー %1$s</string>
     <string name="boot_progress_dxwrapper">dxwrapper %1$s</string>
+    <string name="dxwrapper_arm64_fallback">この%1$sはARM64EC Protonでのみ動作します。今回の起動では%1$s %2$sを使用します。</string>
     <string name="boot_progress_component">コンポーネント %1$s</string>
     <string name="boot_progress_core_driver">コアドライバー %1$s</string>
     <string name="settings_info_usage_analytics_title">使用状況分析</string>
