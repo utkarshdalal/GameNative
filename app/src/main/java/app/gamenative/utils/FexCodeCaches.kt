@@ -31,6 +31,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -629,7 +630,13 @@ object FexCodeCaches {
         }
         // The compiler takes CodeMapExtensions from Config.json, as the game does from the launch.
         val unset = arrayOf("FEX_ENABLECODECACHINGWIP", "FEX_CODEMAPEXTENSIONS") + FexCodeMaps.captureOptions().keys
-        val run = scope.async { launcher.execShellCommand("wine cmd /c $WIN_WORK_DIR\\compile.bat", true, env, unset) }
+        // The addresses the compiler could not decode in the image it is on, from its output as it arrives.
+        val invalid: MutableSet<String> = ConcurrentHashMap.newKeySet()
+        val run = scope.async {
+            launcher.execShellCommand("wine cmd /c $WIN_WORK_DIR\\compile.bat", true, env, unset) { line ->
+                invalidEntryAddress(line)?.let { invalid += it }
+            }
+        }
         var ended: String? = null
         var overran = false
         // The batch runs the images in order, so the number of exit files is the index of the one compiling.
@@ -641,12 +648,16 @@ object FexCodeCaches {
             if (done != running) {
                 running = done
                 runningSince = SystemClock.uptimeMillis()
+                invalid.clear()
                 if (mode.beforeLaunch && done < images.size) mode.onProgress(done, images.size)
             }
             images.getOrNull(running)?.second?.takeIf { ended == null }?.let { entry ->
                 if (SystemClock.uptimeMillis() - runningSince >= imageBudgetMs(entry.optInt("blocks"))) {
                     overran = true
                     ended = "spent the time budget of ${entry.optString("name")}"
+                } else if (invalid.size >= invalidEntryLimit(entry.optInt("blocks"))) {
+                    overran = true
+                    ended = "hit ${invalid.size} invalid entry blocks in ${entry.optString("name")}"
                 }
             }
             if (ended == null && SystemClock.elapsedRealtime() - started > COMPILE_TIMEOUT_MS) ended = "hit the ${COMPILE_TIMEOUT_MS / 60_000}-minute limit"
@@ -663,7 +674,7 @@ object FexCodeCaches {
         }
         val wineOutput = if (run.isCompleted && !run.isCancelled) runCatching { run.await() }.getOrDefault("") else ""
         if (wineOutput.isNotBlank()) Timber.tag(TAG).i("Wine output:\n${tail(wineOutput)}")
-        val stuck = images.getOrNull(running)?.takeIf { ended != null }?.let { stuckReason(it.second.optInt("blocks"), runningMs, wineOutput) }
+        val stuck = images.getOrNull(running)?.takeIf { ended != null }?.let { stuckReason(it.second.optInt("blocks"), runningMs, invalid.size) }
 
         val cacheDir = cacheDir(container).apply { mkdirs() }
         var produced = 0
@@ -723,15 +734,18 @@ object FexCodeCaches {
     /**
      * Why the image a stopped compile was on can never be cached, or null when the stop says nothing
      * about it: it used its whole [imageBudgetMs], or the compiler hit invalid instructions at the start
-     * of many recorded blocks. The Wine output of the run is credited to the image it ended on.
+     * of [invalidEntryLimit] recorded blocks, which also stops the compile at once.
      */
-    internal fun stuckReason(blocks: Int, ranMs: Long, wineOutput: String): String? {
+    internal fun stuckReason(blocks: Int, ranMs: Long, invalidEntries: Int): String? {
         val budget = imageBudgetMs(blocks)
         if (ranMs >= budget) return "took over ${budget / 1000} s for $blocks blocks"
-        val invalid = INVALID_ENTRY.findAll(wineOutput).map { it.groupValues[1].uppercase(Locale.ROOT) }.toSet().size
-        if (invalid >= maxOf(MIN_INVALID_ENTRIES, blocks / BLOCKS_PER_INVALID_ENTRY)) return "hit $invalid invalid entry blocks"
+        if (invalidEntries >= invalidEntryLimit(blocks)) return "hit $invalidEntries invalid entry blocks"
         return null
     }
+
+    internal fun invalidEntryAddress(line: String): String? = INVALID_ENTRY.find(line)?.groupValues?.get(1)?.uppercase(Locale.ROOT)
+
+    internal fun invalidEntryLimit(blocks: Int): Int = maxOf(MIN_INVALID_ENTRIES, blocks / BLOCKS_PER_INVALID_ENTRY)
 
     private suspend fun waitForWineToExit(container: Container, stopRequested: () -> String?): Boolean {
         val deadline = SystemClock.elapsedRealtime() + WINE_EXIT_WAIT_MS

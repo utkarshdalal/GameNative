@@ -200,6 +200,11 @@ public abstract class ProcessHelper {
     }
 
     public static String execWithOutput(String command, String[] envp, File workingDir, boolean includeStderr, int timeoutSeconds) {
+        return execWithOutput(command, envp, workingDir, includeStderr, timeoutSeconds, null);
+    }
+
+    // onLine gets every stdout and stderr line as it arrives, on the reader threads.
+    public static String execWithOutput(String command, String[] envp, File workingDir, boolean includeStderr, int timeoutSeconds, Callback<String> onLine) {
         StringBuilder output = new StringBuilder();
         final StringBuilder stdoutBuf = new StringBuilder();
         final StringBuilder stderrBuf = new StringBuilder();
@@ -229,7 +234,10 @@ public abstract class ProcessHelper {
             stdoutDrainer = new Thread(() -> {
                 try (BufferedReader r = new BufferedReader(new InputStreamReader(stdoutStream))) {
                     String l;
-                    while ((l = r.readLine()) != null) stdoutBuf.append(l).append("\n");
+                    while ((l = r.readLine()) != null) {
+                        stdoutBuf.append(l).append("\n");
+                        if (onLine != null) onLine.call(l);
+                    }
                 } catch (IOException ignored) {}
             }, "stdout-drainer");
             stdoutDrainer.setDaemon(true);
@@ -241,6 +249,7 @@ public abstract class ProcessHelper {
                     String l;
                     while ((l = r.readLine()) != null) {
                         if (includeStderr) stderrBuf.append(l).append("\n");
+                        if (onLine != null) onLine.call(l);
                     }
                 } catch (IOException ignored) {}
             }, "stderr-drainer");

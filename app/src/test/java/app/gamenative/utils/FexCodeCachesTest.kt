@@ -67,28 +67,31 @@ class FexCodeCachesTest {
 
     @Test
     fun `a compile stopped by a launch or Skip is not judged`() {
-        assertNull(FexCodeCaches.stuckReason(61518, 216_500, "E D4 Some other error\n"))
-        assertNull(FexCodeCaches.stuckReason(327_000, 590_000, ""))
-        val few = (1..10).joinToString("\n") { "E D4 Invalid instruction in entry block: %X".format(0x101FFDE30 + it) }
-        assertNull(FexCodeCaches.stuckReason(61518, 30_000, few))
+        assertNull(FexCodeCaches.stuckReason(61518, 216_500, 0))
+        assertNull(FexCodeCaches.stuckReason(327_000, 590_000, 0))
+        assertNull(FexCodeCaches.stuckReason(61518, 30_000, 10))
     }
 
     @Test
     fun `a compile that hits many invalid entry blocks is judged stuck`() {
-        // Every address is logged twice; only distinct entries count.
-        val output = (1..70).flatMap {
-            val line = "E D4 Invalid instruction in entry block: %X".format(0x102120000 + it * 16)
-            listOf(line, line)
-        }.joinToString("\n")
-        assertNotNull(FexCodeCaches.stuckReason(61518, 30_000, output))
-        assertNull(FexCodeCaches.stuckReason(100_000, 30_000, output))
+        assertEquals(61, FexCodeCaches.invalidEntryLimit(61518))
+        assertEquals(32, FexCodeCaches.invalidEntryLimit(1060))
+        assertNotNull(FexCodeCaches.stuckReason(61518, 2_000, 61))
+        assertNull(FexCodeCaches.stuckReason(61518, 2_000, 60))
+        assertNull(FexCodeCaches.stuckReason(100_000, 30_000, 70))
+    }
+
+    @Test
+    fun `invalid entry blocks are read from the compiler output by address`() {
+        assertEquals("102120A10", FexCodeCaches.invalidEntryAddress("E D4 Invalid instruction in entry block: 102120a10"))
+        assertNull(FexCodeCaches.invalidEntryAddress("E D4 Some other error"))
     }
 
     @Test
     fun `a compile that spends its whole time budget is judged stuck`() {
         val budget = FexCodeCaches.imageBudgetMs(61518)
         assertTrue(budget in 216_500 until 423_600)
-        assertNull(FexCodeCaches.stuckReason(61518, budget - 1, ""))
-        assertNotNull(FexCodeCaches.stuckReason(61518, budget, ""))
+        assertNull(FexCodeCaches.stuckReason(61518, budget - 1, 0))
+        assertNotNull(FexCodeCaches.stuckReason(61518, budget, 0))
     }
 }
