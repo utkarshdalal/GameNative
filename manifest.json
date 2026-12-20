@@ -1024,6 +1024,12 @@
         "name": "Proton 11.0-3 x86-64 (4)",
         "url": "https://downloads.gamenative.app/proton-11.0-3-x86_64-4.wcp",
         "variant": "bionic"
+      },
+      {
+        "id": "proton-11.0-3-arm64ec-6",
+        "name": "Proton 11.0-3 ARM64ec (6)",
+        "url": "https://downloads.gamenative.app/proton-11.0-3-arm64ec-6.wcp",
+        "variant": "bionic"
       }
     ],
     "fexcore": [
