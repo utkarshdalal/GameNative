@@ -1026,6 +1026,9 @@
 	<string name="allowed_orientations">Orientări permise</string>
 	<string name="select_wine_debug_channels">Selectează canalele de debug Wine</string>
 	<string name="cpu_label">CPU%d</string>
+	<string name="cpu_cluster_prime">Prime</string>
+	<string name="cpu_cluster_performance">Performanță</string>
+	<string name="cpu_cluster_efficiency">Eficiență</string>
 	<string name="describe_what_happened">Descrie ce s-a întâmplat</string>
 	<string name="get_support_on_discord">Obține suport pe Discord</string>
 

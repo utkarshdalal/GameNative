@@ -1020,6 +1020,9 @@
     <string name="allowed_orientations">Дозволені орієнтації екрану</string>
     <string name="select_wine_debug_channels">Обрати канали налагодження Wine</string>
     <string name="cpu_label">CPU%d</string>
+    <string name="cpu_cluster_prime">Prime</string>
+    <string name="cpu_cluster_performance">Продуктивні</string>
+    <string name="cpu_cluster_efficiency">Енергоефективні</string>
     <string name="describe_what_happened">Опишіть, що сталось</string>
     <string name="get_support_on_discord">Отримати допомогу в Discord</string>
 

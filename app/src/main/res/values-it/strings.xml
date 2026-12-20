@@ -1017,6 +1017,9 @@
     <string name="allowed_orientations">Orientamenti Consentiti</string>
     <string name="select_wine_debug_channels">Seleziona Canali Debug Wine</string>
     <string name="cpu_label">CPU%d</string>
+    <string name="cpu_cluster_prime">Prime</string>
+    <string name="cpu_cluster_performance">Prestazioni</string>
+    <string name="cpu_cluster_efficiency">Efficienza</string>
     <string name="describe_what_happened">Descrivi cosa è successo</string>
     <string name="get_support_on_discord">Ottieni supporto su Discord</string>
 

@@ -840,6 +840,9 @@
     <string name="allowed_orientations">Orientações Permitidas</string>
     <string name="select_wine_debug_channels">Selecionar Canais de Debug do Wine</string>
     <string name="cpu_label">CPU%d</string>
+    <string name="cpu_cluster_prime">Prime</string>
+    <string name="cpu_cluster_performance">Desempenho</string>
+    <string name="cpu_cluster_efficiency">Eficiência</string>
     <string name="describe_what_happened">Descreva o que aconteceu</string>
     <string name="get_support_on_discord">Obtenha suporte no Discord</string>
 
