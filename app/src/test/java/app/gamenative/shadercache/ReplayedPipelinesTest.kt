@@ -110,4 +110,26 @@ class ReplayedPipelinesTest {
         assertEquals(name(6, 1), String(written, 16, 40))
         assertEquals(listOf<Byte>(0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), written.drop(56).toList())
     }
+
+    @Test fun marksFromAReplayerThatNeverWroteAreDroppedOncePerBuild() {
+        val dir = temp.newFolder()
+        ReplayedPipelines.mark(dir, driver, setOf(name(6, 1)))
+        assertEquals(setOf(name(6, 1)), ReplayedPipelines.known(dir, driver))
+
+        ReplayedPipelines.dropPendingOf(dir, "build-2")
+        assertEquals(emptySet<String>(), ReplayedPipelines.known(dir, driver))
+
+        ReplayedPipelines.mark(dir, driver, setOf(name(6, 2)))
+        ReplayedPipelines.dropPendingOf(dir, "build-2")
+        assertEquals(setOf(name(6, 2)), ReplayedPipelines.known(dir, driver))
+    }
+
+    @Test fun marksOfADriverTheReplayerWroteForAreKeptAcrossBuilds() {
+        val dir = temp.newFolder()
+        foz(baseFile(dir), entry(6, 1))
+        ReplayedPipelines.mark(dir, driver, setOf(name(6, 2)))
+
+        ReplayedPipelines.dropPendingOf(dir, "build-2")
+        assertEquals(setOf(name(6, 1), name(6, 2)), ReplayedPipelines.known(dir, driver))
+    }
 }

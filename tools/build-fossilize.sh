@@ -74,11 +74,22 @@ cmake -S "$SRC_DIR" -B "$OUT_DIR" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DFOSSILIZE_TESTS=OFF \
     -DPython3_EXECUTABLE="$PYTHON" \
-    -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,max-page-size=16384" \
-    -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-z,max-page-size=16384 -Wl,--exclude-libs,ALL"
+    -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,max-page-size=16384 -Wl,--as-needed" \
+    -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-z,max-page-size=16384 -Wl,--exclude-libs,ALL -Wl,--as-needed"
 ninja -C "$OUT_DIR" VkLayer_fossilize fossilize-replay
 
 echo "==> install into $JNI_DIR"
 cp "$OUT_DIR/layer/libVkLayer_fossilize.so" "$JNI_DIR/libfossilize_layer.so"
 "$STRIP" -o "$JNI_DIR/libfossilize_replay.so" "$OUT_DIR/cli/fossilize-replay"
 ls -la "$JNI_DIR"/libfossilize_layer.so "$JNI_DIR"/libfossilize_replay.so
+
+# Both run with the container's usr/lib ahead of /system/lib64. libandroid.so then pulls vendor
+# libraries that bind to the container's copies and fail to link (Samsung, Xiaomi HyperOS).
+READELF="$NDK/toolchains/llvm/prebuilt/$HOST_TAG/bin/llvm-readelf"
+for lib in libfossilize_layer.so libfossilize_replay.so; do
+    needed="$("$READELF" -d "$JNI_DIR/$lib")"
+    if grep -q 'NEEDED.*libandroid\.so' <<<"$needed"; then
+        echo "$lib needs libandroid.so" >&2
+        exit 1
+    fi
+done
