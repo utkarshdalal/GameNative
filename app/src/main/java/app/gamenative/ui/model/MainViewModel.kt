@@ -9,7 +9,6 @@ import androidx.lifecycle.viewModelScope
 import app.gamenative.BuildConfig
 import app.gamenative.PluviaApp
 import app.gamenative.PrefManager
-import app.gamenative.R
 import app.gamenative.billing.Membership
 import app.gamenative.data.BootAdRepository
 import app.gamenative.data.GameProcessInfo
@@ -52,7 +51,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import `in`.dragonbra.javasteam.steam.handlers.steamapps.AppProcessInfo
 import java.io.File
 import java.nio.file.Paths
-import java.util.UUID
 import javax.inject.Inject
 import kotlin.io.path.name
 import kotlinx.coroutines.Deferred
@@ -134,12 +132,7 @@ class MainViewModel @Inject constructor(
         data object OnBackPressed : MainUiEvent()
         data object OnLoggedOut : MainUiEvent()
         data object LaunchApp : MainUiEvent()
-        data object LaunchPreparationFinished : MainUiEvent()
-        data class ExternalGameLaunch(
-            val appId: String,
-            val execArgs: String?,
-            val containerConfig: com.winlator.container.ContainerData?,
-        ) : MainUiEvent()
+        data class ExternalGameLaunch(val appId: String, val execArgs: String?) : MainUiEvent()
         data class OnLogonEnded(val result: LoginResult) : MainUiEvent()
         data class SteamDisconnected(val isTerminal: Boolean) : MainUiEvent()
         data object ShowDiscordSupportDialog : MainUiEvent()
@@ -154,8 +147,7 @@ class MainViewModel @Inject constructor(
     private val _state = MutableStateFlow(MainState())
     val state: StateFlow<MainState> = _state.asStateFlow()
 
-    // Exit callbacks also run in activities without a UI-event collector, so sends must not block them.
-    private val _uiEvent = Channel<MainUiEvent>(Channel.BUFFERED)
+    private val _uiEvent = Channel<MainUiEvent>()
     val uiEvent = _uiEvent.receiveAsFlow()
 
     private val pendingDebugReports = mutableMapOf<String, Deferred<File?>>()
@@ -283,7 +275,7 @@ class MainViewModel @Inject constructor(
         Timber.tag("MainViewModel").i("Received external game launch event for app ${it.appId}")
         viewModelScope.launch {
             Timber.tag("MainViewModel").i("Sending ExternalGameLaunch UI event for app ${it.appId}")
-            _uiEvent.send(MainUiEvent.ExternalGameLaunch(it.appId, it.execArgs, it.containerConfig))
+            _uiEvent.send(MainUiEvent.ExternalGameLaunch(it.appId, it.execArgs))
         }
     }
 
@@ -426,48 +418,6 @@ class MainViewModel @Inject constructor(
 
     fun setLoadingDialogVisible(value: Boolean) {
         _state.update { it.copy(loadingDialogVisible = value) }
-    }
-
-    fun recoverUnreadableUbisoftJournal(appId: String) {
-        viewModelScope.launch {
-            setLoadingDialogVisible(true)
-            val backup = try {
-                withContext(Dispatchers.IO) {
-                    val container = ContainerUtils.getContainer(appContext, appId)
-                    app.gamenative.service.ubisoft.UbisoftCloudSavesManager.backupAndDiscardUnreadableApplyJournal(
-                        container.rootDir,
-                        ContainerUtils.extractGameIdFromContainerId(appId),
-                    )
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                Timber.tag("UbisoftCloud").w(e, "Could not back up Ubisoft recovery data for $appId")
-                null
-            } finally {
-                setLoadingDialogVisible(false)
-            }
-            val message = if (backup == null) {
-                appContext.getString(R.string.ubisoft_journal_recovery_failed)
-            } else {
-                appContext.getString(R.string.ubisoft_journal_recovery_complete, backup.absolutePath)
-            }
-            _state.update {
-                it.copy(
-                    ubisoftJournalRecoveryMessage = message,
-                    ubisoftJournalRecoverySucceeded = backup != null,
-                )
-            }
-        }
-    }
-
-    fun clearUbisoftJournalRecoveryMessage() {
-        _state.update {
-            it.copy(
-                ubisoftJournalRecoveryMessage = null,
-                ubisoftJournalRecoverySucceeded = null,
-            )
-        }
     }
 
     fun setLoadingDialogProgress(value: Float) {
@@ -669,28 +619,7 @@ class MainViewModel @Inject constructor(
     fun setLaunchedAppId(value: String) {
         // A dismissed card stays gone for the rest of that boot only.
         bootAdDismissedAtMs = 0L
-        _state.update { it.copy(launchedAppId = value, launchInstanceId = UUID.randomUUID().toString()) }
-    }
-
-    private fun clearLaunchedAppIdIfMatches(appId: String, launchInstanceId: String?) {
-        _state.update { current ->
-            if (current.launchedAppId == appId &&
-                (launchInstanceId == null || current.launchInstanceId == launchInstanceId)
-            ) {
-                current.copy(launchedAppId = "", launchInstanceId = "")
-            } else {
-                current
-            }
-        }
-    }
-
-    fun currentLaunchInstanceId(): String {
-        _state.value.launchInstanceId.takeIf(String::isNotBlank)?.let { return it }
-        val generatedId = UUID.randomUUID().toString()
-        _state.update { state ->
-            if (state.launchInstanceId.isBlank()) state.copy(launchInstanceId = generatedId) else state
-        }
-        return _state.value.launchInstanceId
+        _state.update { it.copy(launchedAppId = value) }
     }
 
     fun setExecArgs(value: String?) {
@@ -717,16 +646,7 @@ class MainViewModel @Inject constructor(
         launchAppWithArgs(context, appId, null)
     }
 
-    fun launchApp(context: Context, appId: String, launchInstanceId: String?) {
-        launchAppWithArgs(context, appId, null, launchInstanceId)
-    }
-
-    fun launchAppWithArgs(
-        context: Context,
-        appId: String,
-        execArgs: String?,
-        launchInstanceId: String? = null,
-    ) {
+    fun launchAppWithArgs(context: Context, appId: String, execArgs: String?) {
         gameSessionStartTime = System.currentTimeMillis()
         gameWindowSeen = false
         gamePlayedThisSession = true
@@ -843,27 +763,14 @@ class MainViewModel @Inject constructor(
                 bootingSplashTimeoutJob = null
                 setShowBootingSplash(false)
                 SteamService.keepAlive = true
-                app.gamenative.ui.screen.xr.ImmersiveXrActivity.start(
-                    context = context,
-                    appId = appId,
-                    isOffline = _offline.value,
-                    launchInstanceId = launchInstanceId ?: currentLaunchInstanceId(),
-                )
-                _uiEvent.send(MainUiEvent.LaunchPreparationFinished)
+                app.gamenative.ui.screen.xr.ImmersiveXrActivity.start(context, appId, _offline.value)
             } else {
                 _uiEvent.send(MainUiEvent.LaunchApp)
             }
         }
     }
 
-    fun exitSteamApp(
-        context: Context,
-        appId: String,
-        launchInstanceId: String?,
-        shutdownEnvironmentAfterSetup: Boolean = false,
-        onComplete: (() -> Unit)? = null,
-    ) {
-        val launchSetupToAwait = app.gamenative.ui.screen.xserver.captureCurrentLaunchSetup()
+    fun exitSteamApp(context: Context, appId: String, onComplete: (() -> Unit)? = null) {
         // the close-time sync uploads straight out of the install dir, so the store's delete joins this.
         // reserved HERE, before the launch, so an uninstall started right after exit can't miss it.
         val closeSyncKey = runCatching {
@@ -875,11 +782,6 @@ class MainViewModel @Inject constructor(
         val closeSync = CloseSyncTracker.reserve(closeSyncKey)
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) {
-                    runCatching { launchSetupToAwait?.get() }
-                        .onFailure { Timber.tag("Exit").w(it, "Wine setup ended while waiting for session exit") }
-                    if (shutdownEnvironmentAfterSetup) PluviaApp.shutdownEnvironment()
-                }
                 Timber.tag("Exit").i("Exiting, getting feedback for appId: $appId")
                 bootAwaitingGameWindow = false
                 bootingSplashTimeoutJob?.cancel()
@@ -907,7 +809,7 @@ class MainViewModel @Inject constructor(
                 runCatching {
                     withContext(Dispatchers.IO) { ContainerUtils.getContainer(context, appId) }
                 }.getOrNull()?.let { FossilizeManager.uploadPendingAsync(context, it, closeSyncKey) }
-                handleExitCloudSync(context, appId, launchInstanceId)
+                handleExitCloudSync(context, appId)
                 closeSync.complete()
 
                 // Prompt user to save temporary container configuration if one was applied
@@ -996,7 +898,6 @@ class MainViewModel @Inject constructor(
                     _uiEvent.send(MainUiEvent.ShowMembershipPitch(appId, "long_session"))
                 }
             } finally {
-                clearLaunchedAppIdIfMatches(appId, launchInstanceId)
                 onComplete?.invoke()
             }
         }.invokeOnCompletion {
@@ -1036,15 +937,7 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    private suspend fun handleExitCloudSync(context: Context, appId: String, launchInstanceId: String?) {
-        val gameSource = ContainerUtils.extractGameSourceFromContainerId(appId)
-        val gameId = ContainerUtils.extractGameIdFromContainerId(appId)
-        if (gameSource == GameSource.STEAM && launchInstanceId != null &&
-            app.gamenative.service.ubisoft.UbisoftCloudSavesManager.consumeExitSyncSuppression(gameId, launchInstanceId)
-        ) {
-            Timber.tag("Exit").i("Ubisoft save recovery failed for $appId — skipping cloud sync on exit")
-            return
-        }
+    private suspend fun handleExitCloudSync(context: Context, appId: String) {
         if (ContainerUtils.isLocalSavesOnly(context, appId)) {
             Timber.tag("Exit").i("Local saves only for $appId — skipping cloud sync on exit")
             return

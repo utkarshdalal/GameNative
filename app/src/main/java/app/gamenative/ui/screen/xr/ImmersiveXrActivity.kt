@@ -75,7 +75,6 @@ class ImmersiveXrActivity : androidx.activity.ComponentActivity() {
     companion object {
         private const val EXTRA_APP_ID = "app_id"
         private const val EXTRA_IS_OFFLINE = "is_offline"
-        private const val EXTRA_LAUNCH_INSTANCE_ID = "launch_instance_id"
         private const val POLL_INTERVAL_MS = 11L
         private const val CAPTURE_RETRY_DELAY_MS = 200L
         private const val OVERLAY_REFRESH_INTERVAL_MS = 33L // ~30fps — plenty for a menu/HUD,
@@ -105,11 +104,10 @@ class ImmersiveXrActivity : androidx.activity.ComponentActivity() {
         private const val EXTRA_WINDOWS_VR_ENABLED = "windowsVrEnabled"
         private const val EXTRA_WINDOWS_VR_OPEN_COMPOSITE = "windowsVrOpenCompositeEnabled"
 
-        fun start(context: Context, appId: String, isOffline: Boolean, launchInstanceId: String) {
+        fun start(context: Context, appId: String, isOffline: Boolean) {
             val intent = Intent(context, ImmersiveXrActivity::class.java).apply {
                 putExtra(EXTRA_APP_ID, appId)
                 putExtra(EXTRA_IS_OFFLINE, isOffline)
-                putExtra(EXTRA_LAUNCH_INSTANCE_ID, launchInstanceId)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
@@ -146,9 +144,6 @@ class ImmersiveXrActivity : androidx.activity.ComponentActivity() {
 
     private var xrSessionHandle: Long = 0L
     private var currentAppId: String? = null
-    private var currentLaunchInstanceId: String? = null
-    private var exitRequested = false
-    private var replacementRequested = false
 
     private var pollingThread: Thread? = null
     private val pollingActive = AtomicBoolean(false)
@@ -261,13 +256,11 @@ class ImmersiveXrActivity : androidx.activity.ComponentActivity() {
 
         val appId = intent.getStringExtra(EXTRA_APP_ID)
         val isOffline = intent.getBooleanExtra(EXTRA_IS_OFFLINE, false)
-        val launchInstanceId = intent.getStringExtra(EXTRA_LAUNCH_INSTANCE_ID)
         if (appId == null) {
             finish()
             return
         }
         currentAppId = appId
-        currentLaunchInstanceId = launchInstanceId
         windowsVrRuntimeService = app.gamenative.ui.screen.xr.windows.WindowsVrRuntimeService(this)
 
         PluviaApp.isActivityInForeground = true
@@ -289,21 +282,11 @@ class ImmersiveXrActivity : androidx.activity.ComponentActivity() {
                     bootToContainer = false,
                     isOffline = isOffline,
                     registerBackAction = { cb -> backAction = cb },
-                    navigateBack = {
-                        app.gamenative.ui.screen.xserver.resetLaunchSetupCancellation()
-                        finish()
-                    },
+                    navigateBack = { finish() },
                     onExit = { onComplete ->
-                        if (!exitRequested) {
-                            exitRequested = true
-                            viewModel.exitSteamApp(
-                                context = context,
-                                appId = appId,
-                                launchInstanceId = currentLaunchInstanceId,
-                            ) {
-                                if (!replacementRequested) onComplete?.invoke()
-                                finishOrRecreateForReplacement()
-                            }
+                        viewModel.exitSteamApp(context, appId) {
+                            onComplete?.invoke()
+                            finish()
                         }
                     },
                     onWindowMapped = { ctx, window ->
@@ -318,21 +301,19 @@ class ImmersiveXrActivity : androidx.activity.ComponentActivity() {
                         }
                     },
                     onGameLaunchError = { error ->
-                        if (!replacementRequested) {
-                            viewModel.onGameLaunchError(error)
-                            val vrEnabled = if (immersiveSettingsLoaded) {
-                                windowsVrEnabled
-                            } else {
-                                (cachedContainer ?: runCatching { ContainerUtils.getContainer(this@ImmersiveXrActivity, appId) }.getOrNull())
-                                    ?.let { app.gamenative.ui.screen.xr.windows.WindowsVrRuntimeConfig.from(it).enabled }
-                                    ?: windowsVrEnabled
-                            }
-                            if (vrEnabled) {
-                                runOnUiThread { windowsVrStatus = "Guest stopped: $error" }
-                                windowsVrRuntimeService?.onGuestProcessError(error)
-                            }
-                            finish()
+                        viewModel.onGameLaunchError(error)
+                        val vrEnabled = if (immersiveSettingsLoaded) {
+                            windowsVrEnabled
+                        } else {
+                            (cachedContainer ?: runCatching { ContainerUtils.getContainer(this@ImmersiveXrActivity, appId) }.getOrNull())
+                                ?.let { app.gamenative.ui.screen.xr.windows.WindowsVrRuntimeConfig.from(it).enabled }
+                                ?: windowsVrEnabled
                         }
+                        if (vrEnabled) {
+                            runOnUiThread { windowsVrStatus = "Guest stopped: $error" }
+                            windowsVrRuntimeService?.onGuestProcessError(error)
+                        }
+                        finish()
                     },
                     immersiveHooks = ImmersiveSessionHooks(
                         windowsVr = windowsVrRuntimeService,
@@ -488,33 +469,9 @@ class ImmersiveXrActivity : androidx.activity.ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         val newAppId = intent.getStringExtra(EXTRA_APP_ID) ?: return
-        val newLaunchInstanceId = intent.getStringExtra(EXTRA_LAUNCH_INSTANCE_ID)
         val runningAppId = currentAppId
-        val runningLaunchInstanceId = currentLaunchInstanceId
-        if (
-            runningAppId == null ||
-            (newAppId == runningAppId && newLaunchInstanceId == runningLaunchInstanceId)
-        ) return
-        replacementRequested = true
-        if (exitRequested) return
-        exitRequested = true
-        app.gamenative.ui.screen.xserver.requestCancelCurrentLaunchSetup()
-        viewModel.exitSteamApp(
-            context = this,
-            appId = runningAppId,
-            launchInstanceId = runningLaunchInstanceId,
-            shutdownEnvironmentAfterSetup = true,
-        ) { finishOrRecreateForReplacement() }
-    }
-
-    private fun finishOrRecreateForReplacement() {
-        if (replacementRequested) {
-            app.gamenative.ui.screen.xserver.resetLaunchSetupCancellation()
-            recreate()
-        } else {
-            app.gamenative.ui.screen.xserver.resetLaunchSetupCancellation()
-            finish()
-        }
+        if (runningAppId == null || newAppId == runningAppId) return
+        viewModel.exitSteamApp(this, runningAppId) { recreate() }
     }
 
     override fun onResume() {

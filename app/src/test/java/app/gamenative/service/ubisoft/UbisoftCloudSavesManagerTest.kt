@@ -3,8 +3,6 @@ package app.gamenative.service.ubisoft
 import app.gamenative.service.ubisoft.UbisoftCloudSavesManager.PullResult
 import java.io.File
 import kotlinx.coroutines.runBlocking
-import org.json.JSONArray
-import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -134,122 +132,6 @@ class UbisoftCloudSavesManagerTest {
     private fun push(): Boolean = UbisoftCloudSavesManager.pushCore(transport, target, env)
 
     private fun state() = UbisoftCloudSavesManager.loadState(target)
-
-    @Test fun exitSyncSuppressionIsScopedToLaunchInstance() {
-        UbisoftCloudSavesManager.suppressExitSyncForLaunch(1234, "failed-container-launch")
-
-        assertFalse(UbisoftCloudSavesManager.consumeExitSyncSuppression(1234, "later-launch"))
-        assertTrue(UbisoftCloudSavesManager.consumeExitSyncSuppression(1234, "failed-container-launch"))
-        assertFalse(UbisoftCloudSavesManager.consumeExitSyncSuppression(1234, "failed-container-launch"))
-    }
-
-    @Test fun recoverPendingApplyRollsBackWithoutCloudAccess() = runBlocking {
-        val save = localFile(1).apply { parentFile?.mkdirs(); writeText("partially applied") }
-        val backup = File(target.stateDir, "backups/interrupted/1.save").apply {
-            parentFile?.mkdirs()
-            writeText("previous save")
-        }
-        val journal = File(target.stateDir, "apply.json").apply {
-            parentFile?.mkdirs()
-            writeText(
-                JSONObject().put(
-                    "ops",
-                    JSONArray().put(
-                        JSONObject()
-                            .put("target", save.path)
-                            .put("backup", backup.path)
-                            .put("placed", true)
-                            .put("size", save.length())
-                            .put("modified", save.lastModified()),
-                    ),
-                ).toString(),
-            )
-        }
-
-        assertTrue(UbisoftCloudSavesManager.recoverPendingApply(target.stateDir.parentFile!!, target.steamAppId))
-        assertEquals("previous save", save.readText())
-        assertFalse(journal.exists())
-    }
-
-    @Test fun unreadableJournalCanBeClearedOnlyAfterSavesAndStateAreBackedUp() = runBlocking {
-        val save = localFile(1).apply { parentFile?.mkdirs(); writeText("current save") }
-        val backup = File(target.stateDir, "backups/interrupted/1.save").apply {
-            parentFile?.mkdirs()
-            writeText("prior save")
-        }
-        val journal = File(target.stateDir, "apply.json").apply {
-            parentFile?.mkdirs()
-            writeText("{corrupt")
-        }
-        val root = target.stateDir.parentFile!!
-
-        assertTrue(UbisoftCloudSavesManager.pendingApplyJournalIsUnreadable(root, target.steamAppId))
-        val recoveryCopy = requireNotNull(
-            UbisoftCloudSavesManager.backupAndDiscardUnreadableApplyJournal(root, target.steamAppId),
-        )
-
-        assertFalse(journal.exists())
-        assertEquals("current save", File(recoveryCopy, "saves/user/46/1.save").readText())
-        assertEquals("prior save", File(recoveryCopy, "ubisoft_cloud/backups/interrupted/1.save").readText())
-        assertEquals("{corrupt", File(recoveryCopy, "ubisoft_cloud/apply.json").readText())
-        assertTrue(save.isFile)
-        assertTrue(backup.isFile)
-    }
-
-    @Test fun recoverySnapshotsArePrunedToTheRetentionLimit() = runBlocking {
-        val root = target.stateDir.parentFile!!
-        val journal = File(target.stateDir, "apply.json").apply {
-            parentFile?.mkdirs()
-        }
-
-        repeat(8) {
-            journal.writeText("{corrupt")
-            assertNotNull(UbisoftCloudSavesManager.backupAndDiscardUnreadableApplyJournal(root, target.steamAppId))
-        }
-
-        val snapshots = requireNotNull(
-            UbisoftCloudSavesManager.recoveryBackupRoot(root, target.steamAppId).listFiles { file -> file.isDirectory },
-        )
-        assertEquals(5, snapshots.size)
-    }
-
-    @Test fun recoverySnapshotSurvivesPruningWhenExistingBackupsHaveFutureTimestamps() = runBlocking {
-        val root = target.stateDir.parentFile!!
-        val backupRoot = UbisoftCloudSavesManager.recoveryBackupRoot(root, target.steamAppId).apply { mkdirs() }
-        val futureTimestamp = System.currentTimeMillis() + 60_000
-        repeat(5) { offset -> File(backupRoot, (futureTimestamp + offset).toString()).mkdir() }
-        File(target.stateDir, "apply.json").apply { parentFile?.mkdirs(); writeText("{corrupt") }
-
-        val currentBackup = requireNotNull(
-            UbisoftCloudSavesManager.backupAndDiscardUnreadableApplyJournal(root, target.steamAppId),
-        )
-
-        assertTrue(currentBackup.isDirectory)
-        assertEquals(5, requireNotNull(backupRoot.listFiles { file -> file.isDirectory }).size)
-    }
-
-    @Test fun readableJournalWithFailedRollbackIsKeptAndCannotBeDiscarded() = runBlocking {
-        val root = target.stateDir.parentFile!!
-        val nonEmptyTarget = File(root, "non-empty-target").apply { mkdirs() }
-        File(nonEmptyTarget, "child").writeText("keep")
-        val journal = File(target.stateDir, "apply.json").apply {
-            parentFile?.mkdirs()
-            writeText(
-                JSONObject().put(
-                    "ops",
-                    JSONArray().put(
-                        JSONObject().put("target", nonEmptyTarget.path).put("placed", true),
-                    ),
-                ).toString(),
-            )
-        }
-
-        assertFalse(UbisoftCloudSavesManager.recoverPendingApply(root, target.steamAppId))
-        assertFalse(UbisoftCloudSavesManager.pendingApplyJournalIsUnreadable(root, target.steamAppId))
-        assertNull(UbisoftCloudSavesManager.backupAndDiscardUnreadableApplyJournal(root, target.steamAppId))
-        assertTrue(journal.exists())
-        assertEquals("keep", File(nonEmptyTarget, "child").readText())
-    }
 
     @Test fun pullDownloadsIntoAnEmptyFolder() {
         val bytes = save("cloud", stamp = "0123456789abcdef0123456789abcdef")

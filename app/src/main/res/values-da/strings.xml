@@ -1402,9 +1402,6 @@
     <string name="main_launch_anyway">Start alligevel</string>
     <string name="main_wait">Vent</string>
     <string name="main_sync_failed">Kunne ikke synkronisere gemfiler: %s.</string>
-    <string name="ubisoft_journal_recovery_message">Ubisoft-gendannelsesjournalen kan ikke læses. Før den nulstilles, sikkerhedskopierer GameNative de aktuelle Ubisoft-gemte spil og gendannelsesdata til:\n%1$s\nSpillet starter ikke automatisk; start det igen, når du har gennemgået sikkerhedskopien. Fortsæt?</string>
-    <string name="ubisoft_journal_recovery_complete">Gendannelsesdataene blev sikkerhedskopieret, og den ulæselige journal blev nulstillet. Sikkerhedskopi:\n%1$s\nStart spillet igen, når du er klar.</string>
-    <string name="ubisoft_journal_recovery_failed">GameNative kunne ikke sikkerhedskopiere gendannelsesdataene eller nulstille journalen. Journalen blev bevaret, og spillet blev ikke startet.</string>
 
     <!-- TODO: Manual review - PluviaMain: Pending Operations -->
     <string name="main_upload_in_progress_title">Upload i gang</string>

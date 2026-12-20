@@ -121,18 +121,6 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Atomically clear a pending request only if it is still the one being resolved.
-        fun consumePendingLaunchRequest(expected: IntentLaunchManager.LaunchRequest): Boolean =
-            synchronized(this) {
-                if (pendingLaunchRequest !== expected) {
-                    false
-                } else {
-                    pendingLaunchRequest = null
-                    Timber.d("[IntentLaunch]: Consumed pending launch request for app ${expected.appId}")
-                    true
-                }
-            }
-
         // Atomically set a new pending launch request
         fun setPendingLaunchRequest(request: IntentLaunchManager.LaunchRequest) {
             synchronized(this) {
@@ -424,14 +412,11 @@ class MainActivity : ComponentActivity() {
                     consumePendingLaunchRequest()
                     // UI is already up — emit directly, ViewModel listener exists
                     Timber.d("[IntentLaunch]: Emitting ExternalGameLaunch event for app ${launchRequest.appId}")
+                    launchRequest.containerConfig?.let { config ->
+                        IntentLaunchManager.applyTemporaryConfigOverride(this, launchRequest.appId, config)
+                    }
                     lifecycleScope.launch {
-                        PluviaApp.events.emit(
-                            AndroidEvent.ExternalGameLaunch(
-                                appId = launchRequest.appId,
-                                execArgs = launchRequest.execArgs,
-                                containerConfig = launchRequest.containerConfig,
-                            ),
-                        )
+                        PluviaApp.events.emit(AndroidEvent.ExternalGameLaunch(launchRequest.appId, launchRequest.execArgs))
                     }
                 } else {
                     // cold start — store as pending, PluviaMain consumes when UI is ready

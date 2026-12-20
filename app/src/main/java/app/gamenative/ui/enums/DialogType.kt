@@ -16,7 +16,6 @@ enum class DialogType(val icon: ImageVector? = null, val defaultFocus: DialogDef
     EA_SYNC_CONFLICT,
     ROCKSTAR_SYNC_CONFLICT,
     UBISOFT_SYNC_CONFLICT,
-    UBISOFT_JOURNAL_RECOVERY,
     SYNC_FAIL,
     SYNC_IN_PROGRESS,
     MULTIPLE_PENDING_OPERATIONS,
@@ -36,7 +35,7 @@ enum class DialogType(val icon: ImageVector? = null, val defaultFocus: DialogDef
     INSTALL_IMAGEFS_FOR_OPEN_CONTAINER(defaultFocus = DialogDefaultFocus.Confirm),
     UPDATE_VERIFY_CONFIRM(defaultFocus = DialogDefaultFocus.Confirm),
     RESET_CONTAINER_CONFIRM,
-
+    
     GAME_FEEDBACK,
     AI_DEBUG_OFFER,
     SAVE_CONTAINER_CONFIG(defaultFocus = DialogDefaultFocus.Confirm),

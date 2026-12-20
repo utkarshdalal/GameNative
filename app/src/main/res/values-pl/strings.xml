@@ -1599,9 +1599,6 @@
     <string name="main_launch_anyway">Uruchom mimo to</string>
     <string name="main_wait">Czekaj</string>
     <string name="main_sync_failed">Nie udało się zsynchronizować plików zapisu: %s.</string>
-    <string name="ubisoft_journal_recovery_message">Nie można odczytać dziennika odzyskiwania Ubisoft. Przed jego zresetowaniem GameNative utworzy kopię obecnych zapisów Ubisoft i danych odzyskiwania w:\n%1$s\nGra nie uruchomi się automatycznie; uruchom ją ponownie po sprawdzeniu kopii. Kontynuować?</string>
-    <string name="ubisoft_journal_recovery_complete">Dane odzyskiwania zostały skopiowane, a nieczytelny dziennik zresetowany. Kopia:\n%1$s\nUruchom grę ponownie, gdy będziesz gotowy.</string>
-    <string name="ubisoft_journal_recovery_failed">GameNative nie mógł skopiować danych odzyskiwania ani zresetować dziennika. Dziennik został zachowany, a gra nie została uruchomiona.</string>
 
     <!-- PluviaMain: Pending Operations -->
     <string name="main_upload_in_progress_title">Przesyłanie w toku</string>

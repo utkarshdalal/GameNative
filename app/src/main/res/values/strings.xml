@@ -1930,7 +1930,6 @@
     <string name="main_play_anyway">Play anyway</string>
     <string name="main_app_running_unknown_game">a game</string>
 
-
     <!-- PluviaMain: Save Conflicts -->
     <string name="main_save_conflict_title">Save Conflict</string>
     <string name="main_save_conflict_message">There is a new remote save and a new local save, which would you like to keep?\n\nLocal save:\n\t%1$s\nRemote save:\n\t%2$s</string>
@@ -1946,9 +1945,6 @@
     <string name="main_launch_anyway">Launch anyway</string>
     <string name="main_wait">Wait</string>
     <string name="main_sync_failed">Failed to sync save files: %s.</string>
-    <string name="ubisoft_journal_recovery_message">The Ubisoft recovery journal cannot be read. Before resetting it, GameNative will back up the current Ubisoft saves and recovery data to:\n%1$s\nThe game will not start automatically; launch it again after reviewing the backup. Continue?</string>
-    <string name="ubisoft_journal_recovery_complete">The recovery data was backed up and the unreadable journal was reset. Backup location:\n%1$s\nResetting the journal does not restore the active saves. Review them and restore a backup if needed before launching.</string>
-    <string name="ubisoft_journal_recovery_failed">GameNative could not back up the recovery data or reset the journal. The journal was kept and the game was not started.</string>
 
     <!-- PluviaMain: Pending Operations -->
     <string name="main_upload_in_progress_title">Upload in Progress</string>

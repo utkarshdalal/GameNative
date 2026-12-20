@@ -334,11 +334,11 @@ private fun showDeferredLaunchSnackbar(context: Context, appId: String): Boolean
 }
 
 /** Consume pending launch request only if it's a Steam login failure, and show failure snackbar. */
-private fun consumePendingSteamLoginError(context: Context, preserveForResolution: Boolean = false) {
+private fun consumePendingSteamLoginError(context: Context) {
     val request = MainActivity.peekPendingLaunchRequest() ?: return
     val gameSource = ContainerUtils.extractGameSourceFromContainerId(request.appId)
     if (gameSource != GameSource.STEAM || SteamService.isLoggedIn) return
-    if (!preserveForResolution) MainActivity.consumePendingLaunchRequest()
+    MainActivity.consumePendingLaunchRequest()
     SnackbarManager.show(context.getString(R.string.intent_launch_steam_login_failed))
 }
 
@@ -406,14 +406,6 @@ private fun CoroutineScope.markAppliedReported(context: Context, state: DebugRep
     launch(Dispatchers.IO) { SupportAppliedRun.markReported(context, state.appId) }
 }
 
-private data class LaunchIdentity(val appId: String, val instanceId: String)
-
-private enum class IntentLaunchDisposition {
-    ACCEPTED,
-    BLOCKED,
-    FAILED,
-}
-
 private fun startDebugRun(
     context: Context,
     viewModel: MainViewModel,
@@ -440,7 +432,6 @@ private fun startDebugRun(
         onSuccess = viewModel::launchApp,
         isOffline = offline,
         bootToContainer = false,
-        launchInstanceId = viewModel.currentLaunchInstanceId(),
     )
 }
 
@@ -462,7 +453,6 @@ private fun relaunchUbisoft(
         setMessageDialogState = setMessageDialogState,
         onSuccess = viewModel::launchApp,
         isOffline = viewModel.isOffline.value,
-        launchInstanceId = viewModel.currentLaunchInstanceId(),
     )
 }
 
@@ -489,30 +479,7 @@ fun PluviaMain(
     var msgDialogState by rememberSaveable(stateSaver = MessageDialogState.Saver) {
         mutableStateOf(MessageDialogState(false))
     }
-    var pendingSaveAppId by rememberSaveable { mutableStateOf<String?>(null) }
-    var launchResolutionInProgress by remember { mutableStateOf(false) }
-    var launchResolutionGeneration by remember { mutableIntStateOf(0) }
-    var launchPreparationInProgress by remember { mutableStateOf(false) }
-    val finishLaunchPreparation: () -> Unit = {
-        scope.launch(Dispatchers.Main.immediate) { launchPreparationInProgress = false }
-    }
     val setMessageDialogState: (MessageDialogState) -> Unit = { msgDialogState = it }
-    LaunchedEffect(state.ubisoftJournalRecoveryMessage, state.ubisoftJournalRecoverySucceeded) {
-        val message = state.ubisoftJournalRecoveryMessage ?: return@LaunchedEffect
-        val succeeded = state.ubisoftJournalRecoverySucceeded == true
-        setMessageDialogState(
-            MessageDialogState(
-                visible = true,
-                type = if (succeeded) DialogType.NONE else DialogType.SYNC_FAIL,
-                title = context.getString(
-                    if (succeeded) R.string.downloads_status_complete else R.string.sync_error_title,
-                ),
-                message = message,
-                dismissBtnText = context.getString(R.string.ok),
-            ),
-        )
-        viewModel.clearUbisoftJournalRecoveryMessage()
-    }
     var membershipPitchTrigger by rememberSaveable { mutableStateOf("launch") }
 
     var gameFeedbackState by rememberSaveable(stateSaver = GameFeedbackDialogState.Saver) {
@@ -602,115 +569,40 @@ fun PluviaMain(
 
     // shared intent-launch path. resolves isOffline at the call site because intent launches can
     // arrive pre-login (cold-boot via stored creds) and downstream cloud-sync needs a settled answer.
-    val launchIntentApp: (resolvedAppId: String, containerOverride: ContainerData?, execArgs: String?, temporaryOverrideAppId: String?) -> IntentLaunchDisposition = { resolvedAppId, containerOverride, execArgs, temporaryOverrideAppId ->
-        val hasTemporaryOverride = containerOverride != null ||
-            IntentLaunchManager.hasTemporaryOverride(temporaryOverrideAppId ?: resolvedAppId)
-        fun discardTemporaryOverride() {
-            if (!hasTemporaryOverride) return
-            val overrideAppId = temporaryOverrideAppId ?: resolvedAppId
-            if (overrideAppId == state.launchedAppId || overrideAppId == pendingSaveAppId) return
-            IntentLaunchManager.restoreOriginalConfiguration(context, overrideAppId)
-            IntentLaunchManager.clearTemporaryOverride(overrideAppId)
-        }
-
+    val launchIntentApp: (resolvedAppId: String, hasTemporaryOverride: Boolean, execArgs: String?) -> Unit = { resolvedAppId, hasTemporaryOverride, execArgs ->
         val requestedGameId = runCatching { ContainerUtils.extractGameIdFromContainerId(resolvedAppId) }.getOrNull()
         if (SteamService.keepAlive && requestedGameId != null && ActiveGameRegistry.get()?.appId == requestedGameId) {
             Timber.i("[PluviaMain]: Game $resolvedAppId already running; bringing XServer screen forward")
-            discardTemporaryOverride()
+            viewModel.setLoadingDialogVisible(false)
             val currentRoute = navController.currentDestination?.route
             if (currentRoute != PluviaScreen.XServer.route && currentRoute != PluviaScreen.WebView.route) {
                 navController.navigate(PluviaScreen.XServer.route)
             }
-            IntentLaunchDisposition.ACCEPTED
-        } else if (
-            (SteamService.keepAlive && (PluviaApp.xEnvironment != null || PluviaApp.activeWebView != null)) ||
-            debugReportState.visible || debugPaywallReason != null || membershipPlansVisible ||
-            msgDialogState.visible || pendingSaveAppId != null ||
-            launchResolutionInProgress || launchPreparationInProgress ||
-            (state.launchedAppId.isNotBlank() &&
-                navController.currentDestination?.route in setOf(PluviaScreen.XServer.route, PluviaScreen.WebView.route))
-        ) {
-            val pendingRequest = MainActivity.peekPendingLaunchRequest()
-            val isPendingRequest = pendingRequest?.appId == resolvedAppId ||
-                pendingRequest?.appId == temporaryOverrideAppId
-            if (!isPendingRequest) discardTemporaryOverride()
-            if (pendingSaveAppId != null) {
-                SnackbarManager.show(context.getString(R.string.optimize_game_running))
-            } else {
-                msgDialogState = MessageDialogState(
-                    visible = true,
-                    type = DialogType.SYNC_FAIL,
-                    title = context.getString(R.string.main_app_running_title),
-                    message = context.getString(R.string.optimize_game_running),
-                    dismissBtnText = context.getString(R.string.ok),
+        } else {
+            MainActivity.wasLaunchedViaExternalIntent = true
+            trackGameLaunched(context, resolvedAppId)
+            viewModel.setLaunchedAppId(resolvedAppId)
+            viewModel.setBootToContainer(false)
+            scope.launch(Dispatchers.IO) {
+                val gameSource = ContainerUtils.extractGameSourceFromContainerId(resolvedAppId)
+                // resolveIntentLaunch already gave Steam its chance to log in
+                val isOffline = isLaunchOffline(gameSource == GameSource.STEAM && !SteamService.isLoggedIn)
+                // sync viewModel — dialog retries + replaceSteamApi read isOffline.value
+                viewModel.setOffline(isOffline)
+                preLaunchApp(
+                    context = context,
+                    appId = resolvedAppId,
+                    useTemporaryOverride = hasTemporaryOverride,
+                    setLoadingDialogVisible = viewModel::setLoadingDialogVisible,
+                    setLoadingProgress = viewModel::setLoadingDialogProgress,
+                    setLoadingMessage = viewModel::setLoadingDialogMessage,
+                    setMessageDialogState = setMessageDialogState,
+                    onSuccess = { launchContext, launchAppId ->
+                        viewModel.launchAppWithArgs(launchContext, launchAppId, execArgs)
+                    },
+                    isOffline = isOffline,
                 )
             }
-            IntentLaunchDisposition.BLOCKED
-        } else {
-            val overrideAppId = temporaryOverrideAppId ?: resolvedAppId
-            val overrideApplied = try {
-                containerOverride?.let { override ->
-                    IntentLaunchManager.applyTemporaryConfigOverride(context, overrideAppId, override)
-                }
-                true
-            } catch (e: Exception) {
-                Timber.tag("IntentLaunch").e(e, "Failed to apply container config override for $overrideAppId")
-                IntentLaunchManager.restoreOriginalConfiguration(context, overrideAppId)
-                IntentLaunchManager.clearTemporaryOverride(overrideAppId)
-                viewModel.setLoadingDialogVisible(false)
-                SnackbarManager.show(context.getString(R.string.intent_launch_failed))
-                false
-            }
-            if (overrideApplied) {
-                val homeRoute = PluviaScreen.Home.route + "?offline={offline}"
-                if (navController.currentDestination?.route != homeRoute) {
-                    val homeEntry = listOfNotNull(
-                        navController.currentBackStackEntry,
-                        navController.previousBackStackEntry,
-                    ).firstOrNull { it.destination.route == homeRoute }
-                    val homeOffline = homeEntry?.savedStateHandle?.get<Boolean>(HOME_OFFLINE_STATE_KEY)
-                        ?: homeEntry?.arguments?.getBoolean("offline")
-                        ?: false
-                    navController.navigate(PluviaScreen.Home.route + "?offline=$homeOffline") {
-                        popUpTo(navController.graph.startDestinationId) { saveState = false }
-                    }
-                }
-                MainActivity.wasLaunchedViaExternalIntent = true
-                launchPreparationInProgress = true
-                trackGameLaunched(context, resolvedAppId)
-                viewModel.setLaunchedAppId(resolvedAppId)
-                val launchInstanceId = viewModel.currentLaunchInstanceId()
-                viewModel.setLoadingDialogVisible(true)
-                viewModel.setBootToContainer(false)
-                scope.launch(Dispatchers.IO) {
-                    try {
-                        val gameSource = ContainerUtils.extractGameSourceFromContainerId(resolvedAppId)
-                        // resolveIntentLaunch already gave Steam its chance to log in
-                        val isOffline = isLaunchOffline(gameSource == GameSource.STEAM && !SteamService.isLoggedIn)
-                        // sync viewModel — dialog retries + replaceSteamApi read isOffline.value
-                        viewModel.setOffline(isOffline)
-                        preLaunchApp(
-                            context = context,
-                            appId = resolvedAppId,
-                            useTemporaryOverride = hasTemporaryOverride,
-                            setLoadingDialogVisible = viewModel::setLoadingDialogVisible,
-                            setLoadingProgress = viewModel::setLoadingDialogProgress,
-                            setLoadingMessage = viewModel::setLoadingDialogMessage,
-                            setMessageDialogState = setMessageDialogState,
-                            onSuccess = { launchContext, launchAppId, launchInstanceId ->
-                                viewModel.launchAppWithArgs(launchContext, launchAppId, execArgs, launchInstanceId)
-                            },
-                            onPreparationFinished = finishLaunchPreparation,
-                            isOffline = isOffline,
-                            launchInstanceId = launchInstanceId,
-                        )
-                    } catch (e: Exception) {
-                        withContext(Dispatchers.Main.immediate) { launchPreparationInProgress = false }
-                        throw e
-                    }
-                }
-            }
-            if (overrideApplied) IntentLaunchDisposition.ACCEPTED else IntentLaunchDisposition.FAILED
         }
     }
 
@@ -718,32 +610,12 @@ fun PluviaMain(
     // the login first; before that a game with no container yet reads as not installed.
     // afterSignIn: the library is still syncing right after a sign-in, and a launch before the
     // game's info arrives starts the container with no executable.
-    val resolveIntentLaunch: (
-        appId: String,
-        afterSignIn: Boolean,
-        onInstalled: (finalAppId: String) -> Unit,
-        onResolutionFailed: () -> Unit,
-    ) -> Unit = resolveIntentLaunch@{ appId, afterSignIn, onInstalled, onResolutionFailed ->
-        if (launchResolutionInProgress || launchPreparationInProgress) {
-            SnackbarManager.show(context.getString(R.string.optimize_game_running))
-            return@resolveIntentLaunch
-        }
-        launchResolutionGeneration++
-        val resolutionGeneration = launchResolutionGeneration
-        launchResolutionInProgress = true
-        var isWaitingForResolution = false
-        val resolve = resolve@{
-            if (launchResolutionGeneration != resolutionGeneration) return@resolve
+    val resolveIntentLaunch: (appId: String, afterSignIn: Boolean, onInstalled: (finalAppId: String) -> Unit) -> Unit = { appId, afterSignIn, onInstalled ->
+        val resolve = {
             when (val resolution = resolveGameAppId(context, appId)) {
-                is GameResolutionResult.Success -> {
-                    if (isWaitingForResolution) viewModel.setLoadingDialogVisible(false)
-                    if (launchResolutionGeneration == resolutionGeneration) launchResolutionInProgress = false
-                    onInstalled(resolution.finalAppId)
-                }
+                is GameResolutionResult.Success -> onInstalled(resolution.finalAppId)
 
                 is GameResolutionResult.NotFound -> {
-                    if (launchResolutionGeneration == resolutionGeneration) launchResolutionInProgress = false
-                    onResolutionFailed()
                     val appName = ContainerUtils.resolveGameName(resolution.originalAppId)
                     Timber.tag("IntentLaunch").w("Game not installed: $appName ($appId)")
                     viewModel.setLoadingDialogVisible(false)
@@ -760,73 +632,56 @@ fun PluviaMain(
         val isSteam = ContainerUtils.extractGameSourceFromContainerId(appId) == GameSource.STEAM
         val waitForLogin = isSteam && !SteamService.isLoggedIn && NetworkMonitor.hasInternet.value
         val waitForAppInfo = isSteam && afterSignIn
-        isWaitingForResolution = waitForLogin || waitForAppInfo
-        if (isWaitingForResolution) {
+        if (waitForLogin || waitForAppInfo) {
             viewModel.setLoadingDialogVisible(true)
             viewModel.setLoadingDialogMessage(context.getString(R.string.connecting_to_steam))
             viewModel.setLoadingDialogProgress(-1f)
             scope.launch {
-                try {
-                    if (waitForLogin) SteamUtils.awaitSteamLogin()
-                    if (waitForAppInfo) {
-                        val gameId = ContainerUtils.extractGameIdFromContainerId(appId)
-                        withTimeoutOrNull(STEAM_APP_INFO_AWAIT_MS) {
-                            while (withContext(Dispatchers.IO) { SteamService.getAppInfoOf(gameId)?.receivedPICS } != true) {
-                                delay(500)
-                            }
+                if (waitForLogin) SteamUtils.awaitSteamLogin()
+                if (waitForAppInfo) {
+                    val gameId = ContainerUtils.extractGameIdFromContainerId(appId)
+                    withTimeoutOrNull(STEAM_APP_INFO_AWAIT_MS) {
+                        while (withContext(Dispatchers.IO) { SteamService.getAppInfoOf(gameId)?.receivedPICS } != true) {
+                            delay(500)
                         }
                     }
-                    resolve()
-                } finally {
-                    if (launchResolutionGeneration == resolutionGeneration && launchResolutionInProgress) {
-                        launchResolutionInProgress = false
-                        viewModel.setLoadingDialogVisible(false)
-                    }
                 }
+                resolve()
             }
         } else {
-            try {
-                resolve()
-            } finally {
-                if (launchResolutionGeneration == resolutionGeneration) launchResolutionInProgress = false
-            }
+            resolve()
         }
     }
 
     // process pending launch request from cold start (event bus has no replay)
     LaunchedEffect(Unit) {
-        if (launchResolutionInProgress || launchPreparationInProgress) return@LaunchedEffect
-        val launchRequest = MainActivity.peekPendingLaunchRequest() ?: return@LaunchedEffect
-        Timber.i("[PluviaMain]: Processing pending launch request for app ${launchRequest.appId}")
-        if (needsDeferLaunch(context, launchRequest.appId)) {
-            pendingLaunchGeneration++
-            shownPendingLaunchSnackbar = showDeferredLaunchSnackbar(context, launchRequest.appId)
-            return@LaunchedEffect
-        }
-        resolveIntentLaunch(
-            launchRequest.appId,
-            false,
-            { finalAppId ->
-                val accepted = launchIntentApp(
-                    finalAppId,
-                    launchRequest.containerConfig,
-                    launchRequest.execArgs,
-                    launchRequest.appId.takeIf { launchRequest.containerConfig != null },
-                )
-                if (accepted != IntentLaunchDisposition.BLOCKED) {
-                    MainActivity.consumePendingLaunchRequest(launchRequest)
+        MainActivity.consumePendingLaunchRequest()?.let { launchRequest ->
+            Timber.i("[PluviaMain]: Processing pending launch request for app ${launchRequest.appId}")
+            // defer if service isn't ready yet — will be processed on ServiceReady/OnLogonEnded
+            // consume+requeue is safe: both calls are non-suspending, so no other coroutine
+            // can interleave between them on the main dispatcher (cooperative scheduling).
+            if (needsDeferLaunch(context, launchRequest.appId)) {
+                MainActivity.setPendingLaunchRequest(launchRequest)
+                pendingLaunchGeneration++
+                shownPendingLaunchSnackbar = showDeferredLaunchSnackbar(context, launchRequest.appId)
+                return@let
+            }
+            resolveIntentLaunch(launchRequest.appId, false) { finalAppId ->
+                if (launchRequest.containerConfig != null) {
+                    IntentLaunchManager.applyTemporaryConfigOverride(
+                        context, launchRequest.appId, launchRequest.containerConfig,
+                    )
                 }
-            },
-            { MainActivity.consumePendingLaunchRequest(launchRequest) },
-        )
+                launchIntentApp(finalAppId, launchRequest.containerConfig != null, launchRequest.execArgs)
+            }
+        }
     }
 
     // timeout stale pending requests — if service never starts, don't hang indefinitely
     // keyed on generation so timeout restarts each time a new request is deferred
-    LaunchedEffect(pendingLaunchGeneration, launchResolutionInProgress, launchPreparationInProgress) {
+    LaunchedEffect(pendingLaunchGeneration) {
         if (pendingLaunchGeneration == 0) return@LaunchedEffect
         delay(PENDING_LAUNCH_TIMEOUT_MS)
-        if (launchResolutionInProgress || launchPreparationInProgress) return@LaunchedEffect
         MainActivity.peekPendingLaunchRequest()?.let { request ->
             val waitsOnSignIn = signInNeededFor(context, request.appId) != null
             // a Steam sign-in takes the user longer than this; the request stays until they finish
@@ -841,59 +696,32 @@ fun PluviaMain(
     }
 
     // shared handler for deferred intent launches (Steam login, GOG/Epic/Amazon service startup)
-    val processPendingLaunch: (String) -> Unit = processPendingLaunch@{ reason ->
-        // Leave the request pending until resolution succeeds or reports that the game is unavailable.
-        if (launchResolutionInProgress || launchPreparationInProgress) return@processPendingLaunch
-        val launchRequest = MainActivity.peekPendingLaunchRequest() ?: return@processPendingLaunch
-        resolveIntentLaunch(
-            launchRequest.appId,
-            reason == PENDING_AFTER_SIGN_IN,
-            { finalAppId ->
-                // finalAppId — track what actually launched (may differ from launchRequest.appId after resolution)
-                val accepted = launchIntentApp(
-                    finalAppId,
-                    launchRequest.containerConfig,
-                    launchRequest.execArgs,
-                    launchRequest.appId.takeIf { launchRequest.containerConfig != null },
-                )
-                if (accepted != IntentLaunchDisposition.BLOCKED) {
-                    MainActivity.consumePendingLaunchRequest(launchRequest)
+    val processPendingLaunch: (String) -> Unit = { reason ->
+        MainActivity.consumePendingLaunchRequest()?.let { launchRequest ->
+            Timber.tag("IntentLaunch")
+                .i("Processing pending launch for ${launchRequest.appId} ($reason)")
+            resolveIntentLaunch(launchRequest.appId, reason == PENDING_AFTER_SIGN_IN) { finalAppId ->
+                if (launchRequest.containerConfig != null) {
+                    IntentLaunchManager.applyTemporaryConfigOverride(
+                        context, launchRequest.appId, launchRequest.containerConfig,
+                    )
                 }
-            },
-            { MainActivity.consumePendingLaunchRequest(launchRequest) },
-        )
-    }
-
-    LaunchedEffect(
-        launchResolutionInProgress,
-        launchPreparationInProgress,
-        pendingLaunchGeneration,
-        state.launchedAppId,
-        msgDialogState.visible,
-        pendingSaveAppId,
-        debugReportState.visible,
-        debugPaywallReason,
-        membershipPlansVisible,
-    ) {
-        if (launchResolutionInProgress || launchPreparationInProgress ||
-            msgDialogState.visible || pendingSaveAppId != null ||
-            debugReportState.visible || debugPaywallReason != null || membershipPlansVisible
-        ) return@LaunchedEffect
-        val pending = MainActivity.peekPendingLaunchRequest() ?: return@LaunchedEffect
-        if (needsDeferLaunch(context, pending.appId)) return@LaunchedEffect
-        // Let the resolver own Steam's login wait and offline fallback for deferred requests too.
-        processPendingLaunch("launch became available")
+                val homeRoute = PluviaScreen.Home.route + "?offline={offline}"
+                if (navController.currentDestination?.route != homeRoute) {
+                    navController.navigate(PluviaScreen.Home.route + "?offline=false") {
+                        popUpTo(navController.graph.startDestinationId) { saveState = false }
+                    }
+                }
+                // finalAppId — track what actually launched (may differ from launchRequest.appId after resolution)
+                launchIntentApp(finalAppId, launchRequest.containerConfig != null, launchRequest.execArgs)
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
         viewModel.uiEvent.collect { event ->
             when (event) {
-                MainViewModel.MainUiEvent.LaunchPreparationFinished -> {
-                    launchPreparationInProgress = false
-                }
-
                 MainViewModel.MainUiEvent.LaunchApp -> {
-                    launchPreparationInProgress = false
                     // bootToContainer (Open Container) forces wine routing for html5.
                     if (!state.bootToContainer &&
                         withContext(Dispatchers.IO) {
@@ -909,54 +737,28 @@ fun PluviaMain(
                 is MainViewModel.MainUiEvent.ExternalGameLaunch -> {
                     Timber.i("[PluviaMain]: Received ExternalGameLaunch UI event for app ${event.appId}")
 
-                    val serviceUnavailable = needsDeferLaunch(context, event.appId)
-                    if (launchResolutionInProgress && !launchPreparationInProgress) {
-                        launchResolutionGeneration++
-                        launchResolutionInProgress = false
-                        viewModel.setLoadingDialogVisible(false)
-                    }
-                    val launchBusy = launchResolutionInProgress || launchPreparationInProgress
-                    if (serviceUnavailable || launchBusy) {
+                    // defer if service isn't ready yet
+                    if (needsDeferLaunch(context, event.appId)) {
+                        // preserve any container config override already applied by handleLaunchIntent
                         MainActivity.setPendingLaunchRequest(
                             IntentLaunchManager.LaunchRequest(
                                 appId = event.appId,
-                                containerConfig = event.containerConfig,
+                                containerConfig = IntentLaunchManager.getTemporaryOverride(event.appId),
                                 execArgs = event.execArgs,
                             )
                         )
                         pendingLaunchGeneration++
-                        shownPendingLaunchSnackbar = if (serviceUnavailable) {
-                            showDeferredLaunchSnackbar(context, event.appId)
-                        } else {
-                            SnackbarManager.show(context.getString(R.string.optimize_game_running))
-                            false
-                        }
+                        shownPendingLaunchSnackbar = showDeferredLaunchSnackbar(context, event.appId)
                         return@collect
                     }
 
-                    resolveIntentLaunch(
-                        event.appId,
-                        false,
-                        { finalAppId ->
-                            val disposition = launchIntentApp(
-                                finalAppId,
-                                event.containerConfig,
-                                event.execArgs,
-                                event.appId.takeIf { event.containerConfig != null },
-                            )
-                            if (disposition == IntentLaunchDisposition.BLOCKED) {
-                                MainActivity.setPendingLaunchRequest(
-                                    IntentLaunchManager.LaunchRequest(
-                                        appId = event.appId,
-                                        containerConfig = event.containerConfig,
-                                        execArgs = event.execArgs,
-                                    )
-                                )
-                                pendingLaunchGeneration++
-                            }
-                        },
-                        {},
-                    )
+                    resolveIntentLaunch(event.appId, false) { finalAppId ->
+                        launchIntentApp(
+                            finalAppId,
+                            IntentLaunchManager.hasTemporaryOverride(finalAppId),
+                            event.execArgs,
+                        )
+                    }
                 }
 
                 MainViewModel.MainUiEvent.OnBackPressed -> {
@@ -1020,7 +822,7 @@ fun PluviaMain(
 
                         LoginResult.Failed -> {
                             Timber.i("Login failed: ${event.result}")
-                            consumePendingSteamLoginError(context, preserveForResolution = launchResolutionInProgress)
+                            consumePendingSteamLoginError(context)
                         }
 
                         else -> {
@@ -1032,7 +834,7 @@ fun PluviaMain(
                 is MainViewModel.MainUiEvent.SteamDisconnected -> {
                     if (event.isTerminal) {
                         shownPendingLaunchSnackbar = false
-                        consumePendingSteamLoginError(context, preserveForResolution = launchResolutionInProgress)
+                        consumePendingSteamLoginError(context)
                     } else if (!shownPendingLaunchSnackbar) {
                         val appId = MainActivity.peekPendingLaunchRequest()?.appId
                         if (appId != null && needsDeferLaunch(context, appId)) {
@@ -1273,6 +1075,7 @@ fun PluviaMain(
     }
 
     // Listen for save container config prompt
+    var pendingSaveAppId by rememberSaveable { mutableStateOf<String?>(null) }
     val onPromptSaveConfig: (AndroidEvent.PromptSaveContainerConfig) -> Unit = { event ->
         pendingSaveAppId = event.appId
         msgDialogState = MessageDialogState(
@@ -1348,9 +1151,7 @@ fun PluviaMain(
                     setLoadingProgress = viewModel::setLoadingDialogProgress,
                     setLoadingMessage = viewModel::setLoadingDialogMessage,
                     setMessageDialogState = setMessageDialogState,
-                    onPreparationFinished = finishLaunchPreparation,
                     onSuccess = viewModel::launchApp,
-                    launchInstanceId = viewModel.currentLaunchInstanceId(),
                 )
                 msgDialogState = MessageDialogState(false)
             }
@@ -1363,9 +1164,7 @@ fun PluviaMain(
                     setLoadingProgress = viewModel::setLoadingDialogProgress,
                     setLoadingMessage = viewModel::setLoadingDialogMessage,
                     setMessageDialogState = setMessageDialogState,
-                    onPreparationFinished = finishLaunchPreparation,
                     onSuccess = viewModel::launchApp,
-                    launchInstanceId = viewModel.currentLaunchInstanceId(),
                 )
                 msgDialogState = MessageDialogState(false)
             }
@@ -1384,11 +1183,9 @@ fun PluviaMain(
                     setLoadingProgress = viewModel::setLoadingDialogProgress,
                     setLoadingMessage = viewModel::setLoadingDialogMessage,
                     setMessageDialogState = setMessageDialogState,
-                    onPreparationFinished = finishLaunchPreparation,
                     onSuccess = viewModel::launchApp,
                     isOffline = viewModel.isOffline.value,
                     bootToContainer = state.bootToContainer,
-                    launchInstanceId = viewModel.currentLaunchInstanceId(),
                 )
                 msgDialogState = MessageDialogState(false)
             }
@@ -1401,11 +1198,9 @@ fun PluviaMain(
                     setLoadingProgress = viewModel::setLoadingDialogProgress,
                     setLoadingMessage = viewModel::setLoadingDialogMessage,
                     setMessageDialogState = setMessageDialogState,
-                    onPreparationFinished = finishLaunchPreparation,
                     onSuccess = viewModel::launchApp,
                     isOffline = viewModel.isOffline.value,
                     bootToContainer = state.bootToContainer,
-                    launchInstanceId = viewModel.currentLaunchInstanceId(),
                 )
                 msgDialogState = MessageDialogState(false)
             }
@@ -1424,11 +1219,9 @@ fun PluviaMain(
                     setLoadingProgress = viewModel::setLoadingDialogProgress,
                     setLoadingMessage = viewModel::setLoadingDialogMessage,
                     setMessageDialogState = setMessageDialogState,
-                    onPreparationFinished = finishLaunchPreparation,
                     onSuccess = viewModel::launchApp,
                     isOffline = viewModel.isOffline.value,
                     bootToContainer = state.bootToContainer,
-                    launchInstanceId = viewModel.currentLaunchInstanceId(),
                 )
                 msgDialogState = MessageDialogState(false)
             }
@@ -1441,11 +1234,9 @@ fun PluviaMain(
                     setLoadingProgress = viewModel::setLoadingDialogProgress,
                     setLoadingMessage = viewModel::setLoadingDialogMessage,
                     setMessageDialogState = setMessageDialogState,
-                    onPreparationFinished = finishLaunchPreparation,
                     onSuccess = viewModel::launchApp,
                     isOffline = viewModel.isOffline.value,
                     bootToContainer = state.bootToContainer,
-                    launchInstanceId = viewModel.currentLaunchInstanceId(),
                 )
                 msgDialogState = MessageDialogState(false)
             }
@@ -1464,11 +1255,9 @@ fun PluviaMain(
                     setLoadingProgress = viewModel::setLoadingDialogProgress,
                     setLoadingMessage = viewModel::setLoadingDialogMessage,
                     setMessageDialogState = setMessageDialogState,
-                    onPreparationFinished = finishLaunchPreparation,
                     onSuccess = viewModel::launchApp,
                     isOffline = viewModel.isOffline.value,
                     bootToContainer = state.bootToContainer,
-                    launchInstanceId = viewModel.currentLaunchInstanceId(),
                 )
                 msgDialogState = MessageDialogState(false)
             }
@@ -1481,39 +1270,15 @@ fun PluviaMain(
                     setLoadingProgress = viewModel::setLoadingDialogProgress,
                     setLoadingMessage = viewModel::setLoadingDialogMessage,
                     setMessageDialogState = setMessageDialogState,
-                    onPreparationFinished = finishLaunchPreparation,
                     onSuccess = viewModel::launchApp,
                     isOffline = viewModel.isOffline.value,
                     bootToContainer = state.bootToContainer,
-                    launchInstanceId = viewModel.currentLaunchInstanceId(),
                 )
                 msgDialogState = MessageDialogState(false)
             }
             onDismissRequest = {
                 msgDialogState = MessageDialogState(false)
             }
-        }
-
-        DialogType.UBISOFT_JOURNAL_RECOVERY -> {
-            onConfirmClick = confirm@{
-                val recoveryAppId = msgDialogState.targetAppId
-                if (recoveryAppId == null) {
-                    setMessageDialogState(
-                        MessageDialogState(
-                            visible = true,
-                            type = DialogType.SYNC_FAIL,
-                            title = context.getString(R.string.sync_error_title),
-                            message = context.getString(R.string.ubisoft_journal_recovery_failed),
-                            dismissBtnText = context.getString(R.string.ok),
-                        ),
-                    )
-                    return@confirm
-                }
-                setMessageDialogState(MessageDialogState(false))
-                viewModel.recoverUnreadableUbisoftJournal(recoveryAppId)
-            }
-            onDismissClick = { setMessageDialogState(MessageDialogState(false)) }
-            onDismissRequest = { setMessageDialogState(MessageDialogState(false)) }
         }
 
         DialogType.SYNC_FAIL -> {
@@ -1552,10 +1317,8 @@ fun PluviaMain(
                     setLoadingProgress = viewModel::setLoadingDialogProgress,
                     setLoadingMessage = viewModel::setLoadingDialogMessage,
                     setMessageDialogState = setMessageDialogState,
-                    onPreparationFinished = finishLaunchPreparation,
                     onSuccess = viewModel::launchApp,
                     isOffline = viewModel.isOffline.value,
-                    launchInstanceId = viewModel.currentLaunchInstanceId(),
                 )
             }
             onDismissClick = {
@@ -1587,11 +1350,9 @@ fun PluviaMain(
                     setLoadingProgress = viewModel::setLoadingDialogProgress,
                     setLoadingMessage = viewModel::setLoadingDialogMessage,
                     setMessageDialogState = setMessageDialogState,
-                    onPreparationFinished = finishLaunchPreparation,
                     onSuccess = viewModel::launchApp,
                     isOffline = viewModel.isOffline.value,
                     bootToContainer = state.bootToContainer,
-                    launchInstanceId = viewModel.currentLaunchInstanceId(),
                 )
             }
             onDismissClick = {
@@ -1613,9 +1374,7 @@ fun PluviaMain(
                     setLoadingProgress = viewModel::setLoadingDialogProgress,
                     setLoadingMessage = viewModel::setLoadingDialogMessage,
                     setMessageDialogState = setMessageDialogState,
-                    onPreparationFinished = finishLaunchPreparation,
                     onSuccess = viewModel::launchApp,
-                    launchInstanceId = viewModel.currentLaunchInstanceId(),
                 )
             }
             onDismissClick = {
@@ -1639,10 +1398,8 @@ fun PluviaMain(
                         setLoadingProgress = viewModel::setLoadingDialogProgress,
                         setLoadingMessage = viewModel::setLoadingDialogMessage,
                         setMessageDialogState = setMessageDialogState,
-                        onPreparationFinished = finishLaunchPreparation,
-                    onSuccess = viewModel::launchApp,
+                        onSuccess = viewModel::launchApp,
                         isOffline = viewModel.isOffline.value,
-                        launchInstanceId = viewModel.currentLaunchInstanceId(),
                     )
                 }
             }
@@ -1685,11 +1442,9 @@ fun PluviaMain(
                     setLoadingProgress = viewModel::setLoadingDialogProgress,
                     setLoadingMessage = viewModel::setLoadingDialogMessage,
                     setMessageDialogState = setMessageDialogState,
-                    onPreparationFinished = finishLaunchPreparation,
                     onSuccess = viewModel::launchApp,
                     isOffline = viewModel.isOffline.value,
                     bootToContainer = state.bootToContainer,
-                    launchInstanceId = viewModel.currentLaunchInstanceId(),
                 )
             }
             onDismissClick = {
@@ -1836,12 +1591,6 @@ fun PluviaMain(
             }
         }
 
-        DialogType.NONE -> {
-            onConfirmClick = null
-            onDismissClick = { setMessageDialogState(MessageDialogState(false)) }
-            onDismissRequest = { setMessageDialogState(MessageDialogState(false)) }
-        }
-
         else -> {
             onDismissRequest = null
             onDismissClick = null
@@ -1907,42 +1656,12 @@ fun PluviaMain(
 
             MessageDialog(
                 visible = msgDialogState.visible,
-                onDismissRequest = {
-                    val dismissedType = msgDialogState.type
-                    onDismissRequest?.invoke()
-                    if (launchPreparationInProgress && dismissedType !in setOf(
-                            DialogType.WORKSHOP_UPDATE_PROMPT,
-                            DialogType.STEAM_UPDATE_PROMPT,
-                        )
-                    ) {
-                        launchPreparationInProgress = false
-                    }
-                },
+                onDismissRequest = onDismissRequest,
                 onConfirmClick = onConfirmClick,
                 confirmBtnText = msgDialogState.confirmBtnText,
-                onDismissClick = {
-                    val dismissedType = msgDialogState.type
-                    onDismissClick?.invoke()
-                    if (launchPreparationInProgress && dismissedType !in setOf(
-                            DialogType.WORKSHOP_UPDATE_PROMPT,
-                            DialogType.STEAM_UPDATE_PROMPT,
-                            DialogType.SYNC_CONFLICT,
-                            DialogType.EA_SYNC_CONFLICT,
-                            DialogType.ROCKSTAR_SYNC_CONFLICT,
-                            DialogType.UBISOFT_SYNC_CONFLICT,
-                        )
-                    ) {
-                        launchPreparationInProgress = false
-                    }
-                },
+                onDismissClick = onDismissClick,
                 dismissBtnText = msgDialogState.dismissBtnText,
-                onActionClick = {
-                    val actionType = msgDialogState.type
-                    onActionClick?.invoke()
-                    if (launchPreparationInProgress && actionType == DialogType.EXECUTABLE_NOT_FOUND) {
-                        finishLaunchPreparation()
-                    }
-                },
+                onActionClick = onActionClick,
                 actionBtnText = msgDialogState.actionBtnText,
                 icon = msgDialogState.type.icon,
                 title = msgDialogState.title,
@@ -2294,8 +2013,6 @@ fun PluviaMain(
             LaunchedEffect(debugFlowActive) {
                 if (debugFlowActive) {
                     SteamService.keepAlive = true
-                } else if (PluviaApp.xEnvironment == null && PluviaApp.activeWebView == null) {
-                    SteamService.keepAlive = false
                 }
             }
 
@@ -2582,11 +2299,9 @@ fun PluviaMain(
                                 setLoadingProgress = viewModel::setLoadingDialogProgress,
                                 setLoadingMessage = viewModel::setLoadingDialogMessage,
                                 setMessageDialogState = { msgDialogState = it },
-                                onPreparationFinished = finishLaunchPreparation,
-                    onSuccess = viewModel::launchApp,
+                                onSuccess = viewModel::launchApp,
                                 isOffline = offline,
                                 bootToContainer = asContainer,
-                                launchInstanceId = viewModel.currentLaunchInstanceId(),
                             )
                         },
                         onTestGraphics = { appId ->
@@ -2604,11 +2319,9 @@ fun PluviaMain(
                                 setLoadingProgress = viewModel::setLoadingDialogProgress,
                                 setLoadingMessage = viewModel::setLoadingDialogMessage,
                                 setMessageDialogState = { msgDialogState = it },
-                                onPreparationFinished = finishLaunchPreparation,
-                    onSuccess = viewModel::launchApp,
+                                onSuccess = viewModel::launchApp,
                                 isOffline = offline,
                                 bootToContainer = true,
-                                launchInstanceId = viewModel.currentLaunchInstanceId(),
                             )
                         },
                         onPlayWithDiagnostics = { appId ->
@@ -2627,11 +2340,9 @@ fun PluviaMain(
                                 setLoadingProgress = viewModel::setLoadingDialogProgress,
                                 setLoadingMessage = viewModel::setLoadingDialogMessage,
                                 setMessageDialogState = { msgDialogState = it },
-                                onPreparationFinished = finishLaunchPreparation,
-                    onSuccess = viewModel::launchApp,
+                                onSuccess = viewModel::launchApp,
                                 isOffline = offline,
                                 bootToContainer = false,
-                                launchInstanceId = viewModel.currentLaunchInstanceId(),
                             )
                         },
                         onAiDebugRun = { appId ->
@@ -2694,10 +2405,7 @@ fun PluviaMain(
                 /** Game Screen **/
                 composable(route = PluviaScreen.XServer.route) {
                     val xServerIsOffline by viewModel.isOffline.collectAsStateWithLifecycle()
-                    val exitLaunchIdentity = remember(state.launchedAppId, state.launchInstanceId) {
-                        LaunchIdentity(state.launchedAppId, state.launchInstanceId)
-                    }
-                    val launchedAppId = exitLaunchIdentity.appId
+                    val launchedAppId = state.launchedAppId
                     val hasContainer = remember(launchedAppId) {
                         launchedAppId.isNotEmpty() && ContainerUtils.hasContainer(context, launchedAppId)
                     }
@@ -2713,7 +2421,7 @@ fun PluviaMain(
                         return@composable
                     }
                     XServerScreen(
-                        appId = launchedAppId,
+                        appId = state.launchedAppId,
                         execArgs = state.execArgs,
                         bootToContainer = state.bootToContainer,
                         testGraphics = state.testGraphics,
@@ -2742,15 +2450,10 @@ fun PluviaMain(
                             }
                         },
                         onWindowMapped = { context, window ->
-                            viewModel.onWindowMapped(context, window, launchedAppId)
+                            viewModel.onWindowMapped(context, window, state.launchedAppId)
                         },
                         onExit = { onComplete ->
-                            viewModel.exitSteamApp(
-                                context = context,
-                                appId = exitLaunchIdentity.appId,
-                                launchInstanceId = exitLaunchIdentity.instanceId,
-                                onComplete = onComplete,
-                            )
+                            viewModel.exitSteamApp(context, state.launchedAppId, onComplete)
                         },
                         onGameLaunchError = { error ->
                             viewModel.onGameLaunchError(error)
@@ -2760,11 +2463,8 @@ fun PluviaMain(
 
                 /** HTML5 Game Screen  **/
                 composable(route = PluviaScreen.WebView.route) {
-                    val webViewExitLaunchIdentity = remember(state.launchedAppId, state.launchInstanceId) {
-                        LaunchIdentity(state.launchedAppId, state.launchInstanceId)
-                    }
                     app.gamenative.html5.host.WebViewScreen(
-                        appId = webViewExitLaunchIdentity.appId,
+                        appId = state.launchedAppId,
                         debugRun = state.debugRun,
                         onDebugRunAborted = { viewModel.setDebugRun(false) },
                         navigateBack = {
@@ -2791,10 +2491,9 @@ fun PluviaMain(
                         onExit = { _ ->
                             // no-op for non-Steam app ids, so safe for custom games.
                             viewModel.exitSteamApp(
-                                context = context,
-                                appId = webViewExitLaunchIdentity.appId,
-                                launchInstanceId = webViewExitLaunchIdentity.instanceId,
-                                onComplete = app.gamenative.runtime.webViewExitCompletion(
+                                context,
+                                state.launchedAppId,
+                                app.gamenative.runtime.webViewExitCompletion(
                                     wasLaunchedViaExternalIntent = MainActivity.wasLaunchedViaExternalIntent,
                                     finishActivity = { (context as? android.app.Activity)?.finish() },
                                     clearExternalIntentFlag = { MainActivity.wasLaunchedViaExternalIntent = false },
@@ -2888,12 +2587,10 @@ fun preLaunchApp(
     setLoadingProgress: (Float) -> Unit,
     setLoadingMessage: (String) -> Unit,
     setMessageDialogState: (MessageDialogState) -> Unit,
-    onSuccess: (Context, String, String?) -> Unit,
-    launchInstanceId: String? = null,
+    onSuccess: (Context, String) -> Unit,
     retryCount: Int = 0,
     isOffline: Boolean = false,
     bootToContainer: Boolean = false,
-    onPreparationFinished: () -> Unit = {},
 ) {
     if (retryCount == 0) UiSoundCues.launch()
     setLoadingDialogVisible(true)
@@ -2920,12 +2617,12 @@ fun preLaunchApp(
                     CoroutineScope(Dispatchers.IO).launch {
                         val accepted = SteamAgreementGate.confirm(context, html5GameId, isOffline, setLoadingDialogVisible)
                         setLoadingDialogVisible(false)
-                        if (accepted) onSuccess(context, appId, launchInstanceId) else onPreparationFinished()
+                        if (accepted) onSuccess(context, appId)
                     }
                     return
                 }
                 setLoadingDialogVisible(false)
-                onSuccess(context, appId, launchInstanceId)
+                onSuccess(context, appId)
                 return
             }
             // store download-sync into the wine prefix, then mirror it into chromium storage. the exit upload
@@ -2954,7 +2651,7 @@ fun preLaunchApp(
                         Timber.tag(tag).w("[Cloud Saves] sync returned false for $appId — skipping html5 syncInbound")
                     }
                     setLoadingDialogVisible(false)
-                    onSuccess(context, appId, launchInstanceId)
+                    onSuccess(context, appId)
                 }
             }
             if (shouldGogSync) {
@@ -3017,7 +2714,6 @@ fun preLaunchApp(
             CoroutineScope(Dispatchers.IO).launch {
                 if (!SteamAgreementGate.confirm(context, html5GameId, isOffline, setLoadingDialogVisible)) {
                     setLoadingDialogVisible(false)
-                    onPreparationFinished()
                     return@launch
                 }
                 // activate BEFORE cloud sync so the global `xuser` symlink points at THIS container; otherwise
@@ -3044,9 +2740,7 @@ fun preLaunchApp(
                     setLoadingMessage = setLoadingMessage,
                     setMessageDialogState = setMessageDialogState,
                     onSuccess = onSuccess,
-                    onPreparationFinished = onPreparationFinished,
                     useTemporaryOverride = useTemporaryOverride,
-                    launchInstanceId = launchInstanceId,
                     retryCount = retryCount,
                     bootToContainer = bootToContainer,
                 )
@@ -3058,7 +2752,6 @@ fun preLaunchApp(
                 launchHtml5()
             } else {
                 setLoadingDialogVisible(false)
-                onPreparationFinished()
             }
         }
     }
@@ -3074,7 +2767,6 @@ fun preLaunchApp(
         if (LaunchReadiness.pending) {
             setLoadingDialogVisible(false)
             (context as? Activity)?.let { LaunchReadiness.resolve(it) }
-            onPreparationFinished()
             return@launch
         }
 
@@ -3082,21 +2774,18 @@ fun preLaunchApp(
             !SteamAgreementGate.confirm(context, gameId, isOffline, setLoadingDialogVisible)
         ) {
             setLoadingDialogVisible(false)
-            onPreparationFinished()
             return@launch
         }
         if (!bootToContainer && ContainerUtils.extractGameSourceFromContainerId(appId) == GameSource.STEAM &&
             !BaseGameGate.confirm(context, appId, isOffline, setLoadingDialogVisible)
         ) {
             setLoadingDialogVisible(false)
-            onPreparationFinished()
             return@launch
         }
         if (!bootToContainer && ContainerUtils.extractGameSourceFromContainerId(appId) == GameSource.EPIC &&
             !SteamAgreementGate.confirmEpic(context, gameId, isOffline, setLoadingDialogVisible)
         ) {
             setLoadingDialogVisible(false)
-            onPreparationFinished()
             return@launch
         }
 
@@ -3228,7 +2917,6 @@ fun preLaunchApp(
         } catch (e: Exception) {
             Timber.e(e, "Failed to install manifest components")
             setLoadingDialogVisible(false)
-            onPreparationFinished()
             return@launch
         }
 
@@ -3245,7 +2933,6 @@ fun preLaunchApp(
                 IntentLaunchManager.clearTemporaryOverride(appId)
             }
             setLoadingDialogVisible(false)
-            onPreparationFinished()
             return@launch
         }
 
@@ -3332,7 +3019,6 @@ fun preLaunchApp(
                         val dlcAppIds = SteamService.getInstalledApp(gameId)?.dlcDepots.orEmpty()
                         SteamService.downloadApp(gameId, dlcAppIds, branch = branch, mode = SteamDownloadMode.UPDATE)
                     }
-                    onPreparationFinished()
                     return@launch
                 }
             }
@@ -3345,10 +3031,9 @@ fun preLaunchApp(
                     REAL_STEAM_CLIENT_ARCHIVE,
                 ).await()
             }
-            val isHeadlessEaLaunch = EaLaunchSupport.isHeadlessEaLaunch(
-                container, gameSource, gameId, File(SteamService.getAppDirPath(gameId)),
-            )
-            if (isHeadlessEaLaunch) {
+            if (container.isLaunchHeadlessSteam && gameSource == GameSource.STEAM &&
+                EaLaunchSupport.isEaTitle(gameId, File(SteamService.getAppDirPath(gameId)))
+            ) {
                 setLoadingMessage(context.getString(R.string.ea_preparing))
                 app.gamenative.service.ea.EaHelperArchive.download(context) { setLoadingProgress(it) }
                 val signIn = EaLoginGate.ensureSignedIn(context)
@@ -3388,10 +3073,7 @@ fun preLaunchApp(
             }
             // Games that ship a Ubisoft Connect loader run against the stand-in; the helper archive and runtime are launch dependencies.
             val ubisoftGameDir = if (gameSource == GameSource.STEAM) File(SteamService.getAppDirPath(gameId)) else null
-            if (isHeadlessEaLaunch && ubisoftGameDir != null) {
-                UbisoftLaunchSupport.discardPendingStatus(container)
-            }
-            if (!isHeadlessEaLaunch && ubisoftGameDir != null && UbisoftLaunchSupport.servesLaunch(container, ubisoftGameDir)) {
+            if (ubisoftGameDir != null && UbisoftLaunchSupport.servesLaunch(container, ubisoftGameDir)) {
                 setLoadingMessage(context.getString(R.string.ubisoft_preparing))
                 val signIn = UbisoftLoginGate.ensureSignedIn(context)
                 if (signIn.isFailure) {
@@ -3510,7 +3192,7 @@ fun preLaunchApp(
         if (isCustomGame) {
             Timber.tag("preLaunchApp").i("Custom Game detected for $appId — skipping Steam Cloud sync and launching container")
             setLoadingDialogVisible(false)
-            onSuccess(context, appId, launchInstanceId)
+            onSuccess(context, appId)
             return@launch
         }
 
@@ -3570,7 +3252,7 @@ fun preLaunchApp(
             }
 
             setLoadingDialogVisible(false)
-            onSuccess(context, appId, launchInstanceId)
+            onSuccess(context, appId)
             return@launch
         }
 
@@ -3579,7 +3261,7 @@ fun preLaunchApp(
         if (isAmazonGame) {
             Timber.tag("preLaunchApp").i("Amazon Game detected for $appId — skipping cloud sync and launching container")
             setLoadingDialogVisible(false)
-            onSuccess(context, appId, launchInstanceId)
+            onSuccess(context, appId)
             return@launch
         }
 
@@ -3593,7 +3275,7 @@ fun preLaunchApp(
             when (val prep = store.prepareLaunch(context, container, storeGame, if (ubisoft) ubisoftPreferredSave else eaPreferredSave)) {
                 is StoreLaunchPrep.Ready -> {
                     setLoadingDialogVisible(false)
-                    onSuccess(context, appId, launchInstanceId)
+                    onSuccess(context, appId)
                 }
                 is StoreLaunchPrep.SaveConflict -> {
                     setLoadingDialogVisible(false)
@@ -3656,50 +3338,8 @@ fun preLaunchApp(
             EpicService.cleanupLaunchTokens(context, container)
 
             setLoadingDialogVisible(false)
-            onSuccess(context, appId, launchInstanceId)
+            onSuccess(context, appId)
             return@launch
-        }
-
-        val ubisoftGameDir = File(SteamService.getAppDirPath(gameId))
-        val ubisoftRecoveryFailed = gameSource == GameSource.STEAM &&
-            !UbisoftLaunchSupport.recoverBeforeLaunch(container, gameId, ubisoftGameDir)
-        val suppressUbisoftExitSync = ubisoftRecoveryFailed && bootToContainer
-        if (ubisoftRecoveryFailed) {
-            Timber.tag("UbisoftCloud").w("Could not recover an interrupted save apply before launching $appId")
-            if (!bootToContainer) {
-                UbisoftCloudSavesManager.forgetSession(gameId)
-                if (useTemporaryOverride) {
-                    IntentLaunchManager.restoreOriginalConfiguration(context, appId)
-                    IntentLaunchManager.clearTemporaryOverride(appId)
-                }
-                if (UbisoftCloudSavesManager.pendingApplyJournalIsUnreadable(container.rootDir, gameId)) {
-                    val backupRoot = UbisoftCloudSavesManager.recoveryBackupRoot(container.rootDir, gameId)
-                    setLoadingDialogVisible(false)
-                    setMessageDialogState(
-                        MessageDialogState(
-                            visible = true,
-                            type = DialogType.UBISOFT_JOURNAL_RECOVERY,
-                            title = context.getString(R.string.ubisoft_error_title),
-                            message = context.getString(R.string.ubisoft_journal_recovery_message, backupRoot.absolutePath),
-                            confirmBtnText = context.getString(R.string.reset),
-                            dismissBtnText = context.getString(R.string.cancel),
-                            targetAppId = appId,
-                        ),
-                    )
-                    return@launch
-                }
-                setLoadingDialogVisible(false)
-                setMessageDialogState(
-                    MessageDialogState(
-                        visible = true,
-                        type = DialogType.SYNC_FAIL,
-                        title = context.getString(R.string.sync_error_title),
-                        message = context.getString(R.string.main_sync_failed, "Ubisoft save recovery"),
-                        dismissBtnText = context.getString(R.string.ok),
-                    ),
-                )
-                return@launch
-            }
         }
 
         if (skipCloudSync || isLocalSavesOnly) {
@@ -3709,11 +3349,8 @@ fun preLaunchApp(
                 Timber.tag("preLaunchApp").w("Skipping Steam Cloud sync for $appId by user request")
             }
             runCatching { UbisoftCloudSavesManager.forgetSession(gameId) }
-            if (suppressUbisoftExitSync) {
-                launchInstanceId?.let { UbisoftCloudSavesManager.suppressExitSyncForLaunch(gameId, it) }
-            }
             setLoadingDialogVisible(false)
-            onSuccess(context, appId, launchInstanceId)
+            onSuccess(context, appId)
             return@launch
         }
 
@@ -3888,10 +3525,9 @@ fun preLaunchApp(
 
         setLoadingMessage("Syncing cloud saves")
         setLoadingProgress(-1f)
-        if (!bootToContainer && container.isLaunchHeadlessSteam && gameSource == GameSource.STEAM) {
+        if (container.isLaunchHeadlessSteam && gameSource == GameSource.STEAM) {
             try {
                 val eaGameDir = File(SteamService.getAppDirPath(gameId))
-                // EA save recovery is independent of which Steam mode wins launch dispatch.
                 if (EaLaunchSupport.isEaTitle(gameId, eaGameDir)) {
                     val eaPreference = when (eaPreferredSave) {
                         SaveLocation.Local -> EaCloudPreference.LOCAL
@@ -3968,8 +3604,7 @@ fun preLaunchApp(
         }
 
         if (gameSource == GameSource.STEAM && (container.isLaunchHeadlessSteam || container.isLaunchBionicSteam) &&
-            !container.isLocalSavesOnly && !bootToContainer && !isOffline &&
-            !EaLaunchSupport.isHeadlessEaLaunch(container, gameSource, gameId, File(SteamService.getAppDirPath(gameId)))
+            !container.isLocalSavesOnly && !bootToContainer && !isOffline
         ) {
             try {
                 if (UbisoftLaunchSupport.isUbisoftTitle(File(SteamService.getAppDirPath(gameId)))) {
@@ -4014,7 +3649,7 @@ fun preLaunchApp(
             ignorePendingOperations = ignorePendingOperations,
             preferredSave = preferredSave,
             parentScope = this,
-            isOffline = isOffline || (bootToContainer && ubisoftRecoveryFailed),
+            isOffline = isOffline,
             onProgress = { message, progress ->
                 setLoadingMessage(message)
                 setLoadingProgress(if (progress < 0) -1f else progress)
@@ -4077,7 +3712,6 @@ fun preLaunchApp(
                         setMessageDialogState = setMessageDialogState,
                         onSuccess = onSuccess,
                         retryCount = retryCount + 1,
-                        launchInstanceId = launchInstanceId,
                         bootToContainer = bootToContainer,
                     )
                 } else {
@@ -4242,12 +3876,7 @@ fun preLaunchApp(
 
             SyncResult.UpToDate,
             SyncResult.Success,
-            -> {
-                if (suppressUbisoftExitSync) {
-                    launchInstanceId?.let { UbisoftCloudSavesManager.suppressExitSyncForLaunch(gameId, it) }
-                }
-                onSuccess(context, appId, launchInstanceId)
-            }
+            -> onSuccess(context, appId)
         }
     }
 }

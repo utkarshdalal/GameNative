@@ -1532,9 +1532,6 @@
     <string name="main_launch_anyway">Trotzdem starten</string>
     <string name="main_wait">Warten</string>
     <string name="main_sync_failed">Speicherstände konnten nicht synchronisiert werden: %s.</string>
-    <string name="ubisoft_journal_recovery_message">Das Ubisoft-Wiederherstellungsjournal kann nicht gelesen werden. Vor dem Zurücksetzen sichert GameNative die aktuellen Ubisoft-Spielstände und Wiederherstellungsdaten unter:\n%1$s\nDas Spiel startet nicht automatisch. Starte es erneut, nachdem du die Sicherung geprüft hast. Fortfahren?</string>
-    <string name="ubisoft_journal_recovery_complete">Die Wiederherstellungsdaten wurden gesichert und das unlesbare Journal zurückgesetzt. Sicherung:\n%1$s\nStarte das Spiel erneut, wenn du bereit bist.</string>
-    <string name="ubisoft_journal_recovery_failed">GameNative konnte die Wiederherstellungsdaten nicht sichern oder das Journal zurücksetzen. Das Journal blieb erhalten und das Spiel wurde nicht gestartet.</string>
     <!-- PluviaMain: Pending Operations -->
     <string name="main_upload_in_progress_title">Upload läuft</string>
     <string name="main_upload_in_progress_message">%1$s wurde auf Gerät %2$s (%3$s) gespielt, aber der Speicherstand wird noch hochgeladen.\nBitte später erneut versuchen.</string>

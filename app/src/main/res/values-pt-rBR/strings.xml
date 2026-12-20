@@ -1402,9 +1402,6 @@
     <string name="main_launch_anyway">Iniciar mesmo assim</string>
     <string name="main_wait">Esperar</string>
     <string name="main_sync_failed">Falha ao sincronizar arquivos de save: %s.</string>
-    <string name="ubisoft_journal_recovery_message">Não foi possível ler o diário de recuperação da Ubisoft. Antes de redefini-lo, o GameNative fará backup dos saves atuais da Ubisoft e dos dados de recuperação em:\n%1$s\nO jogo não iniciará automaticamente; abra-o novamente depois de verificar o backup. Continuar?</string>
-    <string name="ubisoft_journal_recovery_complete">Os dados de recuperação foram salvos e o diário ilegível foi redefinido. Backup:\n%1$s\nInicie o jogo novamente quando estiver pronto.</string>
-    <string name="ubisoft_journal_recovery_failed">O GameNative não conseguiu salvar os dados de recuperação ou redefinir o diário. O diário foi mantido e o jogo não foi iniciado.</string>
 
     <!-- TODO: Revisão manual - PluviaMain: Operações pendentes -->
     <string name="main_upload_in_progress_title">Upload em andamento</string>

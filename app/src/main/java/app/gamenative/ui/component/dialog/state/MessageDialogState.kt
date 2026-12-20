@@ -11,7 +11,6 @@ data class MessageDialogState(
     val actionBtnText: String? = null,
     val title: String? = null,
     val message: String? = null,
-    val targetAppId: String? = null,
 ) {
     companion object {
         val Saver = mapSaver(
@@ -24,7 +23,6 @@ data class MessageDialogState(
                     "actionBtnText" to state.actionBtnText,
                     "title" to state.title,
                     "message" to state.message,
-                    "targetAppId" to state.targetAppId,
                 )
             },
             restore = { savedMap ->
@@ -36,7 +34,6 @@ data class MessageDialogState(
                     actionBtnText = savedMap["actionBtnText"] as String?,
                     title = savedMap["title"] as String?,
                     message = savedMap["message"] as String?,
-                    targetAppId = savedMap["targetAppId"] as String?,
                 )
             },
         )

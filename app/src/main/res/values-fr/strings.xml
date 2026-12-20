@@ -1605,9 +1605,6 @@
     <string name="main_launch_anyway">Lancer quand même</string>
     <string name="main_wait">Attendre</string>
     <string name="main_sync_failed">Échec de la synchronisation des fichiers de sauvegarde : %s.</string>
-    <string name="ubisoft_journal_recovery_message">Le journal de récupération Ubisoft est illisible. Avant de le réinitialiser, GameNative sauvegardera les sauvegardes Ubisoft actuelles et les données de récupération dans :\n%1$s\nLe jeu ne démarrera pas automatiquement ; relancez-le après avoir vérifié la sauvegarde. Continuer ?</string>
-    <string name="ubisoft_journal_recovery_complete">Les données de récupération ont été sauvegardées et le journal illisible a été réinitialisé. Sauvegarde :\n%1$s\nRelancez le jeu lorsque vous êtes prêt.</string>
-    <string name="ubisoft_journal_recovery_failed">GameNative n’a pas pu sauvegarder les données de récupération ni réinitialiser le journal. Le journal a été conservé et le jeu n’a pas été démarré.</string>
 
     <!-- PluviaMain: Pending Operations -->
     <string name="main_upload_in_progress_title">Téléversement en cours</string>
