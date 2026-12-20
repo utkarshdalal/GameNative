@@ -420,6 +420,8 @@ fun ContainerConfigDialog(
     onSave: (ContainerData) -> Unit,
     // null (e.g. the default-config dialog) = wine only.
     html5: Html5DialogOptions? = null,
+    coverFolder: File? = null,
+    onImagesChanged: () -> Unit = {},
 ) {
     if (visible) {
         val context = LocalContext.current
@@ -437,6 +439,7 @@ fun ContainerConfigDialog(
             mutableStateOf(initialConfig)
         }
         var config by configState
+        val customGame = rememberCustomGameCoverConfig(coverFolder, onImagesChanged)
 
         val staticData = rememberContainerConfigDialogStaticData()
         val screenSizes = staticData.screenSizes
@@ -1182,7 +1185,7 @@ fun ContainerConfigDialog(
         }
 
         val onDismissCheck: () -> Unit = {
-            if (initialConfig != config) {
+            if (initialConfig != config || customGame?.hasNameChange == true) {
                 dismissDialogState = MessageDialogState(
                     visible = true,
                     title = context.getString(R.string.container_config_unsaved_changes_title),
@@ -1370,7 +1373,7 @@ fun ContainerConfigDialog(
                         CenterAlignedTopAppBar(
                             title = {
                                 Text(
-                                    text = "$title${if (initialConfig != config) "*" else ""}",
+                                    text = "$title${if (initialConfig != config || customGame?.hasNameChange == true) "*" else ""}",
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1391,11 +1394,16 @@ fun ContainerConfigDialog(
                                 ) {
                                     // keep this lambda's captures minimal: one more and the
                                     // dialog fails dex verification at runtime.
-                                    Html5SaveAction { onComplete -> html5.onSave(config, onComplete) }
+                                    val save = { onComplete: () -> Unit -> html5.onSave(config, onComplete) }
+                                    Html5SaveAction(customGame?.saveHtml5(save) ?: save)
                                 } else {
                                 val saveInteraction = remember { MutableInteractionSource() }
                                 IconButton(
-                                    onClick = { onSave(config) },
+                                    enabled = customGame?.savingName != true,
+                                    onClick = {
+                                        if (customGame == null) onSave(config)
+                                        else customGame.saveName({ onSave(config) })
+                                    },
                                     interactionSource = saveInteraction,
                                     modifier = Modifier.focusRing(saveInteraction, CircleShape, width = 2.dp),
                                     content = { Icon(Icons.Default.Save, null) },
@@ -1484,6 +1492,7 @@ fun ContainerConfigDialog(
                                 .weight(1f),
                         ) {
                             if (selectedTab == 0) {
+                                customGame?.let { CustomGameNameAndCover(it) }
                                 GeneralTabContent(
                                     state,
                                     nonzeroResolutionError,

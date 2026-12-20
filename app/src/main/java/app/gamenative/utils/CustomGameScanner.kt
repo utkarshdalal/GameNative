@@ -290,7 +290,7 @@ object CustomGameScanner {
 
     /** Folder-based variant of [findCapsuleCoverForCustomGame]. */
     fun findCapsuleCoverInFolder(folder: File): String? =
-        findCoverByBaseNames(folder, listOf("coverv", "cover"))
+        findCoverByBaseNames(folder, if (GameMetadataManager.read(folder)?.containerCustomCoverType == 1) listOf("cover") else listOf("coverv", "cover"))
 
     /**
      * Finds a user-supplied cover image for a Custom Game's HERO (horizontal banner) view.
@@ -308,7 +308,7 @@ object CustomGameScanner {
 
     /** Folder-based variant of [findHeroCoverForCustomGame]. */
     fun findHeroCoverInFolder(folder: File): String? =
-        findCoverByBaseNames(folder, listOf("coverh", "cover"))
+        findCoverByBaseNames(folder, if (GameMetadataManager.read(folder)?.containerCustomCoverType == 1) listOf("cover") else listOf("coverh", "cover"))
 
     /**
      * Scans ONLY the top level of [folder] for a file whose name matches one of [baseNames]
@@ -567,11 +567,9 @@ object CustomGameScanner {
         val existingAppIds = mutableSetOf<String>()
 
         for (folderPath in candidateFolders()) {
-            // Filter by query if provided
-            if (q.isNotEmpty()) {
-                val folderName = File(folderPath).name
-                if (!folderName.contains(q, ignoreCase = true)) continue
-            }
+            if (q.isNotEmpty() && !File(folderPath).name.contains(q, ignoreCase = true) &&
+                GameMetadataManager.read(File(folderPath))?.customName?.contains(q, ignoreCase = true) != true
+            ) continue
 
             val item = createLibraryItemFromFolder(folderPath)
             if (item != null && existingAppIds.add(item.appId)) {
@@ -735,7 +733,7 @@ object CustomGameScanner {
         return LibraryItem(
             index = 0,
             appId = appId,
-            name = folder.name,
+            name = GameMetadataManager.read(folder)?.customName ?: folder.name,
             iconHash = "",
             isShared = false,
             gameSource = GameSource.CUSTOM_GAME,

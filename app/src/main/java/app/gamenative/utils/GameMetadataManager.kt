@@ -1,6 +1,9 @@
 package app.gamenative.utils
 
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import timber.log.Timber
 import org.json.JSONObject
 
@@ -11,7 +14,9 @@ import org.json.JSONObject
 data class GameMetadata(
     val appId: Int,
     val steamgriddbFetched: Boolean = false,
-    val releaseDate: Long? = null
+    val releaseDate: Long? = null,
+    val customName: String? = null,
+    val containerCustomCoverType: Int? = null
 )
 
 /**
@@ -21,6 +26,8 @@ data class GameMetadata(
  */
 object GameMetadataManager {
     private const val FILE_NAME = ".gamenative"
+    private const val CUSTOM_NAME = "custom.container.name"
+    private const val CUSTOM_NAME_ENABLED = "custom.container.name.enabled"
 
     /**
      * Reads metadata from the .gamenative file in the given folder.
@@ -62,16 +69,16 @@ object GameMetadataManager {
                 GameMetadata(
                     appId = appId,
                     steamgriddbFetched = steamgriddbFetched,
-                    releaseDate = releaseDate
+                    releaseDate = releaseDate,
+                    customName = json.optString(CUSTOM_NAME).trim()
+                        .takeIf { json.optBoolean(CUSTOM_NAME_ENABLED) && it.isNotEmpty() },
+                    containerCustomCoverType = json.optInt("containerCustomCoverType", -1).takeIf { it in 0..2 },
                 )
             } catch (e: Exception) {
                 // If not JSON, try parsing as plain integer (legacy format)
                 val appId = content.toIntOrNull()?.takeIf { it > 0 }
                 if (appId != null) {
-                    // Migrate legacy format to new format
-                    val metadata = GameMetadata(appId = appId)
-                    write(folder, metadata)
-                    return metadata
+                    return GameMetadata(appId = appId)
                 }
                 null
             }
@@ -85,20 +92,28 @@ object GameMetadataManager {
      * Writes metadata to the .gamenative file in the given folder.
      * Merges with existing metadata if the file already exists.
      */
-    fun write(folder: File, metadata: GameMetadata) {
+    @Synchronized
+    fun write(folder: File, metadata: GameMetadata): Boolean {
         val gamenativeFile = File(folder, FILE_NAME)
-        try {
+        return try {
             // Read existing metadata to merge
             val existing = read(folder)
             val merged = existing?.let { existingMetadata ->
                 GameMetadata(
                     appId = metadata.appId, // appId always takes precedence
                     steamgriddbFetched = metadata.steamgriddbFetched || existingMetadata.steamgriddbFetched,
-                    releaseDate = metadata.releaseDate ?: existingMetadata.releaseDate
+                    releaseDate = metadata.releaseDate ?: existingMetadata.releaseDate,
+                    customName = metadata.customName ?: existingMetadata.customName,
+                    containerCustomCoverType = metadata.containerCustomCoverType ?: existingMetadata.containerCustomCoverType
                 )
             } ?: metadata
             
-            val json = JSONObject().apply {
+            val json = if (gamenativeFile.isFile) {
+                runCatching { JSONObject(gamenativeFile.readText()) }.getOrElse { JSONObject() }
+            } else {
+                JSONObject()
+            }
+            json.apply {
                 put("appId", merged.appId)
                 if (merged.steamgriddbFetched) {
                     put("steamgriddbFetched", true)
@@ -106,12 +121,25 @@ object GameMetadataManager {
                 if (merged.releaseDate != null) {
                     put("releaseDate", merged.releaseDate)
                 }
+                if (merged.customName != null) {
+                    if (merged.customName.isBlank()) remove(CUSTOM_NAME) else put(CUSTOM_NAME, merged.customName)
+                    put(CUSTOM_NAME_ENABLED, merged.customName.isNotBlank())
+                }
+                merged.containerCustomCoverType?.let { put("containerCustomCoverType", it) }
             }
             
-            gamenativeFile.writeText(json.toString())
+            val pending = Files.createTempFile(folder.toPath(), ".gamenative-", ".tmp")
+            try {
+                pending.toFile().writeText(json.toString())
+                Files.move(pending, gamenativeFile.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+            } finally {
+                Files.deleteIfExists(pending)
+            }
             Timber.tag("GameMetadataManager").d("Wrote metadata to ${gamenativeFile.absolutePath}: appId=${merged.appId}, fetched=${merged.steamgriddbFetched}, releaseDate=${merged.releaseDate}")
+            true
         } catch (e: Exception) {
             Timber.tag("GameMetadataManager").w(e, "Failed to write .gamenative file: ${gamenativeFile.absolutePath}")
+            false
         }
     }
 
