@@ -19,7 +19,8 @@
         "id": "RADV Xclipse (Mesa 27.0.0-devel-1fb017b)",
         "name": "radv-xclipse-27.0.0-devel-1fb017b",
         "url": "https://downloads.gamenative.app/drivers/radv-xclipse-27.0.0-devel-1fb017b.zip",
-        "variant": "bionic"
+        "variant": "bionic",
+        "gpu": "xclipse"
       },
       {
         "id": "Turnip Gen8 V41",
