@@ -16,7 +16,8 @@ public class DXVKHelper {
         return new KeyValueSet(data);
     }
 
-    public static void setEnvVars(Context context, KeyValueSet config, EnvVars envVars) {
+    /** [version] is the DXVK the launch loads, which can differ from the stored one. */
+    public static void setEnvVars(Context context, KeyValueSet config, EnvVars envVars, String version) {
         ImageFs imageFs = ImageFs.find(context);
         envVars.put("DXVK_STATE_CACHE_PATH", "/data/data/app.gamenative/files/imagefs"+ImageFs.CACHE_PATH);
         envVars.put("DXVK_LOG_LEVEL", "none");
@@ -58,7 +59,6 @@ public class DXVKHelper {
 
         // What the loaded DXVK supports decides async: a config from the server or an import keeps the keys of the
         // DXVK it was recorded with.
-        String version = config.get("version");
         boolean async = version.isEmpty() ? isOn(config.get("async")) : ManifestComponentHelper.INSTANCE.supportsAsync(version);
         boolean asyncCache = version.isEmpty()
                 ? isOn(config.get("asyncCache")) : ManifestComponentHelper.INSTANCE.supportsGplAsyncCache(version);

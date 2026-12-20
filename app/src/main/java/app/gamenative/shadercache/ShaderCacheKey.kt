@@ -3,6 +3,7 @@ package app.gamenative.shadercache
 import app.gamenative.PrefManager
 import app.gamenative.service.amazon.AmazonService
 import app.gamenative.service.epic.EpicService
+import app.gamenative.utils.DxWrapperSelection
 import app.gamenative.utils.ManifestComponentHelper
 import app.gamenative.utils.ModDllOverrides
 import com.winlator.container.Container
@@ -45,7 +46,6 @@ data class ShaderCacheKey(val game: String, val dxvk: String?, val vkd3d: String
         private const val CUSTOM_GAME_PREFIX = "CUSTOM_GAME_"
         private const val EXTRA_OBSERVED = "fossilizeLayers"
         private val VERSION = Regex("(\\d+)\\.(\\d+)(?:\\.(\\d+))?")
-        private val VORTEK_LIKE_DRIVERS = setOf("vortek", "adreno", "sd-8-elite")
         private val STORE_GAME_ID = Regex("[0-9A-Za-z_-]{1,64}")
         private val STORE_PREFIXES = listOf(
             "STEAM_" to "steam",
@@ -83,14 +83,13 @@ data class ShaderCacheKey(val game: String, val dxvk: String?, val vkd3d: String
             oldVulkan: () -> Boolean = { GPUHelper.vkGetApiVersionSafe() < GPUHelper.vkMakeVersion(1, 3, 0) },
         ): ShaderCacheKey {
             val config = KeyValueSet(dxWrapperConfig)
+            DxWrapperSelection.layers(dxWrapper, config, graphicsDriver, oldVulkan, defaultDxvk = defaultDxvk)?.let {
+                return ShaderCacheKey(game, dxvkKey(it.dxvk), it.vkd3d?.let(::vkd3dKey))
+            }
             return when (dxWrapper.substringBefore('-')) {
-                "dxvk" -> ShaderCacheKey(game, dxvkKey(config.get("version")), null)
-                "vkd3d" -> {
-                    val dxvk = if (graphicsDriver in VORTEK_LIKE_DRIVERS && oldVulkan()) {
-                        "1.10.3"
-                    } else {
-                        ManifestComponentHelper.dxvkForVkd3d(config.get("version"), defaultDxvk)
-                    }
+                DxWrapperSelection.DXVK -> ShaderCacheKey(game, dxvkKey(config.get("version")), null)
+                DxWrapperSelection.VKD3D -> {
+                    val dxvk = DxWrapperSelection.layers(DxWrapperSelection.VKD3D, config, graphicsDriver, oldVulkan, defaultDxvk = defaultDxvk)!!.dxvk
                     ShaderCacheKey(game, dxvkKey(dxvk), vkd3dKey(config.get("vkd3dVersion")))
                 }
                 else -> ShaderCacheKey(game, null, null)

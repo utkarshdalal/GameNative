@@ -830,6 +830,8 @@
     <string name="sf_compat_mode">Mod de compatibilitate</string>
     <string name="sf_compat_mode_description">Dezactivează pentru performanță mai bună. Lasă activat pentru a corecta culorile inversate și a preveni blocările.</string>
 	<string name="vkd3d_feature_level">Nivel funcțional VKD3D</string>
+	<string name="vkd3d_version">Versiune VKD3D</string>
+	<string name="vkd3d_needs_newer_dxvk">Necesită DXVK 2.1.0 sau mai nou</string>
 	<string name="use_dri3">Folosește DRI3</string>
 	<string name="use_dri3_description">Dezactivarea poate rezolva artefacte grafice pe unele dispozitive</string>
 	<string name="use_legacy_renderer">Folosește redarea veche</string>

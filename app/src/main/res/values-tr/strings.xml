@@ -942,6 +942,8 @@
     <string name="sf_compat_mode">Uyumluluk modu</string>
     <string name="sf_compat_mode_description">Daha iyi performans için kapatın. Ters renkleri düzeltmek ve çökmeleri önlemek için açık tutun.</string>
     <string name="vkd3d_feature_level">VKD3D özellik düzeyi</string>
+    <string name="vkd3d_version">VKD3D sürümü</string>
+    <string name="vkd3d_needs_newer_dxvk">DXVK 2.1.0 veya daha yenisi gerekir</string>
     <string name="use_dri3">DRI3 kullan</string>
     <string name="use_dri3_description">Kapatmak bazı cihazlardaki görüntü hatalarını düzeltebilir</string>
     <string name="use_legacy_renderer">Eski oluşturucuyu kullan</string>

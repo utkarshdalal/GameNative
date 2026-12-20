@@ -141,6 +141,7 @@ import app.gamenative.ui.theme.settingsTileColors
 import app.gamenative.ui.theme.settingsTileColorsAlt
 import app.gamenative.utils.CustomGameScanner
 import app.gamenative.utils.ContainerUtils
+import app.gamenative.utils.DxWrapperSelection
 import app.gamenative.utils.ManifestComponentHelper
 import app.gamenative.utils.ManifestContentTypes
 import app.gamenative.utils.ManifestData
@@ -1243,7 +1244,7 @@ fun ContainerConfigDialog(
             }
         }
         val dxWrapperIndexRef = rememberSaveable {
-            val driverIndex = dxWrappers.indexOfFirst { StringUtils.parseIdentifier(it) == config.dxwrapper }
+            val driverIndex = dxWrappers.indexOfFirst { StringUtils.parseIdentifier(it) == DxWrapperSelection.entryOf(config.dxwrapper) }
             mutableIntStateOf(if (driverIndex >= 0) driverIndex else 0)
         }
         val displayRendererIndexRef = rememberSaveable {
@@ -1274,8 +1275,6 @@ fun ContainerConfigDialog(
                 containerVariant = config.containerVariant,
                 graphicsDrivers = graphicsDrivers,
                 graphicsDriverIndex = graphicsDriverIndex,
-                dxWrappers = dxWrappers,
-                dxWrapperIndex = dxWrapperIndex,
                 inspectionMode = inspectionMode,
                 isBionicVariant = isBionicVariant,
                 dxvkVersionsBase = dxvkVersionsBase,
@@ -1283,8 +1282,7 @@ fun ContainerConfigDialog(
             )
         // Keep dxwrapperConfig in sync when VKD3D selected
         LaunchedEffect(graphicsDriverIndex, dxWrapperIndex) {
-            val isVKD3D = StringUtils.parseIdentifier(dxWrappers[dxWrapperIndex]) == "vkd3d"
-            if (isVKD3D) {
+            if (config.dxwrapper == DxWrapperSelection.VKD3D) {
                 val kvs = KeyValueSet(config.dxwrapperConfig)
                 if (kvs.get("vkd3dVersion").isEmpty()) {
                     kvs.put("vkd3dVersion", vkd3dForcedVersion())

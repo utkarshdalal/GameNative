@@ -1110,6 +1110,8 @@
     <string name="sf_compat_mode">Compatibility Mode</string>
     <string name="sf_compat_mode_description">Turn off for better performance. Keep on to fix inverted colors and prevent crashes.</string>
     <string name="vkd3d_feature_level">VKD3D Feature Level</string>
+    <string name="vkd3d_version">VKD3D Version</string>
+    <string name="vkd3d_needs_newer_dxvk">Needs DXVK 2.1.0 or newer</string>
     <string name="use_dri3">Use DRI3</string>
     <string name="use_dri3_description">Disabling may fix graphical glitches on some devices</string>
     <string name="use_legacy_renderer">Use Legacy Renderer</string>

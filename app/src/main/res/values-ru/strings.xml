@@ -1865,6 +1865,8 @@ https://gamenative.app
     <string name="xaudio">XAudio</string>
     <string name="video_memory_size">Размер видеопамяти</string>
     <string name="vkd3d_feature_level">Уровень функций VKD3D</string>
+    <string name="vkd3d_version">Версия VKD3D</string>
+    <string name="vkd3d_needs_newer_dxvk">Требуется DXVK 2.1.0 или новее</string>
     <string name="vulkan_version">Версия Vulkan</string>
     <string name="width">Ширина</string>
     <string name="win_proton_example">Например: proton-10.0-ARM64ec.wcp</string>

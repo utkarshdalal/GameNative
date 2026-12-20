@@ -657,6 +657,8 @@
     <string name="sf_compat_mode">Modo de Compatibilidade</string>
     <string name="sf_compat_mode_description">Desative para melhor desempenho. Mantenha ativado para corrigir cores invertidas e evitar travamentos.</string>
     <string name="vkd3d_feature_level">Nível de recurso do VKD3D</string>
+    <string name="vkd3d_version">Versão do VKD3D</string>
+    <string name="vkd3d_needs_newer_dxvk">Requer DXVK 2.1.0 ou mais recente</string>
     <string name="use_dri3">Usar DRI3</string>
     <string name="use_dri3_description">Desabilitar pode corrigir glitches gráficos em alguns dispositivos</string>
     <string name="use_legacy_renderer">Usar renderizador legado</string>

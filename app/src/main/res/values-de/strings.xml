@@ -800,6 +800,8 @@
     <string name="sf_compat_mode">Kompatibilitätsmodus</string>
     <string name="sf_compat_mode_description">Zum Verbessern der Leistung ausschalten. Eingeschaltet lassen, um invertierte Farben zu korrigieren und Abstürze zu verhindern.</string>
     <string name="vkd3d_feature_level">VKD3D-Featurelevel</string>
+    <string name="vkd3d_version">VKD3D-Version</string>
+    <string name="vkd3d_needs_newer_dxvk">Erfordert DXVK 2.1.0 oder neuer</string>
     <string name="use_dri3">DRI3 verwenden</string>
     <string name="use_dri3_description">Deaktivieren kann Grafikprobleme auf manchen Geräten beheben</string>
     <string name="use_legacy_renderer">Alten Renderer verwenden</string>
