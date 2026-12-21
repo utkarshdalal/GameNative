@@ -600,7 +600,9 @@ object SteamControllerProfileImporter {
             // already put that in buttons[clickBit] — move it into the mode so it fires on the pad (avoid double-bind).
             "single_button" -> {
                 val out = buttons.remove(clickBit)?.output ?: extractInput(group, "click")?.output ?: ScOutput.None
-                PadMode.SingleButton(out, onClick = readRequiresClick(s))
+                // Steam fires the "click" input on a click, not on touch (C4 oracle 2026-12-21: touch binding at touch,
+                // click binding only at the firm tap); `requires_click "0"` keeps the old fire-on-touch behaviour.
+                PadMode.SingleButton(out, onClick = s?.getString("requires_click")?.trim() != "0")
             }
             // Directional swipe (Steam `2dscroll`): flick a cardinal direction → pulse that dir's output. Uses the
             // dpad_* inputs, like a d-pad, but swipe-triggered.
