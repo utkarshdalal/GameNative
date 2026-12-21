@@ -222,7 +222,7 @@ class FirstGameViewModel @Inject constructor(
      * left. Shows once.
      */
     private fun showRetry(failedAppId: String) {
-        val left = FirstGameFollowUp.alternates().filterNot { runCatching { SteamService.isAppInstalled(it.appId) }.getOrDefault(false) }
+        val left = FirstGameFollowUp.openAlternates()
         val owned = left.filter { it.kind == "owned" }
         val (path, picks) = when {
             owned.isNotEmpty() -> Path.OWNED to owned
@@ -238,7 +238,7 @@ class FirstGameViewModel @Inject constructor(
                 picks = shown,
                 retryAppId = failedAppId,
                 retryName = name,
-                retrySoft = PrefManager.firstGameRetryTrigger == "short_session",
+                retrySoft = FirstGameFollowUp.retryTrigger() == "short_session",
                 lowSpace = FirstLaunchSpace.shortfall(context),
             )
         }
@@ -444,7 +444,7 @@ class FirstGameViewModel @Inject constructor(
         endRetry()
         _state.update { it.copy(visible = false) }
         capture("first_game_retry_help", emptyMap())
-        PluviaApp.events.emit(AndroidEvent.ShowAiHelpOffer(failed, "first_game_retry"))
+        PluviaApp.events.emit(AndroidEvent.ShowAiHelpOffer(failed, FirstGameFollowUp.HELP_TRIGGER))
     }
 
     private fun endRetry() {
@@ -502,14 +502,29 @@ object FirstGameFollowUp {
     private val _pending = MutableStateFlow(PrefManager.firstGameMorePending && PrefManager.firstGameMoreCount > 0)
     val pending: StateFlow<Boolean> = _pending.asStateFlow()
 
+    /** The AI offer's trigger when it is opened from the first-game screen's help link. */
+    const val HELP_TRIGGER = "first_game_retry"
+
     private val _retry = MutableStateFlow(PrefManager.firstGameRetryAppId.takeIf { it.isNotEmpty() })
+
+    // Preferences are written in the background; the screen that opens right after reads this copy.
+    @Volatile
+    private var trigger: String? = null
+
+    /** Why the session behind [retry] counted as bad. */
+    fun retryTrigger(): String = trigger ?: PrefManager.firstGameRetryTrigger
+
+    /** The saved other picks that are still not installed. */
+    fun openAlternates(): List<FirstGameViewModel.Pick> =
+        alternates().filterNot { runCatching { SteamService.isAppInstalled(it.appId) }.getOrDefault(false) }
 
     /** Library app id of the picked game whose first session went badly, while its other picks wait to be shown. */
     val retry: StateFlow<String?> = _retry.asStateFlow()
 
     /**
-     * Only the first ended session of the picked game counts. True when that session was bad and the first-game
-     * screen takes over with the other picks, so the caller offers nothing else for it.
+     * Only the first ended session of the picked game counts. True when that session was bad ([trigger] says why) and
+     * the first-game screen takes over with the other picks, so the caller offers nothing else for it. A session that
+     * was neither good nor bad, such as a middling rating, starts no follow-up.
      */
     fun onSessionEnded(context: Context, appId: String, good: Boolean, trigger: String? = null): Boolean {
         val picked = PrefManager.firstGamePickedAppId
@@ -524,8 +539,12 @@ object FirstGameFollowUp {
             }
             return false
         }
-        if (alternates().isEmpty()) return false
-        PrefManager.firstGameRetryTrigger = trigger.orEmpty()
+        if (trigger == null || openAlternates().isEmpty()) {
+            PrefManager.firstGameAlternates = ""
+            return false
+        }
+        this.trigger = trigger
+        PrefManager.firstGameRetryTrigger = trigger
         PrefManager.firstGameRetryAppId = picked
         _retry.value = picked
         return true
@@ -578,6 +597,7 @@ object FirstGameFollowUp {
     fun consumeRetry() {
         PrefManager.firstGameRetryAppId = ""
         PrefManager.firstGameRetryTrigger = ""
+        trigger = null
         PrefManager.firstGameAlternates = ""
         _retry.value = null
     }

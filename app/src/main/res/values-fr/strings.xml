@@ -1214,8 +1214,8 @@
     </plurals>
     <string name="membership_plan_pro_optimize">Optimise un nombre illimité de jeux.</string>
     <string name="membership_card_how_to">Comment utiliser votre offre</string>
-    <string name="membership_strip_unlimited_wins">Illimité · %1$d en mieux</string>
-    <string name="membership_strip_left_wins">Restants ce mois-ci : %1$d · en mieux : %2$d</string>
+    <string name="membership_strip_unlimited_wins">Illimité · jeux améliorés : %1$d</string>
+    <string name="membership_strip_left_wins">Restants ce mois-ci : %1$d · améliorés : %2$d</string>
     <plurals name="membership_wins_count">
         <item quantity="one">%1$d jeu tourne mieux</item>
         <item quantity="other">%1$d jeux tournent mieux</item>

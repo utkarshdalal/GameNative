@@ -1799,7 +1799,7 @@ object PrefManager {
             setPref(FIRST_GAME_ALTERNATES, value)
         }
 
-    // Library app id of the picked first game whose first session went badly; empty once the other games were offered.
+    // Library app id of the picked first game whose first session went badly; empty once the player picked, skipped or asked for help on the screen that offers the other games.
     private val FIRST_GAME_RETRY_APP_ID = stringPreferencesKey("first_game_retry_app_id")
     var firstGameRetryAppId: String
         get() = getPref(FIRST_GAME_RETRY_APP_ID, "")

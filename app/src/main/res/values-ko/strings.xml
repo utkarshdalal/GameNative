@@ -1193,8 +1193,8 @@
     </plurals>
     <string name="membership_plan_pro_optimize">게임 무제한 최적화.</string>
     <string name="membership_card_how_to">요금제 사용 방법</string>
-    <string name="membership_strip_unlimited_wins">무제한 · %1$d개 개선됨</string>
-    <string name="membership_strip_left_wins">이번 달 %1$d개 남음 · %2$d개 개선됨</string>
+    <string name="membership_strip_unlimited_wins">무제한 · %1$d개 더 잘 돌아감</string>
+    <string name="membership_strip_left_wins">이번 달 %1$d개 남음 · %2$d개 더 잘 돌아감</string>
     <plurals name="membership_wins_count">
         <item quantity="other">게임 %1$d개가 더 잘 돌아감</item>
     </plurals>

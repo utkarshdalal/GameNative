@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -198,8 +199,14 @@ private fun Header(state: FirstGameViewModel.UiState, onSkip: () -> Unit, onHelp
         }
         Spacer(Modifier.width(12.dp))
         if (failed != null && !PrefManager.hideAiFeatures) {
-            RingTextButton(onClick = onHelp) {
-                Text(text = stringResource(R.string.first_game_retry_help, failed), fontWeight = FontWeight.SemiBold)
+            // A long game name must not take the title's room or push "Not now" off the row.
+            RingTextButton(onClick = onHelp, modifier = Modifier.widthIn(max = 260.dp)) {
+                Text(
+                    text = stringResource(R.string.first_game_retry_help, failed),
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         RingTextButton(onClick = onSkip) {

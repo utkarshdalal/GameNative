@@ -4,6 +4,7 @@ import android.content.Context
 import app.gamenative.utils.ContainerUtils
 import com.winlator.xenvironment.ImageFs
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,7 +31,19 @@ object OptimizeWins {
     /** Newest first. Empty until [refresh] has run. */
     val wins: StateFlow<List<OptimizeWin>> = _wins.asStateFlow()
 
+    private val scanning = AtomicBoolean(false)
+
+    /** The strip and the sheet both ask; a scan that is already running serves both. */
     suspend fun refresh(context: Context) = withContext(Dispatchers.IO) {
+        if (!scanning.compareAndSet(false, true)) return@withContext
+        try {
+            scan(context)
+        } finally {
+            scanning.set(false)
+        }
+    }
+
+    private fun scan(context: Context) {
         _wins.value = runCatching {
             val prefix = ImageFs.USER + "-"
             File(ImageFs.find(context).rootDir, "home")
@@ -47,6 +60,8 @@ object OptimizeWins {
         }.getOrDefault(emptyList())
     }
 
+    private const val CAP_HELD_SHARE = 0.9
+
     /**
      * The best result among the steps that are on the game now and that the judge said helped. A step kept without a
      * comparison, or one with no result large enough to name, is not a win.
@@ -60,7 +75,11 @@ object OptimizeWins {
             .maxByOrNull { step -> OptimizeCards.fpsGainPct(step.before, step.baseline!!) ?: 0 }
         val fps = fpsStep?.let { OptimizeCards.fpsGainPct(it.before, it.baseline!!) }
         val stutter = steps.mapNotNull { step -> step.baseline?.let { OptimizeCards.stutterDropPct(step.before, it) } }.maxOrNull()
-        val cap = steps.lastOrNull { OptimizeCards.capFps(it.rung) != null }?.let { OptimizeCards.capFps(it.rung) }
+        // A limit counts as "steady at" only when the session after it held that frame rate.
+        val cap = steps.lastOrNull { OptimizeCards.capFps(it.rung) != null }?.let { step ->
+            val limit = OptimizeCards.capFps(step.rung) ?: return@let null
+            limit.takeIf { (step.baseline?.steadyFps ?: 0.0) >= limit * CAP_HELD_SHARE }
+        }
         if (fps == null && stutter == null && cap == null) return null
         return OptimizeWin("", "", steps.maxOf { it.appliedAt }, fps, stutter, cap, fpsStep?.before?.steadyFps, fpsStep?.baseline?.steadyFps)
     }

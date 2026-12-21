@@ -126,6 +126,7 @@ import app.gamenative.launch.LaunchReadiness
 import app.gamenative.launch.SteamAgreementGate
 import app.gamenative.ui.enums.DialogType
 import app.gamenative.ui.enums.Orientation
+import app.gamenative.ui.model.FirstGameFollowUp
 import app.gamenative.ui.model.MainViewModel
 import app.gamenative.ui.screen.DebugPaywallScreen
 import app.gamenative.ui.screen.HomeScreen
@@ -944,7 +945,7 @@ fun PluviaMain(
                     AccountApi.loadSignedInState()
                     trackAiDebugOffer("ai_debug_offer_shown", event.appId, event.trigger)
                     // Asked for from the first-game screen: no crash and no early end is known, so the text names neither.
-                    val asked = event.trigger == "first_game_retry"
+                    val asked = event.trigger == FirstGameFollowUp.HELP_TRIGGER
                     val offerGame = ContainerUtils.resolveGameName(event.appId)
                     val offerMessage = context.getString(
                         if (asked) R.string.debug_offer_message_asked else R.string.debug_offer_message,

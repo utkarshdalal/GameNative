@@ -1393,8 +1393,8 @@ https://gamenative.app
     </plurals>
     <string name="membership_plan_pro_optimize">Оптимизация игр без ограничений.</string>
     <string name="membership_card_how_to">Как пользоваться тарифом</string>
-    <string name="membership_strip_unlimited_wins">Без ограничений · лучше работают: %1$d</string>
-    <string name="membership_strip_left_wins">Осталось в этом месяце: %1$d · лучше: %2$d</string>
+    <string name="membership_strip_unlimited_wins">Без ограничений · улучшено игр: %1$d</string>
+    <string name="membership_strip_left_wins">Осталось в этом месяце: %1$d · улучшено: %2$d</string>
     <plurals name="membership_wins_count">
         <item quantity="one">%1$d игра работает лучше</item>
         <item quantity="few">%1$d игры работают лучше</item>

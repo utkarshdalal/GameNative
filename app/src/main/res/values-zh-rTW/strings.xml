@@ -1187,8 +1187,8 @@
     <plurals name="membership_wins_count">
         <item quantity="other">%1$d 款遊戲執行更好</item>
     </plurals>
-    <string name="optimize_result_fps">影格率 +%1$d %%</string>
-    <string name="optimize_result_fps_range">影格率 %1$d → %2$d fps</string>
+    <string name="optimize_result_fps">幀率 +%1$d %%</string>
+    <string name="optimize_result_fps_range">幀率 %1$d → %2$d fps</string>
     <string name="optimize_result_stutter">卡頓 −%1$d %%</string>
     <string name="optimize_result_steady">穩定在 %1$d fps</string>
     <string name="membership_plans_from">方案 $5/月起</string>
