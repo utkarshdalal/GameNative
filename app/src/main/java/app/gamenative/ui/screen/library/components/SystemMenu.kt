@@ -62,6 +62,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,7 +78,9 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -359,11 +362,6 @@ fun SystemMenu(
     MembershipSheet(
         visible = showMembership,
         onDismiss = { showMembership = false },
-        onManage = {
-            showMembership = false
-            onNavigateRoute(PluviaScreen.Settings.route)
-            onDismiss()
-        },
     )
     if (showThemeManager) {
         // Material pads small controls to a 48dp touch target; the focus outline is drawn on
@@ -466,9 +464,7 @@ fun SystemMenu(
                                 },
                                 modifier = Modifier
                                     .focusRequester(rotateFocusRequester)
-                                    .focusProperties {
-                                        down = if (showMembershipRow) membershipFocusRequester else firstItemFocusRequester
-                                    },
+                                    .focusProperties { down = profileFocusRequester },
                                 colors = if (isAutoOrientation) {
                                     IconButtonDefaults.iconButtonColors(
                                         containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -500,33 +496,30 @@ fun SystemMenu(
                     // Profile section
                     val profileInteractionSource = remember { MutableInteractionSource() }
                     val isProfileFocused by profileInteractionSource.collectIsFocusedAsState()
-                    val profileScale by animateFloatAsState(
-                        targetValue = if (isProfileFocused) 1.02f else 1f,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMedium,
-                        ),
-                        label = "profileScale",
-                    )
                     val profileFocus = themedRowFocus()
 
                     val member = showMembershipRow && Membership.isMember()
+                    var cardWidthPx by remember { mutableIntStateOf(0) }
+                    val cardWidth = with(LocalDensity.current) { cardWidthPx.toDp() }
 
-                    Box {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(PluviaTheme.shape(16.dp))
-                                .then(profileCardLook(member)),
-                        ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onSizeChanged { cardWidthPx = it.width }
+                            .clip(PluviaTheme.shape(16.dp))
+                            .then(profileCardLook(member)),
+                    ) {
+                        // The status menu opens under the profile row, not under the plan strip.
+                        Box {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .scale(profileScale)
-                                .clip(PluviaTheme.shape(16.dp))
+                                // Inset like the plan strip, so the focus fill and ring stay inside the card.
+                                .padding(4.dp)
+                                .clip(PluviaTheme.shape(12.dp))
                                 .then(
                                     if (profileFocus != null) {
-                                        Modifier.themedFocusRow(profileFocus.copy(ring = null), isProfileFocused, PluviaTheme.shape(16.dp))
+                                        Modifier.themedFocusRow(profileFocus.copy(ring = null), isProfileFocused, PluviaTheme.shape(12.dp))
                                     } else {
                                         Modifier.background(
                                             if (isProfileFocused) {
@@ -537,15 +530,20 @@ fun SystemMenu(
                                         )
                                     },
                                 )
-                                .focusRing(profileInteractionSource, PluviaTheme.shape(16.dp), width = 2.dp)
+                                .focusRing(profileInteractionSource, PluviaTheme.shape(12.dp), width = 2.dp)
                                 .focusRequester(profileFocusRequester)
+                                // On the path between the header buttons and the plan strip, or the first item without one.
+                                .focusProperties {
+                                    up = rotateFocusRequester
+                                    down = if (showMembershipRow) membershipFocusRequester else firstItemFocusRequester
+                                }
                                 .selectable(
                                     selected = isProfileFocused,
                                     interactionSource = profileInteractionSource,
                                     indication = null,
                                     onClick = { if (!isOffline && SteamService.isLoggedIn) showStatusPicker = !showStatusPicker },
                                 )
-                                .padding(12.dp),
+                                .padding(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -619,34 +617,14 @@ fun SystemMenu(
                             }
                         }
 
-                        if (showMembershipRow) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-                            )
-                            MembershipStrip(
-                                onSeePlans = {
-                                    trackMembershipPrompt("membership_prompt_clicked", "system_menu")
-                                    Membership.plansRequested.value = true
-                                    onDismiss()
-                                },
-                                onPlanDetails = { showMembership = true },
-                                focusRequester = membershipFocusRequester,
-                                modifier = Modifier.focusProperties {
-                                    up = rotateFocusRequester
-                                    down = firstItemFocusRequester
-                                },
-                            )
-                        }
-                        }
-
                         // Status picker dropdown
                         MenuColorScope {
                         ThemedDropdownMenu(
                             expanded = showStatusPicker,
                             onDismissRequest = { showStatusPicker = false },
+                            // As wide as the card, so it covers the plan strip whole.
                             modifier = Modifier
-                                .width(280.dp)
+                                .width(if (cardWidthPx > 0) cardWidth else 280.dp)
                                 .background(PluviaTheme.menuColor(MaterialTheme.colorScheme.surfaceContainerHigh)),
                         ) {
                             Column(
@@ -681,6 +659,27 @@ fun SystemMenu(
                             }
                         }
                         }
+                        }
+
+                        if (showMembershipRow) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                            )
+                            MembershipStrip(
+                                onSeePlans = {
+                                    trackMembershipPrompt("membership_prompt_clicked", "system_menu")
+                                    Membership.plansRequested.value = true
+                                    onDismiss()
+                                },
+                                onPlanDetails = { showMembership = true },
+                                focusRequester = membershipFocusRequester,
+                                modifier = Modifier.focusProperties {
+                                    up = profileFocusRequester
+                                    down = firstItemFocusRequester
+                                },
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -707,7 +706,7 @@ fun SystemMenu(
                                 onDismiss()
                             },
                             modifier = Modifier.focusProperties {
-                                up = if (showMembershipRow) membershipFocusRequester else rotateFocusRequester
+                                up = if (showMembershipRow) membershipFocusRequester else profileFocusRequester
                             },
                             focusRequester = firstItemFocusRequester,
                         )

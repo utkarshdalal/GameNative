@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -27,7 +28,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,13 +43,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.gamenative.PrefManager
 import app.gamenative.R
 import app.gamenative.api.AccountApi
 import app.gamenative.billing.Membership
@@ -59,11 +67,13 @@ import app.gamenative.ui.component.dialog.optimizeEntitlementLine
 import app.gamenative.ui.component.dialog.planText
 import app.gamenative.ui.component.focusRing
 import app.gamenative.ui.component.requestFocusAfterLayout
+import app.gamenative.ui.screen.settings.openSubscriptionManagement
 import app.gamenative.ui.screen.settings.tierLabel
 import app.gamenative.ui.theme.PluviaTheme
 import app.gamenative.ui.theme.themedFocusRow
 import app.gamenative.ui.theme.themedRowFocus
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** The plan as the card and the sheet name it: the tier, "Your plan is active." for a plan with no tier loaded, or "No plan". */
 @Composable
@@ -102,23 +112,27 @@ private fun optimizeUse(line: EntitlementLine): String = when (line) {
     else -> planText(OptimizeStatus.entitlementPill(line))
 }
 
-/** The plans button's text with the lowest price: the store's own price on a Play install, the web price elsewhere. */
+/** The plans button's text with the lowest price: the store's own price on a Play install once it is known, the web price elsewhere. */
 @Composable
 private fun plansFromPrice(): String {
     val context = LocalContext.current
-    val playEnabled = remember { PlayBilling.enabled(context) }
-    val playPrice = if (playEnabled) PlayBilling.cachedPlans.value.firstOrNull { it.tier == "basic" }?.price else null
+    if (!remember { PlayBilling.enabled(context) }) return stringResource(R.string.membership_plans_from)
+    val playPrice = PlayBilling.cachedPlans.value.firstOrNull { it.tier == "basic" }?.price
     return playPrice?.let { stringResource(R.string.membership_plans_from_priced, it) }
-        ?: stringResource(R.string.membership_plans_from)
+        ?: stringResource(R.string.support_see_plans)
 }
 
-/** The free AI analysis for an account with no plan: still there, or used; null for a member or while not known. */
+/** What AI Help gives this account: the plan's answers, replies and custom fixes, or whether the free analysis is still there; null when not known. */
 @Composable
-private fun aiTrialStatus(): String? = when {
-    Membership.isMember() -> null
-    Membership.aiTrialOffered() -> stringResource(R.string.debug_signin_first_free)
-    Membership.aiTrialUsed() -> stringResource(R.string.membership_ai_trial_used)
-    else -> null
+private fun aiHelpLine(): String? {
+    val fixes = Membership.monthlyFixes(AccountApi.account.value?.tier)
+    return when {
+        fixes != null -> pluralStringResource(R.plurals.membership_ai_fixes, fixes, fixes)
+        Membership.isMember() -> null
+        Membership.aiTrialOffered() -> stringResource(R.string.debug_signin_first_free)
+        Membership.aiTrialUsed() -> stringResource(R.string.membership_ai_trial_used)
+        else -> null
+    }
 }
 
 /** The profile card's resting look: the card color, and for a member a wash of the brand colors with one light sweep on open. */
@@ -173,16 +187,31 @@ private fun PlanPill() {
     )
 }
 
+/** The strip's lines as two columns: every label is as wide as the widest, so the values start together. */
 @Composable
-private fun AllowanceLine(label: String, value: String, labelColor: Color, valueColor: Color) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(text = label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = labelColor)
-        Text(text = value, style = MaterialTheme.typography.labelMedium, color = valueColor)
+private fun AllowanceLines(lines: List<Pair<String?, String>>, labelColor: Color, valueColor: Color) {
+    val labelStyle = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+    // A value too long for its line breaks near the middle, not one word before the end.
+    val valueStyle = MaterialTheme.typography.labelMedium.copy(lineBreak = LineBreak.Heading)
+    val measurer = rememberTextMeasurer()
+    val labels = lines.mapNotNull { it.first }
+    val labelWidth = with(LocalDensity.current) {
+        remember(labels, labelStyle) {
+            labels.maxOfOrNull { measurer.measure(it, labelStyle, maxLines = 1).size.width } ?: 0
+        }.toDp()
+    }
+    lines.forEach { (label, value) ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (label != null) {
+                Text(text = label, style = labelStyle, color = labelColor, maxLines = 1, modifier = Modifier.width(labelWidth))
+            }
+            Text(text = value, style = valueStyle, color = valueColor, modifier = Modifier.weight(1f))
+        }
     }
 }
 
 /**
- * The plan strip at the foot of the profile card: the plan, the Optimize games and free AI analysis used, and one action.
+ * The plan strip at the foot of the profile card: the plan, what Optimize and AI Help give on it or how much is used, and one action.
  * A member opens the plan sheet; anyone else opens the plans.
  */
 @Composable
@@ -194,8 +223,10 @@ internal fun MembershipStrip(
 ) {
     val member = Membership.isMember()
     val paidTier = Membership.isPaidTier(AccountApi.account.value?.tier)
-    val optimizeValue = optimizeLine()?.takeIf { it != EntitlementLine.Unlimited }?.let { optimizeUse(it) }
-    val aiValue = aiTrialStatus()
+    val line = optimizeLine()
+    val optimizeLabel = stringResource(R.string.option_optimize).takeIf { line != null }
+    val optimizeValue = line?.let { optimizeUse(it) } ?: optimizeAllowance()
+    val aiValue = aiHelpLine()
 
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -275,8 +306,14 @@ internal fun MembershipStrip(
                 )
             }
         }
-        if (optimizeValue != null) AllowanceLine(stringResource(R.string.option_optimize), optimizeValue, titleColor, mutedColor)
-        if (aiValue != null) AllowanceLine(stringResource(R.string.support_title), aiValue, titleColor, mutedColor)
+        AllowanceLines(
+            lines = listOfNotNull(
+                optimizeValue?.let { optimizeLabel to it },
+                aiValue?.let { stringResource(R.string.support_title) to it },
+            ),
+            labelColor = titleColor,
+            valueColor = mutedColor,
+        )
     }
 }
 
@@ -285,9 +322,13 @@ internal fun MembershipStrip(
 internal fun MembershipSheet(
     visible: Boolean,
     onDismiss: () -> Unit,
-    onManage: () -> Unit,
 ) {
     if (!visible) return
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val canManage = PrefManager.gameNativeSignedIn.value || PlayBilling.hasActivePlan.value
+    var manageBusy by remember { mutableStateOf(false) }
+    var manageMessage by remember { mutableStateOf<Int?>(null) }
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val firstFocus = remember { FocusRequester() }
     val line = optimizeLine()
@@ -342,13 +383,31 @@ internal fun MembershipSheet(
                         where = stringResource(R.string.membership_sheet_ai_how),
                     )
                 }
-                val buttons: @Composable (Modifier) -> Unit = { each ->
-                    PremiumDialogButton(
-                        text = stringResource(R.string.gamenative_account_manage_subscription),
-                        onClick = onManage,
-                        modifier = each,
-                        primary = false,
+                manageMessage?.let {
+                    Text(
+                        text = stringResource(it),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = PluviaTheme.colors.textMuted,
                     )
+                }
+                val buttons: @Composable (Modifier) -> Unit = { each ->
+                    if (canManage) {
+                        PremiumDialogButton(
+                            text = stringResource(R.string.gamenative_account_manage_subscription),
+                            onClick = {
+                                if (!manageBusy) {
+                                    manageBusy = true
+                                    manageMessage = R.string.gamenative_account_manage_subscription_opening
+                                    scope.launch {
+                                        manageMessage = openSubscriptionManagement(context, AccountApi.account.value)
+                                        manageBusy = false
+                                    }
+                                }
+                            },
+                            modifier = each,
+                            primary = false,
+                        )
+                    }
                     PremiumDialogButton(
                         text = stringResource(R.string.close),
                         onClick = onDismiss,

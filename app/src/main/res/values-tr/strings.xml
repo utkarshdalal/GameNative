@@ -1260,8 +1260,12 @@
     </plurals>
     <string name="membership_plan_pro_optimize">Sınırsız oyunu optimize edin.</string>
     <string name="membership_card_how_to">Planınızı nasıl kullanırsınız</string>
-    <string name="membership_plans_from">Planlar en az 5 $/ay</string>
-    <string name="membership_plans_from_priced">Planlar en az %1$s/ay</string>
+    <string name="membership_plans_from">5 $/ay\'dan başlayan planlar</string>
+    <string name="membership_plans_from_priced">%1$s/ay\'dan başlayan planlar</string>
+    <plurals name="membership_ai_fixes">
+        <item quantity="one">Yanıtlar, takip yanıtları ve ayda %1$d özel düzeltme</item>
+        <item quantity="other">Yanıtlar, takip yanıtları ve ayda %1$d özel düzeltme</item>
+    </plurals>
     <string name="membership_ai_trial_used">Ücretsiz analiz kullanıldı</string>
     <string name="membership_sheet_title">Üyeliğiniz</string>
     <string name="membership_sheet_optimize_how">Bir oyunun Seçenekler menüsünü açın ve “Optimize et” seçeneğini seçin.</string>

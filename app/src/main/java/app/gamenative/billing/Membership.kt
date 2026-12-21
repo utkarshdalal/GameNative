@@ -15,6 +15,13 @@ object Membership {
 
     fun isPaidTier(tier: String?): Boolean = tier in PAID_TIERS
 
+    /** The custom fixes a month the plan's AI Help includes; null for no plan or a plan the app does not know. */
+    fun monthlyFixes(tier: String?): Int? = when (tier) {
+        "basic" -> 1
+        "pro", "patron" -> 3
+        else -> null
+    }
+
     fun isMember(): Boolean =
         BuildConfig.GOLD ||
             isPaidTier(AccountApi.account.value?.tier) ||

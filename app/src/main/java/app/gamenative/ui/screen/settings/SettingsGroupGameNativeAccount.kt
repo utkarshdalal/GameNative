@@ -1,5 +1,6 @@
 package app.gamenative.ui.screen.settings
 
+import android.content.Context
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -29,6 +30,7 @@ import app.gamenative.api.AccountApi
 import app.gamenative.api.ApiResult
 import app.gamenative.api.DebugReportApi
 import app.gamenative.api.SupportApi
+import app.gamenative.billing.PlayBilling
 import app.gamenative.ui.component.dialog.AccountSignInDialog
 import app.gamenative.ui.component.dialog.DiscordLinkDialog
 import app.gamenative.ui.component.dialog.openAccountUrl
@@ -159,28 +161,10 @@ fun SettingsGroupGameNativeAccount() {
                 icon = { Icon(Icons.Filled.CreditCard, contentDescription = null) },
                 enabled = !portalBusy,
                 onClick = {
-                    if (current?.tierSource == "play") {
-                        openAccountUrl(context, PLAY_SUBSCRIPTIONS_URL)
-                        return@SettingsMenuLink
-                    }
                     portalBusy = true
                     portalMessage = R.string.gamenative_account_manage_subscription_opening
                     scope.launch {
-                        portalMessage = when (val result = AccountApi.createPortal()) {
-                            is ApiResult.Success -> {
-                                if (openAccountUrl(context, result.data)) {
-                                    null
-                                } else {
-                                    R.string.gamenative_account_manage_subscription_failed
-                                }
-                            }
-                            is ApiResult.HttpError -> when {
-                                result.code != 409 -> R.string.gamenative_account_manage_subscription_failed
-                                managedElsewhere != null -> managedElsewhere
-                                else -> R.string.gamenative_account_manage_subscription_none
-                            }
-                            is ApiResult.NetworkError -> R.string.gamenative_account_manage_subscription_failed
-                        }
+                        portalMessage = openSubscriptionManagement(context, current)
                         portalBusy = false
                     }
                 },
@@ -232,6 +216,26 @@ fun SettingsGroupGameNativeAccount() {
 }
 
 private const val PLAY_SUBSCRIPTIONS_URL = "https://play.google.com/store/account/subscriptions?package=app.gamenative"
+
+/**
+ * Opens the page where the plan is managed: the Play Store for a Play plan, the billing page otherwise.
+ * Returns the message to show when no page opened, null when one did.
+ */
+internal suspend fun openSubscriptionManagement(context: Context, account: AccountApi.Account?): Int? {
+    val failed = R.string.gamenative_account_manage_subscription_failed
+    // A Play plan the account does not show yet (signed out, or the sync after the purchase failed) is still managed in Play.
+    if (account?.tierSource == "play" || (account?.tierSource == null && PlayBilling.hasActivePlan.value)) {
+        return if (openAccountUrl(context, PLAY_SUBSCRIPTIONS_URL)) null else failed
+    }
+    return when (val result = AccountApi.createPortal()) {
+        is ApiResult.Success -> if (openAccountUrl(context, result.data)) null else failed
+        is ApiResult.HttpError -> when {
+            result.code != 409 -> failed
+            else -> managedElsewhereMessage(account?.tierSource) ?: R.string.gamenative_account_manage_subscription_none
+        }
+        is ApiResult.NetworkError -> failed
+    }
+}
 
 private fun managedElsewhereMessage(tierSource: String?): Int? =
     when (tierSource) {

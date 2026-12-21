@@ -1216,6 +1216,10 @@
     <string name="membership_card_how_to">Comment utiliser votre offre</string>
     <string name="membership_plans_from">Abonnements dès $5/mois</string>
     <string name="membership_plans_from_priced">Abonnements dès %1$s/mois</string>
+    <plurals name="membership_ai_fixes">
+        <item quantity="one">Réponses, suivi et %1$d correctif personnalisé par mois</item>
+        <item quantity="other">Réponses, suivi et %1$d correctifs personnalisés par mois</item>
+    </plurals>
     <string name="membership_ai_trial_used">Analyse gratuite utilisée</string>
     <string name="membership_sheet_title">Votre adhésion</string>
     <string name="membership_sheet_optimize_how">Ouvrez les Options d\'un jeu et choisissez « Optimiser ».</string>
