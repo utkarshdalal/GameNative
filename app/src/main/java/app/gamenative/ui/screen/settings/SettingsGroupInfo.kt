@@ -16,6 +16,7 @@ import app.gamenative.PrefManager
 import app.gamenative.R
 import app.gamenative.billing.Membership
 import app.gamenative.ui.component.dialog.LibrariesDialog
+import app.gamenative.ui.component.dialog.SupportersDialog
 import app.gamenative.ui.theme.settingsTileColors
 import app.gamenative.ui.theme.settingsTileColorsAlt
 import com.alorma.compose.settings.ui.SettingsGroup
@@ -28,11 +29,13 @@ fun SettingsGroupInfo() {
         val uriHandler = LocalUriHandler.current
         var askForTip by rememberSaveable { mutableStateOf(!PrefManager.tipped) }
         var showLibrariesDialog by rememberSaveable { mutableStateOf(false) }
+        var showSupporters by rememberSaveable { mutableStateOf(false) }
 
         LibrariesDialog(
             visible = showLibrariesDialog,
             onDismissRequest = { showLibrariesDialog = false },
         )
+        SupportersDialog(visible = showSupporters, onDismiss = { showSupporters = false })
 
         if (!Membership.isMember()) {
             SettingsMenuLink(
@@ -67,6 +70,12 @@ fun SettingsGroupInfo() {
             title = { Text(text = stringResource(R.string.settings_info_libraries_title)) },
             subtitle = { Text(text = stringResource(R.string.settings_info_libraries_subtitle)) },
             onClick = { showLibrariesDialog = true },
+        )
+
+        SettingsMenuLink(
+            colors = settingsTileColors(),
+            title = { Text(text = stringResource(R.string.hall_of_fame)) },
+            onClick = { showSupporters = true },
         )
 
         SettingsMenuLink(
