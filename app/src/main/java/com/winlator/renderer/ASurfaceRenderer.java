@@ -156,7 +156,7 @@ public class ASurfaceRenderer implements WindowManager.OnWindowModificationListe
     private native void nativeScanoutSetCursorVisibility(boolean visible);
     private native void nativeRegisterWindowSC(long contentId, String debugName);
     private native void nativeUnregisterWindowSC(long contentId);
-    private native void nativeScanoutSetCursorImage(java.nio.ByteBuffer pixels, short w, short h, short stride);
+    private native boolean nativeScanoutSetCursorImage(java.nio.ByteBuffer pixels, short w, short h, short stride);
     private native void nativeScanoutSetCursorPos(short x, short y, short hotX, short hotY, boolean cursorVisible);
     private native void nativeScanoutSetDst(int x, int y, int w, int h);
     private native void nativeSetSfCallbackTarget(Object rendererRef);
@@ -463,15 +463,13 @@ public class ASurfaceRenderer implements WindowManager.OnWindowModificationListe
             if (cd.getTexture() instanceof NativeTexture nt) {
                 try (NativeTexture.BufferLock lock = nt.lock(NativeTexture.LOCK_READ)) {
                     if (lock == null) return false;
-                    nativeScanoutSetCursorImage(lock.data, cd.width, cd.height, lock.stride);
-                    return true;
+                    return nativeScanoutSetCursorImage(lock.data, cd.width, cd.height, lock.stride);
                 }
             }
             ByteBuffer buf = cd.getBuffer();
             if (buf == null) return false;
-            nativeScanoutSetCursorImage(buf, cd.width, cd.height,
+            return nativeScanoutSetCursorImage(buf, cd.width, cd.height,
                     (short)(buf.capacity() / (cd.height * 4)));
-            return true;
         }
     }
 

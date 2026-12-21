@@ -21,7 +21,7 @@ public class ScopedPixelsTest {
         final long id;
         final short stride;
         final ByteBuffer bytes;
-        int acquisitions, refs, mode;
+        int acquisitions, refs, locks, unlocks, mode;
         boolean fail;
 
         Pixels(long id, int stride) {
@@ -36,9 +36,13 @@ public class ScopedPixelsTest {
         @Override protected void nativeReleaseHardwareBuffer(long ptr) { refs--; }
         @Override protected ByteBuffer nativeLockHardwareBuffer(long ptr, int access) {
             mode = access;
-            return fail ? null : bytes;
+            if (fail) return null;
+            locks++;
+            return bytes;
         }
-        @Override protected void nativeUnlockHardwareBuffer(long ptr) {}
+        @Override protected void nativeUnlockHardwareBuffer(long ptr) {
+            unlocks++;
+        }
     }
 
     private static Drawable drawable(Pixels pixels) {
@@ -55,14 +59,20 @@ public class ScopedPixelsTest {
             fail("Expected invalid mode count");
         } catch (IllegalArgumentException expected) {
             assertEquals(0, p.acquisitions);
+            assertEquals(0, p.locks);
+            assertEquals(0, p.unlocks);
         }
         try (NativeTexture.MultiBufferLock locks = NativeTexture.lockMultiple(
                 new NativeTexture[]{p, null, p}, new int[]{LOCK_READ, 0, LOCK_WRITE})) {
             assertNotNull(locks);
             assertEquals(1, p.refs);
+            assertEquals(1, p.locks);
+            assertEquals(0, p.unlocks);
             assertEquals(LOCK_READ | LOCK_WRITE, p.mode);
         }
         assertEquals(0, p.refs);
+        assertEquals(1, p.locks);
+        assertEquals(1, p.unlocks);
     }
 
     @Test public void clipCopyAndReadXorDestination() {
@@ -71,10 +81,18 @@ public class ScopedPixelsTest {
         src.bytes.putInt(0, 0xff123456);
         to.copyArea((short)-1, (short)-1, (short)0, (short)0, (short)2, (short)2, from);
         assertEquals(LOCK_WRITE, dst.mode);
+        assertEquals(1, src.locks);
+        assertEquals(1, src.unlocks);
+        assertEquals(1, dst.locks);
+        assertEquals(1, dst.unlocks);
         assertEquals(0, dst.bytes.getInt(0));
         assertEquals(0xff123456, dst.bytes.getInt(20));
         to.copyArea((short)0, (short)0, (short)1, (short)1, (short)1, (short)1, from, GraphicsContext.Function.XOR);
         assertEquals(LOCK_READ | LOCK_WRITE, dst.mode);
+        assertEquals(2, src.locks);
+        assertEquals(2, src.unlocks);
+        assertEquals(2, dst.locks);
+        assertEquals(2, dst.unlocks);
         assertEquals(0, dst.bytes.getInt(20) & 0xffffff);
     }
 
@@ -85,6 +103,12 @@ public class ScopedPixelsTest {
         mask.bytes.putInt(8, -1); // padding
         assertTrue(recolor(manager, cursor));
         assertFalse(cursor.isVisible());
+        assertEquals(1, src.locks);
+        assertEquals(1, src.unlocks);
+        assertEquals(1, mask.locks);
+        assertEquals(1, mask.unlocks);
+        assertEquals(1, dst.locks);
+        assertEquals(1, dst.unlocks);
         mask.bytes.putInt(16, 0xffffff);
         src.bytes.putInt(12, 0xffffff);
         assertTrue(recolor(manager, cursor));
@@ -92,11 +116,26 @@ public class ScopedPixelsTest {
         assertEquals(0xff123456, dst.bytes.getInt(20));
         Bitmap icon = new Pixmap(cursor.cursorImage).toBitmap(new Pixmap(cursor.maskImage));
         assertEquals(0xff123456, icon.getPixel(0, 1));
+        assertEquals(2, src.locks);
+        assertEquals(3, mask.locks);
+        assertEquals(3, dst.locks);
+        assertEquals(src.locks, src.unlocks);
+        assertEquals(mask.locks, mask.unlocks);
+        assertEquals(dst.locks, dst.unlocks);
+        int srcLocksBeforeFail = src.locks;
+        int maskLocksBeforeFail = mask.locks;
+        int dstLocksBeforeFail = dst.locks;
         mask.fail = true;
         assertFalse(recolor(manager, cursor));
         assertTrue(cursor.isVisible());
         assertEquals(0xff123456, dst.bytes.getInt(20));
         assertEquals(0, src.refs + mask.refs + dst.refs);
+        assertEquals(srcLocksBeforeFail + 1, src.locks);
+        assertEquals(maskLocksBeforeFail, mask.locks);
+        assertEquals(dstLocksBeforeFail, dst.locks);
+        assertEquals(src.locks, src.unlocks);
+        assertEquals(mask.locks, mask.unlocks);
+        assertEquals(dst.locks, dst.unlocks);
     }
 
     private static boolean recolor(CursorManager manager, Cursor cursor) {

@@ -64,17 +64,18 @@ Java_com_winlator_renderer_ASurfaceRenderer_nativeSetSfCallbackTarget(
     if (auto* r = g_ctx) r->setSfCallbackTarget(env, rendererRef);
 }
 
-extern "C" JNIEXPORT void JNICALL
+extern "C" JNIEXPORT jboolean JNICALL
 Java_com_winlator_renderer_ASurfaceRenderer_nativeScanoutSetCursorImage(
         JNIEnv* env, jobject, jobject buf, jshort w, jshort h, jshort stride)
 {
-    if (!buf) return;
+    if (!buf) return JNI_FALSE;
     void* px = env->GetDirectBufferAddress(buf);
     if (stride <= 0) stride = w;
     if (px && w > 0 && h > 0 && stride >= w && env->GetDirectBufferCapacity(buf) >= (jlong)stride * h * 4) {
         std::shared_lock lk(g_ctxMutex);
-        if (auto* r = g_ctx) r->scanoutSetCursorImage(px, w, h, stride);
+        if (auto* r = g_ctx) return r->scanoutSetCursorImage(px, w, h, stride) ? JNI_TRUE : JNI_FALSE;
     }
+    return JNI_FALSE;
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -173,7 +174,10 @@ Java_com_winlator_renderer_ASurfaceRenderer_nativeSetWindowBuffer(
 {
     std::shared_lock lk(g_ctxMutex);
     auto* r = g_ctx;
-    if (!r || !ahbPtr) { if (fenceFd >= 0) close(fenceFd); return; }
+    if (!r || !ahbPtr) {
+        ASurfaceRendererContext::returnSourceFence(env, ahbImage, (int)slot, (int)fenceFd);
+        return;
+    }
 
     r->setWindowBuffer(
             env,

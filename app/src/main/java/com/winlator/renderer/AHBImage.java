@@ -10,9 +10,11 @@ public class AHBImage extends NativeTexture {
     private int width = -1;
     private int height = -1;
     private final int[] swapchainFences = {-1, -1, -1};
+    private final boolean[] swapchainInFlight = new boolean[3];
     private final int[] acquireFence = new int[1];
     private final long[] swapchainAhbs = new long[3];
     private int swapchainIndex = 0;
+    private boolean destroyed = false;
     private long preparedRendererGeneration = -1;
     private static boolean supported = false;
     /**
@@ -161,11 +163,20 @@ public class AHBImage extends NativeTexture {
     }
 
     // Serialize with destroy() so the slot stays owned through native submission.
-    // The native converter returns its source fence synchronously on this thread.
+    // On the direct scanout path, SurfaceFlinger's OnComplete returns the release fence
+    // and clears swapchainInFlight asynchronously.
     synchronized boolean submitScanout(ASurfaceRenderer renderer, int windowId, boolean convert) {
-        if (!hasCompleteScanoutSwapchain() || hardwareBufferPtr == 0) return false;
+        if (destroyed || !hasCompleteScanoutSwapchain() || hardwareBufferPtr == 0) return false;
+        int slot = -1;
+        for (int i = 0; i < swapchainAhbs.length; i++) {
+            int candidate = (swapchainIndex + i) % swapchainAhbs.length;
+            if (!swapchainInFlight[candidate]) {
+                slot = candidate;
+                break;
+            }
+        }
+        if (slot < 0) return false;
         prepareScanoutSources();
-        int slot = swapchainIndex;
         long dst = swapchainAhbs[slot];
         cpuLock.lock();
         try {
@@ -174,21 +185,28 @@ public class AHBImage extends NativeTexture {
         } finally {
             cpuLock.unlock();
         }
-        setSwapchainFence(slot, -1);
+        if (swapchainFences[slot] >= 0) {
+            nativeCloseFd(swapchainFences[slot]);
+            swapchainFences[slot] = -1;
+        }
+        swapchainInFlight[slot] = true;
         swapchainIndex = (slot + 1) % swapchainAhbs.length;
-        renderer.nativeSetWindowBuffer(windowId, dst, acquireFence[0], 0, 0, this, slot, convert);
+        int fence = acquireFence[0];
+        acquireFence[0] = -1;
+        renderer.nativeSetWindowBuffer(windowId, dst, fence, 0, 0, this, slot, convert);
         return true;
     }
 
     @Keep
     public synchronized void setSwapchainFence(int slot, int fence) {
-        if (slot < 0 || slot >= swapchainFences.length) {
+        if (destroyed || slot < 0 || slot >= swapchainFences.length) {
             if (fence >= 0) nativeCloseFd(fence);
             return;
         }
 
         if (swapchainFences[slot] >= 0) nativeCloseFd(swapchainFences[slot]);
         swapchainFences[slot] = fence;
+        swapchainInFlight[slot] = false;
     }
 
     public int getHeight() { return height; }
@@ -202,8 +220,15 @@ public class AHBImage extends NativeTexture {
 
     @Override
     public synchronized void destroy() {
+        destroyed = true;
+        for (int i = 0; i < swapchainFences.length; i++) {
+            if (swapchainFences[i] >= 0) {
+                nativeCloseFd(swapchainFences[i]);
+                swapchainFences[i] = -1;
+            }
+            swapchainInFlight[i] = false;
+        }
         releaseScanoutSources();
-        for (int i = 0; i < swapchainFences.length; i++) setSwapchainFence(i, -1);
         long[] toReleaseSwapchain = new long[swapchainAhbs.length];
         long toReleaseFront;
         synchronized (stateLock) {

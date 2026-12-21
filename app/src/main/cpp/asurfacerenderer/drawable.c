@@ -1,9 +1,6 @@
 #include <jni.h>
 #include <string.h>
-#include <malloc.h>
 #include <stdbool.h>
-#include <stdlib.h>
-#include <math.h>
 #include <android/bitmap.h>
 #include <android/log.h>
 
@@ -11,23 +8,8 @@
 #define BLACK 0x000000
 #define printf(...) __android_log_print(ANDROID_LOG_DEBUG, "System.out", __VA_ARGS__);
 
-enum GCFunction {GCF_CLEAR, GCF_AND, GCF_AND_REVERSE, GCF_COPY, GCF_AND_INVERTED, GCF_NO_OP, GCF_XOR, GCF_OR, GCF_NOR, GCF_EQUIV, GCF_INVERT, GCF_OR_REVERSE, GCF_COPY_INVERTED, GCF_OR_INVERTED, GCF_NAND, GCF_SET};
-
-static inline uint32_t swapRB(uint32_t pixel) {
-    return ((pixel & 0xFF00FF00) |
-            ((pixel & 0x00FF0000) >> 16) |
-            ((pixel & 0x000000FF) << 16));
-}
-
 static int packColor(int8_t r, int8_t g, int8_t b) {
     return ((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF);
-}
-
-static void unpackColor(int color, uint8_t *rgba) {
-    rgba[2] = (color >> 16) & 255;
-    rgba[1] = (color >> 8) & 255;
-    rgba[0] = color & 255;
-    rgba[3] = 255;
 }
 
 static int8_t getBit(uint8_t *line, int x) {
@@ -38,44 +20,6 @@ static int8_t getBit(uint8_t *line, int x) {
 
 static int getBitmapBytePad(int width) {
     return ((width + 32 - 1) >> 5) << 2;
-}
-
-static int setPixelOp(int srcColor, int dstColor, enum GCFunction gcFunction) {
-    switch (gcFunction) {
-        case GCF_CLEAR :
-            return BLACK;
-        case GCF_AND :
-            return srcColor & dstColor;
-        case GCF_AND_REVERSE :
-            return srcColor & ~dstColor;
-        case GCF_COPY :
-            return srcColor;
-        case GCF_AND_INVERTED :
-            return ~srcColor & dstColor;
-        case GCF_XOR :
-            return srcColor ^ dstColor;
-        case GCF_OR :
-            return srcColor | dstColor;
-        case GCF_NOR :
-            return ~srcColor & ~dstColor;
-        case GCF_EQUIV :
-            return ~srcColor ^ dstColor;
-        case GCF_INVERT :
-            return ~dstColor;
-        case GCF_OR_REVERSE :
-            return srcColor | ~dstColor;
-        case GCF_COPY_INVERTED :
-            return ~srcColor;
-        case GCF_OR_INVERTED :
-            return ~srcColor | dstColor;
-        case GCF_NAND :
-            return ~srcColor | ~dstColor;
-        case GCF_SET :
-            return WHITE;
-        case GCF_NO_OP :
-        default:
-            return dstColor;
-    }
 }
 
 static bool fitsPixels(JNIEnv *env, jobject data, int stride, int width, int height) {
@@ -102,188 +46,6 @@ Java_com_winlator_xserver_Drawable_drawBitmapStrided(JNIEnv *env, jclass obj,
         for (x = 0; x < width; x++) dstDataAddr[y * dstStride + x] = getBit(srcDataAddr, x) ? WHITE : BLACK;
         srcDataAddr += stride;
     }
-}
-
-JNIEXPORT void JNICALL
-Java_com_winlator_xserver_Drawable_copyArea(JNIEnv *env, jclass obj, jshort srcX,
-                                            jshort srcY, jshort dstX, jshort dstY,
-                                            jshort width, jshort height, jshort srcStride,
-                                            jshort dstStride, jobject srcData,
-                                            jobject dstData, jboolean needsSwapRB) {
-    (void)obj;
-    uint8_t *srcDataAddr = (*env)->GetDirectBufferAddress(env, srcData);
-    uint8_t *dstDataAddr = (*env)->GetDirectBufferAddress(env, dstData);
-
-    if (!srcDataAddr || !dstDataAddr) {
-        printf("Error: NULL buffer address in copyArea\n");
-        return;
-    }
-
-    if (needsSwapRB) {
-        /* Convert BGRA to RGBA while copying (X11 uses BGRA, AHB needs RGBA) */
-        uint32_t *srcPixels = (uint32_t*)srcDataAddr;
-        uint32_t *dstPixels = (uint32_t*)dstDataAddr;
-
-        for (int16_t y = 0; y < height; y++) {
-            uint32_t *srcRow = srcPixels + (srcX + (y + srcY) * srcStride);
-            uint32_t *dstRow = dstPixels + (dstX + (y + dstY) * dstStride);
-            for (int16_t x = 0; x < width; x++) {
-                dstRow[x] = swapRB(srcRow[x]);
-            }
-        }
-    } else {
-        /* Fast path when not using ASR - direct copy without conversion */
-        if (width == srcStride && width == dstStride) {
-            size_t bytes = (size_t)height * dstStride * 4;
-            memcpy(dstDataAddr + (dstX + dstY * dstStride) * 4,
-                   srcDataAddr + (srcX + srcY * srcStride) * 4,
-                   bytes);
-        } else {
-            size_t rowBytes = (size_t)width * 4;
-            for (int16_t y = 0; y < height; y++) {
-                memcpy(dstDataAddr + (dstX + (y + dstY) * dstStride) * 4,
-                       srcDataAddr + (srcX + (y + srcY) * srcStride) * 4,
-                       rowBytes);
-            }
-        }
-    }
-}
-
-JNIEXPORT void JNICALL
-Java_com_winlator_xserver_Drawable_copyAreaOp(JNIEnv *env, jclass obj, jshort srcX,
-                                              jshort srcY, jshort dstX, jshort dstY,
-                                              jshort width, jshort height, jshort srcStride,
-                                              jshort dstStride, jobject srcData,
-                                              jobject dstData, int gcFunction, jboolean needsSwapRB) {
-    (void)obj;
-    uint8_t *srcDataAddr = (*env)->GetDirectBufferAddress(env, srcData);
-    uint8_t *dstDataAddr = (*env)->GetDirectBufferAddress(env, dstData);
-
-    if (!srcDataAddr || !dstDataAddr) {
-        printf("Error: NULL buffer address in copyAreaOp\n");
-        return;
-    }
-
-    for (int16_t y = 0; y < height; y++) {
-        for (int16_t x = 0; x < width; x++) {
-            int i = (x + srcX + (y + srcY) * srcStride) * 4;
-            int j = (x + dstX + (y + dstY) * dstStride) * 4;
-
-            // Read colors (BGRA format in X11)
-            int srcColor = (srcDataAddr[i+0] << 16) | (srcDataAddr[i+1] << 8) | srcDataAddr[i+2];
-            int dstColor = (dstDataAddr[j+0] << 16) | (dstDataAddr[j+1] << 8) | dstDataAddr[j+2];
-
-            dstColor = setPixelOp(srcColor, dstColor, gcFunction);
-
-            if (needsSwapRB) {
-                // Write as RGBA (swap R and B)
-                dstDataAddr[j+0] = dstColor & 0xff;         // B -> R position
-                dstDataAddr[j+1] = (dstColor >> 8) & 0xff;  // G stays
-                dstDataAddr[j+2] = (dstColor >> 16) & 0xff; // R -> B position
-            } else {
-                // Write as BGRA (original format)
-                dstDataAddr[j+0] = (dstColor >> 16) & 0xff;
-                dstDataAddr[j+1] = (dstColor >> 8) & 0xff;
-                dstDataAddr[j+2] = dstColor & 0xff;
-            }
-        }
-    }
-}
-
-JNIEXPORT void JNICALL
-Java_com_winlator_xserver_Drawable_fillRect(JNIEnv *env, jclass obj, jshort x, jshort y,
-                                            jshort width, jshort height, jint color, jshort stride,
-                                            jobject data, jboolean needsSwapRB) {
-    (void)obj;
-    uint8_t *dataAddr = (*env)->GetDirectBufferAddress(env, data);
-
-    if (!dataAddr) {
-        printf("Error: NULL buffer address in fillRect\n");
-        return;
-    }
-
-    uint8_t rgba[4];
-    unpackColor(color, rgba);
-
-    // If swapRB needed, convert BGRA to RGBA
-    if (needsSwapRB) {
-        uint8_t temp = rgba[0];
-        rgba[0] = rgba[2];  // B -> R position
-        rgba[2] = temp;     // R -> B position
-    }
-
-    int rowSize = width * 4;
-    uint8_t *row = malloc(rowSize);
-    if (!row) {
-        printf("Error: Failed to allocate memory for row\n");
-        return;
-    }
-
-    for (int i = 0; i < rowSize; i += 4) memcpy(row + i, rgba, 4);
-    for (int16_t i = 0; i < height; i++) {
-        memcpy(dataAddr + (x + (i + y) * stride) * 4, row, rowSize);
-    }
-
-    free(row);
-}
-
-JNIEXPORT void JNICALL
-Java_com_winlator_xserver_Drawable_drawLine(JNIEnv *env, jclass obj, jshort x0, jshort y0,
-                                            jshort x1, jshort y1, jint color, jshort lineWidth,
-                                            jshort stride, jobject data, jboolean needsSwapRB) {
-    (void)obj;
-    uint8_t *dataAddr = (*env)->GetDirectBufferAddress(env, data);
-
-    if (!dataAddr) {
-        printf("Error: NULL buffer address in drawLine\n");
-        return;
-    }
-
-    int dx =  abs(x1-x0);
-    int dy = -abs(y1-y0);
-    int8_t sx = x0 < x1 ? 1 : -1;
-    int8_t sy = y0 < y1 ? 1 : -1;
-    int e1 = dx + dy, e2;
-
-    uint8_t rgba[4];
-    unpackColor(color, rgba);
-
-    // If swapRB needed, convert BGRA to RGBA
-    if (needsSwapRB) {
-        uint8_t temp = rgba[0];
-        rgba[0] = rgba[2];  // B -> R position
-        rgba[2] = temp;     // R -> B position
-    }
-
-    int rowSize = lineWidth * 4;
-    uint8_t *row = malloc(rowSize);
-    if (!row) {
-        printf("Error: Failed to allocate memory for row\n");
-        return;
-    }
-
-    for (int i = 0; i < rowSize; i += 4) {
-        memcpy(row + i, rgba, 4);
-    }
-
-    while (true) {
-        for (int16_t i = 0; i < lineWidth; i++) {
-            memcpy(dataAddr + (x0 + (i + y0) * stride) * 4, row, rowSize);
-        }
-        if (x0 == x1 && y0 == y1) break;
-
-        e2 = e1 * 2;
-        if (e2 >= dy) {
-            e1 += dy;
-            x0 += sx;
-        }
-        if (e2 <= dx) {
-            e1 += dx;
-            y0 += sy;
-        }
-    }
-
-    free(row);
 }
 
 JNIEXPORT jint JNICALL
