@@ -81,6 +81,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -94,6 +95,7 @@ import app.gamenative.billing.Membership
 import app.gamenative.data.SteamFriend
 import app.gamenative.events.AndroidEvent
 import app.gamenative.events.SteamEvent
+import app.gamenative.optimize.OptimizeStatus
 import app.gamenative.service.SteamService
 import app.gamenative.ui.component.RingIconButton
 import app.gamenative.ui.component.dialog.SupportersDialog
@@ -103,8 +105,6 @@ import app.gamenative.ui.screen.PluviaScreen
 import app.gamenative.ui.screen.settings.ThemeManagerDialog
 import app.gamenative.ui.screen.settings.tierLabel
 import app.gamenative.ui.screen.support.SupportReplyWatcher
-import app.gamenative.ui.screen.support.basicPlanBody
-import app.gamenative.ui.screen.support.proPlanBody
 import app.gamenative.ui.theme.MenuColorScope
 import app.gamenative.ui.theme.PluviaTheme
 import app.gamenative.ui.theme.ThemedDropdownMenu
@@ -686,6 +686,12 @@ fun SystemMenu(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         if (showPlan) {
+                            val planLine = if (accountTier == "basic") {
+                                val games = OptimizeStatus.upsellMonthlyGames(null)
+                                pluralStringResource(R.plurals.membership_plan_basic_optimize, games, games)
+                            } else {
+                                stringResource(R.string.membership_plan_pro_optimize)
+                            }
                             SystemMenuItem(
                                 text = stringResource(R.string.gamenative_account_plan, tierLabel(accountTier.orEmpty())),
                                 icon = Icons.Default.WorkspacePremium,
@@ -695,7 +701,7 @@ fun SystemMenu(
                                 },
                                 modifier = Modifier.focusProperties { up = rotateFocusRequester },
                                 focusRequester = membershipFocusRequester,
-                                subtitle = if (accountTier == "basic") basicPlanBody() else proPlanBody(),
+                                subtitle = planLine,
                                 highlighted = true,
                             )
                         } else if (showMembershipPitch) {
