@@ -802,8 +802,9 @@ object SteamControllerProfileImporter {
     /** Steam's button bit → our [TritonProtocol] bit, for `gyro_ratchet_button_mask`. The mask is the Steam Deck
      *  64-bit button word (`ulButtonsL | ulButtonsH << 32`, `SteamDeckButtons` in vendor/SDL `SDL_hidapi_steamdeck.c`).
      *  CONFIRMED bit by bit against real Steam 2026-12-21 (bench/oracle/gyro_gate_probe.py: one-bit mask, the input
-     *  held, gyro moved, mouse output or none): every bit below enables only for its input. Steam's Menu/View sit at
-     *  12/14, the reverse of SDL's Deck names. Not probed: 50 (QAM, opens Steam's menu). Bit 13 (Steam button) is
+     *  held, gyro moved, mouse output or none): every bit below enables only for its input. Steam's 12 is the report
+     *  bit SDL names MENU (0x4000), which is the physical View/Back button, and 14 is VIEW (0x40), the physical Menu/Start
+     *  button (phone-confirmed 2026-12-21). So physically 12 = View and 14 = Menu, as in SDL's Deck names. Not probed: 50 (QAM, opens Steam's menu). Bit 13 (Steam button) is
      *  left out: it enabled for both View and Menu in the probe, so its meaning is unclear. */
     private val STEAM_GATE_BITS = mapOf(
         0 to TritonProtocol.BTN_RTRIG_CLICK, 1 to TritonProtocol.BTN_LTRIG_CLICK,

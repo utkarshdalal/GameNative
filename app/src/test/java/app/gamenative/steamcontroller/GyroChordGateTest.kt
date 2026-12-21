@@ -99,7 +99,8 @@ class GyroChordGateTest {
         assertEquals(TritonProtocol.BTN_LGRIP, SteamControllerProfileImporter.steamGateMask(1L shl 44)) // captured grip
         assertEquals(L4 or R4, SteamControllerProfileImporter.steamGateMask(mask(41, 42)))
         assertEquals(0, SteamControllerProfileImporter.steamGateMask(mask(24, 25, 30, 31))) // unnamed bits
-        // probed vs Steam 2026-12-21: Menu is 12 and View is 14 (reverse of SDL's Deck names); 13 dropped
+        // probed vs Steam 2026-12-21: 12 = report bit MENU (0x4000, physically View), 14 = VIEW (0x40, physically
+        // Menu); 13 dropped
         assertEquals(TritonProtocol.BTN_MENU, SteamControllerProfileImporter.steamGateMask(1L shl 12))
         assertEquals(TritonProtocol.BTN_VIEW, SteamControllerProfileImporter.steamGateMask(1L shl 14))
         assertEquals(0, SteamControllerProfileImporter.steamGateMask(1L shl 13))
