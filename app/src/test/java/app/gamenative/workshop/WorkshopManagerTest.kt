@@ -1,5 +1,6 @@
 package app.gamenative.workshop
 
+import `in`.dragonbra.javasteam.types.KeyValue
 import app.gamenative.data.GameSource
 import app.gamenative.utils.FakeDataStore
 import app.gamenative.utils.PrefManagerTestScope
@@ -340,6 +341,46 @@ class WorkshopManagerTest {
         WorkshopManager.updateMarkerTimestamps(items, workshopContentDir)
 
         assertEquals("5000", markerFile(111).readText().trim())
+    }
+
+    @Test
+    fun writeAppWorkshopManifest_recordsCompletedItemsAndKeepsClientKeys() {
+        addContent(111, "character.json")
+        markComplete(111, timestamp = 1796212473L)
+        val acf = File(tempDir, "workshop/appworkshop_480.acf")
+        acf.writeText(
+            """
+            "AppWorkshop"
+            {
+                "appid"		"480"
+                "TimeLastAppRan"		"1797870761"
+                "WorkshopItemsInstalled"
+                {
+                    "999"
+                    {
+                        "size"		"1"
+                    }
+                }
+            }
+            """.trimIndent(),
+        )
+
+        WorkshopManager.writeAppWorkshopManifest(
+            appId = 480,
+            items = listOf(makeItem(111, manifestId = 2262709538937368284L)),
+            workshopContentDir = workshopContentDir,
+            now = 1797870000L,
+        )
+
+        val root = KeyValue.loadFromString(acf.readText())!!
+        assertEquals("1797870761", root["TimeLastAppRan"].value)
+        assertEquals("0", root["NeedsDownload"].value)
+        assertEquals("7", root["SizeOnDisk"].value)
+        val installed = root["WorkshopItemsInstalled"]
+        assertEquals(listOf("111"), installed.children.map { it.name })
+        assertEquals("1796212473", installed["111"]["timeupdated"].value)
+        assertEquals("2262709538937368284", installed["111"]["manifest"].value)
+        assertEquals("1797870000", root["WorkshopItemDetails"]["111"]["timetouched"].value)
     }
 
     @Test
