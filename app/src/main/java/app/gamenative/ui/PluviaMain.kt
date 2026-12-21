@@ -62,6 +62,7 @@ import app.gamenative.PluviaApp
 import app.gamenative.PrefManager
 import app.gamenative.R
 import app.gamenative.data.GameSource
+import app.gamenative.data.startsOtherExecutable
 import app.gamenative.enums.AppTheme
 import app.gamenative.enums.LoginResult
 import app.gamenative.enums.PathType
@@ -2934,6 +2935,23 @@ fun preLaunchApp(
             }
             setLoadingDialogVisible(false)
             return@launch
+        }
+
+        if (!bootToContainer && gameSource == GameSource.STEAM && container.isLaunchRealSteamSetting) {
+            val stored = if (useTemporaryOverride) ContainerManager(context).getContainerById(container.id) else container
+            val appDir = File(SteamService.getAppDirPath(gameId))
+            val exe = container.executablePath
+            val skipRealSteam = !container.isAnticheatEnabled &&
+                !ContainerUtils.isAbsoluteWindowsPath(exe) && File(appDir, exe.replace('\\', '/')).isFile &&
+                !EaLaunchSupport.isEaTitle(gameId, appDir) &&
+                !RockstarLaunchSupport.isRockstarTitle(appDir) &&
+                !UbisoftLaunchSupport.isUbisoftTitle(appDir) &&
+                SteamService.getWindowsLaunchInfos(gameId).startsOtherExecutable(exe) &&
+                stored != null && GameFileDetection.run { ensure(context, stored); shipsSwitchOnlyAnticheat(properties(stored)) }
+            if (skipRealSteam) Timber.tag("preLaunchApp").i("No Steam launch entry starts $exe; launching $appId without the Steam client")
+            container.setRealSteamSkipped(skipRealSteam)
+            if (stored !== container) stored?.setRealSteamSkipped(skipRealSteam)
+            stored?.saveData()
         }
 
         try {

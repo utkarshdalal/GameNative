@@ -49,3 +49,19 @@ fun List<LaunchInfo>.windowsLaunchEntries(installedBranch: () -> String?): List<
     }.forBranch(installedBranch)
     return runnable.filter { it.executable.endsWith(".exe", ignoreCase = true) }.ifEmpty { runnable }
 }
+
+private fun normalizeExecutable(path: String): String = path.replace('\\', '/').trim().trim('/')
+
+/** The entry that starts [exePath], comparing paths without case and with either slash. */
+fun List<LaunchInfo>.entryFor(exePath: String): LaunchInfo? {
+    val exe = normalizeExecutable(exePath)
+    if (exe.isEmpty()) return null
+    return firstOrNull { normalizeExecutable(it.executable).equals(exe, ignoreCase = true) }
+}
+
+/**
+ * True when Steam, asked to launch the game, would start another executable than [exePath]: [exePath] names a
+ * file and no entry starts it. An empty list means the entries are not known, so nothing is assumed.
+ */
+fun List<LaunchInfo>.startsOtherExecutable(exePath: String): Boolean =
+    isNotEmpty() && normalizeExecutable(exePath).isNotEmpty() && entryFor(exePath) == null

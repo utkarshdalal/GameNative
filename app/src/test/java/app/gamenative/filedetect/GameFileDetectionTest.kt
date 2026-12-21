@@ -30,6 +30,15 @@ class GameFileDetectionTest {
     }
 
     @Test
+    fun `only easy anti-cheat needs the x86-64 mode`() {
+        val eac = GameFileDetection.propertiesFromJson("""{"rv":"x","anticheat":["EasyAntiCheat"]}""")
+        assertTrue(GameFileDetection.shipsSwitchOnlyAnticheat(eac))
+        val other = GameFileDetection.propertiesFromJson("""{"rv":"x","anticheat":["PunkBuster"]}""")
+        assertFalse(GameFileDetection.shipsSwitchOnlyAnticheat(other))
+        assertFalse(GameFileDetection.shipsSwitchOnlyAnticheat(GameFileDetection.propertiesFromJson("")))
+    }
+
+    @Test
     fun `properties are empty for missing or broken metadata`() {
         assertTrue(GameFileDetection.propertiesFromJson("").isEmpty())
         assertTrue(GameFileDetection.propertiesFromJson("not json").isEmpty())

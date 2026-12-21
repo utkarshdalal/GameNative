@@ -125,6 +125,7 @@ public class Container {
     private boolean launchRealSteam;
     private boolean launchBionicSteam;
     private static final String ANTICHEAT_ACCEPTED_EXTRA = "anticheatAccepted";
+    private static final String REAL_STEAM_SKIPPED_EXTRA = "realSteamSkipped";
     private boolean enableAnticheat;
     private boolean anticheatUserSet;
     private boolean allowSteamUpdates;
@@ -451,9 +452,22 @@ public class Container {
         this.launchImmersiveMode = launchImmersiveMode;
     }
 
-    /** A Steam game's x86-64 mode runs with the Steam client, whatever the stored setting says. */
+    /**
+     * A Steam game's x86-64 mode runs with the Steam client, whatever the stored setting says.
+     * A launch that Steam would start with another executable than the chosen one runs without it.
+     */
     public boolean isLaunchRealSteam() {
-        return launchRealSteam || (isAnticheatEnabled() && isSteamGame());
+        return (launchRealSteam && !isRealSteamSkipped()) || (isAnticheatEnabled() && isSteamGame());
+    }
+
+    private boolean isRealSteamSkipped() {
+        return "1".equals(getExtra(REAL_STEAM_SKIPPED_EXTRA));
+    }
+
+    public void setRealSteamSkipped(boolean skipped) {
+        boolean wasRealSteam = isLaunchRealSteam();
+        putExtra(REAL_STEAM_SKIPPED_EXTRA, skipped ? "1" : null);
+        if (wasRealSteam != isLaunchRealSteam()) setNeedsUnpacking(true);
     }
 
     private boolean isSteamGame() {

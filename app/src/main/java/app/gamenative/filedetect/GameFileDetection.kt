@@ -107,6 +107,12 @@ object GameFileDetection {
         result.bitness?.let { put("bitness", it) }
     }
 
+    /** Anti-cheats whose launcher runs only in the x86-64 mode. */
+    private val SWITCH_ONLY_ANTICHEAT = setOf("EasyAntiCheat")
+
+    fun shipsSwitchOnlyAnticheat(properties: Map<String, Any>): Boolean =
+        (properties["detected_anticheat"] as? List<*>).orEmpty().any { it in SWITCH_ONLY_ANTICHEAT }
+
     fun properties(container: Container): Map<String, Any> =
         propertiesFromJson(container.getSessionMetadata(METADATA_KEY))
 
