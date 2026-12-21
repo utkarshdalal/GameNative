@@ -163,6 +163,37 @@ class PadModesTest {
     }
 
     @Test
+    fun `as-joystick pad sends finger speed to the stick, never the cursor`() {
+        val sink = RecordingSink()
+        var now = 1000L
+        val interp = ProfileInterpreter(sink, ScProfile(leftPad = PadMode.AsJoystick(Stick.RIGHT)), haptics = null, clock = { now })
+        interp.apply(leftPadState(touch = true, x = 0, y = 0))        // touch down: no motion yet
+        assertEquals(0f, sink.lastThumbRX, 1e-4f)
+        now += 4; interp.apply(leftPadState(touch = true, x = 262, y = 0)) // 262 units in 4 ms = half of fullSpeed
+        assertEquals(0.5f, sink.lastThumbRX, 0.02f)
+        now += 4; interp.apply(leftPadState(touch = true, x = 262, y = 0)) // finger rests -> recenters
+        assertEquals(0f, sink.lastThumbRX, 1e-4f)
+        now += 4; interp.apply(leftPadState(touch = true, x = 2000, y = 0)) // fast swipe clamps to full tilt
+        assertEquals(1f, sink.lastThumbRX, 1e-4f)
+        now += 4; interp.apply(leftPadState(touch = false, x = 2000, y = 0)) // lift -> recenters
+        assertEquals(0f, sink.lastThumbRX, 1e-4f)
+        assertEquals("cursor never moves", 0, sink.mouseMoves)
+    }
+
+    @Test
+    fun `8-way overlap region sets how wide the diagonal band is`() {
+        val at30deg = leftStickState(28000, 16166) // 30° above horizontal: 15° off the diagonal
+        fun pressesBoth(overlap: Float) = RecordingSink().let { s ->
+            ProfileInterpreter(s, ScProfile(leftStick = dpad(DpadLayout.EIGHT_WAY).copy(overlap = overlap)), haptics = null).apply(at30deg)
+            assertEquals(1, s.keyPresses(XKeycode.KEY_D))
+            s.keyPresses(XKeycode.KEY_W) == 1
+        }
+        assertTrue("min overlap (≈±5.5°) -> right only", !pressesBoth(2000f / 32768f))
+        assertTrue("default overlap (≈±11°) -> right only", !pressesBoth(4000f / 32768f))
+        assertTrue("max overlap (≈±44°) -> both", pressesBoth(16000f / 32768f))
+    }
+
+    @Test
     fun `single-button pad fires on touch and releases on lift`() {
         val sink = RecordingSink()
         val interp = ProfileInterpreter(sink, ScProfile(leftPad = PadMode.SingleButton(ScOutput.Key(XKeycode.KEY_SPACE))), haptics = null)

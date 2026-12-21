@@ -133,9 +133,9 @@ sealed class Activator {
     /** Press on down, release on up (default). */
     object Regular : Activator()
     /** Pulse only if pressed twice within [windowMs]; a single press does nothing. */
-    data class DoublePress(val windowMs: Long = 300) : Activator()
+    data class DoublePress(val windowMs: Long = 190) : Activator()
     /** Press once held for [holdMs] (stays held until physical release). */
-    data class LongPress(val holdMs: Long = 500) : Activator()
+    data class LongPress(val holdMs: Long = 450) : Activator()
     /** While held, pulse every [intervalMs] (rapid fire). */
     data class Turbo(val intervalMs: Long = 80) : Activator()
     /** Fire (a quick pulse) on the **release** edge — Steam's `release` activator ("do X when you let go"). */
@@ -357,6 +357,19 @@ sealed class PadMode {
      * center, stops on lift. Unlike relative [Mouse] (drag = delta) it keeps moving while the finger is held off-centre.
      */
     data class MouseJoystick(val sensitivity: Float = 20f, val deadzone: Float = 0.10f, val invertY: Boolean = false) : PadMode()
+    /**
+     * As Joystick (Steam pad `mouse_joystick`): mouse-style input sent to a gamepad STICK. Finger speed sets stick
+     * deflection, like a mouse that moves a stick; it drops to zero when the finger stops or lifts. Steam's `gamepad_fps`
+     * template uses this for the camera on games without mouse support. [stick] = Steam `output_joystick` (default
+     * right). [fullSpeed] = finger speed (pad units/s) that reaches full deflection; feel-tuned, not Steam-matched yet.
+     */
+    data class AsJoystick(
+        val stick: Stick = Stick.RIGHT,
+        val sensitivity: Float = 1f,
+        val invertY: Boolean = false,
+        val fullSpeed: Float = 131072f,
+        val jitterFloor: Int = 24,
+    ) : PadMode()
     /**
      * Single-button pad (Steam `single_button`): touching/clicking anywhere on the pad fires [output]. No cursor,
      * no menu — the whole surface is one button. [onClick] = fire on pad CLICK (else on TOUCH).

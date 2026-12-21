@@ -98,6 +98,8 @@ class ProfileInterpreter(
     }
 
     private companion object {
+        /** Cross Gate dead-diagonal band (normalized). Steam hides Overlap Region for Cross Gate, so it's fixed. */
+        const val CROSS_GATE_BAND = 4000f / 32768f
         /** Pad-mouse cursor tuning for menu/editor capture: raw-unit rest deadzone + pad-units→pixels gain. */
         const val NAV_CURSOR_FLOOR = 80f
         const val NAV_CURSOR_GAIN = 0.06f
@@ -227,6 +229,7 @@ class ProfileInterpreter(
         // Sub-pixel remainder for pad-mouse so slow drags aren't lost to integer truncation.
         var accumX = 0f
         var accumY = 0f
+        var asJoyLastMs = 0L
         // EMA state for the optional motion low-pass (Touchpad smoothing).
         var smoothX = 0f
         var smoothY = 0f
@@ -725,6 +728,7 @@ class ProfileInterpreter(
             is PadMode.ScrollWheel -> applyPadScroll(mode, rt, s.has(touchBit), y)
             is PadMode.Joystick -> applyPadJoystick(mode, s.has(touchBit), x, y)
             is PadMode.MouseJoystick -> applyPadMouseJoystick(mode, s.has(touchBit), x, y)
+            is PadMode.AsJoystick -> applyPadAsJoystick(mode, rt, s.has(touchBit), x, y)
             is PadMode.RadialMenu -> driveMenu(s.has(touchBit), s.has(touchBit), s.has(clickBit), x, y, mode.slots, ScMenuSpec.Kind.RADIAL, 0, 0, mode.activation, mode.onClick, rt.menu, center = mode.center, directional = mode.directional, menuId = menuId)
             is PadMode.TouchMenu -> driveMenu(s.has(touchBit), s.has(touchBit), s.has(clickBit), x, y, mode.slots, ScMenuSpec.Kind.GRID, mode.cols, mode.rows, mode.activation, mode.onClick, rt.menu, menuId = menuId)
         }
@@ -847,8 +851,22 @@ class ProfileInterpreter(
     private fun dpadMask(cx: Float, cy: Float, deadzone: Float, layout: DpadLayout, overlap: Float): Int {
         val ax = abs(cx); val ay = abs(cy)
         if (ax < deadzone && ay < deadzone) return 0
+        val vert = if (cy > 0) 0x1 else 0x2
+        val horiz = if (cx < 0) 0x4 else 0x8
         return when (layout) {
-            DpadLayout.EIGHT_WAY, DpadLayout.ANALOG_EMU -> {
+            DpadLayout.EIGHT_WAY -> {
+                // Steam "Overlap Region": the angular band around each diagonal that presses both directions.
+                // overlap 2000/32768 ≈ ±5.5° (almost 4-way) .. 16000/32768 ≈ ±44° (diagonal unless dead on a
+                // cardinal); default 4000 ≈ ±11°. Model taken from Steam's setting description, not yet oracle-checked.
+                val angle = Math.toDegrees(kotlin.math.atan2(ay, ax).toDouble()) // 0 = horizontal, 90 = vertical
+                when {
+                    abs(angle - 45.0) < overlap * 90.0 -> vert or horiz
+                    angle > 45.0 -> vert
+                    else -> horiz
+                }
+            }
+            DpadLayout.ANALOG_EMU -> {
+                // Steam pulses an analog stick here; we have no analog path for key binds, so each axis fires on its own.
                 var m = 0
                 if (cy > deadzone) m = m or 0x1
                 if (cy < -deadzone) m = m or 0x2
@@ -857,9 +875,10 @@ class ProfileInterpreter(
                 m
             }
             DpadLayout.FOUR_WAY, DpadLayout.CROSS_GATE -> {
-                // Cross gate: near-diagonals (the two axes close in magnitude) press nothing.
-                if (layout == DpadLayout.CROSS_GATE && abs(ay - ax) < overlap) return 0
-                if (ay >= ax) { if (cy > 0) 0x1 else 0x2 } else { if (cx < 0) 0x4 else 0x8 }
+                // Cross gate: near-diagonals press nothing. Steam hides Overlap Region for this layout, so the band is
+                // a fixed width, not the config's overlap_region.
+                if (layout == DpadLayout.CROSS_GATE && abs(ay - ax) < CROSS_GATE_BAND) return 0
+                if (ay >= ax) vert else horiz
             }
         }
     }
@@ -946,6 +965,24 @@ class ProfileInterpreter(
         val dx = (nx * mode.sensitivity).toInt()
         val dy = ((if (mode.invertY) ny else -ny) * mode.sensitivity).toInt() // screen Y grows downward
         if (dx != 0 || dy != 0) sink.mouseMove(dx, dy)
+    }
+
+    /** As Joystick: finger velocity (pad units/s) → stick deflection, scaled so [PadMode.AsJoystick.fullSpeed] is full
+     *  tilt. Recentres when the finger rests (moves less than the jitter floor) or lifts. */
+    private fun applyPadAsJoystick(mode: PadMode.AsJoystick, rt: PadRuntime, touched: Boolean, x: Int, y: Int) {
+        val now = clock()
+        var vx = 0f; var vy = 0f
+        if (touched && rt.mouseActive) {
+            val dt = (now - rt.asJoyLastMs).coerceAtLeast(1L) / 1000f
+            val dx = (x - rt.lastX).toFloat(); val dy = (y - rt.lastY).toFloat()
+            if (hypot(dx, dy) > mode.jitterFloor) {
+                val k = mode.sensitivity / (mode.fullSpeed * dt)
+                vx = (dx * k).coerceIn(-1f, 1f)
+                vy = ((if (mode.invertY) -dy else dy) * k).coerceIn(-1f, 1f) // pad +Y up = XInput +Y up
+            }
+        }
+        rt.mouseActive = touched; rt.lastX = x; rt.lastY = y; rt.asJoyLastMs = now
+        if (mode.stick == Stick.LEFT) { gp.thumbLX = vx; gp.thumbLY = vy } else { gp.thumbRX = vx; gp.thumbRY = vy }
     }
 
     /** Single-button pad: whole surface = one button, pressed while touched/clicked, released on lift. */

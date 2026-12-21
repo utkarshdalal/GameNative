@@ -483,6 +483,9 @@ object SteamControllerProfileImporter {
     private val DIAMOND_MAP = mapOf(
         "button_a" to TritonProtocol.BTN_A, "button_b" to TritonProtocol.BTN_B,
         "button_x" to TritonProtocol.BTN_X, "button_y" to TritonProtocol.BTN_Y,
+        // Face buttons in Directional Pad style name their inputs by direction (Y = north, A = south, B = east, X = west).
+        "dpad_north" to TritonProtocol.BTN_Y, "dpad_south" to TritonProtocol.BTN_A,
+        "dpad_east" to TritonProtocol.BTN_B, "dpad_west" to TritonProtocol.BTN_X,
     )
 
     /**
@@ -606,15 +609,20 @@ object SteamControllerProfileImporter {
                 left = dirOut(group, "dpad_west"), right = dirOut(group, "dpad_east"),
             )
             // Pad-as-joystick: absolute finger position drives a virtual XInput stick (recenters on lift). Steam's
-            // `output_joystick` = 1/2/3 = Left/Right/mouse (confirmed key). Absent → default RIGHT (camera): a trackpad
+            // `output_joystick` 0/1/2 = Left/Right/mouse (see readOutputStick). Absent → default RIGHT (camera): a trackpad
             // usually augments look, the physical stick covers movement. ponytail: absent-default is a heuristic; validate.
             "joystick_move" -> PadMode.Joystick(
-                stick = if (s?.getString("output_joystick") == "1") Stick.LEFT else Stick.RIGHT,
+                stick = readOutputStick(s, Stick.RIGHT),
                 invertY = readInvertY(s, default = true),
                 deadzone = readDeadzone(s, default = 0.12f),
             )
-            // Mouse Joystick: pad = self-centering joystick that drives the mouse (displacement from center = velocity).
-            "mouse_joystick", "joystick_mouse" -> PadMode.MouseJoystick(
+            // As Joystick (`mouse_joystick`): mouse-style finger motion sent to a gamepad stick (gamepad_fps binds the
+            // right pad this way with click = R3). It does NOT move the cursor.
+            "mouse_joystick" -> PadMode.AsJoystick(
+                stick = readOutputStick(s, Stick.RIGHT), sensitivity = readSensScale(s), invertY = readInvertY(s, default = false),
+            )
+            // Joystick Mouse on a pad (`joystick_mouse`, normally a stick style): displacement from center = cursor velocity.
+            "joystick_mouse" -> PadMode.MouseJoystick(
                 sensitivity = 20f * readSensScale(s), invertY = readInvertY(s, default = false),
             )
             // Relative trackpad mouse (drag = delta). `absolute_mouse` = Steam's legacy name for THIS (NOT a region —
@@ -755,7 +763,7 @@ object SteamControllerProfileImporter {
                 val powerCurve = (s?.getString("gyro_to_joystick_power_curve")?.toFloatOrNull()?.div(100f) ?: 1f)
                     .coerceIn(0.1f, 4f)
                 GyroMode.Joystick(
-                    stick = if (s?.getString("output_joystick") == "1") Stick.LEFT else Stick.RIGHT,
+                    stick = readOutputStick(s, if (deflection) Stick.LEFT else Stick.RIGHT), // Steam UI defaults: Deflection = Left, Camera = Right
                     sensitivity = (if (deflection) 1.0f / 60000f else 1.0f / 6000f) * readSensScale(s),
                     gate = gate, deflection = deflection, activation = activation, powerCurve = powerCurve,
                 )
@@ -813,6 +821,14 @@ object SteamControllerProfileImporter {
     /** D-pad `layout` (0=8-way / 1=4-way / 2=analog-emu / 3=cross-gate); absent → 8-way. */
     private fun readDpadLayout(s: VdfObject?): DpadLayout =
         DpadLayout.fromVdf(s?.getString("layout")?.toIntOrNull() ?: 0)
+
+    /** Steam `output_joystick`: 0 = Left, 1 = Right, 2 = mouse (the UI enum is Left/Right at 0/1; Steam's templates
+     *  write 1 for a right-pad camera stick and 2 for `joystick_mouse`). Anything else or absent → [default]. */
+    private fun readOutputStick(s: VdfObject?, default: Stick): Stick = when (s?.getString("output_joystick")) {
+        "0" -> Stick.LEFT
+        "1" -> Stick.RIGHT
+        else -> default
+    }
 
     /** D-pad `overlap_region` (raw 2000..16000 on the 32768 scale; def 4000) → normalized 0..1 dead-diagonal band. */
     private fun readOverlap(s: VdfObject?): Float =
@@ -946,8 +962,10 @@ object SteamControllerProfileImporter {
         val holdRepeats = settings?.getString("hold_repeats")?.toIntOrNull() ?: 0
         if (holdRepeats != 0) return Activator.Turbo(repeatIntervalMs(settings))
         return when (type.lowercase()) {
-            "double_press" -> Activator.DoublePress(settings?.getString("doubletap_max_duration")?.toLongOrNull() ?: 300)
-            "long_press" -> Activator.LongPress(settings?.getString("long_press_time")?.toLongOrNull() ?: 500)
+            // Steam's defaults (editor UI): Double Tap Time 190 ms, Long Press Time 450 ms. `doubetap_max_duration` is a
+            // different setting (trackpad double-tap-to-click), not the activator's window.
+            "double_press" -> Activator.DoublePress(settings?.getString("double_tap_time")?.toLongOrNull() ?: 190)
+            "long_press" -> Activator.LongPress(settings?.getString("long_press_time")?.toLongOrNull() ?: 450)
             "release" -> Activator.OnRelease // fire on the release edge (was collapsing to Regular)
             // full_press / start_press / soft_press collapse to Regular (closest digital behaviour).
             else -> Activator.Regular

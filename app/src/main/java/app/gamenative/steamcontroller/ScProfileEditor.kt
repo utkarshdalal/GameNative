@@ -112,8 +112,8 @@ data class EditBinding(
 
     fun toActivator(): Activator = when (activator) {
         EditActivator.REGULAR -> Activator.Regular
-        EditActivator.DOUBLE_PRESS -> Activator.DoublePress(if (activatorMs > 0) activatorMs.toLong() else 300)
-        EditActivator.LONG_PRESS -> Activator.LongPress(if (activatorMs > 0) activatorMs.toLong() else 500)
+        EditActivator.DOUBLE_PRESS -> Activator.DoublePress(if (activatorMs > 0) activatorMs.toLong() else 190)
+        EditActivator.LONG_PRESS -> Activator.LongPress(if (activatorMs > 0) activatorMs.toLong() else 450)
         EditActivator.TURBO -> Activator.Turbo(if (activatorMs > 0) activatorMs.toLong() else 80)
         EditActivator.RELEASE -> Activator.OnRelease
     }
@@ -319,6 +319,7 @@ data class EditAnalog(
             is PadMode.DirectionalSwipe -> null
             is PadMode.Joystick -> null
             is PadMode.MouseJoystick -> null
+            is PadMode.AsJoystick -> null
             is PadMode.ScrollWheel -> EditAnalog(AnalogMode.SCROLL_WHEEL, scrollStep = m.step, invertY = m.invertY)
             is PadMode.DPad -> EditAnalog(
                 AnalogMode.DPAD, deadzonePct = (m.deadzone * 100f).roundToInt(),

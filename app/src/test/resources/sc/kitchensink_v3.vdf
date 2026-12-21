@@ -21,7 +21,7 @@
 			} } } }
 			"button_b" { "activators" { "Double_Press" {
 				"bindings" { "binding" "key_press V, Paste" }
-				"settings" { "doubletap_max_duration" "250" }
+				"settings" { "double_tap_time" "250" }
 			} } }
 			"button_x" { "activators" { "Long_Press" {
 				"bindings" { "binding" "key_press X" }
