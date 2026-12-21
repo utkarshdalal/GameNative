@@ -2038,15 +2038,12 @@ object WorkshopManager {
             val totalSize = workshopPayloadSize(itemDir)
             entry.put("total_files_sizes", totalSize)
 
-            // time_updated is the item's latest version; time_added is what gbe_fork returns as
-            // GetItemInstallInfo::punTimeStamp. Without time_added it reports a week before launch,
-            // so an item updated in the last week always looks out of date to the game.
-            // Must be JSON numbers (not strings) — gbe_fork's nlohmann::json
+            // time_updated: gbe_fork uses this for GetItemInstallInfo::punTimeStamp
+            // Must be a JSON number (not a string) — gbe_fork's nlohmann::json
             // throws type_error when trying to read a string as uint32, which
             // silently skips the entire mod entry.
             if (item != null && item.timeUpdated > 0) {
                 entry.put("time_updated", item.timeUpdated)
-                entry.put("time_added", item.timeUpdated)
             }
 
             // Provide explicit Windows path so gbe_fork returns it directly
