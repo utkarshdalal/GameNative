@@ -26,16 +26,23 @@ class TritonHaptics(private val writeOut: (ByteArray) -> Unit) {
         /** Steam's trigger pulse: `81 <side> 90 01 00 00 01 00` = one 400 µs pulse. Captured 2026-12-20 (bench/haptics). */
         private val TRIGGER_PULSE_TAIL = byteArrayOf(0x90.toByte(), 0x01, 0x00, 0x00, 0x01, 0x00)
 
+        /** Steam's rumble header and resend period, captured from Steam's default game rumble 2026-12-20
+         *  (bench/haptics/run_rumble.sh). SDL sends type 0 / intensity 0 and resends every 40 ms; Steam sends
+         *  type 1 / intensity 0x0140 and resends every 50 ms (its own gaps reach 100 ms on real hardware). */
+        const val RUMBLE_TYPE = 1
+        const val RUMBLE_INTENSITY = 0x0140
+        const val RUMBLE_RESEND_MS = 50L
+
         /**
          * Build the Triton rumble output report (id `0x80`, 10 bytes, `#pragma pack(1)` little-endian) that
-         * drives the two rumble motors. Layout from SDL's `MsgHapticRumble` / `HIDAPI_DriverSteamTriton_Rumble`:
-         * `type`+`intensity` = 0, then per-motor `{ u16 speed; i8 gain }` for left (large / low-freq motor) and
-         * right (small / high-freq motor). We map XInput low/high-freq magnitudes straight to the motor speeds
-         * with 0 dB gain, exactly as SDL does.
+         * drives the two rumble motors. Layout from SDL's `MsgHapticRumble`: `u8 type, u16 intensity`, then per-motor
+         * `{ u16 speed; i8 gain }` for left (large / low-freq motor) and right (small / high-freq motor). Bytes as
+         * Steam sends them: XInput low/high-freq magnitudes straight to the motor speeds, gain 0.
          */
         fun rumbleReport(lowFreq: Int, highFreq: Int): ByteArray = ByteArray(10).also {
             it[0] = ID_OUT_RUMBLE.toByte()
-            // [1] type = 0, [2..3] intensity = 0
+            it[1] = RUMBLE_TYPE.toByte()
+            it[2] = (RUMBLE_INTENSITY and 0xFF).toByte(); it[3] = (RUMBLE_INTENSITY ushr 8).toByte()
             it[4] = (lowFreq and 0xFF).toByte(); it[5] = ((lowFreq ushr 8) and 0xFF).toByte()
             // [6] left gain = 0
             it[7] = (highFreq and 0xFF).toByte(); it[8] = ((highFreq ushr 8) and 0xFF).toByte()
@@ -49,8 +56,35 @@ class TritonHaptics(private val writeOut: (ByteArray) -> Unit) {
     fun click(side: Int, gain: Int) = writeOut(command(side, CMD_CLICK, gain))
     fun tick(side: Int, gain: Int) = writeOut(command(side, CMD_TICK, gain))
 
-    /** Drive the rumble motors from an in-game XInput rumble state (0..0xFFFF per motor). */
+    /** Drive the rumble motors from an in-game XInput rumble state (0..0xFFFF per motor). One raw report. */
     fun rumble(lowFreq: Int, highFreq: Int) = writeOut(rumbleReport(lowFreq, highFreq))
+
+    // Game rumble the way Steam forwards it: every game update goes out at once, and a loop resends the held value
+    // every RUMBLE_RESEND_MS (the firmware stops the motors shortly after the last report). On a stop the loop sends
+    // one more zero, then ends. Not thread-safe: call setRumble/rumbleTick from one thread.
+    private var rumbleLow = 0
+    private var rumbleHigh = 0
+    private var rumbleLooping = false
+
+    /** A game rumble update. Returns true when the resend loop starts: call [rumbleTick] every [RUMBLE_RESEND_MS]. */
+    fun setRumble(lowFreq: Int, highFreq: Int): Boolean {
+        rumbleLow = lowFreq; rumbleHigh = highFreq
+        rumble(lowFreq, highFreq)
+        if (rumbleLooping || (lowFreq == 0 && highFreq == 0)) return false
+        rumbleLooping = true
+        return true
+    }
+
+    /** One resend-loop step. Returns false once the loop has ended (after the trailing zero). */
+    fun rumbleTick(): Boolean {
+        if (!rumbleLooping) return false
+        rumble(rumbleLow, rumbleHigh)
+        if (rumbleLow == 0 && rumbleHigh == 0) rumbleLooping = false
+        return rumbleLooping
+    }
+
+    /** Forget rumble state without writing anything (transport going away). */
+    fun resetRumble() { rumbleLow = 0; rumbleHigh = 0; rumbleLooping = false }
 
     /** 0x81 pulse. Steam numbers trigger sides the other way round from 0x82: left trigger = 1, right = 0. */
     fun triggerPulse(side: Int) = writeOut(byteArrayOf(ID_OUT_PULSE.toByte(), side.toByte()) + TRIGGER_PULSE_TAIL)

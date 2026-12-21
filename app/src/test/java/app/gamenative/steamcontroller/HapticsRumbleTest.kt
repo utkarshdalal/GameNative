@@ -4,7 +4,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Byte layout of the Triton rumble output report (SDL MsgHapticRumble, id 0x80, packed LE). */
+/** Byte layout of the Triton rumble output report (SDL MsgHapticRumble, id 0x80, packed LE), header as Steam sends it. */
 class HapticsRumbleTest {
     @Test fun rumbleReport_packsMotorsLittleEndian() {
         val r = TritonHaptics.rumbleReport(0x1234, 0xABCD)
@@ -12,8 +12,8 @@ class HapticsRumbleTest {
         assertArrayEquals(
             byteArrayOf(
                 0x80.toByte(),                 // id
-                0,                             // type
-                0, 0,                          // intensity
+                1,                             // type (Steam: 1)
+                0x40, 0x01,                    // intensity 0x0140 (Steam's default), LE
                 0x34, 0x12,                    // left.speed (low-freq motor), LE
                 0,                             // left.gain
                 0xCD.toByte(), 0xAB.toByte(),  // right.speed (high-freq motor), LE
@@ -23,10 +23,38 @@ class HapticsRumbleTest {
         )
     }
 
-    @Test fun rumbleReport_zeroIsAllZeroExceptId() {
-        val r = TritonHaptics.rumbleReport(0, 0)
-        assertEquals(0x80.toByte(), r[0])
-        for (i in 1 until r.size) assertEquals("byte $i", 0.toByte(), r[i])
+    @Test fun rumbleReport_zeroKeepsSteamHeader() {
+        // Steam's stop report: 80 01 40 01 00 00 00 00 00 00 (capture rumble_200335)
+        assertArrayEquals(byteArrayOf(0x80.toByte(), 1, 0x40, 1, 0, 0, 0, 0, 0, 0), TritonHaptics.rumbleReport(0, 0))
+    }
+
+    // ---- setRumble()/rumbleTick(): Steam's forwarding loop (capture rumble_200335) ----
+    private fun motors(r: ByteArray) = ((r[4].toInt() and 0xFF) or ((r[5].toInt() and 0xFF) shl 8)) to
+        ((r[7].toInt() and 0xFF) or ((r[8].toInt() and 0xFF) shl 8))
+
+    @Test fun setRumble_sendsNowThenLoopResendsAndEndsWithOneExtraZero() {
+        val out = mutableListOf<ByteArray>()
+        val h = TritonHaptics { out += it }
+        assertEquals("start of rumble starts the loop", true, h.setRumble(0x8000, 0x4000))
+        assertEquals(1, out.size)
+        assertEquals(true, h.rumbleTick()); assertEquals(true, h.rumbleTick())
+        assertEquals(3, out.size)
+        assertEquals(0x8000 to 0x4000, motors(out.last()))
+        assertEquals("update while looping does not start a second loop", false, h.setRumble(0, 0))
+        assertEquals(0 to 0, motors(out.last()))
+        assertEquals("trailing zero, then the loop ends", false, h.rumbleTick())
+        assertEquals(5, out.size)
+        assertEquals(0 to 0, motors(out.last()))
+        assertEquals(false, h.rumbleTick())
+        assertEquals("nothing after the loop ends", 5, out.size)
+    }
+
+    @Test fun setRumble_zeroWhileIdleSendsOnceAndNoLoop() {
+        val out = mutableListOf<ByteArray>()
+        val h = TritonHaptics { out += it }
+        assertEquals(false, h.setRumble(0, 0))
+        assertEquals(false, h.rumbleTick())
+        assertEquals(1, out.size)
     }
 
     @Test fun rumbleReport_fullScaleClampsToTwoBytes() {
