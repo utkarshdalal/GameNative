@@ -63,6 +63,7 @@ import app.gamenative.ui.component.dialog.optimizeEntitlementLine
 import app.gamenative.ui.component.dialog.planText
 import app.gamenative.ui.component.focusRing
 import app.gamenative.ui.component.requestFocusAfterLayout
+import app.gamenative.ui.screen.settings.managedElsewhereMessage
 import app.gamenative.ui.screen.settings.openSubscriptionManagement
 import app.gamenative.ui.screen.settings.tierLabel
 import app.gamenative.ui.theme.PluviaTheme
@@ -352,7 +353,8 @@ internal fun MembershipSheet(
                         where = stringResource(R.string.membership_sheet_ai_how),
                     )
                 }
-                manageMessage?.let {
+                // As the Settings row: where a plan from another store is managed, until the button has something to say.
+                (manageMessage ?: managedElsewhereMessage(AccountApi.account.value?.tierSource))?.let {
                     Text(
                         text = stringResource(it),
                         style = MaterialTheme.typography.bodyMedium,

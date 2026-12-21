@@ -495,14 +495,6 @@ fun SystemMenu(
                     // Profile section
                     val profileInteractionSource = remember { MutableInteractionSource() }
                     val isProfileFocused by profileInteractionSource.collectIsFocusedAsState()
-                    val profileScale by animateFloatAsState(
-                        targetValue = if (isProfileFocused) 1.02f else 1f,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMedium,
-                        ),
-                        label = "profileScale",
-                    )
                     val profileFocus = themedRowFocus()
 
                     val member = showMembershipRow && Membership.isMember()
@@ -518,11 +510,12 @@ fun SystemMenu(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .scale(profileScale)
-                                .clip(PluviaTheme.shape(16.dp))
+                                // Inset like the plan strip, so the focus fill and ring stay inside the card.
+                                .padding(4.dp)
+                                .clip(PluviaTheme.shape(12.dp))
                                 .then(
                                     if (profileFocus != null) {
-                                        Modifier.themedFocusRow(profileFocus.copy(ring = null), isProfileFocused, PluviaTheme.shape(16.dp))
+                                        Modifier.themedFocusRow(profileFocus.copy(ring = null), isProfileFocused, PluviaTheme.shape(12.dp))
                                     } else {
                                         Modifier.background(
                                             if (isProfileFocused) {
@@ -533,7 +526,7 @@ fun SystemMenu(
                                         )
                                     },
                                 )
-                                .focusRing(profileInteractionSource, PluviaTheme.shape(16.dp), width = 2.dp)
+                                .focusRing(profileInteractionSource, PluviaTheme.shape(12.dp), width = 2.dp)
                                 .focusRequester(profileFocusRequester)
                                 .selectable(
                                     selected = isProfileFocused,
@@ -541,7 +534,7 @@ fun SystemMenu(
                                     indication = null,
                                     onClick = { if (!isOffline && SteamService.isLoggedIn) showStatusPicker = !showStatusPicker },
                                 )
-                                .padding(12.dp),
+                                .padding(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
