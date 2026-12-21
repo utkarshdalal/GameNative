@@ -11,6 +11,7 @@ import android.os.PowerManager
 import android.os.StatFs
 import android.os.SystemClock
 import android.view.Display
+import androidx.annotation.RequiresApi
 import app.gamenative.BuildConfig
 import app.gamenative.PrefManager
 import app.gamenative.filedetect.GameFileDetection
@@ -397,7 +398,13 @@ class WindowActivity {
     private var chargingStart: Boolean? = null
     private val thermalTransitions = ArrayList<Pair<Long, Int>>()
     private var powerManager: PowerManager? = null
-    private val thermalListener = PowerManager.OnThermalStatusChangedListener { status -> noteThermalStatus(status) }
+    // Stored as Any: constructing WindowActivity on API < 29 must not load a class that implements
+    // PowerManager.OnThermalStatusChangedListener (added in API 29).
+    private var thermalListener: Any? = null
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun createThermalListener(): PowerManager.OnThermalStatusChangedListener =
+        PowerManager.OnThermalStatusChangedListener { status -> noteThermalStatus(status) }
 
     /**
      * Statuses derived from the kernel's cooling devices, for devices whose platform thermal service
@@ -446,9 +453,12 @@ class WindowActivity {
             }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            powerManager = (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.also {
-                synchronized(lock) { thermalTransitions.add(0L to it.currentThermalStatus) }
-                runCatching { it.addThermalStatusListener(thermalListener) }
+            (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.let { pm ->
+                powerManager = pm
+                synchronized(lock) { thermalTransitions.add(0L to pm.currentThermalStatus) }
+                val listener = createThermalListener()
+                thermalListener = listener
+                runCatching { pm.addThermalStatusListener(listener) }
             }
         }
         ThermalHeadroom.addKernelStatusListener(kernelThermalListener)
@@ -457,13 +467,19 @@ class WindowActivity {
     fun stop() {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                powerManager?.let { it.removeThermalStatusListener(thermalListener) }
+                val pm = powerManager
+                val listener = thermalListener as? PowerManager.OnThermalStatusChangedListener
+                if (pm != null && listener != null) {
+                    pm.removeThermalStatusListener(listener)
+                }
             }
+            // Only forget the listener once removal succeeded, so a later stop() can retry.
+            thermalListener = null
+            powerManager = null
         } catch (e: Exception) {
             Timber.w(e, "WindowActivity: stop failed")
         }
         ThermalHeadroom.removeKernelStatusListener(kernelThermalListener)
-        powerManager = null
     }
 
     private fun readChargeCounter(context: Context): Long? =

@@ -224,8 +224,12 @@ internal class Html5HostFrameMetrics(
     }
 
     private fun thermal(): Int? =
-        runCatching { (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.currentThermalStatus }
-            .getOrNull()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching { (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.currentThermalStatus }
+                .getOrNull()
+        } else {
+            null
+        }
 
     private fun ns(m: FrameMetrics, id: Int): Float = m.getMetric(id) / 1_000_000f
 
