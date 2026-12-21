@@ -280,6 +280,7 @@ class ProfileInterpreter(
         // and normal mapping/gamepad output is suppressed.
         handleKeyboardToggle(s)
         if (keyboard.active) {
+            haptics?.syncTriggers(s, profile.haptics)
             keyboard.update(s)
             prevButtons = s.buttons
             return
