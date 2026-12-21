@@ -1213,6 +1213,11 @@
         <item quantity="other">Optimise %1$d jeux par mois.</item>
     </plurals>
     <string name="membership_plan_pro_optimize">Optimise un nombre illimité de jeux.</string>
+    <string name="membership_card_pitch">Faites mieux tourner vos jeux</string>
+    <string name="membership_card_how_to">Comment utiliser votre offre</string>
+    <string name="membership_sheet_title">Votre adhésion</string>
+    <string name="membership_sheet_optimize_how">Ouvrez les Options d\'un jeu et choisissez « Optimiser ».</string>
+    <string name="membership_sheet_ai_how">Choisissez « Obtenir de l\'aide AI » sur un jeu. Les réponses arrivent dans « Aide AI ».</string>
     <string name="membership_plans_title">Devenir membre</string>
     <string name="support_already_member">Déjà membre ? Se connecter</string>
     <string name="support_checkout_expired">Ce paiement a expiré. Si vous avez déjà payé, connectez-vous avec l\'e-mail utilisé et votre abonnement apparaîtra.</string>

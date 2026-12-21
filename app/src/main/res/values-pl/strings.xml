@@ -1206,6 +1206,11 @@
         <item quantity="other">Optymalizacja %1$d gry miesięcznie.</item>
     </plurals>
     <string name="membership_plan_pro_optimize">Optymalizacja gier bez limitu.</string>
+    <string name="membership_card_pitch">Niech gry działają lepiej</string>
+    <string name="membership_card_how_to">Jak korzystać z planu</string>
+    <string name="membership_sheet_title">Twoje członkostwo</string>
+    <string name="membership_sheet_optimize_how">Otwórz Opcje gry i wybierz „Optymalizuj”.</string>
+    <string name="membership_sheet_ai_how">Wybierz „Uzyskaj pomoc AI” przy grze. Odpowiedzi trafiają do sekcji „Pomoc AI”.</string>
     <string name="membership_plans_title">Zostań członkiem</string>
     <string name="support_already_member">Masz już członkostwo? Zaloguj się</string>
     <string name="support_checkout_expired">Ta płatność wygasła. Jeśli już zapłaciłeś, zaloguj się użytym adresem e-mail, a plan się pojawi.</string>

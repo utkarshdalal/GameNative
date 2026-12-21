@@ -1259,6 +1259,11 @@
         <item quantity="other">Ayda %1$d oyunu optimize edin.</item>
     </plurals>
     <string name="membership_plan_pro_optimize">Sınırsız oyunu optimize edin.</string>
+    <string name="membership_card_pitch">Oyunlarınız daha iyi çalışsın</string>
+    <string name="membership_card_how_to">Planınızı nasıl kullanırsınız</string>
+    <string name="membership_sheet_title">Üyeliğiniz</string>
+    <string name="membership_sheet_optimize_how">Bir oyunun Seçenekler menüsünü açın ve “Optimize et” seçeneğini seçin.</string>
+    <string name="membership_sheet_ai_how">Bir oyunda “YZ yardımı al” seçeneğini seçin. Yanıtlar “YZ Yardım” bölümüne gelir.</string>
     <string name="support_already_subscribed">Bu hesabın zaten bir aboneliği var. Planınızı faturalama sayfasından değiştirebilirsiniz.</string>
     <string name="support_plan_active">Planınız etkin.</string>
     <string name="support_plan_pending">Planınız hâlâ hazırlanıyor. Lütfen bir dakika sonra tekrar deneyin.</string>

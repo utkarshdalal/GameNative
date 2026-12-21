@@ -1179,6 +1179,11 @@
         <item quantity="other">每月优化 %1$d 款游戏。</item>
     </plurals>
     <string name="membership_plan_pro_optimize">无限制优化游戏。</string>
+    <string name="membership_card_pitch">让游戏运行得更好</string>
+    <string name="membership_card_how_to">方案使用方法</string>
+    <string name="membership_sheet_title">我的会员</string>
+    <string name="membership_sheet_optimize_how">打开游戏的选项，然后选择“优化”。</string>
+    <string name="membership_sheet_ai_how">在游戏上选择“获取 AI 帮助”。回复会显示在“AI 帮助”中。</string>
     <string name="membership_plans_title">成为会员</string>
     <string name="support_already_member">已经是会员？登录</string>
     <string name="support_checkout_expired">此次付款已超时。如果你已付款，请用付款时使用的邮箱登录，方案就会显示。</string>
