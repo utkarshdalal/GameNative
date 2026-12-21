@@ -470,7 +470,7 @@ data class EditHaptics(
     val enabled: Boolean = true,
     val leftPadEnabled: Boolean = true,
     val rightPadEnabled: Boolean = true,
-    val detentStep: Int = 7600,
+    val detentStep: Int = 3000,
 ) {
     fun toRuntime(base: HapticSettings): HapticSettings =
         base.copy(enabled = enabled, leftPadEnabled = leftPadEnabled, rightPadEnabled = rightPadEnabled, detentStep = detentStep)

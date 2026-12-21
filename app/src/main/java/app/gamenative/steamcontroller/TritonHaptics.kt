@@ -1,6 +1,8 @@
 package app.gamenative.steamcontroller
 
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.hypot
 
 /**
  * Regenerates the trackpad "feel" Steam Input gives — required because disabling lizard mode (to read
@@ -20,6 +22,9 @@ class TritonHaptics(private val writeOut: (ByteArray) -> Unit) {
         const val SIDE_RIGHT_PAD = 1
         const val CMD_TICK = 1
         const val CMD_CLICK = 2
+        const val ID_OUT_PULSE = 0x81
+        /** Steam's trigger pulse: `81 <side> 90 01 00 00 01 00` = one 400 µs pulse. Captured 2026-12-20 (bench/haptics). */
+        private val TRIGGER_PULSE_TAIL = byteArrayOf(0x90.toByte(), 0x01, 0x00, 0x00, 0x01, 0x00)
 
         /**
          * Build the Triton rumble output report (id `0x80`, 10 bytes, `#pragma pack(1)` little-endian) that
@@ -47,47 +52,85 @@ class TritonHaptics(private val writeOut: (ByteArray) -> Unit) {
     /** Drive the rumble motors from an in-game XInput rumble state (0..0xFFFF per motor). */
     fun rumble(lowFreq: Int, highFreq: Int) = writeOut(rumbleReport(lowFreq, highFreq))
 
-    // per-pad slide accumulator: [touched, lastX, lastY, accum]
+    /** 0x81 pulse. Steam numbers trigger sides the other way round from 0x82: left trigger = 1, right = 0. */
+    fun triggerPulse(side: Int) = writeOut(byteArrayOf(ID_OUT_PULSE.toByte(), side.toByte()) + TRIGGER_PULSE_TAIL)
+
+    /** How a pad's slide ticks are spaced. Steam desktop: mouse = every [HapticSettings.detentStep] of travel at
+     *  [HapticSettings.tickGain]; scroll wheel = every [HapticSettings.rotaryStepDeg] of rotation at [HapticSettings.rotaryGain]. */
+    enum class TickStyle { DISTANCE, ROTARY }
+
     private val pads = arrayOf(PadState(), PadState())
     private class PadState {
-        var touched = false; var lastX = 0; var lastY = 0; var accum = 0
+        var touched = false; var lastX = 0; var lastY = 0; var accum = 0f
     }
+    private val trigHeld = BooleanArray(2)
+    private val trigArmed = booleanArrayOf(true, true)
 
     /**
      * Feed each decoded report here. Fires a click on a fresh pad-click and detent ticks as the thumb
      * slides (jitter-filtered). [prevButtons] is the previous report's button mask for edge detection;
      * [cfg] supplies the profile-driven feel parameters (gains, detent step, jitter floor, enables).
      */
-    fun update(s: TritonState, prevButtons: Int, cfg: HapticSettings) {
+    fun update(
+        s: TritonState, prevButtons: Int, cfg: HapticSettings,
+        leftStyle: TickStyle = TickStyle.DISTANCE, rightStyle: TickStyle = TickStyle.DISTANCE,
+    ) {
         if (!cfg.enabled) return
         if (cfg.leftPadEnabled) {
             handlePad(SIDE_LEFT_PAD, pads[0], s, prevButtons,
-                TritonProtocol.BTN_LPAD_TOUCH, TritonProtocol.BTN_LPAD_CLICK, s.leftPadX, s.leftPadY, cfg)
+                TritonProtocol.BTN_LPAD_TOUCH, TritonProtocol.BTN_LPAD_CLICK, s.leftPadX, s.leftPadY, cfg, leftStyle)
         }
         if (cfg.rightPadEnabled) {
             handlePad(SIDE_RIGHT_PAD, pads[1], s, prevButtons,
-                TritonProtocol.BTN_RPAD_TOUCH, TritonProtocol.BTN_RPAD_CLICK, s.rightPadX, s.rightPadY, cfg)
+                TritonProtocol.BTN_RPAD_TOUCH, TritonProtocol.BTN_RPAD_CLICK, s.rightPadX, s.rightPadY, cfg, rightStyle)
         }
+        if (cfg.triggerPulse) {
+            handleTrigger(0, s.triggerLeft, s, prevButtons, TritonProtocol.BTN_LTRIG_CLICK, cfg)
+            handleTrigger(1, s.triggerRight, s, prevButtons, TritonProtocol.BTN_RTRIG_CLICK, cfg)
+        }
+    }
+
+    /** Steam desktop trigger feel: pulse when travel rises past [HapticSettings.triggerOn], pulse again on release,
+     *  which is travel below [HapticSettings.triggerOff] or the click bit letting go, whichever comes first. */
+    private fun handleTrigger(i: Int, value: Int, s: TritonState, prev: Int, clickBit: Int, cfg: HapticSettings) {
+        val clickFell = prev and clickBit != 0 && !s.has(clickBit)
+        val side = if (i == 0) 1 else 0
+        if (!trigHeld[i] && trigArmed[i] && value >= cfg.triggerOn) { trigHeld[i] = true; trigArmed[i] = false; triggerPulse(side) }
+        else if (trigHeld[i] && (value < cfg.triggerOff || clickFell)) { trigHeld[i] = false; triggerPulse(side) }
+        if (!trigHeld[i] && value < cfg.triggerOff) trigArmed[i] = true // re-arm only once travel is back below off
     }
 
     private fun handlePad(
         side: Int, st: PadState, s: TritonState, prev: Int,
-        touchBit: Int, clickBit: Int, x: Int, y: Int, cfg: HapticSettings
+        touchBit: Int, clickBit: Int, x: Int, y: Int, cfg: HapticSettings, style: TickStyle,
     ) {
         val rising = s.buttons and prev.inv()
-        if (rising and clickBit != 0) click(side, cfg.clickGain)  // press-down click
+        if (cfg.synthClick && rising and clickBit != 0) click(side, cfg.clickGain)  // not in Steam's desktop default
         if (s.has(touchBit)) {
             if (!st.touched) {
-                st.touched = true; st.lastX = x; st.lastY = y; st.accum = 0
+                st.touched = true; st.lastX = x; st.lastY = y; st.accum = 0f
+                if (cfg.touchTick) tick(side, cfg.touchGain)
             } else {
-                val d = abs(x - st.lastX) + abs(y - st.lastY)
-                st.lastX = x; st.lastY = y                       // track every report (reject slow drift)
-                if (d >= cfg.moveNoise) {                        // ignore stationary jitter
-                    st.accum += d
-                    if (st.accum >= cfg.detentStep) { tick(side, cfg.tickGain); st.accum -= cfg.detentStep }
+                val dx = (x - st.lastX).toFloat(); val dy = (y - st.lastY).toFloat()
+                val lx = st.lastX; val ly = st.lastY
+                st.lastX = x; st.lastY = y                       // track every report so slow drift never adds up
+                if (abs(dx) + abs(dy) < cfg.moveNoise) return    // ignore stationary jitter
+                when (style) {
+                    TickStyle.DISTANCE -> {
+                        st.accum += hypot(dx, dy)
+                        while (st.accum >= cfg.detentStep) { tick(side, cfg.tickGain); st.accum -= cfg.detentStep }
+                    }
+                    TickStyle.ROTARY -> {
+                        if (hypot(x.toFloat(), y.toFloat()) < cfg.rotaryMinRadius) return
+                        var dA = Math.toDegrees((atan2(y.toFloat(), x.toFloat()) - atan2(ly.toFloat(), lx.toFloat())).toDouble()).toFloat()
+                        if (dA > 180f) dA -= 360f else if (dA < -180f) dA += 360f
+                        st.accum += abs(dA)
+                        while (st.accum >= cfg.rotaryStepDeg) { tick(side, cfg.rotaryGain); st.accum -= cfg.rotaryStepDeg }
+                    }
                 }
             }
         } else {
+            if (st.touched && cfg.touchTick) tick(side, cfg.touchGain)
             st.touched = false
         }
     }

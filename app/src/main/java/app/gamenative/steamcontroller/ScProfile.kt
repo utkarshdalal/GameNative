@@ -449,14 +449,28 @@ enum class GyroAccel(val gain: Float) { OFF(0f), LINEAR(1f), RELAXED(0.5f), AGGR
  * (docs/STEAM-INPUT-FEATURES.md §8). Defaults are the values tuned-by-feel from the USBPcap capture and
  * confirmed over USB on-phone 2026-06-17.
  */
+/** Trackpad/trigger haptics. Defaults = Steam's desktop layout, captured from Steam 11347972 via the fake Triton
+ *  (bench/haptics, docs/STEAM-ORACLE.md): touch-down and lift tick at 0 dB, mouse pad tick every 3000 units of
+ *  travel at -9 dB, scroll-wheel pad tick every 20° at -1 dB, trigger pulse at 40% travel / release below 25%. */
 data class HapticSettings(
     val enabled: Boolean = true,
     val leftPadEnabled: Boolean = true,
     val rightPadEnabled: Boolean = true,
+    /** Our own press-down click (`82 side 02`). Steam's desktop default sends none; kept on until a hardware check
+     *  shows the pad click still feels right without it. */
+    val synthClick: Boolean = true,
     val clickGain: Int = 0xFE,    // press-down click loudness (int8 dB; less-negative = louder)
-    val tickGain: Int = 0xF7,     // slide detent loudness
-    val detentStep: Int = 7600,   // pad-units of travel between detent ticks
-    val moveNoise: Int = 220,     // per-report delta below this is jitter (ignored)
+    val touchTick: Boolean = true,
+    val touchGain: Int = 0x00,    // touch-down / lift tick
+    val tickGain: Int = 0xF7,     // slide detent loudness (mouse-style pads)
+    val detentStep: Int = 3000,   // pad-units of travel between detent ticks (Steam: 2999-3001 at any speed)
+    val rotaryStepDeg: Float = 20f, // scroll-wheel pads: degrees of rotation per tick
+    val rotaryGain: Int = 0xFF,
+    val rotaryMinRadius: Int = 3000, // ignore rotation this close to the pad centre (angle is noise there)
+    val moveNoise: Int = 40,      // per-report |dx|+|dy| below this is jitter (ignored)
+    val triggerPulse: Boolean = true,
+    val triggerOn: Int = 13100,   // ~40%: Steam fired at 13106 (40.0%), not at 12287 (37.5%)
+    val triggerOff: Int = 8191,   // ~25%: release when below; Steam held at 8191 (25.0%), released at 7372 (22.5%)
 )
 
 /**

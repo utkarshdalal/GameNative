@@ -47,13 +47,13 @@ class HapticsRumbleTest {
         val out = mutableListOf<ByteArray>()
         TritonHaptics { out.add(it) }.update(rState(RTOUCH or RCLICK, 100, 100), prevButtons = 0, HapticSettings())
         assertEquals(1, out.count(TritonHaptics.CMD_CLICK))
-        assertEquals(0, out.count(TritonHaptics.CMD_TICK)) // touch-down alone doesn't tick
+        assertEquals(1, out.count(TritonHaptics.CMD_TICK)) // Steam's touch-down tick (82 01 01 00)
     }
 
     @Test fun `sliding past detentStep fires a detent tick`() {
         val out = mutableListOf<ByteArray>()
         val h = TritonHaptics { out.add(it) }
-        val cfg = HapticSettings()
+        val cfg = HapticSettings(touchTick = false)
         h.update(rState(RTOUCH, 0, 0), prevButtons = 0, cfg)                    // touch down (accum reset)
         h.update(rState(RTOUCH, cfg.detentStep, 0), prevButtons = RTOUCH, cfg)  // slide one detent's worth
         assertEquals(1, out.count(TritonHaptics.CMD_TICK))
@@ -62,12 +62,36 @@ class HapticsRumbleTest {
     @Test fun `jitter below moveNoise fires no tick`() {
         val out = mutableListOf<ByteArray>()
         val h = TritonHaptics { out.add(it) }
-        val cfg = HapticSettings()
+        val cfg = HapticSettings(touchTick = false)
         h.update(rState(RTOUCH, 0, 0), prevButtons = 0, cfg)
         // Feed enough sub-noise steps that their sum crosses detentStep — if the filter accumulated jitter
         // instead of rejecting it, this would fire a tick. Each per-report delta stays below moveNoise.
         val step = cfg.moveNoise - 1
         for (i in 1..(cfg.detentStep / step) + 1) h.update(rState(RTOUCH, i * step, 0), prevButtons = RTOUCH, cfg)
         assertEquals(0, out.count(TritonHaptics.CMD_TICK))
+    }
+
+    @Test fun `touch and lift each tick at 0 dB`() {
+        val out = mutableListOf<ByteArray>()
+        val h = TritonHaptics { out.add(it) }
+        h.update(rState(RTOUCH, 5000, 0), prevButtons = 0, HapticSettings())
+        h.update(rState(0, 0, 0), prevButtons = RTOUCH, HapticSettings())
+        assertEquals(listOf("82010100", "82010100"), out.map { b -> b.joinToString("") { "%02x".format(it) } })
+    }
+
+    @Test fun `trigger pulses at 40 percent and on release, re-arming only below 25 percent`() {
+        val out = mutableListOf<ByteArray>()
+        val h = TritonHaptics { out.add(it) }
+        val cfg = HapticSettings(leftPadEnabled = false, rightPadEnabled = false)
+        fun lt(v: Int, click: Boolean, prevClick: Boolean) = h.update(TritonState().apply {
+            triggerLeft = v; buttons = if (click) TritonProtocol.BTN_LTRIG_CLICK else 0
+        }, if (prevClick) TritonProtocol.BTN_LTRIG_CLICK else 0, cfg)
+        lt(12287, false, false); assertEquals(0, out.size)      // 37.5%: nothing
+        lt(13106, false, false); assertEquals(1, out.size)      // 40%: press pulse
+        lt(32767, true, false); assertEquals(1, out.size)
+        lt(31000, false, true); assertEquals(2, out.size)       // click bit lets go: release pulse
+        lt(30000, false, false); assertEquals(2, out.size)      // still deep: no re-press
+        lt(7000, false, false); lt(14000, false, false); assertEquals(3, out.size) // re-armed below 25%, press again
+        assertEquals("81019001000001", out[0].joinToString("") { "%02x".format(it) }.trimEnd('0').let { if (it.length % 2 == 1) it + "0" else it })
     }
 }

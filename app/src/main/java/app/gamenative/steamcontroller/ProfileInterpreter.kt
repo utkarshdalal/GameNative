@@ -347,7 +347,9 @@ class ProfileInterpreter(
 
 
         // ---- regenerate trackpad haptics (profile-driven feel) ----
-        haptics?.update(s, prevButtons, p.haptics)
+        haptics?.update(s, prevButtons, p.haptics,
+            leftStyle = if (p.leftPad is PadMode.ScrollWheel) TritonHaptics.TickStyle.ROTARY else TritonHaptics.TickStyle.DISTANCE,
+            rightStyle = if (p.rightPad is PadMode.ScrollWheel) TritonHaptics.TickStyle.ROTARY else TritonHaptics.TickStyle.DISTANCE)
 
         prevButtons = s.buttons
     }
