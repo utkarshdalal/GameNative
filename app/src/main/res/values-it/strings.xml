@@ -1187,8 +1187,12 @@
         <item quantity="other">Ottimizza %1$d giochi al mese.</item>
     </plurals>
     <string name="membership_plan_pro_optimize">Ottimizza giochi senza limiti.</string>
-    <string name="membership_card_pitch">Fai girare meglio i tuoi giochi</string>
     <string name="membership_card_how_to">Come usare il tuo piano</string>
+    <plurals name="membership_ai_fixes">
+        <item quantity="one">%1$d correzione personalizzata al mese</item>
+        <item quantity="other">%1$d correzioni personalizzate al mese</item>
+    </plurals>
+    <string name="membership_ai_trial_used">Analisi gratuita usata</string>
     <string name="membership_sheet_title">La tua iscrizione</string>
     <string name="membership_sheet_optimize_how">Apri le Opzioni di un gioco e scegli “Ottimizza”.</string>
     <string name="membership_sheet_ai_how">Scegli “Ricevi aiuto AI” su un gioco. Le risposte arrivano in “Aiuto AI”.</string>

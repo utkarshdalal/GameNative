@@ -1192,8 +1192,11 @@
         <item quantity="other">월 %1$d개 게임 최적화.</item>
     </plurals>
     <string name="membership_plan_pro_optimize">게임 무제한 최적화.</string>
-    <string name="membership_card_pitch">게임을 더 잘 돌아가게</string>
     <string name="membership_card_how_to">요금제 사용 방법</string>
+    <plurals name="membership_ai_fixes">
+        <item quantity="other">월 %1$d회 맞춤 수정</item>
+    </plurals>
+    <string name="membership_ai_trial_used">무료 분석 사용 완료</string>
     <string name="membership_sheet_title">내 멤버십</string>
     <string name="membership_sheet_optimize_how">게임의 옵션을 열고 “최적화”를 선택하세요.</string>
     <string name="membership_sheet_ai_how">게임에서 “AI 도움 받기”를 선택하세요. 답변은 “AI 도움말”에서 확인할 수 있습니다.</string>

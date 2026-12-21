@@ -1198,8 +1198,13 @@
         <item quantity="other">Optimizezi %1$d de jocuri pe lună.</item>
     </plurals>
     <string name="membership_plan_pro_optimize">Optimizezi jocuri nelimitat.</string>
-    <string name="membership_card_pitch">Fă-ți jocurile să meargă mai bine</string>
     <string name="membership_card_how_to">Cum îți folosești planul</string>
+    <plurals name="membership_ai_fixes">
+        <item quantity="one">%1$d remediere personalizată pe lună</item>
+        <item quantity="few">%1$d remedieri personalizate pe lună</item>
+        <item quantity="other">%1$d de remedieri personalizate pe lună</item>
+    </plurals>
+    <string name="membership_ai_trial_used">Analiza gratuită folosită</string>
     <string name="membership_sheet_title">Abonamentul tău</string>
     <string name="membership_sheet_optimize_how">Deschide Opțiuni la un joc și alege „Optimizează”.</string>
     <string name="membership_sheet_ai_how">Alege „Obține ajutor AI” la un joc. Răspunsurile apar în „Ajutor AI”.</string>

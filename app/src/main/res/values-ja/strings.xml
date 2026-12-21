@@ -1359,8 +1359,11 @@
         <item quantity="other">月 %1$d 本を最適化。</item>
     </plurals>
     <string name="membership_plan_pro_optimize">無制限に最適化。</string>
-    <string name="membership_card_pitch">ゲームをもっと快適に</string>
     <string name="membership_card_how_to">プランの使い方</string>
+    <plurals name="membership_ai_fixes">
+        <item quantity="other">月 %1$d 回のカスタム修正</item>
+    </plurals>
+    <string name="membership_ai_trial_used">無料分析は使用済み</string>
     <string name="membership_sheet_title">メンバーシップ</string>
     <string name="membership_sheet_optimize_how">ゲームのオプションを開き、「最適化」を選んでください。</string>
     <string name="membership_sheet_ai_how">ゲームで「AI サポートを受ける」を選んでください。返信は「AI ヘルプ」に届きます。</string>

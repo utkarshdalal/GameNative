@@ -1392,8 +1392,14 @@ https://gamenative.app
         <item quantity="other">Оптимизация %1$d игры в месяц.</item>
     </plurals>
     <string name="membership_plan_pro_optimize">Оптимизация игр без ограничений.</string>
-    <string name="membership_card_pitch">Пусть игры работают лучше</string>
     <string name="membership_card_how_to">Как пользоваться тарифом</string>
+    <plurals name="membership_ai_fixes">
+        <item quantity="one">%1$d индивидуальное исправление в месяц</item>
+        <item quantity="few">%1$d индивидуальных исправления в месяц</item>
+        <item quantity="many">%1$d индивидуальных исправлений в месяц</item>
+        <item quantity="other">%1$d индивидуального исправления в месяц</item>
+    </plurals>
+    <string name="membership_ai_trial_used">Бесплатный анализ использован</string>
     <string name="membership_sheet_title">Ваша подписка</string>
     <string name="membership_sheet_optimize_how">Откройте настройки игры и выберите «Оптимизация».</string>
     <string name="membership_sheet_ai_how">Выберите «Получить помощь AI» у игры. Ответы появятся в разделе «Помощь AI».</string>

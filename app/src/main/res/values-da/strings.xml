@@ -1010,8 +1010,12 @@
         <item quantity="other">Optimer %1$d spil om måneden.</item>
     </plurals>
     <string name="membership_plan_pro_optimize">Optimer ubegrænset mange spil.</string>
-    <string name="membership_card_pitch">Få spillene til at køre bedre</string>
     <string name="membership_card_how_to">Sådan bruger du dit abonnement</string>
+    <plurals name="membership_ai_fixes">
+        <item quantity="one">%1$d tilpasset rettelse om måneden</item>
+        <item quantity="other">%1$d tilpassede rettelser om måneden</item>
+    </plurals>
+    <string name="membership_ai_trial_used">Gratis analyse brugt</string>
     <string name="membership_sheet_title">Dit medlemskab</string>
     <string name="membership_sheet_optimize_how">Åbn et spils Optioner, og vælg “Optimer”.</string>
     <string name="membership_sheet_ai_how">Vælg “Få AI-hjælp” på et spil. Svar kommer i “AI-hjælp”.</string>

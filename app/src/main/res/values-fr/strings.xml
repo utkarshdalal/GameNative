@@ -1213,8 +1213,12 @@
         <item quantity="other">Optimise %1$d jeux par mois.</item>
     </plurals>
     <string name="membership_plan_pro_optimize">Optimise un nombre illimité de jeux.</string>
-    <string name="membership_card_pitch">Faites mieux tourner vos jeux</string>
     <string name="membership_card_how_to">Comment utiliser votre offre</string>
+    <plurals name="membership_ai_fixes">
+        <item quantity="one">%1$d correctif personnalisé par mois</item>
+        <item quantity="other">%1$d correctifs personnalisés par mois</item>
+    </plurals>
+    <string name="membership_ai_trial_used">Analyse gratuite utilisée</string>
     <string name="membership_sheet_title">Votre adhésion</string>
     <string name="membership_sheet_optimize_how">Ouvrez les Options d\'un jeu et choisissez « Optimiser ».</string>
     <string name="membership_sheet_ai_how">Choisissez « Obtenir de l\'aide AI » sur un jeu. Les réponses arrivent dans « Aide AI ».</string>
