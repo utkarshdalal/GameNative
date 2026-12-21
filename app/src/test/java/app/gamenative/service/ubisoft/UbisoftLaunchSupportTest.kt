@@ -60,7 +60,7 @@ class UbisoftLaunchSupportTest {
         assertEquals(UbisoftExitOutcome.Failed(3), map(3, status = "banned"))
     }
 
-    @Test fun detectsLoaderFilesOnlyInTheRootOrOneLevelDown() {
+    @Test fun detectsLoaderFilesInSupportedLocations() {
         val game = temporary.newFolder()
         assertFalse(UbisoftLaunchSupport.isUbisoftTitle(game))
         File(game, "bin").mkdirs()
@@ -68,6 +68,11 @@ class UbisoftLaunchSupportTest {
         assertFalse(UbisoftLaunchSupport.isUbisoftTitle(game))
         File(game, "bin/upc_r1_loader.dll").writeBytes(byteArrayOf(77, 90))
         assertTrue(UbisoftLaunchSupport.isUbisoftTitle(game))
+
+        val binaries = temporary.newFolder()
+        File(binaries, "Binaries/Win32").mkdirs()
+        File(binaries, "Binaries/Win32/uplay_r1_loader.dll").writeText("x")
+        assertTrue(UbisoftLaunchSupport.isUbisoftTitle(binaries))
 
         val deep = temporary.newFolder()
         File(deep, "a/b").mkdirs()

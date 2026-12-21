@@ -31,6 +31,7 @@ sealed class UbisoftExitOutcome {
  */
 object UbisoftLaunchSupport {
     private const val PRODUCTS_FILE = "ubisoft/products.properties"
+    private const val UBISOFT_LOADER_DIRECTORY = "Binaries/Win32"
     private val loaders = setOf(
         "upc_r1_loader.dll", "upc_r1_loader64.dll",
         "uplay_r1_loader.dll", "uplay_r1_loader64.dll",
@@ -40,7 +41,10 @@ object UbisoftLaunchSupport {
     private val rejectRetried = mutableSetOf<Int>()
     private val detected = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
-    /** The game ships one of the launcher's loader DLLs in its root or one folder down. Files only, never app ids. */
+    /**
+     * The game ships one of the launcher's loader DLLs in its root, one folder down, or under
+     * Binaries/Win32. Files only, never app ids.
+     */
     fun isUbisoftTitle(installDir: File): Boolean {
         if (installDir.path in detected) return true
         if (!installDir.isDirectory) return false
@@ -49,7 +53,8 @@ object UbisoftLaunchSupport {
 
     private fun scanForLoader(installDir: File): Boolean {
         val dirs = listOf(installDir) + installDir.listFiles().orEmpty()
-            .filter { it.isDirectory && it.name != UbisoftHelperDeployment.DIRECTORY }
+            .filter { it.isDirectory && it.name != UbisoftHelperDeployment.DIRECTORY } +
+            listOf(File(installDir, UBISOFT_LOADER_DIRECTORY)).filter { it.isDirectory }
         return dirs.any { dir -> dir.listFiles().orEmpty().any { it.name.lowercase() in loaders && it.isFile } } &&
             !RockstarLaunchSupport.isRockstarTitle(installDir)
     }
