@@ -14,7 +14,7 @@ import timber.log.Timber
  * none or the server has explicitly refused it.
  */
 object UbisoftLoginGate {
-    @Volatile private var pending: CompletableDeferred<UbisoftWebLogin?>? = null
+    @Volatile private var pending: CompletableDeferred<Result<UbisoftWebLogin>>? = null
 
     suspend fun ensureSignedIn(context: Context): Result<Unit> {
         when (val fresh = UbisoftAuthManager.ensureFresh(context)) {
@@ -22,7 +22,7 @@ object UbisoftLoginGate {
             is UbisoftAuthManager.Freshness.Unavailable -> return Result.failure(IllegalStateException(fresh.reason))
             UbisoftAuthManager.Freshness.NeedsSignIn -> Unit
         }
-        val deferred = CompletableDeferred<UbisoftWebLogin?>()
+        val deferred = CompletableDeferred<Result<UbisoftWebLogin>>()
         pending = deferred
         // With the sign-in window in front MainActivity would stop the Steam service as idle, and
         // the launch still needs it for the app ticket.
@@ -35,12 +35,14 @@ object UbisoftLoginGate {
             if (pending === deferred) pending = null
             SteamService.keepAlive = keepAliveBefore
         }
-        if (login == null) return Result.failure(IllegalStateException("Ubisoft sign-in canceled"))
-        return UbisoftAuthManager.signIn(context, login).map { Timber.i("Ubisoft signed in") }
+        val web = login.getOrElse { return Result.failure(it) }
+        return UbisoftAuthManager.signIn(context, web).map { Timber.i("Ubisoft signed in") }
     }
 
-    /** Called by the sign-in activity when it closes; null means canceled. */
-    fun deliver(login: UbisoftWebLogin?) {
-        pending?.complete(login)
+    /** Called by the sign-in activity when it closes; null means canceled, or failed for [error]. */
+    fun deliver(login: UbisoftWebLogin?, error: String? = null) {
+        val result = login?.let { Result.success(it) }
+            ?: Result.failure(IllegalStateException(error ?: "Ubisoft sign-in canceled"))
+        pending?.complete(result)
     }
 }

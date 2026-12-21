@@ -10,6 +10,7 @@ import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.collectAsState
+import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import app.gamenative.service.ubisoft.UbisoftHelperConfig
@@ -32,6 +33,7 @@ class UbisoftOAuthActivity : ComponentActivity() {
     private var landingUrl = ""
     private var webView: WebView? = null
     private var attempts = 0
+    private var forgetScript: ScriptHandler? = null
     private val poller = Handler(Looper.getMainLooper())
 
     /* The page can write its storage after the landing page has loaded, so read it a few times. */
@@ -51,6 +53,7 @@ class UbisoftOAuthActivity : ComponentActivity() {
                     poller.postDelayed(this, 1000)
                 } else {
                     Timber.w("Ubisoft sign-in: landing page reached but no session in its storage")
+                    done(null, "no session found after sign-in")
                 }
             }
         }
@@ -64,12 +67,12 @@ class UbisoftOAuthActivity : ComponentActivity() {
         }
     }
 
-    private fun done(login: UbisoftWebLogin?) {
+    private fun done(login: UbisoftWebLogin?, error: String? = null) {
         if (finished) return
         finished = true
         poller.removeCallbacksAndMessages(null)
         setResult(if (login != null) Activity.RESULT_OK else Activity.RESULT_CANCELED)
-        UbisoftLoginGate.deliver(login)
+        UbisoftLoginGate.deliver(login, error)
         finish()
     }
 
@@ -99,7 +102,15 @@ class UbisoftOAuthActivity : ComponentActivity() {
                     onWebViewCreated = { view -> if (savedInstanceState == null) forgetStoredSession(view, loginUrl) },
                     onPageFinished = { url, view ->
                         webView = view
-                        if (isLanding(url) && attempts == 0) poller.post(readStorage)
+                        // The page empties sessionStorage before it moves to the landing page, so the
+                        // clearing script would run again there and erase the session it just wrote.
+                        forgetScript?.remove()
+                        forgetScript = null
+                        if (isLanding(url)) {
+                            // Back on the landing page closes the window instead of reopening the form.
+                            view.clearHistory()
+                            if (attempts == 0) poller.post(readStorage)
+                        }
                     },
                 )
             }
@@ -108,7 +119,7 @@ class UbisoftOAuthActivity : ComponentActivity() {
 
     /**
      * The page keeps the last account in its storage and signs it back in without asking. Empty that
-     * storage before the page's own scripts run, once, so the login form shows.
+     * storage before the page's own scripts run, on the first page only, so the login form shows.
      */
     private fun forgetStoredSession(view: WebView, loginUrl: String) {
         runCatching {
@@ -117,7 +128,7 @@ class UbisoftOAuthActivity : ComponentActivity() {
                 return
             }
             val uri = Uri.parse(loginUrl)
-            WebViewCompat.addDocumentStartJavaScript(view, FORGET_SCRIPT, setOf("${uri.scheme}://${uri.host}"))
+            forgetScript = WebViewCompat.addDocumentStartJavaScript(view, FORGET_SCRIPT, setOf("${uri.scheme}://${uri.host}"))
         }.onFailure { Timber.w(it, "Ubisoft sign-in: stored session not cleared") }
     }
 
