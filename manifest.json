@@ -16,12 +16,6 @@
         "variant": "bionic"
       },
       {
-        "id": "Turnip v27.0.0-GN1",
-        "name": "Turnip_v27.0.0-GN1",
-        "url": "https://github.com/GameNative/mesa-turnip/releases/download/v27.0.0-gn1/Turnip_v27.0.0-GN1.zip",
-        "variant": "bionic"
-      },
-      {
         "id": "RADV Xclipse (Mesa 27.0.0-devel-1fb017b)",
         "name": "radv-xclipse-27.0.0-devel-1fb017b",
         "url": "https://downloads.gamenative.app/drivers/radv-xclipse-27.0.0-devel-1fb017b.zip",
