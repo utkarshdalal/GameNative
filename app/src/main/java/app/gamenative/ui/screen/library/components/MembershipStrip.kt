@@ -225,11 +225,11 @@ internal fun MembershipStrip(
                     text = planLabel(),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = if (isFocused) titleColor else MaterialTheme.colorScheme.onPrimary,
+                    color = MaterialTheme.colorScheme.onPrimary,
                     maxLines = 1,
                     modifier = Modifier
                         .clip(PluviaTheme.shape(6.dp))
-                        .background(if (isFocused) Color.Transparent else accent)
+                        .background(accent)
                         .padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             } else {
