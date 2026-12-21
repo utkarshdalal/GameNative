@@ -101,6 +101,11 @@ class FirstGameViewModel @Inject constructor(
         debugForced = force != null
         if (force == null) {
             if (PrefManager.firstGameDone) return
+            if (isUpdatedInstall()) {
+                Timber.tag(TAG).i("Updated install, first game screen not needed")
+                PrefManager.firstGameDone = true
+                return
+            }
             if (!SteamUtils.hasStoredCredentials()) return
             if (hasExistingActivity()) {
                 Timber.tag(TAG).i("Existing install, first game screen not needed")
@@ -246,6 +251,17 @@ class FirstGameViewModel @Inject constructor(
             }
             true
         } ?: false
+    }
+
+    // An update over an older install is not a first run, whatever the library holds.
+    private fun isUpdatedInstall(): Boolean {
+        if (PrefManager.firstGameFreshInstall) return false
+        val updated = runCatching {
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            info.lastUpdateTime > info.firstInstallTime
+        }.getOrDefault(false)
+        if (!updated) PrefManager.firstGameFreshInstall = true
+        return updated
     }
 
     private suspend fun hasExistingActivity(): Boolean {
