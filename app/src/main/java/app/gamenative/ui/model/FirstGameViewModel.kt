@@ -258,8 +258,8 @@ class FirstGameViewModel @Inject constructor(
         if (PrefManager.firstGameFreshInstall) return false
         val updated = runCatching {
             val info = context.packageManager.getPackageInfo(context.packageName, 0)
-            info.lastUpdateTime > info.firstInstallTime
-        }.getOrDefault(false)
+            info.lastUpdateTime != info.firstInstallTime
+        }.getOrNull() ?: return false
         if (!updated) PrefManager.firstGameFreshInstall = true
         return updated
     }
