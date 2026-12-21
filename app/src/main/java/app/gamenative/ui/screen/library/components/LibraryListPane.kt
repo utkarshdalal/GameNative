@@ -283,7 +283,8 @@ internal fun LibraryListPane(
                                 )
 
                                 if (animateFade) {
-                                    LaunchedEffect(item.index) {
+                                    // Keyed like the fade state above: the hero slot keeps its cell when its game changes.
+                                    LaunchedEffect(item.appId) {
                                         delay((item.index % 8) * 30L)
                                         isVisible = true
                                     }
