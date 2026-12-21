@@ -69,7 +69,7 @@ fun FirstGameHost(viewModel: FirstGameViewModel = hiltViewModel()) {
     if (!state.visible || state.picks.isEmpty()) return
 
     Dialog(
-        onDismissRequest = viewModel::onSkip,
+        onDismissRequest = viewModel::onDismiss,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             dismissOnClickOutside = false,

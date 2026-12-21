@@ -1751,6 +1751,14 @@ object PrefManager {
             setPref(FIRST_GAME_DONE, value)
         }
 
+    // Reasons already reported for the first-game screen not showing, comma-separated.
+    private val FIRST_GAME_NOT_SHOWN_REASONS = stringPreferencesKey("first_game_not_shown_reasons")
+    var firstGameNotShownReasons: String
+        get() = getPref(FIRST_GAME_NOT_SHOWN_REASONS, "")
+        set(value) {
+            setPref(FIRST_GAME_NOT_SHOWN_REASONS, value)
+        }
+
     // Set on the first start of a fresh install, so a later update does not count as an existing install.
     private val FIRST_GAME_FRESH_INSTALL = booleanPreferencesKey("first_game_fresh_install")
     var firstGameFreshInstall: Boolean

@@ -1099,7 +1099,7 @@ private fun LibraryScreenContent(
                 lastFocusedAppId = appId
                 selectedAppId = appId
                 selectedLibraryItem = item
-                if (canInstall && event.showInstallDialog) SteamAppScreen.showGameManagerDialog(gameId, GameManagerDialogState(visible = true))
+                if (canInstall) SteamAppScreen.showGameManagerDialog(gameId, GameManagerDialogState(visible = true))
             }
         }
         PluviaApp.events.on<AndroidEvent.OpenLibraryApp, Unit>(onOpenLibraryApp)

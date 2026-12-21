@@ -95,6 +95,7 @@ class FirstGameViewModel @Inject constructor(
             PrefManager.firstGameDone = false
             PrefManager.firstGamePickedAppId = ""
             PrefManager.firstGameMoreCount = 0
+            PrefManager.firstGameNotShownReasons = ""
             FirstGameFollowUp.consume()
             force = null
         }
@@ -106,30 +107,27 @@ class FirstGameViewModel @Inject constructor(
                 PrefManager.firstGameDone = true
                 return
             }
-            if (!SteamUtils.hasStoredCredentials()) return
+            if (!SteamUtils.hasStoredCredentials()) return notShown("no_steam_sign_in")
             if (hasExistingActivity()) {
-                Timber.tag(TAG).i("Existing install, first game screen not needed")
                 PrefManager.firstGameDone = true
-                return
+                return notShown("existing_activity")
             }
         }
 
         withTimeoutOrNull(LOGIN_WAIT_MS) {
             while (!SteamService.isLoggedIn) delay(POLL_MS)
-        } ?: return
+        } ?: return notShown("steam_login_timeout")
 
         val gpuName = runCatching { GPUInformation.getRenderer(context) }.getOrNull()
-            ?.takeIf { it.isNotEmpty() } ?: return
+            ?.takeIf { it.isNotEmpty() } ?: return notShown("no_gpu_name")
         val deviceModel = HardwareUtils.getMachineName()
-        val response = FirstGamePicksService.fetch(gpuName, deviceModel, BuildConfig.MODERN_ANDROID) ?: return
+        val response = FirstGamePicksService.fetch(gpuName, deviceModel, BuildConfig.MODERN_ANDROID)
+            ?: return notShown("fetch_failed")
 
         val ownedPicks = if (force == FORCE_FREE) {
             emptyList()
         } else {
-            ownedPicks(response) ?: run {
-                Timber.tag(TAG).i("Owned Steam library not loaded yet, first game screen deferred")
-                return
-            }
+            ownedPicks(response) ?: return notShown("library_not_loaded")
         }
         val freePicks = response.free.map { free ->
             Pick(
@@ -144,17 +142,14 @@ class FirstGameViewModel @Inject constructor(
         val (path, picks) = when {
             ownedPicks.isNotEmpty() -> Path.OWNED to ownedPicks
             freePicks.isNotEmpty() -> Path.FREE to freePicks
-            else -> {
-                Timber.tag(TAG).i("No first game picks for this device")
-                return
-            }
+            else -> return notShown("no_picks")
         }
         if (force == null) {
             if (PrefManager.firstGameDone) return
             // The waits above can be long; a game may have been installed or played meanwhile.
             if (hasExistingActivity()) {
                 PrefManager.firstGameDone = true
-                return
+                return notShown("existing_activity")
             }
         }
 
@@ -170,6 +165,16 @@ class FirstGameViewModel @Inject constructor(
                 "tier" to (shown.minByOrNull { tierRank(it.tier) }?.tier ?: ""),
             ),
         )
+    }
+
+    /** Why this start showed no screen. Each reason is reported once per install; most are tried again on the next start. */
+    private fun notShown(reason: String) {
+        Timber.tag(TAG).i("First game screen not shown: $reason")
+        if (debugForced) return
+        val reported = PrefManager.firstGameNotShownReasons.split(',').filter { it.isNotEmpty() }
+        if (reason in reported) return
+        PrefManager.firstGameNotShownReasons = (reported + reason).joinToString(",")
+        capture("first_game_not_shown", mapOf("reason" to reason))
     }
 
     /**
@@ -319,11 +324,18 @@ class FirstGameViewModel @Inject constructor(
         val hasRow = withContext(Dispatchers.IO) { SteamService.getAppInfoOf(pick.appId) != null }
         withContext(Dispatchers.Main) {
             if (hasRow) {
-                PluviaApp.events.emit(AndroidEvent.OpenLibraryApp(pick.appId, showInstallDialog = false))
+                PluviaApp.events.emit(AndroidEvent.OpenLibraryApp(pick.appId))
             } else {
                 SnackbarManager.show(context.getString(R.string.first_game_added))
             }
         }
+    }
+
+    /** Back closes the screen for this start only; it comes back on the next one. */
+    fun onDismiss() {
+        if (_state.value.claimingAppId != null) return
+        _state.update { it.copy(visible = false) }
+        capture("first_game_dismissed", emptyMap())
     }
 
     fun onSkip() {
