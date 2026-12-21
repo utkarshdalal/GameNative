@@ -1180,6 +1180,14 @@
     </plurals>
     <string name="membership_plan_pro_optimize">无限制优化游戏。</string>
     <string name="membership_card_how_to">方案使用方法</string>
+    <string name="membership_strip_unlimited_wins">无限制 · %1$d 款运行更好</string>
+    <string name="membership_strip_left_wins">本月剩余 %1$d 款 · %2$d 款更好</string>
+    <plurals name="membership_wins_count">
+        <item quantity="other">%1$d 款游戏运行更好</item>
+    </plurals>
+    <string name="membership_win_fps">帧率 +%1$d %%</string>
+    <string name="membership_win_stutter">卡顿 −%1$d %%</string>
+    <string name="membership_win_steady">稳定在 %1$d fps</string>
     <string name="membership_plans_from">方案 $5/月起</string>
     <string name="membership_plans_from_priced">方案 %1$s/月起</string>
     <plurals name="membership_ai_fixes">
@@ -3625,12 +3633,16 @@
     <string name="first_game_label_free">免费</string>
     <string name="first_game_label_demo">试玩版</string>
     <string name="first_game_added_note">将添加到你的 Steam 库</string>
-    <string name="first_game_action_open">打开游戏</string>
     <string name="first_game_action_get">添加到库</string>
     <string name="first_game_claiming">正在添加…</string>
     <string name="first_game_claim_failed">无法添加该游戏。请换一个或跳过。</string>
     <string name="first_game_added">已添加到你的 Steam 库</string>
     <string name="first_game_alternates">或者试试这些</string>
+    <string name="first_game_alternate_one">或者试试这款</string>
+    <string name="first_game_retry_title">%1$s 运行不佳</string>
+    <string name="first_game_retry_subtitle_owned">你库中的这些游戏在这台设备上也运行流畅。</string>
+    <string name="first_game_retry_subtitle_free">这些免费游戏在这台设备上运行流畅，下载也很快。</string>
+    <string name="first_game_retry_help">获取 %1$s 的帮助</string>
     <string name="first_game_skip">跳过</string>
     <string name="first_game_more_title">更多适合这台设备的游戏</string>
     <string name="first_game_more_body">你库中其他在这台设备上也运行流畅的游戏：%1$d 款</string>

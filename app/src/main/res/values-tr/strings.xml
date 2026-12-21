@@ -1260,6 +1260,15 @@
     </plurals>
     <string name="membership_plan_pro_optimize">Sınırsız oyunu optimize edin.</string>
     <string name="membership_card_how_to">Planınızı nasıl kullanırsınız</string>
+    <string name="membership_strip_unlimited_wins">Sınırsız · %1$d oyun daha iyi</string>
+    <string name="membership_strip_left_wins">Bu ay %1$d kaldı · %2$d daha iyi</string>
+    <plurals name="membership_wins_count">
+        <item quantity="one">%1$d oyun daha iyi çalışıyor</item>
+        <item quantity="other">%1$d oyun daha iyi çalışıyor</item>
+    </plurals>
+    <string name="membership_win_fps">Kare hızı +%1$d %%</string>
+    <string name="membership_win_stutter">Takılmalar −%1$d %%</string>
+    <string name="membership_win_steady">%1$d fps\'de sabit</string>
     <string name="membership_plans_from">5 $/ay\'dan başlayan planlar</string>
     <string name="membership_plans_from_priced">%1$s/ay\'dan başlayan planlar</string>
     <plurals name="membership_ai_fixes">
@@ -3497,12 +3506,16 @@
     <string name="first_game_label_free">Ücretsiz</string>
     <string name="first_game_label_demo">Demo</string>
     <string name="first_game_added_note">Steam kütüphanene eklenecek</string>
-    <string name="first_game_action_open">Oyunu aç</string>
     <string name="first_game_action_get">Kütüphaneye ekle</string>
     <string name="first_game_claiming">Ekleniyor…</string>
     <string name="first_game_claim_failed">Oyun eklenemedi. Başka birini dene veya atla.</string>
     <string name="first_game_added">Steam kütüphanene eklendi</string>
     <string name="first_game_alternates">Ya da bunlardan birini dene</string>
+    <string name="first_game_alternate_one">Ya da bunu dene</string>
+    <string name="first_game_retry_title">%1$s iyi çalışmadı</string>
+    <string name="first_game_retry_subtitle_owned">Kütüphanendeki bu oyunlar da burada iyi çalışıyor.</string>
+    <string name="first_game_retry_subtitle_free">Bu ücretsiz oyunlar burada iyi çalışıyor ve hızlı iniyor.</string>
+    <string name="first_game_retry_help">%1$s için yardım al</string>
     <string name="first_game_skip">Atla</string>
     <string name="first_game_more_title">Bu cihaz için daha fazla oyun</string>
     <string name="first_game_more_body">Kütüphanende bu cihazda da iyi çalışan diğer oyunlar: %1$d</string>

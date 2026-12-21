@@ -1360,6 +1360,14 @@
     </plurals>
     <string name="membership_plan_pro_optimize">無制限に最適化。</string>
     <string name="membership_card_how_to">プランの使い方</string>
+    <string name="membership_strip_unlimited_wins">無制限 · %1$d 本が改善</string>
+    <string name="membership_strip_left_wins">今月残り %1$d 本 · %2$d 本が改善</string>
+    <plurals name="membership_wins_count">
+        <item quantity="other">%1$d 本のゲームが改善</item>
+    </plurals>
+    <string name="membership_win_fps">フレームレート +%1$d %%</string>
+    <string name="membership_win_stutter">カクつき −%1$d %%</string>
+    <string name="membership_win_steady">%1$d fps で安定</string>
     <string name="membership_plans_from">プラン $5/月から</string>
     <string name="membership_plans_from_priced">プラン %1$s/月から</string>
     <plurals name="membership_ai_fixes">
@@ -3676,12 +3684,16 @@
     <string name="first_game_label_free">無料</string>
     <string name="first_game_label_demo">体験版</string>
     <string name="first_game_added_note">Steamライブラリに追加されます</string>
-    <string name="first_game_action_open">ゲームを開く</string>
     <string name="first_game_action_get">ライブラリに追加</string>
     <string name="first_game_claiming">追加中…</string>
     <string name="first_game_claim_failed">このゲームを追加できませんでした。別のゲームを選ぶか、スキップしてください。</string>
     <string name="first_game_added">Steamライブラリに追加しました</string>
     <string name="first_game_alternates">または、こちらもおすすめ</string>
+    <string name="first_game_alternate_one">または、こちらもおすすめ</string>
+    <string name="first_game_retry_title">%1$s は快適に動作しませんでした</string>
+    <string name="first_game_retry_subtitle_owned">ライブラリのこれらのゲームもこの端末で快適に動作します。</string>
+    <string name="first_game_retry_subtitle_free">これらの無料ゲームはこの端末で快適に動作し、すぐにダウンロードできます。</string>
+    <string name="first_game_retry_help">%1$s のヘルプを見る</string>
     <string name="first_game_skip">スキップ</string>
     <string name="first_game_more_title">この端末で遊べるゲーム</string>
     <string name="first_game_more_body">ライブラリ内でこの端末でも快適に動くほかのゲーム：%1$d</string>

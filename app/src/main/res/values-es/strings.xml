@@ -1202,6 +1202,15 @@
     </plurals>
     <string name="membership_plan_pro_optimize">Optimiza juegos sin límite.</string>
     <string name="membership_card_how_to">Cómo usar tu plan</string>
+    <string name="membership_strip_unlimited_wins">Ilimitado · %1$d con mejora</string>
+    <string name="membership_strip_left_wins">Restan este mes: %1$d · con mejora: %2$d</string>
+    <plurals name="membership_wins_count">
+        <item quantity="one">%1$d juego funciona mejor</item>
+        <item quantity="other">%1$d juegos funcionan mejor</item>
+    </plurals>
+    <string name="membership_win_fps">Fotogramas +%1$d %%</string>
+    <string name="membership_win_stutter">Tirones −%1$d %%</string>
+    <string name="membership_win_steady">Estable a %1$d fps</string>
     <string name="membership_plans_from">Planes desde $5/mes</string>
     <string name="membership_plans_from_priced">Planes desde %1$s/mes</string>
     <plurals name="membership_ai_fixes">
@@ -3636,12 +3645,16 @@
     <string name="first_game_label_free">Gratis</string>
     <string name="first_game_label_demo">Demo</string>
     <string name="first_game_added_note">Se añadirá a tu biblioteca de Steam</string>
-    <string name="first_game_action_open">Abrir juego</string>
     <string name="first_game_action_get">Añadir a la biblioteca</string>
     <string name="first_game_claiming">Añadiendo…</string>
     <string name="first_game_claim_failed">No se pudo añadir ese juego. Prueba con otro u omite.</string>
     <string name="first_game_added">Añadido a tu biblioteca de Steam</string>
     <string name="first_game_alternates">O prueba uno de estos</string>
+    <string name="first_game_alternate_one">O prueba este</string>
+    <string name="first_game_retry_title">%1$s no funcionó bien</string>
+    <string name="first_game_retry_subtitle_owned">Estos juegos de tu biblioteca también funcionan bien aquí.</string>
+    <string name="first_game_retry_subtitle_free">Estos juegos gratis funcionan bien aquí y se descargan rápido.</string>
+    <string name="first_game_retry_help">Obtener ayuda con %1$s</string>
     <string name="first_game_skip">Omitir</string>
     <string name="first_game_more_title">Más juegos para este dispositivo</string>
     <string name="first_game_more_body">Otros juegos de tu biblioteca que también funcionan bien en este dispositivo: %1$d</string>

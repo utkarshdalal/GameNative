@@ -1011,6 +1011,15 @@
     </plurals>
     <string name="membership_plan_pro_optimize">Optimer ubegrænset mange spil.</string>
     <string name="membership_card_how_to">Sådan bruger du dit abonnement</string>
+    <string name="membership_strip_unlimited_wins">Ubegrænset · %1$d kører bedre</string>
+    <string name="membership_strip_left_wins">%1$d tilbage denne måned · %2$d bedre</string>
+    <plurals name="membership_wins_count">
+        <item quantity="one">%1$d spil kører bedre</item>
+        <item quantity="other">%1$d spil kører bedre</item>
+    </plurals>
+    <string name="membership_win_fps">Billedhastighed +%1$d %%</string>
+    <string name="membership_win_stutter">Hak −%1$d %%</string>
+    <string name="membership_win_steady">Stabilt på %1$d fps</string>
     <string name="membership_plans_from">Planer fra $5/måned</string>
     <string name="membership_plans_from_priced">Planer fra %1$s/måned</string>
     <plurals name="membership_ai_fixes">
@@ -3508,12 +3517,16 @@
     <string name="first_game_label_free">Gratis</string>
     <string name="first_game_label_demo">Demo</string>
     <string name="first_game_added_note">Bliver tilføjet til dit Steam-bibliotek</string>
-    <string name="first_game_action_open">Åbn spil</string>
     <string name="first_game_action_get">Tilføj til bibliotek</string>
     <string name="first_game_claiming">Tilføjer…</string>
     <string name="first_game_claim_failed">Spillet kunne ikke tilføjes. Prøv et andet, eller spring over.</string>
     <string name="first_game_added">Tilføjet til dit Steam-bibliotek</string>
     <string name="first_game_alternates">Eller prøv et af disse</string>
+    <string name="first_game_alternate_one">Eller prøv dette</string>
+    <string name="first_game_retry_title">%1$s kørte ikke godt</string>
+    <string name="first_game_retry_subtitle_owned">Disse spil fra dit bibliotek kører også godt her.</string>
+    <string name="first_game_retry_subtitle_free">Disse gratis spil kører godt her og er hurtige at downloade.</string>
+    <string name="first_game_retry_help">Få hjælp til %1$s</string>
     <string name="first_game_skip">Spring over</string>
     <string name="first_game_more_title">Flere spil til denne enhed</string>
     <string name="first_game_more_body">Andre spil i dit bibliotek, der også kører godt på denne enhed: %1$d</string>

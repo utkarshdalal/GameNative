@@ -1214,6 +1214,15 @@
     </plurals>
     <string name="membership_plan_pro_optimize">Optimise un nombre illimité de jeux.</string>
     <string name="membership_card_how_to">Comment utiliser votre offre</string>
+    <string name="membership_strip_unlimited_wins">Illimité · %1$d en mieux</string>
+    <string name="membership_strip_left_wins">Restants ce mois-ci : %1$d · en mieux : %2$d</string>
+    <plurals name="membership_wins_count">
+        <item quantity="one">%1$d jeu tourne mieux</item>
+        <item quantity="other">%1$d jeux tournent mieux</item>
+    </plurals>
+    <string name="membership_win_fps">Images par seconde +%1$d %%</string>
+    <string name="membership_win_stutter">Saccades −%1$d %%</string>
+    <string name="membership_win_steady">Stable à %1$d fps</string>
     <string name="membership_plans_from">Abonnements dès $5/mois</string>
     <string name="membership_plans_from_priced">Abonnements dès %1$s/mois</string>
     <plurals name="membership_ai_fixes">
@@ -3638,12 +3647,16 @@
     <string name="first_game_label_free">Gratuit</string>
     <string name="first_game_label_demo">Démo</string>
     <string name="first_game_added_note">Sera ajouté à votre bibliothèque Steam</string>
-    <string name="first_game_action_open">Ouvrir le jeu</string>
     <string name="first_game_action_get">Ajouter à la bibliothèque</string>
     <string name="first_game_claiming">Ajout…</string>
     <string name="first_game_claim_failed">Impossible d\'ajouter ce jeu. Essayez-en un autre ou passez.</string>
     <string name="first_game_added">Ajouté à votre bibliothèque Steam</string>
     <string name="first_game_alternates">Ou essayez l\'un de ceux-ci</string>
+    <string name="first_game_alternate_one">Ou essayez celui-ci</string>
+    <string name="first_game_retry_title">%1$s n\'a pas bien tourné</string>
+    <string name="first_game_retry_subtitle_owned">Ces jeux de votre bibliothèque tournent bien ici aussi.</string>
+    <string name="first_game_retry_subtitle_free">Ces jeux gratuits tournent bien ici et se téléchargent vite.</string>
+    <string name="first_game_retry_help">Obtenir de l\'aide pour %1$s</string>
     <string name="first_game_skip">Passer</string>
     <string name="first_game_more_title">Plus de jeux pour cet appareil</string>
     <string name="first_game_more_body">Autres jeux de votre bibliothèque qui tournent bien sur cet appareil : %1$d</string>

@@ -1791,6 +1791,22 @@ object PrefManager {
             setPref(FIRST_GAME_MORE_PENDING, value)
         }
 
+    // The other games the first-game screen could offer, saved as JSON when a first game is picked.
+    private val FIRST_GAME_ALTERNATES = stringPreferencesKey("first_game_alternates")
+    var firstGameAlternates: String
+        get() = getPref(FIRST_GAME_ALTERNATES, "")
+        set(value) {
+            setPref(FIRST_GAME_ALTERNATES, value)
+        }
+
+    // Library app id of the picked first game whose first session went badly; empty once the other games were offered.
+    private val FIRST_GAME_RETRY_APP_ID = stringPreferencesKey("first_game_retry_app_id")
+    var firstGameRetryAppId: String
+        get() = getPref(FIRST_GAME_RETRY_APP_ID, "")
+        set(value) {
+            setPref(FIRST_GAME_RETRY_APP_ID, value)
+        }
+
     // Show dialog when adding custom game folder
     private val SHOW_ADD_CUSTOM_GAME_DIALOG = booleanPreferencesKey("show_add_custom_game_dialog")
     var showAddCustomGameDialog: Boolean

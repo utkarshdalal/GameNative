@@ -1199,6 +1199,16 @@
     </plurals>
     <string name="membership_plan_pro_optimize">Optimizezi jocuri nelimitat.</string>
     <string name="membership_card_how_to">Cum îți folosești planul</string>
+    <string name="membership_strip_unlimited_wins">Nelimitat · îmbunătățite: %1$d</string>
+    <string name="membership_strip_left_wins">Rămase luna aceasta: %1$d · îmbunătățite: %2$d</string>
+    <plurals name="membership_wins_count">
+        <item quantity="one">%1$d joc rulează mai bine</item>
+        <item quantity="few">%1$d jocuri rulează mai bine</item>
+        <item quantity="other">%1$d de jocuri rulează mai bine</item>
+    </plurals>
+    <string name="membership_win_fps">Cadre pe secundă +%1$d %%</string>
+    <string name="membership_win_stutter">Sacadări −%1$d %%</string>
+    <string name="membership_win_steady">Stabil la %1$d fps</string>
     <string name="membership_plans_from">Planuri de la $5/lună</string>
     <string name="membership_plans_from_priced">Planuri de la %1$s/lună</string>
     <plurals name="membership_ai_fixes">
@@ -3670,12 +3680,16 @@
     <string name="first_game_label_free">Gratuit</string>
     <string name="first_game_label_demo">Demo</string>
     <string name="first_game_added_note">Va fi adăugat în biblioteca ta Steam</string>
-    <string name="first_game_action_open">Deschide jocul</string>
     <string name="first_game_action_get">Adaugă în bibliotecă</string>
     <string name="first_game_claiming">Se adaugă…</string>
     <string name="first_game_claim_failed">Jocul nu a putut fi adăugat. Încearcă altul sau sari peste.</string>
     <string name="first_game_added">Adăugat în biblioteca ta Steam</string>
     <string name="first_game_alternates">Sau încearcă unul dintre acestea</string>
+    <string name="first_game_alternate_one">Sau încearcă-l pe acesta</string>
+    <string name="first_game_retry_title">%1$s nu a rulat bine</string>
+    <string name="first_game_retry_subtitle_owned">Și aceste jocuri din biblioteca ta rulează bine aici.</string>
+    <string name="first_game_retry_subtitle_free">Aceste jocuri gratuite rulează bine aici și se descarcă repede.</string>
+    <string name="first_game_retry_help">Obține ajutor pentru %1$s</string>
     <string name="first_game_skip">Sari peste</string>
     <string name="first_game_more_title">Mai multe jocuri pentru acest dispozitiv</string>
     <string name="first_game_more_body">Alte jocuri din biblioteca ta care rulează bine pe acest dispozitiv: %1$d</string>

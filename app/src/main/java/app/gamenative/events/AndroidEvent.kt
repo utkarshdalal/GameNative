@@ -25,6 +25,8 @@ interface AndroidEvent<T> : Event<T> {
     data class ExternalGameLaunch(val appId: String, val execArgs: String? = null) : AndroidEvent<Unit>
     data class PromptSaveContainerConfig(val appId: String) : AndroidEvent<Unit>
     data class ShowGameFeedback(val appId: String) : AndroidEvent<Unit>
+    /** Shows the AI help offer for a game the user asked help with. */
+    data class ShowAiHelpOffer(val appId: String, val trigger: String) : AndroidEvent<Unit>
     data class ShowLaunchingOverlay(val appName: String) : AndroidEvent<Unit>
     data object HideLaunchingOverlay : AndroidEvent<Unit>
     data class SetBootingSplashText @JvmOverloads constructor(val text: String, val progress: Float = -1f) : AndroidEvent<Unit>

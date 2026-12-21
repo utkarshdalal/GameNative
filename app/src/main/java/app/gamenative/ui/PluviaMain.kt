@@ -1096,15 +1096,21 @@ fun PluviaMain(
         )
     }
 
+    val onShowAiHelpOffer: (AndroidEvent.ShowAiHelpOffer) -> Unit = { event ->
+        viewModel.showAiDebugOffer(event.appId, event.trigger)
+    }
+
     LaunchedEffect(Unit) {
         PluviaApp.events.on<AndroidEvent.PromptSaveContainerConfig, Unit>(onPromptSaveConfig)
         PluviaApp.events.on<AndroidEvent.ShowGameFeedback, Unit>(onShowGameFeedback)
+        PluviaApp.events.on<AndroidEvent.ShowAiHelpOffer, Unit>(onShowAiHelpOffer)
     }
 
     DisposableEffect(Unit) {
         onDispose {
             PluviaApp.events.off<AndroidEvent.PromptSaveContainerConfig, Unit>(onPromptSaveConfig)
             PluviaApp.events.off<AndroidEvent.ShowGameFeedback, Unit>(onShowGameFeedback)
+            PluviaApp.events.off<AndroidEvent.ShowAiHelpOffer, Unit>(onShowAiHelpOffer)
         }
     }
 
