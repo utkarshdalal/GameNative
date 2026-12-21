@@ -39,8 +39,8 @@ interface AndroidEvent<T> : Event<T> {
     data class LibraryInstallStatusChanged(val appId: Int, val source: GameSource) : AndroidEvent<Unit>
     data class PreferredCopyChanged(val appId: Int) : AndroidEvent<Unit>
 
-    /** Opens a Steam app's library page and its install dialog when it can be installed. */
-    data class OpenLibraryApp(val steamAppId: Int) : AndroidEvent<Unit>
+    /** Opens a Steam app's library page and, unless [showInstallDialog] is false, its install dialog when it can be installed. */
+    data class OpenLibraryApp(val steamAppId: Int, val showInstallDialog: Boolean = true) : AndroidEvent<Unit>
     data class CustomGameImagesFetched(val appId: String) : AndroidEvent<Unit>
     data object RecommendationToggleChanged : AndroidEvent<Unit>
     data object AllowedAppsLoaded : AndroidEvent<Unit>

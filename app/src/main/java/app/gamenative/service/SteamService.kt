@@ -3968,6 +3968,10 @@ class SteamService : Service(), IChallengeUrlChanged {
             instance?._unifiedFriends!!.getOwnedGames(friendID)
         }
 
+        suspend fun getOwnedGamesOrNull(friendID: Long): List<OwnedGames>? = withContext(Dispatchers.IO) {
+            instance?._unifiedFriends?.getOwnedGamesOrNull(friendID)
+        }
+
         // Add helper to detect if any downloads or cloud sync are in progress
         fun hasActiveOperations(): Boolean {
             val anySyncInProgress = syncInProgressApps.values.any { it.get() }

@@ -3619,4 +3619,23 @@
     <string name="base_game_launch_anyway">Lancer quand même</string>
     <string name="base_game_unknown_name">le jeu de base (application Steam %1$d)</string>
     <string name="base_game_uninstall_dependents">%1$s est requis par : %2$s. Ils ne démarreront pas tant que vous ne l\'aurez pas réinstallé.</string>
+    <string name="first_game_title">Commencez par un jeu qui tourne bien</string>
+    <string name="first_game_subtitle_owned">Ces jeux de votre bibliothèque tournent bien ici et se téléchargent vite.</string>
+    <string name="first_game_subtitle_free">Aucun de vos jeux n\'est encore un choix sûr. Ces jeux gratuits tournent bien ici et se téléchargent vite.</string>
+    <string name="first_game_tier_device">Tourne bien sur cet appareil</string>
+    <string name="first_game_tier_similar">Tourne bien sur des appareils similaires</string>
+    <string name="first_game_label_free">Gratuit</string>
+    <string name="first_game_label_demo">Démo</string>
+    <string name="first_game_added_note">Sera ajouté à votre bibliothèque Steam</string>
+    <string name="first_game_action_open">Ouvrir le jeu</string>
+    <string name="first_game_action_get">Ajouter à la bibliothèque</string>
+    <string name="first_game_claiming">Ajout…</string>
+    <string name="first_game_claim_failed">Impossible d\'ajouter ce jeu. Essayez-en un autre ou passez.</string>
+    <string name="first_game_added">Ajouté à votre bibliothèque Steam</string>
+    <string name="first_game_alternates">Ou essayez l\'un de ceux-ci</string>
+    <string name="first_game_skip">Passer</string>
+    <string name="first_game_more_title">Plus de jeux pour cet appareil</string>
+    <string name="first_game_more_body">Autres jeux de votre bibliothèque qui tournent bien sur cet appareil : %1$d</string>
+    <string name="first_game_more_show">Les afficher</string>
+    <string name="first_game_more_dismiss">Pas maintenant</string>
 </resources>

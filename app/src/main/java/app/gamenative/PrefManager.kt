@@ -1738,6 +1738,43 @@ object PrefManager {
             setPref(REC_TEASER_DISMISSED_DAY, value)
         }
 
+    // First-run "first game" screen: shown, skipped, or not needed (existing install).
+    private val FIRST_GAME_DONE = booleanPreferencesKey("first_game_done")
+
+    // Cached in memory because the DataStore write is async and the flag is read back right away.
+    @Volatile private var firstGameDoneCache: Boolean? = null
+    var firstGameDone: Boolean
+        get() = firstGameDoneCache
+            ?: getPref(FIRST_GAME_DONE, false).also { firstGameDoneCache = it }
+        set(value) {
+            firstGameDoneCache = value
+            setPref(FIRST_GAME_DONE, value)
+        }
+
+    // Library app id ("STEAM_<id>") picked on the first-game screen, empty when none.
+    private val FIRST_GAME_PICKED_APP_ID = stringPreferencesKey("first_game_picked_app_id")
+    var firstGamePickedAppId: String
+        get() = getPref(FIRST_GAME_PICKED_APP_ID, "")
+        set(value) {
+            setPref(FIRST_GAME_PICKED_APP_ID, value)
+        }
+
+    // Other owned games the server listed as running well here, saved when a first game is picked.
+    private val FIRST_GAME_MORE_COUNT = intPreferencesKey("first_game_more_count")
+    var firstGameMoreCount: Int
+        get() = getPref(FIRST_GAME_MORE_COUNT, 0)
+        set(value) {
+            setPref(FIRST_GAME_MORE_COUNT, value)
+        }
+
+    // Set when the first session of the picked first game went well; cleared once the follow-up line is shown.
+    private val FIRST_GAME_MORE_PENDING = booleanPreferencesKey("first_game_more_pending")
+    var firstGameMorePending: Boolean
+        get() = getPref(FIRST_GAME_MORE_PENDING, false)
+        set(value) {
+            setPref(FIRST_GAME_MORE_PENDING, value)
+        }
+
     // Show dialog when adding custom game folder
     private val SHOW_ADD_CUSTOM_GAME_DIALOG = booleanPreferencesKey("show_add_custom_game_dialog")
     var showAddCustomGameDialog: Boolean
