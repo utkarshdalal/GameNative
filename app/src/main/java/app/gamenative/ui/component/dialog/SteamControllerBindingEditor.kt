@@ -468,6 +468,7 @@ private fun summarizeTrigger(t: EditTrigger?, click: EditBinding?): String {
 private val GYRO_CHORD_INPUTS: List<Pair<Int, String>> = ScSource.entries.map { it.bit to it.label } + listOf(
     TritonProtocol.BTN_LPAD_TOUCH to "Left Pad Touch", TritonProtocol.BTN_RPAD_TOUCH to "Right Pad Touch",
     TritonProtocol.BTN_LSTICK_TOUCH to "Left Stick Touch", TritonProtocol.BTN_RSTICK_TOUCH to "Right Stick Touch",
+    TritonProtocol.BTN_QAM to "Quick Access",
 )
 
 private fun summarizeChord(mask: Int, all: Boolean): String {

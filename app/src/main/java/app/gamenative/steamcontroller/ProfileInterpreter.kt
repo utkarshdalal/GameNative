@@ -288,6 +288,7 @@ class ProfileInterpreter(
         prevCapturing = capturing
         if (capturing) {
             haptics?.syncTriggers(s, profile.haptics)
+            gyroSpace.pause()
             handleMenuNav(s)
             prevButtons = s.buttons
             return
@@ -299,6 +300,7 @@ class ProfileInterpreter(
         handleKeyboardToggle(s)
         if (keyboard.active) {
             haptics?.syncTriggers(s, profile.haptics)
+            gyroSpace.pause()
             keyboard.update(s)
             prevButtons = s.buttons
             return
@@ -1192,7 +1194,7 @@ class ProfileInterpreter(
      *  need it (kept fresh while the gyro is gated off so it's ready the moment aiming starts). */
     private fun gyroFrame(space: GyroSpace, s: TritonState): Float {
         val dt = gyroSpace.dt(s)
-        if (space.needsGravity) gyroSpace.update(s, dt)
+        gyroSpace.update(s, dt) // every sample, so a switch to Player/World Space starts from a current estimate
         return dt
     }
 
@@ -1206,10 +1208,13 @@ class ProfileInterpreter(
                     val sx = if (mode.invertX) 1f else -1f
                     val sy = if (mode.invertY) 1f else -1f
                     // Conversion style picks which rotation is "horizontal" (YAW = raw Z / raw X, the old behavior).
-                    val hv = gyroSpace.convert(s, mode.space, mode.rollScale, mode.sampleAngle, dt)
+                    // Laser Pointer moves a stateful angle, so the speed deadzone must gate it before convert() runs.
+                    val laserStill = mode.space == GyroSpace.LASER && mode.speedDeadzone > 0f &&
+                        hypot(s.gyroX.toFloat(), s.gyroZ.toFloat()) < mode.speedDeadzone
+                    val hv = if (laserStill) ZERO2 else gyroSpace.convert(s, mode.space, mode.rollScale, mode.sampleAngle, dt)
                     val gz = hv[0]; val gx = hv[1]
                     val speed = hypot(gx, gz)                                   // rotation speed (raw units)
-                    if (mode.speedDeadzone <= 0f || speed >= mode.speedDeadzone) { // below speed deadzone → no output
+                    if (!laserStill && (mode.speedDeadzone <= 0f || speed >= mode.speedDeadzone)) { // below speed deadzone → no output
                         // Base gain: Steam's natural-angle model (degrees turned × Degree Sensitivity × Dots per
                         // 360° / 360 = pixels) when calibrated, else the legacy per-report raw sensitivity.
                         var sens = if (mode.dotsPer360 > 0f) {
@@ -1274,7 +1279,7 @@ class ProfileInterpreter(
                     gp.thumbRX = (gp.thumbRX + ox).coerceIn(-1f, 1f); gp.thumbRY = (gp.thumbRY + oy).coerceIn(-1f, 1f)
                 }
             }
-            GyroMode.None -> {}
+            GyroMode.None -> gyroSpace.resetLaser()
         }
     }
 

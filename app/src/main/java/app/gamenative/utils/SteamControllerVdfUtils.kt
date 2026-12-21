@@ -840,6 +840,8 @@ object SteamControllerProfileImporter {
             ?: return Triple(GyroGate.CHORD, DEFAULT_GYRO_GATE, false)
         val mask = steamGateMask(steamMask)
         if (steamMask == 0L) return Triple(GyroGate.ALWAYS, 0, false)
+        val unmapped = STEAM_GATE_BITS.keys.fold(steamMask) { m, bit -> m and (1L shl bit).inv() }
+        if (unmapped != 0L) Timber.tag(TAG).w("gyro gate mask $steamMask: bits we can't map dropped (0x${unmapped.toString(16)})")
         if (mask == 0) {
             Timber.tag(TAG).d("gyro gate mask $steamMask has no known buttons -> grip fallback")
             return Triple(GyroGate.EITHER_GRIP, 0, false)

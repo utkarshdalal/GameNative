@@ -47,6 +47,7 @@ class GyroSpaceTracker {
     private var gz = 0f
     private var lastTs = 0L
     private var hasTs = false
+    private var seeded = false // gravity starts from the first ~1 g accelerometer sample, not the flat guess
     // Laser: accumulated world yaw/pitch (radians) since the gyro last became active.
     private var laserYaw = 0f
     private var laserPitch = 0f
@@ -75,6 +76,9 @@ class GyroSpaceTracker {
         // Pull towards the accelerometer (which reads "up" at rest) when it looks like gravity alone (~1 g).
         val ax = s.accelX.toFloat(); val ay = s.accelZ.toFloat(); val az = -s.accelY.toFloat()
         val amag = sqrt(ax * ax + ay * ay + az * az)
+        if (!seeded && amag > ACCEL_1G * 0.5f && amag < ACCEL_1G * 1.5f) {
+            gx = -ax / amag; gy = -ay / amag; gz = -az / amag; seeded = true; return
+        }
         if (amag > ACCEL_1G * 0.5f && amag < ACCEL_1G * 1.5f) {
             val k = 1f - exp(-dt / GRAVITY_TAU)
             nx += (-ax / amag - nx) * k
@@ -87,6 +91,10 @@ class GyroSpaceTracker {
 
     /** Drop the laser angle back to center (called whenever the gyro is not aiming). */
     fun resetLaser() { laserYaw = 0f; laserPitch = 0f }
+
+    /** Samples are being skipped (menu or keyboard up): forget the clock so the next dt isn't the whole gap, and
+     *  recentre the laser. */
+    fun pause() { hasTs = false; resetLaser() }
 
     /** Current gravity estimate (down, unit) — for tests/diagnostics. */
     fun gravity(): FloatArray = floatArrayOf(gx, gy, gz)

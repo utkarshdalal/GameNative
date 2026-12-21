@@ -189,8 +189,8 @@ class GyroConversionTest {
         val sink = RecordingSink()
         val mode = GyroMode.Mouse(sensitivity = 0f, gate = GyroGate.ALWAYS, dotsPer360 = 6500f, degreeSens = 1f)
         val interp = ProfileInterpreter(sink, ScProfile(gyro = mode), haptics = null)
-        // Turn right at ~90 deg/s (raw 1475) for 4 s in 4 ms IMU steps. Every step is ~5.3 px, so without the
-        // sub-pixel carry this would lose ~0.3 px per step (~300 px total). The first sample has no previous
+        // Turn right at ~90 deg/s (raw 1475) for 4 s in 4 ms IMU steps. Every step is ~6.5 px, so without the
+        // sub-pixel carry this would lose ~0.5 px per step (~500 px total). The first sample has no previous
         // timestamp and uses the fallback dt.
         var ts = 4000
         repeat(1000) {
@@ -230,5 +230,22 @@ class GyroConversionTest {
         val back = EditGyro.from(m).toRuntime() as GyroMode.Mouse
         assertEquals(6634f, back.dotsPer360, 1e-3f)
         assertEquals(2.48f, back.degreeSens, 1e-4f)
+    }
+
+    @Test
+    fun `gravity starts from the first accelerometer sample, even upside down`() {
+        val t = GyroSpaceTracker()
+        val upsideDown = TritonState().apply { accelZ = -16384 } // flat but inverted
+        repeat(3) { t.update(upsideDown, 0.004f) }
+        assertEquals(1f, t.gravity()[1], 0.01f)
+    }
+
+    @Test
+    fun `ble decode carries the imu timestamp, high bit included`() {
+        val buf = ByteArray(45)
+        val ts = 0xF0000001L
+        for (i in 0..3) buf[29 + i] = ((ts shr (8 * i)) and 0xFF).toByte()
+        val s = TritonProtocol.decodeBleState(buf, buf.size)!!
+        assertEquals(ts, s.imuTimestamp.toLong() and 0xFFFFFFFFL)
     }
 }
