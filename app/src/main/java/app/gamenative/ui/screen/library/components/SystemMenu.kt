@@ -62,6 +62,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,7 +78,9 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -461,9 +464,7 @@ fun SystemMenu(
                                 },
                                 modifier = Modifier
                                     .focusRequester(rotateFocusRequester)
-                                    .focusProperties {
-                                        down = if (showMembershipRow) membershipFocusRequester else firstItemFocusRequester
-                                    },
+                                    .focusProperties { down = profileFocusRequester },
                                 colors = if (isAutoOrientation) {
                                     IconButtonDefaults.iconButtonColors(
                                         containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -498,10 +499,13 @@ fun SystemMenu(
                     val profileFocus = themedRowFocus()
 
                     val member = showMembershipRow && Membership.isMember()
+                    var cardWidthPx by remember { mutableIntStateOf(0) }
+                    val cardWidth = with(LocalDensity.current) { cardWidthPx.toDp() }
 
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .onSizeChanged { cardWidthPx = it.width }
                             .clip(PluviaTheme.shape(16.dp))
                             .then(profileCardLook(member)),
                     ) {
@@ -528,6 +532,11 @@ fun SystemMenu(
                                 )
                                 .focusRing(profileInteractionSource, PluviaTheme.shape(12.dp), width = 2.dp)
                                 .focusRequester(profileFocusRequester)
+                                // On the path between the header buttons and the plan strip, or the first item without one.
+                                .focusProperties {
+                                    up = rotateFocusRequester
+                                    down = if (showMembershipRow) membershipFocusRequester else firstItemFocusRequester
+                                }
                                 .selectable(
                                     selected = isProfileFocused,
                                     interactionSource = profileInteractionSource,
@@ -613,8 +622,9 @@ fun SystemMenu(
                         ThemedDropdownMenu(
                             expanded = showStatusPicker,
                             onDismissRequest = { showStatusPicker = false },
+                            // As wide as the card, so it covers the plan strip whole.
                             modifier = Modifier
-                                .width(280.dp)
+                                .width(if (cardWidthPx > 0) cardWidth else 280.dp)
                                 .background(PluviaTheme.menuColor(MaterialTheme.colorScheme.surfaceContainerHigh)),
                         ) {
                             Column(
@@ -665,7 +675,7 @@ fun SystemMenu(
                                 onPlanDetails = { showMembership = true },
                                 focusRequester = membershipFocusRequester,
                                 modifier = Modifier.focusProperties {
-                                    up = rotateFocusRequester
+                                    up = profileFocusRequester
                                     down = firstItemFocusRequester
                                 },
                             )
@@ -696,7 +706,7 @@ fun SystemMenu(
                                 onDismiss()
                             },
                             modifier = Modifier.focusProperties {
-                                up = if (showMembershipRow) membershipFocusRequester else rotateFocusRequester
+                                up = if (showMembershipRow) membershipFocusRequester else profileFocusRequester
                             },
                             focusRequester = firstItemFocusRequester,
                         )

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -42,9 +43,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -63,7 +67,6 @@ import app.gamenative.ui.component.dialog.optimizeEntitlementLine
 import app.gamenative.ui.component.dialog.planText
 import app.gamenative.ui.component.focusRing
 import app.gamenative.ui.component.requestFocusAfterLayout
-import app.gamenative.ui.screen.settings.managedElsewhereMessage
 import app.gamenative.ui.screen.settings.openSubscriptionManagement
 import app.gamenative.ui.screen.settings.tierLabel
 import app.gamenative.ui.theme.PluviaTheme
@@ -184,13 +187,26 @@ private fun PlanPill() {
     )
 }
 
+/** The strip's lines as two columns: every label is as wide as the widest, so the values start together. */
 @Composable
-private fun AllowanceLine(label: String?, value: String, labelColor: Color, valueColor: Color) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (label != null) {
-            Text(text = label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = labelColor)
+private fun AllowanceLines(lines: List<Pair<String?, String>>, labelColor: Color, valueColor: Color) {
+    val labelStyle = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+    // A value too long for its line breaks near the middle, not one word before the end.
+    val valueStyle = MaterialTheme.typography.labelMedium.copy(lineBreak = LineBreak.Heading)
+    val measurer = rememberTextMeasurer()
+    val labels = lines.mapNotNull { it.first }
+    val labelWidth = with(LocalDensity.current) {
+        remember(labels, labelStyle) {
+            labels.maxOfOrNull { measurer.measure(it, labelStyle, maxLines = 1).size.width } ?: 0
+        }.toDp()
+    }
+    lines.forEach { (label, value) ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (label != null) {
+                Text(text = label, style = labelStyle, color = labelColor, maxLines = 1, modifier = Modifier.width(labelWidth))
+            }
+            Text(text = value, style = valueStyle, color = valueColor, modifier = Modifier.weight(1f))
         }
-        Text(text = value, style = MaterialTheme.typography.labelMedium, color = valueColor)
     }
 }
 
@@ -290,8 +306,14 @@ internal fun MembershipStrip(
                 )
             }
         }
-        if (optimizeValue != null) AllowanceLine(optimizeLabel, optimizeValue, titleColor, mutedColor)
-        if (aiValue != null) AllowanceLine(stringResource(R.string.support_title), aiValue, titleColor, mutedColor)
+        AllowanceLines(
+            lines = listOfNotNull(
+                optimizeValue?.let { optimizeLabel to it },
+                aiValue?.let { stringResource(R.string.support_title) to it },
+            ),
+            labelColor = titleColor,
+            valueColor = mutedColor,
+        )
     }
 }
 
@@ -361,8 +383,7 @@ internal fun MembershipSheet(
                         where = stringResource(R.string.membership_sheet_ai_how),
                     )
                 }
-                // As the Settings row: where a plan from another store is managed, until the button has something to say.
-                (manageMessage ?: managedElsewhereMessage(AccountApi.account.value?.tierSource))?.let {
+                manageMessage?.let {
                     Text(
                         text = stringResource(it),
                         style = MaterialTheme.typography.bodyMedium,

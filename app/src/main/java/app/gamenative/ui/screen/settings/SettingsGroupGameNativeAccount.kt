@@ -236,7 +236,7 @@ internal suspend fun openSubscriptionManagement(context: Context, account: Accou
     }
 }
 
-internal fun managedElsewhereMessage(tierSource: String?): Int? =
+private fun managedElsewhereMessage(tierSource: String?): Int? =
     when (tierSource) {
         "discord" -> R.string.gamenative_account_managed_discord
         "kofi" -> R.string.gamenative_account_managed_kofi
