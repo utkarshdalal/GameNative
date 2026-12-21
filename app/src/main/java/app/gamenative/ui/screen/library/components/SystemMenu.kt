@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -88,6 +89,8 @@ import androidx.compose.ui.unit.dp
 import app.gamenative.PluviaApp
 import app.gamenative.PrefManager
 import app.gamenative.R
+import app.gamenative.api.AccountApi
+import app.gamenative.billing.Membership
 import app.gamenative.data.SteamFriend
 import app.gamenative.events.AndroidEvent
 import app.gamenative.events.SteamEvent
@@ -98,6 +101,7 @@ import app.gamenative.ui.component.focusOnNavigationKey
 import app.gamenative.ui.component.focusRing
 import app.gamenative.ui.screen.PluviaScreen
 import app.gamenative.ui.screen.settings.ThemeManagerDialog
+import app.gamenative.ui.screen.settings.tierLabel
 import app.gamenative.ui.screen.support.SupportReplyWatcher
 import app.gamenative.ui.theme.MenuColorScope
 import app.gamenative.ui.theme.PluviaTheme
@@ -107,6 +111,7 @@ import app.gamenative.ui.theme.themePanelLayers
 import app.gamenative.ui.theme.themedFocusRow
 import app.gamenative.ui.theme.themedPanelColor
 import app.gamenative.ui.theme.themedRowFocus
+import app.gamenative.ui.trackMembershipPrompt
 import app.gamenative.ui.util.MenuSoundOnOpenChange
 import app.gamenative.ui.util.SteamIconImage
 import app.gamenative.ui.util.adaptivePanelWidth
@@ -131,6 +136,8 @@ private fun SystemMenuItem(
     focusRequester: FocusRequester = remember { FocusRequester() },
     isDestructive: Boolean = false,
     badge: Boolean = false,
+    subtitle: String? = null,
+    highlighted: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -147,6 +154,7 @@ private fun SystemMenuItem(
 
     val backgroundColor = when {
         isFocused && rowFocus == null -> MaterialTheme.colorScheme.primaryContainer
+        highlighted && !isFocused -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
         else -> Color.Transparent
     }
 
@@ -154,12 +162,13 @@ private fun SystemMenuItem(
         isDestructive && isFocused -> MaterialTheme.colorScheme.error
         isDestructive -> MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
         isFocused -> rowFocus?.onFill ?: MaterialTheme.colorScheme.onPrimaryContainer
+        highlighted -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.onSurface
     }
 
     Box(
         modifier = modifier
-            .then(if (rowFocus != null) Modifier.fillMaxWidth() else Modifier)
+            .then(if (rowFocus != null || highlighted) Modifier.fillMaxWidth() else Modifier)
             .scale(scale)
             .clip(PluviaTheme.shape(16.dp))
             .background(backgroundColor)
@@ -184,12 +193,21 @@ private fun SystemMenuItem(
                 tint = contentColor,
                 modifier = Modifier.size(28.dp),
             )
-            Text(
-                text = text,
-                style = MaterialTheme.typography.titleMedium,
-                color = contentColor,
-                fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
-            )
+            Column(modifier = Modifier.weight(1f, fill = false)) {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = contentColor,
+                    fontWeight = if (isFocused || highlighted) FontWeight.SemiBold else FontWeight.Normal,
+                )
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isFocused) contentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             if (badge) {
                 Box(
                     modifier = Modifier
@@ -305,7 +323,17 @@ fun SystemMenu(
     val firstItemFocusRequester = remember { FocusRequester() }
     val rotateFocusRequester = remember { FocusRequester() }
     val profileFocusRequester = remember { FocusRequester() }
+    val membershipFocusRequester = remember { FocusRequester() }
     val currentIsOpen by rememberUpdatedState(isOpen)
+
+    val accountTier = AccountApi.account.value?.tier
+    val showPlan = Membership.isPaidTier(accountTier)
+    val showMembershipPitch = !showPlan && Membership.tierKnown() && !Membership.isMember()
+    val showMembershipRow = showPlan || showMembershipPitch
+
+    LaunchedEffect(isOpen) {
+        if (isOpen && PrefManager.gameNativeSignedIn.value) AccountApi.fetchAccount()
+    }
 
     var persona by remember { mutableStateOf<SteamFriend?>(null) }
     var selectedStatus by remember(persona) { mutableStateOf(persona?.state ?: EPersonaState.Online) }
@@ -450,7 +478,9 @@ fun SystemMenu(
                                 },
                                 modifier = Modifier
                                     .focusRequester(rotateFocusRequester)
-                                    .focusProperties { down = firstItemFocusRequester },
+                                    .focusProperties {
+                                        down = if (showMembershipRow) membershipFocusRequester else firstItemFocusRequester
+                                    },
                                 colors = if (isAutoOrientation) {
                                     IconButtonDefaults.iconButtonColors(
                                         containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -653,6 +683,33 @@ fun SystemMenu(
                             .focusGroup(),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
+                        if (showPlan) {
+                            SystemMenuItem(
+                                text = stringResource(R.string.gamenative_account_plan, tierLabel(accountTier.orEmpty())),
+                                icon = Icons.Default.WorkspacePremium,
+                                onClick = {
+                                    onNavigateRoute(PluviaScreen.Settings.route)
+                                    onDismiss()
+                                },
+                                modifier = Modifier.focusProperties { up = rotateFocusRequester },
+                                focusRequester = membershipFocusRequester,
+                            )
+                        } else if (showMembershipPitch) {
+                            SystemMenuItem(
+                                text = stringResource(R.string.settings_info_send_tip_title),
+                                icon = Icons.Default.WorkspacePremium,
+                                onClick = {
+                                    trackMembershipPrompt("membership_prompt_clicked", "system_menu")
+                                    Membership.plansRequested.value = true
+                                    onDismiss()
+                                },
+                                modifier = Modifier.focusProperties { up = rotateFocusRequester },
+                                focusRequester = membershipFocusRequester,
+                                subtitle = stringResource(R.string.settings_info_send_tip_subtitle),
+                                highlighted = true,
+                            )
+                        }
+
                         SystemMenuItem(
                             text = stringResource(R.string.settings_text),
                             icon = Icons.Default.Settings,
@@ -660,7 +717,9 @@ fun SystemMenu(
                                 onNavigateRoute(PluviaScreen.Settings.route)
                                 onDismiss()
                             },
-                            modifier = Modifier.focusProperties { up = rotateFocusRequester },
+                            modifier = Modifier.focusProperties {
+                                up = if (showMembershipRow) membershipFocusRequester else rotateFocusRequester
+                            },
                             focusRequester = firstItemFocusRequester,
                         )
 

@@ -242,7 +242,7 @@ private fun managedElsewhereMessage(tierSource: String?): Int? =
     }
 
 @Composable
-private fun tierLabel(tier: String): String =
+internal fun tierLabel(tier: String): String =
     when (tier) {
         "none" -> stringResource(R.string.gamenative_account_plan_none)
         "basic" -> stringResource(R.string.gamenative_account_plan_basic)
