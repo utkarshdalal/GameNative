@@ -103,6 +103,8 @@ import app.gamenative.ui.screen.PluviaScreen
 import app.gamenative.ui.screen.settings.ThemeManagerDialog
 import app.gamenative.ui.screen.settings.tierLabel
 import app.gamenative.ui.screen.support.SupportReplyWatcher
+import app.gamenative.ui.screen.support.basicPlanBody
+import app.gamenative.ui.screen.support.proPlanBody
 import app.gamenative.ui.theme.MenuColorScope
 import app.gamenative.ui.theme.PluviaTheme
 import app.gamenative.ui.theme.ThemedDropdownMenu
@@ -693,6 +695,8 @@ fun SystemMenu(
                                 },
                                 modifier = Modifier.focusProperties { up = rotateFocusRequester },
                                 focusRequester = membershipFocusRequester,
+                                subtitle = if (accountTier == "basic") basicPlanBody() else proPlanBody(),
+                                highlighted = true,
                             )
                         } else if (showMembershipPitch) {
                             SystemMenuItem(
