@@ -418,43 +418,38 @@ void ASurfaceRendererContext::setWindowBuffer(JNIEnv* env, int64_t contentId, AH
             returnSourceFence(env, ahbImage, sourceSlot, -1);
         }
 
+        // Create the transaction before mutating slot maps so allocation
+        // failure needs no rollback.
+        void *transaction = ST_CREATE();
+        if (!transaction) {
+            recycleConvertedBuffer(convertedPoolState, destinationSlot,
+                                   conversionFenceFd);
+            return;
+        }
+
         // Swap the current slot under lock, verifying the SC is still valid.
         ConvertedBufferSlot *previousSlot = nullptr;
         DirectSlotRef previousDirect;
+        bool scValid = false;
         {
             std::lock_guard<std::mutex> lock(windowScMutex);
             const auto it = windowScMap.find(contentId);
-            if (it == windowScMap.end() ||
-                it->second != surfaceControl ||
-                !acceptingConvertedFrames.load(std::memory_order_relaxed)) {
-                recycleConvertedBuffer(convertedPoolState, destinationSlot,
-                                       conversionFenceFd);
-                return;
-            }
-            const auto cur = currentConvertedSlotMap.find(contentId);
-            if (cur != currentConvertedSlotMap.end()) previousSlot = cur->second;
-            currentConvertedSlotMap[contentId] = destinationSlot;
-            const auto directIt = currentDirectSlotMap.find(contentId);
-            if (directIt != currentDirectSlotMap.end()) {
-                previousDirect = directIt->second;
-                currentDirectSlotMap.erase(directIt);
-            }
-        }
-
-        void *transaction = ST_CREATE();
-        if (!transaction) {
-            {
-                std::lock_guard<std::mutex> lock(windowScMutex);
-                if (previousSlot) {
-                    currentConvertedSlotMap[contentId] = previousSlot;
-                    currentDirectSlotMap.erase(contentId);
-                } else {
-                    currentConvertedSlotMap.erase(contentId);
-                    if (previousDirect.ahbImage) {
-                        currentDirectSlotMap[contentId] = previousDirect;
-                    }
+            if (it != windowScMap.end() &&
+                it->second == surfaceControl &&
+                acceptingConvertedFrames.load(std::memory_order_relaxed)) {
+                scValid = true;
+                const auto cur = currentConvertedSlotMap.find(contentId);
+                if (cur != currentConvertedSlotMap.end()) previousSlot = cur->second;
+                currentConvertedSlotMap[contentId] = destinationSlot;
+                const auto directIt = currentDirectSlotMap.find(contentId);
+                if (directIt != currentDirectSlotMap.end()) {
+                    previousDirect = directIt->second;
+                    currentDirectSlotMap.erase(directIt);
                 }
             }
+        }
+        if (!scValid) {
+            ST_DELETE(transaction);
             recycleConvertedBuffer(convertedPoolState, destinationSlot,
                                    conversionFenceFd);
             return;
