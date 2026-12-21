@@ -176,10 +176,9 @@ class FirstGameViewModel @Inject constructor(
         val serverNames = response.games.map { it.name }.toHashSet()
         val steamId = PrefManager.steamUserSteamId64.takeIf { it != 0L }
             ?: SteamService.userSteamId?.convertToUInt64()
-        // An empty list is also what the call returns when it fails, so it cannot confirm a loaded library.
-        val ownedGames = steamId?.let { id -> runCatching { SteamService.getOwnedGames(id) }.getOrNull() }
-            ?.takeIf { it.isNotEmpty() }
+        val ownedGames = steamId?.let { id -> runCatching { SteamService.getOwnedGamesOrNull(id) }.getOrNull() }
             ?: return null
+        if (ownedGames.isEmpty()) return emptyList()
         if (!awaitLibrary(ownedGames.filter { it.name in serverNames }.map { it.appId })) return null
 
         val accountId = PrefManager.steamUserAccountId
@@ -319,7 +318,7 @@ class FirstGameViewModel @Inject constructor(
     }
 
     private fun capture(event: String, properties: Map<String, Any>) {
-        if (PrefManager.usageAnalyticsEnabled) PostHog.capture(event = event, properties = properties)
+        if (!debugForced && PrefManager.usageAnalyticsEnabled) PostHog.capture(event = event, properties = properties)
     }
 
     private fun tierRank(tier: String?): Int = when (tier) {

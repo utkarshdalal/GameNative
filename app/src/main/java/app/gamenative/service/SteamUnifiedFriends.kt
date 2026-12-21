@@ -28,7 +28,10 @@ class SteamUnifiedFriends(service: SteamService) : AutoCloseable {
     /**
      * Gets a list of games that the user owns. If the library is private, it will be empty.
      */
-    suspend fun getOwnedGames(steamID: Long): List<OwnedGames> {
+    suspend fun getOwnedGames(steamID: Long): List<OwnedGames> = getOwnedGamesOrNull(steamID) ?: emptyList()
+
+    /** Same as [getOwnedGames], but null when the request fails, so an empty library can be told apart. */
+    suspend fun getOwnedGamesOrNull(steamID: Long): List<OwnedGames>? {
         val request = SteammessagesPlayerSteamclient.CPlayer_GetOwnedGames_Request.newBuilder().apply {
             steamid = steamID
             includePlayedFreeGames = true
@@ -41,7 +44,7 @@ class SteamUnifiedFriends(service: SteamService) : AutoCloseable {
 
         if (result == null || result.result != EResult.OK) {
             Timber.w("Unable to get owned games!")
-            return emptyList()
+            return null
         }
 
         val list = result.body.gamesList.map { game ->
