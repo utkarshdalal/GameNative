@@ -11,6 +11,7 @@ import `in`.dragonbra.javasteam.rpc.service.PublishedFile
 import `in`.dragonbra.javasteam.steam.handlers.steamapps.License
 import `in`.dragonbra.javasteam.steam.handlers.steamunifiedmessages.SteamUnifiedMessages
 import `in`.dragonbra.javasteam.steam.steamclient.SteamClient
+import `in`.dragonbra.javasteam.types.KeyValue
 import `in`.dragonbra.javasteam.types.SteamID
 import android.content.Context
 import app.gamenative.PrefManager
@@ -4168,12 +4169,19 @@ object WorkshopManager {
         val containerId = "STEAM_$appId"
         var modPathOverride = ""
         var bionicSteam = PrefManager.launchBionicSteam
+        var realSteam = false
         try {
             val container = ContainerUtils.getContainer(context, containerId)
             modPathOverride = container.getExtra("workshopModPath", "")
             bionicSteam = container.isLaunchBionicSteam
+            realSteam = container.isLaunchRealSteam
         } catch (e: Exception) {
             Timber.tag(TAG).w(e, "Failed to read container settings for appId $appId")
+        }
+
+        if (realSteam || bionicSteam) {
+            runCatching { writeAppWorkshopManifest(appId, items, workshopContentDir) }
+                .onFailure { Timber.tag(TAG).w(it, "Failed to write appworkshop_$appId.acf") }
         }
 
         configureModSymlinks(
@@ -4186,6 +4194,70 @@ object WorkshopManager {
             compatibilityOverride = compatibilityOverride,
             bionicSteam = bionicSteam,
         )
+    }
+
+    /**
+     * Records completed items in steamapps/workshop/appworkshop_<appId>.acf, which the Steam
+     * client reads to decide what is installed. Without it the client sees no items and tries
+     * to download them itself. Keys the client wrote stay; entries for removed folders go.
+     */
+    internal fun writeAppWorkshopManifest(
+        appId: Int,
+        items: List<WorkshopItem>,
+        workshopContentDir: File,
+        now: Long = System.currentTimeMillis() / 1000,
+    ) {
+        val workshopDir = workshopContentDir.absoluteFile.parentFile?.parentFile ?: return
+        val acfFile = File(workshopDir, "appworkshop_$appId.acf")
+        val root = runCatching { KeyValue.loadFromString(acfFile.readText()) }.getOrNull()
+            ?.takeIf { it.name == "AppWorkshop" }
+            ?: KeyValue("AppWorkshop")
+
+        fun KeyValue.child(name: String): KeyValue =
+            children.firstOrNull { it.name == name } ?: KeyValue(name).also { children.add(it) }
+        fun KeyValue.put(name: String, value: Any) {
+            child(name).value = value.toString()
+        }
+        fun KeyValue.long(name: String): Long? =
+            children.firstOrNull { it.name == name }?.value?.toLongOrNull()
+
+        val installed = root.child("WorkshopItemsInstalled")
+        val details = root.child("WorkshopItemDetails")
+        installed.children.removeAll { !File(workshopContentDir, it.name.orEmpty()).isDirectory }
+        details.children.removeAll { !File(workshopContentDir, it.name.orEmpty()).isDirectory }
+
+        for (item in items) {
+            val itemDir = File(workshopContentDir, item.publishedFileId.toString())
+            val timeUpdated = runCatching { completeMarkerOf(itemDir).readText().trim().toLong() }.getOrNull()
+                ?: continue
+            val size = workshopPayloadSize(itemDir)
+            if (size <= 0L) continue
+            val manifest = if (item.manifestId != 0L) item.manifestId else -1L
+            installed.child(item.publishedFileId.toString()).apply {
+                put("size", size)
+                put("timeupdated", timeUpdated)
+                put("manifest", manifest)
+            }
+            details.child(item.publishedFileId.toString()).apply {
+                put("manifest", manifest)
+                put("timeupdated", timeUpdated)
+                put("timetouched", now)
+                put("latest_timeupdated", timeUpdated)
+                put("latest_manifest", manifest)
+            }
+        }
+
+        root.put("appid", appId)
+        root.put("SizeOnDisk", installed.children.sumOf { it.long("size") ?: 0L })
+        root.put("NeedsUpdate", 0)
+        root.put("NeedsDownload", 0)
+        if (root.long("TimeLastUpdated") == null) {
+            root.put("TimeLastUpdated", installed.children.mapNotNull { it.long("timeupdated") }.maxOrNull() ?: now)
+        }
+        root.children.sortBy { if (it.name == "WorkshopItemsInstalled" || it.name == "WorkshopItemDetails") 1 else 0 }
+        workshopDir.mkdirs()
+        root.saveToFile(acfFile, false)
+        Timber.tag(TAG).i("Wrote appworkshop_$appId.acf: ${installed.children.size} installed")
     }
 
     private fun rainWorldModId(itemDir: File): String? =
