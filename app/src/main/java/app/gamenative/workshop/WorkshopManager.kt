@@ -4179,7 +4179,7 @@ object WorkshopManager {
             Timber.tag(TAG).w(e, "Failed to read container settings for appId $appId")
         }
 
-        if (realSteam || bionicSteam) {
+        if (realSteam) {
             runCatching { writeAppWorkshopManifest(appId, items, workshopContentDir) }
                 .onFailure { Timber.tag(TAG).w(it, "Failed to write appworkshop_$appId.acf") }
         }
@@ -4199,7 +4199,7 @@ object WorkshopManager {
     /**
      * Records completed items in steamapps/workshop/appworkshop_<appId>.acf, which the Steam
      * client reads to decide what is installed. Without it the client sees no items and tries
-     * to download them itself. Keys the client wrote stay; entries for removed folders go.
+     * to download them itself. Keys the client wrote stay; installed entries for removed folders go.
      */
     internal fun writeAppWorkshopManifest(
         appId: Int,
@@ -4224,7 +4224,6 @@ object WorkshopManager {
         val installed = root.child("WorkshopItemsInstalled")
         val details = root.child("WorkshopItemDetails")
         installed.children.removeAll { !File(workshopContentDir, it.name.orEmpty()).isDirectory }
-        details.children.removeAll { !File(workshopContentDir, it.name.orEmpty()).isDirectory }
 
         for (item in items) {
             val itemDir = File(workshopContentDir, item.publishedFileId.toString())
