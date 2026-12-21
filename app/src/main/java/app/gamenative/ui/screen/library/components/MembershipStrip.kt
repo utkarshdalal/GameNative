@@ -2,9 +2,6 @@ package app.gamenative.ui.screen.library.components
 
 import android.content.res.Configuration
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -25,7 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.WorkspacePremium
@@ -40,7 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -54,7 +48,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import app.gamenative.PrefManager
 import app.gamenative.R
 import app.gamenative.api.AccountApi
 import app.gamenative.billing.Membership
@@ -105,46 +98,95 @@ private fun optimizeAllowance(): String? = when (AccountApi.account.value?.tier)
     else -> null
 }
 
-private fun EntitlementLine.usedFraction(): Float? = when (this) {
-    is EntitlementLine.Trial -> used.toFloat() / limit.coerceAtLeast(1)
-    is EntitlementLine.Exhausted -> 1f
-    is EntitlementLine.Monthly -> used.toFloat() / limit.coerceAtLeast(1)
-    else -> null
+/** The Optimize games as the strip words them: the use the server last reported, without the reset date. */
+@Composable
+private fun optimizeUse(line: EntitlementLine): String = when (line) {
+    is EntitlementLine.Monthly -> pluralStringResource(R.plurals.optimize_plan_monthly, line.limit, line.used, line.limit)
+    else -> planText(OptimizeStatus.entitlementPill(line))
+}
+
+/** What AI Help gives this account: the plan's custom fixes, or whether the free analysis is still there; null when not known. */
+@Composable
+private fun aiHelpAllowance(): String? {
+    val fixes = Membership.monthlyFixes(AccountApi.account.value?.tier)
+    return when {
+        fixes != null -> pluralStringResource(R.plurals.membership_ai_fixes, fixes, fixes)
+        Membership.isMember() -> null
+        Membership.aiTrialOffered() -> stringResource(R.string.debug_signin_first_free)
+        Membership.aiTrialUsed() -> stringResource(R.string.membership_ai_trial_used)
+        else -> null
+    }
+}
+
+/** The profile card's resting look: the card color, and for a member a wash of the brand colors with one light sweep on open. */
+@Composable
+internal fun profileCardLook(member: Boolean): Modifier {
+    val base = MaterialTheme.colorScheme.surfaceContainerHigh
+    if (!member) return Modifier.background(base)
+    val wash = Brush.linearGradient(PluviaTheme.colors.brandGradient.map { it.copy(alpha = 0.24f) })
+    val sweep = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(350)
+        sweep.animateTo(1f, tween(durationMillis = 900))
+    }
+    return Modifier
+        .background(base)
+        .background(wash)
+        .drawWithContent {
+            drawContent()
+            val progress = sweep.value
+            if (progress > 0f && progress < 1f) {
+                val band = size.width * 0.5f
+                val x = (size.width + band * 2) * progress - band
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.14f), Color.Transparent),
+                        start = Offset(x - band, 0f),
+                        end = Offset(x, size.height),
+                    ),
+                )
+            }
+        }
+}
+
+/** The ring a member's avatar gets. */
+@Composable
+internal fun memberAvatarRing(member: Boolean): Modifier =
+    if (member) Modifier.border(2.dp, Brush.linearGradient(PluviaTheme.colors.brandGradient), CircleShape) else Modifier
+
+@Composable
+private fun AllowanceLine(label: String?, value: String, labelColor: Color, valueColor: Color) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (label != null) {
+            Text(text = label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = labelColor)
+        }
+        Text(text = value, style = MaterialTheme.typography.labelMedium, color = valueColor)
+    }
 }
 
 /**
- * The account and its plan at the top of the system menu: who is signed in, the plan, the Optimize games used,
- * and one action. A member gets the premium look and opens the plan sheet; anyone else opens the plans.
+ * The plan strip at the foot of the profile card: the plan, what Optimize and AI Help give, and one action.
+ * A member opens the plan sheet; anyone else opens the plans.
  */
 @Composable
-internal fun MembershipCard(
+internal fun MembershipStrip(
     onSeePlans: () -> Unit,
     onPlanDetails: () -> Unit,
     focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
     val member = Membership.isMember()
-    val account = AccountApi.account.value
-    val name = account?.email?.takeIf { it.isNotBlank() }
-        ?: stringResource(
-            if (PrefManager.gameNativeSignedIn.value) R.string.gamenative_account_title else R.string.settings_accounts_signed_out,
-        )
+    val paidTier = Membership.isPaidTier(AccountApi.account.value?.tier)
     val line = optimizeLine()
-    val usage = line?.let { stringResource(R.string.option_optimize) + " · " + planText(OptimizeStatus.entitlementPill(it)) }
-        ?: optimizeAllowance()
-    val fraction = line?.usedFraction()
+    val optimizeLabel = stringResource(R.string.option_optimize).takeIf { line != null }
+    val optimizeValue = line?.let { optimizeUse(it) } ?: optimizeAllowance()
+    val aiValue = aiHelpAllowance()
 
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.02f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "membershipCardScale",
-    )
     val rowFocus = themedRowFocus()
-    val shape = PluviaTheme.shape(16.dp)
+    val shape = PluviaTheme.shape(12.dp)
     val accent = PluviaTheme.colors.accentPurple
-    val focusedFill = isFocused && rowFocus == null
     val titleColor = when {
         isFocused -> rowFocus?.onFill ?: MaterialTheme.colorScheme.onPrimaryContainer
         else -> MaterialTheme.colorScheme.onSurface
@@ -156,48 +198,12 @@ internal fun MembershipCard(
         else -> MaterialTheme.colorScheme.primary
     }
 
-    val sweep = remember { Animatable(0f) }
-    LaunchedEffect(member) {
-        if (member) {
-            delay(350)
-            sweep.animateTo(1f, tween(durationMillis = 900))
-        }
-    }
-
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .scale(scale)
+            .padding(4.dp)
             .clip(shape)
-            .background(
-                when {
-                    focusedFill -> MaterialTheme.colorScheme.primaryContainer
-                    member -> accent.copy(alpha = 0.12f)
-                    else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                },
-            )
-            .then(
-                if (member) {
-                    Modifier.border(1.dp, Brush.linearGradient(PluviaTheme.colors.brandGradient.map { it.copy(alpha = 0.7f) }), shape)
-                } else {
-                    Modifier
-                },
-            )
-            .drawWithContent {
-                drawContent()
-                val progress = sweep.value
-                if (member && progress > 0f && progress < 1f) {
-                    val band = size.width * 0.5f
-                    val x = (size.width + band * 2) * progress - band
-                    drawRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.16f), Color.Transparent),
-                            start = Offset(x - band, 0f),
-                            end = Offset(x, size.height),
-                        ),
-                    )
-                }
-            }
+            .background(if (isFocused && rowFocus == null) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
             .then(if (rowFocus != null) Modifier.themedFocusRow(rowFocus.copy(ring = null), isFocused, shape) else Modifier)
             .focusRing(interactionSource, shape, width = 2.dp)
             .focusRequester(focusRequester)
@@ -207,75 +213,48 @@ internal fun MembershipCard(
                 indication = null,
                 onClick = if (member) onPlanDetails else onSeePlans,
             )
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(
-                imageVector = if (member) Icons.Default.WorkspacePremium else Icons.Default.Person,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(28.dp),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = titleColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = planLabel(),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (member) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (member) accentColor else mutedColor,
-                )
-            }
-        }
-
-        if (usage != null) {
-            Text(text = usage, style = MaterialTheme.typography.bodySmall, color = mutedColor)
-        }
-        if (fraction != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(mutedColor.copy(alpha = 0.2f)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(accentColor),
-                )
-            }
-        }
-
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = stringResource(if (member) R.string.membership_card_how_to else R.string.membership_card_pitch),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = if (member) accentColor else titleColor,
-                modifier = Modifier.weight(1f),
-            )
+            if (paidTier) {
+                Text(
+                    text = planLabel(),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isFocused) titleColor else MaterialTheme.colorScheme.onPrimary,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(PluviaTheme.shape(6.dp))
+                        .background(if (isFocused) Color.Transparent else accent)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            } else {
+                Text(
+                    text = planLabel(),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = titleColor,
+                )
+            }
+            Box(modifier = Modifier.weight(1f))
             if (member) {
+                Text(
+                    text = stringResource(R.string.membership_card_how_to),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = accentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
                     tint = accentColor,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(18.dp),
                 )
             } else {
                 Text(
@@ -287,10 +266,12 @@ internal fun MembershipCard(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
                 )
             }
         }
+        if (optimizeValue != null) AllowanceLine(optimizeLabel, optimizeValue, titleColor, mutedColor)
+        if (aiValue != null) AllowanceLine(stringResource(R.string.support_title), aiValue, titleColor, mutedColor)
     }
 }
 
@@ -370,7 +351,7 @@ internal fun MembershipSheet(
                         compact = true,
                     )
                 }
-                val buttons: @Composable (Modifier) -> Unit = { each ->
+                val buttons: @Composable (Modifier, Modifier) -> Unit = { each, wide ->
                     PremiumDialogButton(
                         text = stringResource(R.string.support_title),
                         onClick = onOpenSupport,
@@ -379,7 +360,7 @@ internal fun MembershipSheet(
                     PremiumDialogButton(
                         text = stringResource(R.string.gamenative_account_manage_subscription),
                         onClick = onManage,
-                        modifier = each,
+                        modifier = wide,
                         primary = false,
                     )
                     PremiumDialogButton(
@@ -391,11 +372,11 @@ internal fun MembershipSheet(
                 }
                 if (landscape) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        buttons(Modifier.weight(1f))
+                        buttons(Modifier.weight(1f), Modifier.weight(1.6f))
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        buttons(Modifier)
+                        buttons(Modifier, Modifier)
                     }
                 }
             }

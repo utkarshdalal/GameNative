@@ -515,7 +515,15 @@ fun SystemMenu(
                     )
                     val profileFocus = themedRowFocus()
 
+                    val member = showMembershipRow && Membership.isMember()
+
                     Box {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(PluviaTheme.shape(16.dp))
+                                .then(profileCardLook(member)),
+                        ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -523,15 +531,13 @@ fun SystemMenu(
                                 .clip(PluviaTheme.shape(16.dp))
                                 .then(
                                     if (profileFocus != null) {
-                                        Modifier
-                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                            .themedFocusRow(profileFocus.copy(ring = null), isProfileFocused, PluviaTheme.shape(16.dp))
+                                        Modifier.themedFocusRow(profileFocus.copy(ring = null), isProfileFocused, PluviaTheme.shape(16.dp))
                                     } else {
                                         Modifier.background(
                                             if (isProfileFocused) {
                                                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
                                             } else {
-                                                MaterialTheme.colorScheme.surfaceContainerHigh
+                                                Color.Transparent
                                             },
                                         )
                                     },
@@ -553,7 +559,8 @@ fun SystemMenu(
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .then(memberAvatarRing(member)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (persona?.avatarHash?.isNotEmpty() == true) {
@@ -617,6 +624,27 @@ fun SystemMenu(
                             }
                         }
 
+                        if (showMembershipRow) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                            )
+                            MembershipStrip(
+                                onSeePlans = {
+                                    trackMembershipPrompt("membership_prompt_clicked", "system_menu")
+                                    Membership.plansRequested.value = true
+                                    onDismiss()
+                                },
+                                onPlanDetails = { showMembership = true },
+                                focusRequester = membershipFocusRequester,
+                                modifier = Modifier.focusProperties {
+                                    up = rotateFocusRequester
+                                    down = firstItemFocusRequester
+                                },
+                            )
+                        }
+                        }
+
                         // Status picker dropdown
                         MenuColorScope {
                         ThemedDropdownMenu(
@@ -676,21 +704,6 @@ fun SystemMenu(
                             .focusGroup(),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        if (showMembershipRow) {
-                            MembershipCard(
-                                onSeePlans = {
-                                    trackMembershipPrompt("membership_prompt_clicked", "system_menu")
-                                    Membership.plansRequested.value = true
-                                    onDismiss()
-                                },
-                                onPlanDetails = { showMembership = true },
-                                focusRequester = membershipFocusRequester,
-                                modifier = Modifier
-                                    .padding(bottom = 4.dp)
-                                    .focusProperties { up = rotateFocusRequester },
-                            )
-                        }
-
                         SystemMenuItem(
                             text = stringResource(R.string.settings_text),
                             icon = Icons.Default.Settings,
