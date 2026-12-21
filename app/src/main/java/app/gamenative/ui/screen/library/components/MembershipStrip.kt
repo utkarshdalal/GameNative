@@ -197,7 +197,7 @@ internal fun profileCardLook(member: Boolean): Modifier {
 internal fun memberAvatarRing(member: Boolean): Modifier =
     if (member) Modifier.border(2.dp, Brush.linearGradient(PluviaTheme.colors.brandGradient), CircleShape) else Modifier
 
-/** The plan name on the accent fill, as the strip and the plan sheet show a paid plan. */
+/** The plan name on the accent fill, as the profile card and the plan sheet show a paid plan. */
 @Composable
 internal fun PlanPill() {
     Text(
@@ -313,7 +313,7 @@ internal fun MembershipStrip(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    // Two lines at most, so no language makes the card taller than that.
+                    // Each value takes two lines at most, so no language makes the card taller than that.
                     AllowanceLines(lines = lines, labelColor = titleColor, valueColor = mutedColor, maxValueLines = 2)
                 }
                 Icon(
