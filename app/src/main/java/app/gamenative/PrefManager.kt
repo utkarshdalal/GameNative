@@ -1751,6 +1751,14 @@ object PrefManager {
             setPref(FIRST_GAME_DONE, value)
         }
 
+    // Set on the first start of a fresh install, so a later update does not count as an existing install.
+    private val FIRST_GAME_FRESH_INSTALL = booleanPreferencesKey("first_game_fresh_install")
+    var firstGameFreshInstall: Boolean
+        get() = getPref(FIRST_GAME_FRESH_INSTALL, false)
+        set(value) {
+            setPref(FIRST_GAME_FRESH_INSTALL, value)
+        }
+
     // Library app id ("STEAM_<id>") picked on the first-game screen, empty when none.
     private val FIRST_GAME_PICKED_APP_ID = stringPreferencesKey("first_game_picked_app_id")
     var firstGamePickedAppId: String
