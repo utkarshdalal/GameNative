@@ -70,6 +70,23 @@ data class GamepadAction(
     val onClick: (() -> Unit)? = null,
 )
 
+/** A controller button's glyph alone, to mark the control that the button presses. */
+@Composable
+fun GamepadButtonBadge(button: GamepadButton, modifier: Modifier = Modifier) {
+    val shown = if (PrefManager.swapFaceButtons) {
+        when (button) {
+            GamepadButton.A -> GamepadButton.B
+            GamepadButton.B -> GamepadButton.A
+            GamepadButton.X -> GamepadButton.Y
+            GamepadButton.Y -> GamepadButton.X
+            else -> button
+        }
+    } else {
+        button
+    }
+    Image(painter = painterResource(shown.iconRes), contentDescription = null, modifier = modifier)
+}
+
 @Composable
 private fun GamepadButtonHint(
     action: GamepadAction,

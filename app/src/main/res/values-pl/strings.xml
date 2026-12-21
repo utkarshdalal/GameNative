@@ -1222,10 +1222,10 @@
     <string name="membership_plans_from">Plany od $5/miesiąc</string>
     <string name="membership_plans_from_priced">Plany od %1$s/miesiąc</string>
     <plurals name="membership_ai_fixes">
-        <item quantity="one">Odpowiedzi, dalsze odpowiedzi i %1$d własna poprawka miesięcznie</item>
-        <item quantity="few">Odpowiedzi, dalsze odpowiedzi i %1$d własne poprawki miesięcznie</item>
-        <item quantity="many">Odpowiedzi, dalsze odpowiedzi i %1$d własnych poprawek miesięcznie</item>
-        <item quantity="other">Odpowiedzi, dalsze odpowiedzi i %1$d własnej poprawki miesięcznie</item>
+        <item quantity="one">Odpowiedzi, dalsze odpowiedzi, %1$d własna poprawka miesięcznie</item>
+        <item quantity="few">Odpowiedzi, dalsze odpowiedzi, %1$d własne poprawki miesięcznie</item>
+        <item quantity="many">Odpowiedzi, dalsze odpowiedzi, %1$d własnych poprawek miesięcznie</item>
+        <item quantity="other">Odpowiedzi, dalsze odpowiedzi, %1$d własnej poprawki miesięcznie</item>
     </plurals>
     <string name="membership_ai_trial_used">Darmowa analiza wykorzystana</string>
     <string name="membership_sheet_title">Twoje członkostwo</string>
@@ -1811,7 +1811,6 @@
     <string name="game_options_help_info">Pomoc i informacje</string>
 
     <!-- System Menu -->
-    <string name="press_b_to_close">Naciśnij B, aby zamknąć</string>
     <string name="menu">Menu</string>
 
     <!-- Gamepad Actions -->

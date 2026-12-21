@@ -1201,8 +1201,8 @@
     <string name="membership_plans_from">Piani da $5/mese</string>
     <string name="membership_plans_from_priced">Piani da %1$s/mese</string>
     <plurals name="membership_ai_fixes">
-        <item quantity="one">Risposte, follow-up e %1$d correzione personalizzata al mese</item>
-        <item quantity="other">Risposte, follow-up e %1$d correzioni personalizzate al mese</item>
+        <item quantity="one">Risposte, follow-up, %1$d correzione personalizzata al mese</item>
+        <item quantity="other">Risposte, follow-up, %1$d correzioni personalizzate al mese</item>
     </plurals>
     <string name="membership_ai_trial_used">Analisi gratuita usata</string>
     <string name="membership_sheet_title">La tua iscrizione</string>
@@ -1784,7 +1784,6 @@
     <string name="game_options_help_info">Aiuto &amp; info</string>
 
     <!-- System Menu -->
-    <string name="press_b_to_close">Premi B per chiudere</string>
     <string name="menu">Menu</string>
 
     <!-- Gamepad Actions -->

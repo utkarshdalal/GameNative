@@ -1470,8 +1470,8 @@
     <string name="membership_plans_from">Plans from $5/month</string>
     <string name="membership_plans_from_priced">Plans from %1$s/month</string>
     <plurals name="membership_ai_fixes">
-        <item quantity="one">Answers, replies and %1$d\u00A0custom fix a month</item>
-        <item quantity="other">Answers, replies and %1$d\u00A0custom fixes a month</item>
+        <item quantity="one">Answers, replies, %1$d\u00A0custom fix a month</item>
+        <item quantity="other">Answers, replies, %1$d\u00A0custom fixes a month</item>
     </plurals>
     <string name="membership_ai_trial_used">Free analysis used</string>
     <string name="membership_sheet_title">Your membership</string>
@@ -2171,7 +2171,6 @@
     <string name="game_options_help_info">Help &amp; Info</string>
 
     <!-- System Menu -->
-    <string name="press_b_to_close">Press B to close</string>
     <string name="menu">Menu</string>
 
     <!-- Gamepad Actions -->

@@ -1192,7 +1192,7 @@
     <string name="membership_plans_from">方案 $5/月起</string>
     <string name="membership_plans_from_priced">方案 %1$s/月起</string>
     <plurals name="membership_ai_fixes">
-        <item quantity="other">解答、回复和每月 %1$d 次定制修复</item>
+        <item quantity="other">解答、回复、每月 %1$d 次定制修复</item>
     </plurals>
     <string name="membership_ai_trial_used">免费分析已使用</string>
     <string name="membership_sheet_title">我的会员</string>
@@ -1765,7 +1765,6 @@
     <string name="game_options_help_info">帮助与信息</string>
 
     <!-- System Menu -->
-    <string name="press_b_to_close">按 B 关闭</string>
     <string name="menu">菜单</string>
 
     <!-- Gamepad Actions -->

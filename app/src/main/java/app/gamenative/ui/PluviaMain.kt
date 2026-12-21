@@ -131,6 +131,7 @@ import app.gamenative.ui.model.MainViewModel
 import app.gamenative.ui.screen.DebugPaywallScreen
 import app.gamenative.ui.screen.HomeScreen
 import app.gamenative.ui.screen.PluviaScreen
+import app.gamenative.ui.screen.library.components.MembershipSheet
 import app.gamenative.ui.screen.login.UserLoginScreen
 import app.gamenative.ui.screen.settings.SettingsScreen
 import app.gamenative.ui.screen.support.SnackbarActionContent
@@ -500,6 +501,24 @@ fun PluviaMain(
             Membership.plansRequested.value = false
             membershipPlansVisible = true
         }
+    }
+    // The plan sheet opens once when a plan starts on the signed-in account, so a new member sees how to use it.
+    // The membership analytics also notice a plan start, but only with analytics on, and they count the first
+    // sighting of an account that already has a plan, which is not a start.
+    var planStartPending by rememberSaveable { mutableStateOf(false) }
+    var loadedTier by rememberSaveable { mutableStateOf<String?>(null) }
+    val accountTier = AccountApi.account.value?.tier.takeIf { PrefManager.gameNativeSignedIn.value }
+    val accountSignedIn = PrefManager.gameNativeSignedIn.value
+    LaunchedEffect(accountTier, accountSignedIn) {
+        // Another account's plan is not a plan that started.
+        if (!accountSignedIn) {
+            loadedTier = null
+            planStartPending = false
+            return@LaunchedEffect
+        }
+        val before = loadedTier
+        if (accountTier != null) loadedTier = accountTier
+        if (before != null && !Membership.isPaidTier(before) && Membership.isPaidTier(accountTier)) planStartPending = true
     }
     var debugAccountPrompt by rememberSaveable { mutableStateOf<String?>(null) }
     var aiDebugOfferAppId by rememberSaveable { mutableStateOf("") }
@@ -2097,6 +2116,12 @@ fun PluviaMain(
                 debugAccountPrompt = null
                 submitDebugReport()
             }
+
+            // A plan that starts during a game waits for the game to end.
+            MembershipSheet(
+                visible = planStartPending && state.currentScreen != PluviaScreen.XServer,
+                onDismiss = { planStartPending = false },
+            )
 
             SupportUpgradeDialog(
                 visible = membershipPlansVisible,

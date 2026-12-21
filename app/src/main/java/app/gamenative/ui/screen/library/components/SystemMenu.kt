@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -76,14 +78,17 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -96,6 +101,8 @@ import app.gamenative.data.SteamFriend
 import app.gamenative.events.AndroidEvent
 import app.gamenative.events.SteamEvent
 import app.gamenative.service.SteamService
+import app.gamenative.ui.component.GamepadButton
+import app.gamenative.ui.component.GamepadButtonBadge
 import app.gamenative.ui.component.RingIconButton
 import app.gamenative.ui.component.focusOnNavigationKey
 import app.gamenative.ui.component.focusRing
@@ -278,6 +285,9 @@ private fun StatusOption(
     }
 }
 
+/** A window shorter than this, a phone in landscape with its system bars for one, gets a tighter panel. */
+private const val SHORT_WINDOW_DP = 450
+
 /**
  * Full-screen System Menu
  * Opens with START button, shows profile and system settings
@@ -311,6 +321,9 @@ fun SystemMenu(
     val profileFocusRequester = remember { FocusRequester() }
     val membershipFocusRequester = remember { FocusRequester() }
     val currentIsOpen by rememberUpdatedState(isOpen)
+    // The profile card scrolls with the items, so a short screen can give the whole panel to the list.
+    val listScroll = rememberScrollState()
+    val cardIntoView = remember { BringIntoViewRequester() }
 
     val showMembershipRow = Membership.isMember() || Membership.tierKnown()
 
@@ -436,7 +449,7 @@ fun SystemMenu(
                         .fillMaxSize()
                         .themePanelLayers()
                         .statusBarsPadding()
-                        .padding(24.dp)
+                        .padding(if (LocalConfiguration.current.screenHeightDp < SHORT_WINDOW_DP) 16.dp else 24.dp)
                         .trapFocusWhile { currentIsOpen },
                 ) {
                     // Header with close button
@@ -481,24 +494,42 @@ fun SystemMenu(
                                     contentDescription = stringResource(R.string.toggle_orientation),
                                 )
                             }
-                            RingIconButton(onClick = onDismiss) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = stringResource(R.string.options_panel_close),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                            Box {
+                                RingIconButton(onClick = onDismiss) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = stringResource(R.string.options_panel_close),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                // The controller button that closes the menu.
+                                if (shouldShowGamepadUI()) {
+                                    GamepadButtonBadge(
+                                        button = GamepadButton.B,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .padding(2.dp)
+                                            .size(16.dp),
+                                    )
+                                }
                             }
                         }
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))
 
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(listScroll),
+                    ) {
                     // Profile section
                     val profileInteractionSource = remember { MutableInteractionSource() }
                     val isProfileFocused by profileInteractionSource.collectIsFocusedAsState()
                     val profileFocus = themedRowFocus()
 
                     val member = showMembershipRow && Membership.isMember()
+                    val paidTier = showMembershipRow && Membership.isPaidTier(AccountApi.account.value?.tier)
                     var cardWidthPx by remember { mutableIntStateOf(0) }
                     val cardWidth = with(LocalDensity.current) { cardWidthPx.toDp() }
 
@@ -506,6 +537,9 @@ fun SystemMenu(
                         modifier = Modifier
                             .fillMaxWidth()
                             .onSizeChanged { cardWidthPx = it.width }
+                            // Focus on either row shows the whole card, not only that row.
+                            .bringIntoViewRequester(cardIntoView)
+                            .onFocusChanged { if (it.hasFocus) scope.launch { cardIntoView.bringIntoView() } }
                             .clip(PluviaTheme.shape(16.dp))
                             .then(profileCardLook(member)),
                     ) {
@@ -573,13 +607,21 @@ fun SystemMenu(
 
                             // Name and status
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = persona?.name ?: stringResource(R.string.default_user_name),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = profileFocus.contentColor(isProfileFocused, MaterialTheme.colorScheme.onSurface),
-                                    maxLines = 1,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = persona?.name ?: stringResource(R.string.default_user_name),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = profileFocus.contentColor(isProfileFocused, MaterialTheme.colorScheme.onSurface),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    if (paidTier) PlanPill()
+                                }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -692,10 +734,7 @@ fun SystemMenu(
 
                     // Menu items
                     Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .verticalScroll(rememberScrollState())
-                            .focusGroup(),
+                        modifier = Modifier.focusGroup(),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         SystemMenuItem(
@@ -877,20 +916,6 @@ fun SystemMenu(
                         }
                     }
 
-                    // Gamepad hint at bottom (only on expanded screens)
-                    if (shouldShowGamepadUI()) {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.press_b_to_close),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                            )
-                        }
                     }
                 }
             }
@@ -901,6 +926,8 @@ fun SystemMenu(
     LaunchedEffect(isOpen) {
         if (isOpen) {
             try {
+                // Open at the top, so the whole card shows above the focused first item.
+                listScroll.scrollTo(0)
                 firstItemFocusRequester.requestFocus()
             } catch (_: Exception) {
                 // TODO: Focus request may fail if composition is not ready

@@ -1215,8 +1215,8 @@
     <string name="membership_plans_from">Planes desde $5/mes</string>
     <string name="membership_plans_from_priced">Planes desde %1$s/mes</string>
     <plurals name="membership_ai_fixes">
-        <item quantity="one">Respuestas, seguimiento y %1$d solución personalizada al mes</item>
-        <item quantity="other">Respuestas, seguimiento y %1$d soluciones personalizadas al mes</item>
+        <item quantity="one">Respuestas, seguimiento, %1$d solución personalizada al mes</item>
+        <item quantity="other">Respuestas, seguimiento, %1$d soluciones personalizadas al mes</item>
     </plurals>
     <string name="membership_ai_trial_used">Análisis gratis usado</string>
     <string name="membership_sheet_title">Tu membresía</string>
@@ -1799,7 +1799,6 @@
     <string name="game_options_help_info">Ayuda e información</string>
 
     <!-- System Menu -->
-    <string name="press_b_to_close">Pulsa B para cerrar</string>
     <string name="menu">Menú</string>
 
     <!-- Gamepad Actions -->
