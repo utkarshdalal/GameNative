@@ -3760,4 +3760,8 @@
     <string name="first_game_added">Added to your Steam library</string>
     <string name="first_game_alternates">Or try one of these</string>
     <string name="first_game_skip">Skip</string>
+    <string name="first_game_more_title">More games for this device</string>
+    <string name="first_game_more_body">Other games in your library that also run well on this device: %1$d</string>
+    <string name="first_game_more_show">Show them</string>
+    <string name="first_game_more_dismiss">Not now</string>
 </resources>

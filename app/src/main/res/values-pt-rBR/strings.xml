@@ -3504,4 +3504,8 @@
     <string name="first_game_added">Adicionado à sua biblioteca Steam</string>
     <string name="first_game_alternates">Ou experimente um destes</string>
     <string name="first_game_skip">Pular</string>
+    <string name="first_game_more_title">Mais jogos para este dispositivo</string>
+    <string name="first_game_more_body">Outros jogos da sua biblioteca que também rodam bem neste dispositivo: %1$d</string>
+    <string name="first_game_more_show">Mostrar</string>
+    <string name="first_game_more_dismiss">Agora não</string>
 </resources>

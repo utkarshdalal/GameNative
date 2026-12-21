@@ -3665,4 +3665,8 @@
     <string name="first_game_added">Adăugat în biblioteca ta Steam</string>
     <string name="first_game_alternates">Sau încearcă unul dintre acestea</string>
     <string name="first_game_skip">Sari peste</string>
+    <string name="first_game_more_title">Mai multe jocuri pentru acest dispozitiv</string>
+    <string name="first_game_more_body">Alte jocuri din biblioteca ta care rulează bine pe acest dispozitiv: %1$d</string>
+    <string name="first_game_more_show">Arată-le</string>
+    <string name="first_game_more_dismiss">Nu acum</string>
 </resources>

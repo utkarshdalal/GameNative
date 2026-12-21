@@ -3625,4 +3625,8 @@
     <string name="first_game_added">Aggiunto alla tua libreria di Steam</string>
     <string name="first_game_alternates">Oppure prova uno di questi</string>
     <string name="first_game_skip">Salta</string>
+    <string name="first_game_more_title">Altri giochi per questo dispositivo</string>
+    <string name="first_game_more_body">Altri giochi della tua libreria che funzionano bene su questo dispositivo: %1$d</string>
+    <string name="first_game_more_show">Mostrali</string>
+    <string name="first_game_more_dismiss">Non ora</string>
 </resources>

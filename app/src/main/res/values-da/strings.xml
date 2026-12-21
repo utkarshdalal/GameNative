@@ -3504,4 +3504,8 @@
     <string name="first_game_added">Tilføjet til dit Steam-bibliotek</string>
     <string name="first_game_alternates">Eller prøv et af disse</string>
     <string name="first_game_skip">Spring over</string>
+    <string name="first_game_more_title">Flere spil til denne enhed</string>
+    <string name="first_game_more_body">Andre spil i dit bibliotek, der også kører godt på denne enhed: %1$d</string>
+    <string name="first_game_more_show">Vis dem</string>
+    <string name="first_game_more_dismiss">Ikke nu</string>
 </resources>

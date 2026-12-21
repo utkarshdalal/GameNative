@@ -20,6 +20,7 @@ import app.gamenative.events.AndroidEvent
 import app.gamenative.service.DownloadService
 import app.gamenative.service.SteamService
 import app.gamenative.ui.util.SnackbarManager
+import app.gamenative.utils.ContainerUtils
 import app.gamenative.utils.CustomGameScanner
 import app.gamenative.utils.FirstGamePicksService
 import app.gamenative.utils.HardwareUtils
@@ -320,4 +321,34 @@ class FirstGameViewModel @Inject constructor(
         const val CLAIM_POLL_MS = 1_000L
         const val CLAIM_ROW_WAIT_MS = 30_000L
     }
+}
+
+/**
+ * The one-time follow-up after the first session of the game picked on the first-game screen: when that session
+ * went well, the library mentions the other owned games that run well here.
+ */
+object FirstGameFollowUp {
+    private val _pending = MutableStateFlow(PrefManager.firstGameMorePending && PrefManager.firstGameMoreCount > 0)
+    val pending: StateFlow<Boolean> = _pending.asStateFlow()
+
+    /** Only the first ended session of the picked game counts. */
+    fun onSessionEnded(appId: String, good: Boolean) {
+        val picked = PrefManager.firstGamePickedAppId
+        if (picked.isEmpty() || !sameGame(picked, appId)) return
+        PrefManager.firstGamePickedAppId = ""
+        if (good && PrefManager.firstGameMoreCount > 0) {
+            PrefManager.firstGameMorePending = true
+            _pending.value = true
+        }
+    }
+
+    fun consume() {
+        PrefManager.firstGameMorePending = false
+        _pending.value = false
+    }
+
+    private fun sameGame(a: String, b: String): Boolean = runCatching {
+        ContainerUtils.extractGameSourceFromContainerId(a) == ContainerUtils.extractGameSourceFromContainerId(b) &&
+            ContainerUtils.extractGameIdFromContainerId(a) == ContainerUtils.extractGameIdFromContainerId(b)
+    }.getOrDefault(false)
 }

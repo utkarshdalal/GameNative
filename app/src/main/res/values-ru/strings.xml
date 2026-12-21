@@ -3605,4 +3605,8 @@ https://gamenative.app
     <string name="first_game_added">Добавлено в вашу библиотеку Steam</string>
     <string name="first_game_alternates">Или попробуйте одну из этих</string>
     <string name="first_game_skip">Пропустить</string>
+    <string name="first_game_more_title">Ещё игры для этого устройства</string>
+    <string name="first_game_more_body">Другие игры из вашей библиотеки, которые тоже хорошо работают на этом устройстве: %1$d</string>
+    <string name="first_game_more_show">Показать</string>
+    <string name="first_game_more_dismiss">Не сейчас</string>
 </resources>

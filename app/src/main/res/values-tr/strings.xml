@@ -3493,4 +3493,8 @@
     <string name="first_game_added">Steam kütüphanene eklendi</string>
     <string name="first_game_alternates">Ya da bunlardan birini dene</string>
     <string name="first_game_skip">Atla</string>
+    <string name="first_game_more_title">Bu cihaz için daha fazla oyun</string>
+    <string name="first_game_more_body">Kütüphanende bu cihazda da iyi çalışan diğer oyunlar: %1$d</string>
+    <string name="first_game_more_show">Göster</string>
+    <string name="first_game_more_dismiss">Şimdi değil</string>
 </resources>

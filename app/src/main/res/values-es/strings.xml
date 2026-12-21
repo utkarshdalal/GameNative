@@ -3632,4 +3632,8 @@
     <string name="first_game_added">Añadido a tu biblioteca de Steam</string>
     <string name="first_game_alternates">O prueba uno de estos</string>
     <string name="first_game_skip">Omitir</string>
+    <string name="first_game_more_title">Más juegos para este dispositivo</string>
+    <string name="first_game_more_body">Otros juegos de tu biblioteca que también funcionan bien en este dispositivo: %1$d</string>
+    <string name="first_game_more_show">Mostrarlos</string>
+    <string name="first_game_more_dismiss">Ahora no</string>
 </resources>

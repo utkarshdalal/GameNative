@@ -3602,4 +3602,8 @@
     <string name="first_game_added">Steam 라이브러리에 추가됨</string>
     <string name="first_game_alternates">또는 이 게임들을 해 보세요</string>
     <string name="first_game_skip">건너뛰기</string>
+    <string name="first_game_more_title">이 기기용 게임 더 보기</string>
+    <string name="first_game_more_body">라이브러리에서 이 기기에서도 잘 돌아가는 다른 게임: %1$d개</string>
+    <string name="first_game_more_show">보기</string>
+    <string name="first_game_more_dismiss">나중에</string>
 </resources>

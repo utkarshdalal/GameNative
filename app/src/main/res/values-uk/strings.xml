@@ -3690,4 +3690,8 @@
     <string name="first_game_added">Додано до вашої бібліотеки Steam</string>
     <string name="first_game_alternates">Або спробуйте одну з цих</string>
     <string name="first_game_skip">Пропустити</string>
+    <string name="first_game_more_title">Більше ігор для цього пристрою</string>
+    <string name="first_game_more_body">Інші ігри з вашої бібліотеки, які теж добре працюють на цьому пристрої: %1$d</string>
+    <string name="first_game_more_show">Показати</string>
+    <string name="first_game_more_dismiss">Не зараз</string>
 </resources>

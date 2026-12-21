@@ -38,14 +38,19 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.LaunchedEffect
+import app.gamenative.PrefManager
 import app.gamenative.R
 import app.gamenative.ui.component.RingTextButton
 import app.gamenative.ui.component.focusOnOpen
 import app.gamenative.ui.component.ringClickable
+import app.gamenative.ui.model.FirstGameFollowUp
 import app.gamenative.ui.model.FirstGameViewModel
 import app.gamenative.ui.model.FirstGameViewModel.Pick
 import app.gamenative.ui.theme.PluviaTheme
 import app.gamenative.ui.theme.ThemeBackdrop
+import app.gamenative.ui.theme.ThemedAlertDialog
+import com.posthog.PostHog
 import com.skydoves.landscapist.ImageOptions
 import com.skydoves.landscapist.coil.CoilImage
 
@@ -315,4 +320,50 @@ private fun ClaimingOverlay(modifier: Modifier) {
     ) {
         CircularProgressIndicator(modifier = Modifier.size(32.dp), color = PluviaTheme.progressColor)
     }
+}
+
+/**
+ * Shown once after a good first session of the game picked on the first-game screen. [onShowCompatible] turns on
+ * the library's Compatible filter.
+ */
+@Composable
+fun FirstGameMoreDialog(onShowCompatible: () -> Unit) {
+    val pending by FirstGameFollowUp.pending.collectAsStateWithLifecycle()
+    if (!pending) return
+    val count = PrefManager.firstGameMoreCount
+    if (count <= 0) {
+        LaunchedEffect(Unit) { FirstGameFollowUp.consume() }
+        return
+    }
+    LaunchedEffect(Unit) {
+        if (PrefManager.usageAnalyticsEnabled) {
+            PostHog.capture(event = "first_game_more_shown", properties = mapOf("count" to count))
+        }
+    }
+    ThemedAlertDialog(
+        onDismissRequest = { FirstGameFollowUp.consume() },
+        title = { Text(text = stringResource(R.string.first_game_more_title)) },
+        text = { Text(text = stringResource(R.string.first_game_more_body, count)) },
+        confirmButton = {
+            RingTextButton(
+                onClick = {
+                    if (PrefManager.usageAnalyticsEnabled) {
+                        PostHog.capture(event = "first_game_more_opened", properties = mapOf("count" to count))
+                    }
+                    FirstGameFollowUp.consume()
+                    onShowCompatible()
+                },
+            ) {
+                Text(text = stringResource(R.string.first_game_more_show))
+            }
+        },
+        dismissButton = {
+            RingTextButton(onClick = { FirstGameFollowUp.consume() }) {
+                Text(text = stringResource(R.string.first_game_more_dismiss))
+            }
+        },
+        containerColor = PluviaTheme.dialogContainerColor,
+        titleContentColor = PluviaTheme.dialogTitleColor,
+        textContentColor = PluviaTheme.dialogTextColor,
+    )
 }

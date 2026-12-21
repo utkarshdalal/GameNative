@@ -3613,4 +3613,8 @@
     <string name="first_game_added">已加入你的 Steam 收藏庫</string>
     <string name="first_game_alternates">或者試試這些</string>
     <string name="first_game_skip">略過</string>
+    <string name="first_game_more_title">更多適合這台裝置的遊戲</string>
+    <string name="first_game_more_body">你收藏庫中其他在這台裝置上也執行順暢的遊戲：%1$d 款</string>
+    <string name="first_game_more_show">查看</string>
+    <string name="first_game_more_dismiss">以後再說</string>
 </resources>

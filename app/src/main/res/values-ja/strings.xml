@@ -3673,4 +3673,8 @@
     <string name="first_game_added">Steamライブラリに追加しました</string>
     <string name="first_game_alternates">または、こちらもおすすめ</string>
     <string name="first_game_skip">スキップ</string>
+    <string name="first_game_more_title">この端末で遊べるゲーム</string>
+    <string name="first_game_more_body">ライブラリ内でこの端末でも快適に動くほかのゲーム：%1$d</string>
+    <string name="first_game_more_show">表示する</string>
+    <string name="first_game_more_dismiss">今はしない</string>
 </resources>

@@ -209,6 +209,11 @@ fun HomeLibraryScreen(
         isSteamConnected = isSteamConnected,
     )
     FirstGameHost()
+    FirstGameMoreDialog(
+        onShowCompatible = {
+            if (!state.appInfoSortType.contains(AppFilter.COMPATIBLE)) viewModel.onFilterChanged(AppFilter.COMPATIBLE)
+        },
+    )
 }
 
 /** Carousel focus target meaning the layout's opening game rather than a picked one. */

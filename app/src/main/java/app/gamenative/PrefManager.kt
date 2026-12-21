@@ -1767,6 +1767,14 @@ object PrefManager {
             setPref(FIRST_GAME_MORE_COUNT, value)
         }
 
+    // Set when the first session of the picked first game went well; cleared once the follow-up line is shown.
+    private val FIRST_GAME_MORE_PENDING = booleanPreferencesKey("first_game_more_pending")
+    var firstGameMorePending: Boolean
+        get() = getPref(FIRST_GAME_MORE_PENDING, false)
+        set(value) {
+            setPref(FIRST_GAME_MORE_PENDING, value)
+        }
+
     // Show dialog when adding custom game folder
     private val SHOW_ADD_CUSTOM_GAME_DIALOG = booleanPreferencesKey("show_add_custom_game_dialog")
     var showAddCustomGameDialog: Boolean
