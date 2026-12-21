@@ -199,7 +199,7 @@ internal fun memberAvatarRing(member: Boolean): Modifier =
 
 /** The plan name on the accent fill, as the strip and the plan sheet show a paid plan. */
 @Composable
-private fun PlanPill() {
+internal fun PlanPill() {
     Text(
         text = planLabel(),
         style = MaterialTheme.typography.labelMedium,
@@ -286,61 +286,74 @@ internal fun MembershipStrip(
                 indication = null,
                 onClick = if (member) onPlanDetails else onSeePlans,
             )
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            // The arrow of a paid plan's strip sits in the end padding, so the values keep their width.
+            .padding(start = 10.dp, end = if (paidTier) 4.dp else 10.dp, top = 8.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (paidTier) {
-                PlanPill()
-            } else {
+        val lines = listOfNotNull(
+            optimizeValue?.let { optimizeLabel to it },
+            aiValue?.let { stringResource(R.string.support_title) to it },
+        )
+        // A paid plan: the plan name is beside the profile name, and the strip is the two lines and an arrow.
+        if (paidTier) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    AllowanceLines(lines = lines, labelColor = titleColor, valueColor = mutedColor)
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    // Read out with the lines: where the strip leads.
+                    contentDescription = stringResource(R.string.membership_card_how_to),
+                    tint = accentColor,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(
                     text = planLabel(),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = titleColor,
                 )
+                Box(modifier = Modifier.weight(1f))
+                if (member) {
+                    Text(
+                        text = stringResource(R.string.membership_card_how_to),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = accentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(18.dp),
+                    )
+                } else {
+                    Text(
+                        text = plansFromPrice(),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                }
             }
-            Box(modifier = Modifier.weight(1f))
-            if (member) {
-                Text(
-                    text = stringResource(R.string.membership_card_how_to),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = accentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(18.dp),
-                )
-            } else {
-                Text(
-                    text = plansFromPrice(),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                )
-            }
+            AllowanceLines(lines = lines, labelColor = titleColor, valueColor = mutedColor)
         }
-        AllowanceLines(
-            lines = listOfNotNull(
-                optimizeValue?.let { optimizeLabel to it },
-                aiValue?.let { stringResource(R.string.support_title) to it },
-            ),
-            labelColor = titleColor,
-            valueColor = mutedColor,
-        )
     }
 }
 

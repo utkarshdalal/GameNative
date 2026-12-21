@@ -131,6 +131,7 @@ import app.gamenative.ui.model.MainViewModel
 import app.gamenative.ui.screen.DebugPaywallScreen
 import app.gamenative.ui.screen.HomeScreen
 import app.gamenative.ui.screen.PluviaScreen
+import app.gamenative.ui.screen.library.components.MembershipSheet
 import app.gamenative.ui.screen.login.UserLoginScreen
 import app.gamenative.ui.screen.settings.SettingsScreen
 import app.gamenative.ui.screen.support.SnackbarActionContent
@@ -499,6 +500,19 @@ fun PluviaMain(
         if (plansRequested) {
             Membership.plansRequested.value = false
             membershipPlansVisible = true
+        }
+    }
+    // The plan sheet opens once when a plan starts on the signed-in account, so a new member sees how to use it.
+    var planSheetVisible by rememberSaveable { mutableStateOf(false) }
+    var loadedTier by remember { mutableStateOf<String?>(null) }
+    val accountTier = AccountApi.account.value?.tier.takeIf { PrefManager.gameNativeSignedIn.value }
+    LaunchedEffect(accountTier) {
+        val before = loadedTier
+        if (accountTier != null) loadedTier = accountTier
+        if (before != null && !Membership.isPaidTier(before) && Membership.isPaidTier(accountTier) &&
+            state.currentScreen != PluviaScreen.XServer
+        ) {
+            planSheetVisible = true
         }
     }
     var debugAccountPrompt by rememberSaveable { mutableStateOf<String?>(null) }
@@ -2097,6 +2111,8 @@ fun PluviaMain(
                 debugAccountPrompt = null
                 submitDebugReport()
             }
+
+            MembershipSheet(visible = planSheetVisible, onDismiss = { planSheetVisible = false })
 
             SupportUpgradeDialog(
                 visible = membershipPlansVisible,

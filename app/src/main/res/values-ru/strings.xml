@@ -1051,7 +1051,6 @@ https://gamenative.app
     <string name="preset_name">Название предустановки</string>
     <string name="preset_right_stick">Правый джойстик</string>
     <string name="preset_wasd">WASD</string>
-    <string name="press_b_to_close">Нажмите B для закрытия</string>
     <string name="primary_action">Первичное действие</string>
     <string name="proceed">Продолжить</string>
     <string name="processor_affinity">Привязка процессора</string>

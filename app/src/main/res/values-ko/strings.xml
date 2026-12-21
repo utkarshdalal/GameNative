@@ -1776,7 +1776,6 @@
     <string name="game_options_help_info">도움말 및 정보</string>
 
     <!-- System Menu -->
-    <string name="press_b_to_close">B를 눌러 닫기</string>
     <string name="menu">메뉴</string>
 
     <!-- Gamepad Actions -->
