@@ -1213,9 +1213,9 @@
     <string name="membership_plans_from">Planuri de la $5/lună</string>
     <string name="membership_plans_from_priced">Planuri de la %1$s/lună</string>
     <plurals name="membership_ai_fixes">
-        <item quantity="one">Răspunsuri, continuări și %1$d remediere personalizată pe lună</item>
-        <item quantity="few">Răspunsuri, continuări și %1$d remedieri personalizate pe lună</item>
-        <item quantity="other">Răspunsuri, continuări și %1$d de remedieri personalizate pe lună</item>
+        <item quantity="one">Răspunsuri, continuări, %1$d remediere personalizată pe lună</item>
+        <item quantity="few">Răspunsuri, continuări, %1$d remedieri personalizate pe lună</item>
+        <item quantity="other">Răspunsuri, continuări, %1$d de remedieri personalizate pe lună</item>
     </plurals>
     <string name="membership_ai_trial_used">Analiza gratuită folosită</string>
     <string name="membership_sheet_title">Abonamentul tău</string>

@@ -506,7 +506,13 @@ fun PluviaMain(
     var planSheetVisible by rememberSaveable { mutableStateOf(false) }
     var loadedTier by remember { mutableStateOf<String?>(null) }
     val accountTier = AccountApi.account.value?.tier.takeIf { PrefManager.gameNativeSignedIn.value }
-    LaunchedEffect(accountTier) {
+    val accountSignedIn = PrefManager.gameNativeSignedIn.value
+    LaunchedEffect(accountTier, accountSignedIn) {
+        // Another account's plan is not a plan that started.
+        if (!accountSignedIn) {
+            loadedTier = null
+            return@LaunchedEffect
+        }
         val before = loadedTier
         if (accountTier != null) loadedTier = accountTier
         if (before != null && !Membership.isPaidTier(before) && Membership.isPaidTier(accountTier) &&

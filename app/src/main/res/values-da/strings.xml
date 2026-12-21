@@ -1024,8 +1024,8 @@
     <string name="membership_plans_from">Planer fra $5/måned</string>
     <string name="membership_plans_from_priced">Planer fra %1$s/måned</string>
     <plurals name="membership_ai_fixes">
-        <item quantity="one">Svar, opfølgninger og %1$d tilpasset rettelse om måneden</item>
-        <item quantity="other">Svar, opfølgninger og %1$d tilpassede rettelser om måneden</item>
+        <item quantity="one">Svar, opfølgninger, %1$d tilpasset rettelse om måneden</item>
+        <item quantity="other">Svar, opfølgninger, %1$d tilpassede rettelser om måneden</item>
     </plurals>
     <string name="membership_ai_trial_used">Gratis analyse brugt</string>
     <string name="membership_sheet_title">Dit medlemskab</string>

@@ -1273,8 +1273,8 @@
     <string name="membership_plans_from">5 $/ay\'dan başlayan planlar</string>
     <string name="membership_plans_from_priced">%1$s/ay\'dan başlayan planlar</string>
     <plurals name="membership_ai_fixes">
-        <item quantity="one">Yanıtlar, takip yanıtları ve ayda %1$d özel düzeltme</item>
-        <item quantity="other">Yanıtlar, takip yanıtları ve ayda %1$d özel düzeltme</item>
+        <item quantity="one">Yanıtlar, takip yanıtları, ayda %1$d özel düzeltme</item>
+        <item quantity="other">Yanıtlar, takip yanıtları, ayda %1$d özel düzeltme</item>
     </plurals>
     <string name="membership_ai_trial_used">Ücretsiz analiz kullanıldı</string>
     <string name="membership_sheet_title">Üyeliğiniz</string>

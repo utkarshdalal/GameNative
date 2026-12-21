@@ -215,7 +215,12 @@ internal fun PlanPill() {
 
 /** The strip's lines as two columns: every label is as wide as the widest, so the values start together. */
 @Composable
-private fun AllowanceLines(lines: List<Pair<String?, String>>, labelColor: Color, valueColor: Color) {
+private fun AllowanceLines(
+    lines: List<Pair<String?, String>>,
+    labelColor: Color,
+    valueColor: Color,
+    maxValueLines: Int = Int.MAX_VALUE,
+) {
     val labelStyle = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
     // A value too long for its line breaks near the middle, not one word before the end.
     val valueStyle = MaterialTheme.typography.labelMedium.copy(lineBreak = LineBreak.Heading)
@@ -231,7 +236,14 @@ private fun AllowanceLines(lines: List<Pair<String?, String>>, labelColor: Color
             if (label != null) {
                 Text(text = label, style = labelStyle, color = labelColor, maxLines = 1, modifier = Modifier.width(labelWidth))
             }
-            Text(text = value, style = valueStyle, color = valueColor, modifier = Modifier.weight(1f))
+            Text(
+                text = value,
+                style = valueStyle,
+                color = valueColor,
+                maxLines = maxValueLines,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
@@ -301,7 +313,8 @@ internal fun MembershipStrip(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    AllowanceLines(lines = lines, labelColor = titleColor, valueColor = mutedColor)
+                    // Two lines at most, so no language makes the card taller than that.
+                    AllowanceLines(lines = lines, labelColor = titleColor, valueColor = mutedColor, maxValueLines = 2)
                 }
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,

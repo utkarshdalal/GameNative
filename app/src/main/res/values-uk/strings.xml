@@ -1210,10 +1210,10 @@
     <string name="membership_plans_from">Плани від $5/місяць</string>
     <string name="membership_plans_from_priced">Плани від %1$s/місяць</string>
     <plurals name="membership_ai_fixes">
-        <item quantity="one">Відповіді, уточнення та %1$d індивідуальне виправлення на місяць</item>
-        <item quantity="few">Відповіді, уточнення та %1$d індивідуальні виправлення на місяць</item>
-        <item quantity="many">Відповіді, уточнення та %1$d індивідуальних виправлень на місяць</item>
-        <item quantity="other">Відповіді, уточнення та %1$d індивідуального виправлення на місяць</item>
+        <item quantity="one">Відповіді, уточнення, %1$d індивідуальне виправлення на міс.</item>
+        <item quantity="few">Відповіді, уточнення, %1$d індивідуальні виправлення на міс.</item>
+        <item quantity="many">Відповіді, уточнення, %1$d індивідуальних виправлень на міс.</item>
+        <item quantity="other">Відповіді, уточнення, %1$d індивідуального виправлення на міс.</item>
     </plurals>
     <string name="membership_ai_trial_used">Безкоштовний аналіз використано</string>
     <string name="membership_sheet_title">Ваша підписка</string>

@@ -1171,8 +1171,8 @@
     <string name="membership_plans_from">Pläne ab $5/Monat</string>
     <string name="membership_plans_from_priced">Pläne ab %1$s/Monat</string>
     <plurals name="membership_ai_fixes">
-        <item quantity="one">Antworten, Folgeantworten und %1$d individueller Fix im Monat</item>
-        <item quantity="other">Antworten, Folgeantworten und %1$d individuelle Fixes im Monat</item>
+        <item quantity="one">Antworten, Folgeantworten, %1$d individueller Fix im Monat</item>
+        <item quantity="other">Antworten, Folgeantworten, %1$d individuelle Fixes im Monat</item>
     </plurals>
     <string name="membership_ai_trial_used">Kostenlose Analyse genutzt</string>
     <string name="membership_sheet_title">Deine Mitgliedschaft</string>
