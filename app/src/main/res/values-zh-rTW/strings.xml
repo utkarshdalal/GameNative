@@ -1183,12 +1183,12 @@
     <string name="membership_plan_pro_optimize">無限制最佳化遊戲。</string>
     <string name="membership_card_how_to">方案使用方式</string>
     <plurals name="membership_ai_fixes">
-        <item quantity="other">每月 %1$d 次客製修正</item>
+        <item quantity="other">解答、回覆和每月 %1$d 次客製修正</item>
     </plurals>
     <string name="membership_ai_trial_used">免費分析已使用</string>
     <string name="membership_sheet_title">我的會員</string>
     <string name="membership_sheet_optimize_how">開啟遊戲的選項，然後選擇「最佳化」。</string>
-    <string name="membership_sheet_ai_how">在遊戲上選擇「取得 AI 幫助」。回覆會顯示在「AI 幫助」中。</string>
+    <string name="membership_sheet_ai_how">開啟遊戲的選項，然後選擇「取得 AI 幫助」。回覆會顯示在「AI 幫助」中。</string>
     <string name="membership_plans_title">成為會員</string>
     <string name="support_already_member">已經是會員？登入</string>
     <string name="support_checkout_expired">此次付款已逾時。如果你已付款，請用付款時使用的電子郵件登入，方案就會顯示。</string>

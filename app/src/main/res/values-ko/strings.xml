@@ -1194,12 +1194,12 @@
     <string name="membership_plan_pro_optimize">게임 무제한 최적화.</string>
     <string name="membership_card_how_to">요금제 사용 방법</string>
     <plurals name="membership_ai_fixes">
-        <item quantity="other">월 %1$d회 맞춤 수정</item>
+        <item quantity="other">답변, 답장, 월 %1$d회 맞춤 수정</item>
     </plurals>
     <string name="membership_ai_trial_used">무료 분석 사용 완료</string>
     <string name="membership_sheet_title">내 멤버십</string>
     <string name="membership_sheet_optimize_how">게임의 옵션을 열고 “최적화”를 선택하세요.</string>
-    <string name="membership_sheet_ai_how">게임에서 “AI 도움 받기”를 선택하세요. 답변은 “AI 도움말”에서 확인할 수 있습니다.</string>
+    <string name="membership_sheet_ai_how">게임의 옵션을 열고 “AI 도움 받기”를 선택하세요. 답변은 “AI 도움말”에서 확인할 수 있습니다.</string>
     <string name="membership_plans_title">멤버 되기</string>
     <string name="support_already_member">이미 멤버인가요? 로그인</string>
     <string name="support_checkout_expired">결제 시간이 만료되었습니다. 이미 결제했다면 사용한 이메일로 로그인하면 플랜이 표시됩니다.</string>

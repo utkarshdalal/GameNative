@@ -1189,13 +1189,13 @@
     <string name="membership_plan_pro_optimize">Ottimizza giochi senza limiti.</string>
     <string name="membership_card_how_to">Come usare il tuo piano</string>
     <plurals name="membership_ai_fixes">
-        <item quantity="one">%1$d correzione personalizzata al mese</item>
-        <item quantity="other">%1$d correzioni personalizzate al mese</item>
+        <item quantity="one">Risposte, follow-up e %1$d correzione personalizzata al mese</item>
+        <item quantity="other">Risposte, follow-up e %1$d correzioni personalizzate al mese</item>
     </plurals>
     <string name="membership_ai_trial_used">Analisi gratuita usata</string>
     <string name="membership_sheet_title">La tua iscrizione</string>
     <string name="membership_sheet_optimize_how">Apri le Opzioni di un gioco e scegli “Ottimizza”.</string>
-    <string name="membership_sheet_ai_how">Scegli “Ricevi aiuto AI” su un gioco. Le risposte arrivano in “Aiuto AI”.</string>
+    <string name="membership_sheet_ai_how">Apri le Opzioni di un gioco e scegli “Ricevi aiuto AI”. Le risposte arrivano in “Aiuto AI”.</string>
     <string name="membership_plans_title">Diventa membro</string>
     <string name="support_already_member">Sei già membro? Accedi</string>
     <string name="support_checkout_expired">Questo pagamento è scaduto. Se hai già pagato, accedi con l\'e-mail usata e il tuo piano comparirà.</string>

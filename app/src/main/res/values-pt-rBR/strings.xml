@@ -1012,13 +1012,13 @@
     <string name="membership_plan_pro_optimize">Otimize jogos sem limite.</string>
     <string name="membership_card_how_to">Como usar seu plano</string>
     <plurals name="membership_ai_fixes">
-        <item quantity="one">%1$d correção personalizada por mês</item>
-        <item quantity="other">%1$d correções personalizadas por mês</item>
+        <item quantity="one">Respostas, acompanhamento e %1$d correção personalizada por mês</item>
+        <item quantity="other">Respostas, acompanhamento e %1$d correções personalizadas por mês</item>
     </plurals>
     <string name="membership_ai_trial_used">Análise grátis usada</string>
     <string name="membership_sheet_title">Sua assinatura</string>
     <string name="membership_sheet_optimize_how">Abra as Opções de um jogo e escolha “Otimizar”.</string>
-    <string name="membership_sheet_ai_how">Escolha “Obter ajuda de AI” em um jogo. As respostas chegam em “Ajuda de AI”.</string>
+    <string name="membership_sheet_ai_how">Abra as Opções de um jogo e escolha “Obter ajuda de AI”. As respostas chegam em “Ajuda de AI”.</string>
     <string name="membership_plans_title">Tornar-se membro</string>
     <string name="support_already_member">Já é membro? Entrar</string>
     <string name="support_checkout_expired">Este pagamento expirou. Se você já pagou, entre com o e-mail usado e seu plano aparecerá.</string>

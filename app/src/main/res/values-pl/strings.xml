@@ -1208,15 +1208,15 @@
     <string name="membership_plan_pro_optimize">Optymalizacja gier bez limitu.</string>
     <string name="membership_card_how_to">Jak korzystać z planu</string>
     <plurals name="membership_ai_fixes">
-        <item quantity="one">%1$d własna poprawka miesięcznie</item>
-        <item quantity="few">%1$d własne poprawki miesięcznie</item>
-        <item quantity="many">%1$d własnych poprawek miesięcznie</item>
-        <item quantity="other">%1$d własnej poprawki miesięcznie</item>
+        <item quantity="one">Odpowiedzi, dalsze odpowiedzi i %1$d własna poprawka miesięcznie</item>
+        <item quantity="few">Odpowiedzi, dalsze odpowiedzi i %1$d własne poprawki miesięcznie</item>
+        <item quantity="many">Odpowiedzi, dalsze odpowiedzi i %1$d własnych poprawek miesięcznie</item>
+        <item quantity="other">Odpowiedzi, dalsze odpowiedzi i %1$d własnej poprawki miesięcznie</item>
     </plurals>
     <string name="membership_ai_trial_used">Darmowa analiza wykorzystana</string>
     <string name="membership_sheet_title">Twoje członkostwo</string>
     <string name="membership_sheet_optimize_how">Otwórz Opcje gry i wybierz „Optymalizuj”.</string>
-    <string name="membership_sheet_ai_how">Wybierz „Uzyskaj pomoc AI” przy grze. Odpowiedzi trafiają do sekcji „Pomoc AI”.</string>
+    <string name="membership_sheet_ai_how">Otwórz Opcje gry i wybierz „Uzyskaj pomoc AI”. Odpowiedzi trafiają do sekcji „Pomoc AI”.</string>
     <string name="membership_plans_title">Zostań członkiem</string>
     <string name="support_already_member">Masz już członkostwo? Zaloguj się</string>
     <string name="support_checkout_expired">Ta płatność wygasła. Jeśli już zapłaciłeś, zaloguj się użytym adresem e-mail, a plan się pojawi.</string>
