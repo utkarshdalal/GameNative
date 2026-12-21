@@ -1,0 +1,383 @@
+package app.gamenative.ui.screen.library.components
+
+import android.content.res.Configuration
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import app.gamenative.R
+import app.gamenative.api.AccountApi
+import app.gamenative.billing.Membership
+import app.gamenative.billing.PlayBilling
+import app.gamenative.optimize.EntitlementLine
+import app.gamenative.optimize.OptimizeController
+import app.gamenative.optimize.OptimizeStatus
+import app.gamenative.ui.component.GradientBorderSurface
+import app.gamenative.ui.component.PremiumDialogButton
+import app.gamenative.ui.component.dialog.optimizeEntitlementLine
+import app.gamenative.ui.component.dialog.planText
+import app.gamenative.ui.component.focusRing
+import app.gamenative.ui.component.requestFocusAfterLayout
+import app.gamenative.ui.screen.settings.tierLabel
+import app.gamenative.ui.theme.PluviaTheme
+import app.gamenative.ui.theme.themedFocusRow
+import app.gamenative.ui.theme.themedRowFocus
+import kotlinx.coroutines.delay
+
+/** The plan as the card and the sheet name it: the tier, "Your plan is active." for a plan with no tier loaded, or "No plan". */
+@Composable
+private fun planLabel(): String {
+    val tier = AccountApi.account.value?.tier
+    return when {
+        Membership.isPaidTier(tier) -> tierLabel(tier.orEmpty())
+        Membership.isMember() -> stringResource(R.string.support_plan_active)
+        else -> stringResource(R.string.gamenative_account_plan_none)
+    }
+}
+
+/** The Optimize allowance from the last answer the server gave; null when there is none to show. */
+@Composable
+private fun optimizeLine(): EntitlementLine? {
+    val planKey = Membership.planKey()
+    val entitlement = remember(planKey) { OptimizeController.shownEntitlement(null) }
+    return optimizeEntitlementLine(entitlement)
+}
+
+/** What the plan gives in Optimize when the server has not said how much is used. */
+@Composable
+private fun optimizeAllowance(): String? = when (AccountApi.account.value?.tier) {
+    "basic" -> {
+        val games = OptimizeStatus.upsellMonthlyGames(null)
+        pluralStringResource(R.plurals.membership_plan_basic_optimize, games, games)
+    }
+    "pro", "patron" -> stringResource(R.string.membership_plan_pro_optimize)
+    else -> null
+}
+
+/** The Optimize games as the strip words them: the use the server last reported, without the reset date. */
+@Composable
+private fun optimizeUse(line: EntitlementLine): String = when (line) {
+    is EntitlementLine.Monthly -> pluralStringResource(R.plurals.optimize_plan_monthly, line.limit, line.used, line.limit)
+    else -> planText(OptimizeStatus.entitlementPill(line))
+}
+
+/** The plans button's text with the lowest price: the store's own price on a Play install, the web price elsewhere. */
+@Composable
+private fun plansFromPrice(): String {
+    val context = LocalContext.current
+    val playEnabled = remember { PlayBilling.enabled(context) }
+    val playPrice = if (playEnabled) PlayBilling.cachedPlans.value.firstOrNull { it.tier == "basic" }?.price else null
+    return playPrice?.let { stringResource(R.string.membership_plans_from_priced, it) }
+        ?: stringResource(R.string.membership_plans_from)
+}
+
+/** The free AI analysis for an account with no plan: still there, or used; null for a member or while not known. */
+@Composable
+private fun aiTrialStatus(): String? = when {
+    Membership.isMember() -> null
+    Membership.aiTrialOffered() -> stringResource(R.string.debug_signin_first_free)
+    Membership.aiTrialUsed() -> stringResource(R.string.membership_ai_trial_used)
+    else -> null
+}
+
+/** The profile card's resting look: the card color, and for a member a wash of the brand colors with one light sweep on open. */
+@Composable
+internal fun profileCardLook(member: Boolean): Modifier {
+    val base = MaterialTheme.colorScheme.surfaceContainerHigh
+    if (!member) return Modifier.background(base)
+    val wash = Brush.linearGradient(PluviaTheme.colors.brandGradient.map { it.copy(alpha = 0.24f) })
+    val sweep = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(350)
+        sweep.animateTo(1f, tween(durationMillis = 900))
+    }
+    return Modifier
+        .background(base)
+        .background(wash)
+        .drawWithContent {
+            drawContent()
+            val progress = sweep.value
+            if (progress > 0f && progress < 1f) {
+                val band = size.width * 0.5f
+                val x = (size.width + band * 2) * progress - band
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.14f), Color.Transparent),
+                        start = Offset(x - band, 0f),
+                        end = Offset(x, size.height),
+                    ),
+                )
+            }
+        }
+}
+
+/** The ring a member's avatar gets. */
+@Composable
+internal fun memberAvatarRing(member: Boolean): Modifier =
+    if (member) Modifier.border(2.dp, Brush.linearGradient(PluviaTheme.colors.brandGradient), CircleShape) else Modifier
+
+/** The plan name on the accent fill, as the strip and the plan sheet show a paid plan. */
+@Composable
+private fun PlanPill() {
+    Text(
+        text = planLabel(),
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onPrimary,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(PluviaTheme.shape(6.dp))
+            .background(PluviaTheme.colors.accentPurple)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    )
+}
+
+@Composable
+private fun AllowanceLine(label: String, value: String, labelColor: Color, valueColor: Color) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(text = label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = labelColor)
+        Text(text = value, style = MaterialTheme.typography.labelMedium, color = valueColor)
+    }
+}
+
+/**
+ * The plan strip at the foot of the profile card: the plan, the Optimize games and free AI analysis used, and one action.
+ * A member opens the plan sheet; anyone else opens the plans.
+ */
+@Composable
+internal fun MembershipStrip(
+    onSeePlans: () -> Unit,
+    onPlanDetails: () -> Unit,
+    focusRequester: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
+    val member = Membership.isMember()
+    val paidTier = Membership.isPaidTier(AccountApi.account.value?.tier)
+    val optimizeValue = optimizeLine()?.takeIf { it != EntitlementLine.Unlimited }?.let { optimizeUse(it) }
+    val aiValue = aiTrialStatus()
+
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val rowFocus = themedRowFocus()
+    val shape = PluviaTheme.shape(12.dp)
+    val accent = PluviaTheme.colors.accentPurple
+    val titleColor = when {
+        isFocused -> rowFocus?.onFill ?: MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val mutedColor = if (isFocused) titleColor else MaterialTheme.colorScheme.onSurfaceVariant
+    val accentColor = when {
+        isFocused -> titleColor
+        member -> accent
+        else -> MaterialTheme.colorScheme.primary
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(4.dp)
+            .clip(shape)
+            .background(if (isFocused && rowFocus == null) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+            .then(if (rowFocus != null) Modifier.themedFocusRow(rowFocus.copy(ring = null), isFocused, shape) else Modifier)
+            .focusRing(interactionSource, shape, width = 2.dp)
+            .focusRequester(focusRequester)
+            .selectable(
+                selected = isFocused,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = if (member) onPlanDetails else onSeePlans,
+            )
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (paidTier) {
+                PlanPill()
+            } else {
+                Text(
+                    text = planLabel(),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = titleColor,
+                )
+            }
+            Box(modifier = Modifier.weight(1f))
+            if (member) {
+                Text(
+                    text = stringResource(R.string.membership_card_how_to),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = accentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(18.dp),
+                )
+            } else {
+                Text(
+                    text = plansFromPrice(),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
+        }
+        if (optimizeValue != null) AllowanceLine(stringResource(R.string.option_optimize), optimizeValue, titleColor, mutedColor)
+        if (aiValue != null) AllowanceLine(stringResource(R.string.support_title), aiValue, titleColor, mutedColor)
+    }
+}
+
+/** The member's plan sheet: what the plan gives, how much of it is used, and where each part is in the app. */
+@Composable
+internal fun MembershipSheet(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    onManage: () -> Unit,
+) {
+    if (!visible) return
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val firstFocus = remember { FocusRequester() }
+    val line = optimizeLine()
+    val optimizeDetail = line?.let { planText(OptimizeStatus.entitlementPill(it)) } ?: optimizeAllowance()
+    val aiDetail = when (AccountApi.account.value?.tier) {
+        "basic" -> stringResource(R.string.debug_paywall_tier5_body)
+        "pro", "patron" -> stringResource(R.string.debug_paywall_tier10_body)
+        else -> null
+    }
+    val paidTier = Membership.isPaidTier(AccountApi.account.value?.tier)
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = !landscape),
+    ) {
+        LaunchedEffect(Unit) { firstFocus.requestFocusAfterLayout() }
+        GradientBorderSurface(
+            modifier = Modifier
+                .then(if (landscape) Modifier.widthIn(max = 620.dp).padding(16.dp) else Modifier.fillMaxWidth()),
+            accent = PluviaTheme.colors.accentPurple,
+            dialogPanel = true,
+        ) {
+            Column(
+                modifier = Modifier.padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.membership_sheet_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (paidTier) PlanPill()
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    PlanSection(
+                        title = stringResource(R.string.option_optimize),
+                        detail = optimizeDetail,
+                        where = stringResource(R.string.membership_sheet_optimize_how),
+                    )
+                    PlanSection(
+                        title = stringResource(R.string.support_title),
+                        detail = aiDetail,
+                        where = stringResource(R.string.membership_sheet_ai_how),
+                    )
+                }
+                val buttons: @Composable (Modifier) -> Unit = { each ->
+                    PremiumDialogButton(
+                        text = stringResource(R.string.gamenative_account_manage_subscription),
+                        onClick = onManage,
+                        modifier = each,
+                        primary = false,
+                    )
+                    PremiumDialogButton(
+                        text = stringResource(R.string.close),
+                        onClick = onDismiss,
+                        modifier = each.focusRequester(firstFocus),
+                        primary = false,
+                    )
+                }
+                if (landscape) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        buttons(Modifier.weight(1f))
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        buttons(Modifier)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One part of the plan in the sheet: its name, what the plan gives in it, and where it is in the app. */
+@Composable
+private fun PlanSection(title: String, detail: String?, where: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(text = title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        if (detail != null) {
+            Text(text = detail, style = MaterialTheme.typography.bodyMedium, color = PluviaTheme.colors.textMuted)
+        }
+        Text(text = where, style = MaterialTheme.typography.bodyMedium)
+    }
+}

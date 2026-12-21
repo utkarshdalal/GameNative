@@ -1201,6 +1201,13 @@
         <item quantity="other">Optimiza %1$d juegos al mes.</item>
     </plurals>
     <string name="membership_plan_pro_optimize">Optimiza juegos sin límite.</string>
+    <string name="membership_card_how_to">Cómo usar tu plan</string>
+    <string name="membership_plans_from">Planes desde $5/mes</string>
+    <string name="membership_plans_from_priced">Planes desde %1$s/mes</string>
+    <string name="membership_ai_trial_used">Análisis gratis usado</string>
+    <string name="membership_sheet_title">Tu membresía</string>
+    <string name="membership_sheet_optimize_how">Abre las Opciones de un juego y elige “Optimizar”.</string>
+    <string name="membership_sheet_ai_how">Abre las Opciones de un juego y elige “Obtener ayuda de AI”. Las respuestas llegan a “Ayuda de AI”.</string>
     <string name="membership_plans_title">Hazte miembro</string>
     <string name="support_already_member">¿Ya eres miembro? Inicia sesión</string>
     <string name="support_checkout_expired">Este pago expiró. Si ya pagaste, inicia sesión con el correo que usaste y tu plan aparecerá.</string>

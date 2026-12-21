@@ -344,7 +344,7 @@ private fun consumePendingSteamLoginError(context: Context) {
 
 private const val LAUNCH_PITCH_COOLDOWN_MS = 5 * 24 * 60 * 60 * 1000L
 
-private fun trackMembershipPrompt(event: String, trigger: String) {
+internal fun trackMembershipPrompt(event: String, trigger: String) {
     if (PrefManager.usageAnalyticsEnabled) {
         PostHog.capture(
             event = event,

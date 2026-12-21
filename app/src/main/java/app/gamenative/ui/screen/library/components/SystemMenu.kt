@@ -39,7 +39,6 @@ import androidx.compose.material.icons.automirrored.filled.AirplaneTicket
 import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.automirrored.filled.StarHalf
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
@@ -88,12 +87,13 @@ import androidx.compose.ui.unit.dp
 import app.gamenative.PluviaApp
 import app.gamenative.PrefManager
 import app.gamenative.R
+import app.gamenative.api.AccountApi
+import app.gamenative.billing.Membership
 import app.gamenative.data.SteamFriend
 import app.gamenative.events.AndroidEvent
 import app.gamenative.events.SteamEvent
 import app.gamenative.service.SteamService
 import app.gamenative.ui.component.RingIconButton
-import app.gamenative.ui.component.dialog.SupportersDialog
 import app.gamenative.ui.component.focusOnNavigationKey
 import app.gamenative.ui.component.focusRing
 import app.gamenative.ui.screen.PluviaScreen
@@ -107,6 +107,7 @@ import app.gamenative.ui.theme.themePanelLayers
 import app.gamenative.ui.theme.themedFocusRow
 import app.gamenative.ui.theme.themedPanelColor
 import app.gamenative.ui.theme.themedRowFocus
+import app.gamenative.ui.trackMembershipPrompt
 import app.gamenative.ui.util.MenuSoundOnOpenChange
 import app.gamenative.ui.util.SteamIconImage
 import app.gamenative.ui.util.adaptivePanelWidth
@@ -305,11 +306,18 @@ fun SystemMenu(
     val firstItemFocusRequester = remember { FocusRequester() }
     val rotateFocusRequester = remember { FocusRequester() }
     val profileFocusRequester = remember { FocusRequester() }
+    val membershipFocusRequester = remember { FocusRequester() }
     val currentIsOpen by rememberUpdatedState(isOpen)
+
+    val showMembershipRow = Membership.isMember() || Membership.tierKnown()
+
+    LaunchedEffect(isOpen) {
+        if (isOpen && PrefManager.gameNativeSignedIn.value) AccountApi.fetchAccount()
+    }
 
     var persona by remember { mutableStateOf<SteamFriend?>(null) }
     var selectedStatus by remember(persona) { mutableStateOf(persona?.state ?: EPersonaState.Online) }
-    var showSupporters by remember { mutableStateOf(false) }
+    var showMembership by remember { mutableStateOf(false) }
     var showThemeManager by rememberSaveable { mutableStateOf(false) }
     var showStatusPicker by remember { mutableStateOf(false) }
 
@@ -348,7 +356,15 @@ fun SystemMenu(
         onDismiss()
     }
 
-    SupportersDialog(visible = showSupporters, onDismiss = { showSupporters = false })
+    MembershipSheet(
+        visible = showMembership,
+        onDismiss = { showMembership = false },
+        onManage = {
+            showMembership = false
+            onNavigateRoute(PluviaScreen.Settings.route)
+            onDismiss()
+        },
+    )
     if (showThemeManager) {
         // Material pads small controls to a 48dp touch target; the focus outline is drawn on
         // those padded bounds, so without this it is larger than the control it surrounds.
@@ -450,7 +466,9 @@ fun SystemMenu(
                                 },
                                 modifier = Modifier
                                     .focusRequester(rotateFocusRequester)
-                                    .focusProperties { down = firstItemFocusRequester },
+                                    .focusProperties {
+                                        down = if (showMembershipRow) membershipFocusRequester else firstItemFocusRequester
+                                    },
                                 colors = if (isAutoOrientation) {
                                     IconButtonDefaults.iconButtonColors(
                                         containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -492,7 +510,15 @@ fun SystemMenu(
                     )
                     val profileFocus = themedRowFocus()
 
+                    val member = showMembershipRow && Membership.isMember()
+
                     Box {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(PluviaTheme.shape(16.dp))
+                                .then(profileCardLook(member)),
+                        ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -500,15 +526,13 @@ fun SystemMenu(
                                 .clip(PluviaTheme.shape(16.dp))
                                 .then(
                                     if (profileFocus != null) {
-                                        Modifier
-                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                            .themedFocusRow(profileFocus.copy(ring = null), isProfileFocused, PluviaTheme.shape(16.dp))
+                                        Modifier.themedFocusRow(profileFocus.copy(ring = null), isProfileFocused, PluviaTheme.shape(16.dp))
                                     } else {
                                         Modifier.background(
                                             if (isProfileFocused) {
                                                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
                                             } else {
-                                                MaterialTheme.colorScheme.surfaceContainerHigh
+                                                Color.Transparent
                                             },
                                         )
                                     },
@@ -530,7 +554,8 @@ fun SystemMenu(
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .then(memberAvatarRing(member)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (persona?.avatarHash?.isNotEmpty() == true) {
@@ -592,6 +617,27 @@ fun SystemMenu(
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
+                        }
+
+                        if (showMembershipRow) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                            )
+                            MembershipStrip(
+                                onSeePlans = {
+                                    trackMembershipPrompt("membership_prompt_clicked", "system_menu")
+                                    Membership.plansRequested.value = true
+                                    onDismiss()
+                                },
+                                onPlanDetails = { showMembership = true },
+                                focusRequester = membershipFocusRequester,
+                                modifier = Modifier.focusProperties {
+                                    up = rotateFocusRequester
+                                    down = firstItemFocusRequester
+                                },
+                            )
+                        }
                         }
 
                         // Status picker dropdown
@@ -660,7 +706,9 @@ fun SystemMenu(
                                 onNavigateRoute(PluviaScreen.Settings.route)
                                 onDismiss()
                             },
-                            modifier = Modifier.focusProperties { up = rotateFocusRequester },
+                            modifier = Modifier.focusProperties {
+                                up = if (showMembershipRow) membershipFocusRequester else rotateFocusRequester
+                            },
                             focusRequester = firstItemFocusRequester,
                         )
 
@@ -698,12 +746,6 @@ fun SystemMenu(
                             onClick = {
                                 uriHandler.openUri("https://discord.gg/2hKv4VfZfE")
                             },
-                        )
-
-                        SystemMenuItem(
-                            text = stringResource(R.string.hall_of_fame),
-                            icon = Icons.AutoMirrored.Filled.StarHalf,
-                            onClick = { showSupporters = true },
                         )
 
                         Spacer(modifier = Modifier.height(16.dp))
