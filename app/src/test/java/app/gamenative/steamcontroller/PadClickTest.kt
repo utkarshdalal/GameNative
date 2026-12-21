@@ -22,6 +22,10 @@ class PadClickTest {
             run(listOf(1775, 1993, 2034, 2049, 3000, 1396, 1381)))
     }
 
+    @Test fun thresholdBoundaries() { // press is >= 2048, hold is >= 1390
+        assertEquals(listOf(false, true, true, true, false, true), run(listOf(2047, 2048, 2047, 1390, 1389, 2048)))
+    }
+
     @Test fun rePressWithoutLiftingClicksAgain() {
         assertEquals(listOf(false, true, true, false, false, true),
             run(listOf(1000, 2100, 1500, 1300, 1800, 2200)))

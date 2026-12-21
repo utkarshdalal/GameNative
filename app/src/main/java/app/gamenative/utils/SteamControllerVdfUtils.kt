@@ -828,7 +828,7 @@ object SteamControllerProfileImporter {
     /** Rotate Output in degrees. Current Steam writes `rotation_2` (confirmed: UI 17 exported as "rotation_2" "17",
      *  2026-12-21); older configs carry `rotation`. */
     private fun readRotation(s: VdfObject?): Float =
-        (s?.getString("rotation_2") ?: s?.getString("rotation"))?.toFloatOrNull() ?: 0f
+        s?.getString("rotation_2")?.toFloatOrNull() ?: s?.getString("rotation")?.toFloatOrNull() ?: 0f
 
     /** A percent-scale setting ([key], %/100; def 100 → 1.0). Used for per-axis H/V output scale. */
     private fun readPctScale(s: VdfObject?, key: String): Float =

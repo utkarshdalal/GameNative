@@ -235,7 +235,10 @@ class ProfileInterpreter(
         var smoothY = 0f
         var gridCell = -1
         var scrollAccum = 0
-        var dpadMask = 0
+        /** Outputs a d-pad / Button Pad mode currently holds (see [driveOutputs]). */
+        var held: Set<ScOutput> = emptySet()
+        /** The mode seen last report; a change releases what the old mode held and resets its motion state. */
+        var lastMode: PadMode? = null
         // Single-button pad: currently-pressed output (so we can release it). null = not pressed.
         var singlePressed: ScOutput? = null
         // Directional-swipe: anchor the flick is measured from (re-set each fresh touch), + last-fired dir gate.
@@ -641,6 +644,8 @@ class ProfileInterpreter(
     private fun pulse(out: ScOutput) { pressOutput(out); releaseOutput(out) }
 
     private fun applyStick(mode: StickMode, rawX: Int, rawY: Int, clicked: Boolean, touched: Boolean, menuRt: MenuRuntime, menuId: String) {
+        // Left the d-pad mode (set switch / mode shift): let go of what it held.
+        if (mode !is StickMode.DPad && menuRt.held.isNotEmpty()) menuRt.held = driveOutputs(emptySet(), menuRt.held)
         when (mode) {
             is StickMode.RadialMenu -> driveMenu(
                 stickMag(rawX, rawY) >= mode.deadzone, touched, clicked, rawX, rawY,
@@ -711,6 +716,11 @@ class ProfileInterpreter(
     }
 
     private fun applyPad(mode: PadMode, rt: PadRuntime, s: TritonState, touchBit: Int, clickBit: Int, x: Int, y: Int, menuId: String) {
+        if (mode != rt.lastMode) { // action set / mode shift changed this pad: let go of the old mode's outputs
+            rt.held = driveOutputs(emptySet(), rt.held)
+            rt.mouseActive = false
+            rt.lastMode = mode
+        }
         when (mode) {
             PadMode.None -> {
                 rt.mouseActive = false; releaseGridCell(mode, rt)
@@ -736,7 +746,7 @@ class ProfileInterpreter(
     }
 
     // ---- shared Radial/Touch menu engine (pad- or stick-driven) ----
-    private class MenuRuntime { var slot = -1; var active = false; var shown = false; var heldSlot = -1; var lastFire = 0L; var committed = false; var dpadMask = 0 }
+    private class MenuRuntime { var slot = -1; var active = false; var shown = false; var heldSlot = -1; var lastFire = 0L; var committed = false; var held: Set<ScOutput> = emptySet() }
 
     /**
      * Drive a Radial/Touch menu from any 2D source. [active] = the source is engaged (pad touched / stick deflected
@@ -851,7 +861,7 @@ class ProfileInterpreter(
      *  bit3=right; +cy = up). See [DpadLayout]. */
     private fun dpadMask(cx: Float, cy: Float, deadzone: Float, layout: DpadLayout, overlap: Float): Int {
         val ax = abs(cx); val ay = abs(cy)
-        if (ax < deadzone && ay < deadzone) return 0
+        if ((ax < deadzone && ay < deadzone) || (ax == 0f && ay == 0f)) return 0 // centre is neutral even with no deadzone
         val vert = if (cy > 0) 0x1 else 0x2
         val horiz = if (cx < 0) 0x4 else 0x8
         return when (layout) {
@@ -886,20 +896,30 @@ class ProfileInterpreter(
 
     /** d-pad: edge-press [outs] as the mask changes; returns the new mask (store it back). [cx]/[cy] = normalized
      *  deflection (+Y up); [active]=false forces neutral (e.g. pad lifted). */
-    private fun driveDpad(cx: Float, cy: Float, active: Boolean, deadzone: Float, layout: DpadLayout, overlap: Float, outs: Array<ScOutput>, prevMask: Int): Int {
-        val mask = if (!active) 0 else dpadMask(cx, cy, deadzone, layout, overlap)
-        if (mask == prevMask) return mask
-        for (i in 0..3) {
-            val bit = 1 shl i
-            if (mask and bit != 0 && prevMask and bit == 0) pressOutput(outs[i])
-            if (mask and bit == 0 && prevMask and bit != 0) releaseOutput(outs[i])
+    private fun driveDpad(cx: Float, cy: Float, active: Boolean, deadzone: Float, layout: DpadLayout, overlap: Float, outs: Array<ScOutput>, held: Set<ScOutput>): Set<ScOutput> =
+        driveOutputs(maskOutputs(if (!active) 0 else dpadMask(cx, cy, deadzone, layout, overlap), outs), held)
+
+    /** The outputs of the set bits of a 4-direction [mask] (bit0 up, 1 down, 2 left, 3 right). */
+    private fun maskOutputs(mask: Int, outs: Array<ScOutput>): Set<ScOutput> =
+        if (mask == 0) emptySet() else buildSet { for (i in 0..3) if (mask and (1 shl i) != 0) add(outs[i]) }
+
+    /** Hold exactly [want]: press what is new, release what is gone, each distinct output once (two directions bound
+     *  to one key keep it held while either is active). Gamepad buttons and d-pad are level outputs, set every report
+     *  (gp is cleared each report); macros play on the press edge. Returns the new held set (store it back). */
+    private fun driveOutputs(want: Set<ScOutput>, held: Set<ScOutput>): Set<ScOutput> {
+        for (o in want) when (o) {
+            is ScOutput.GamepadButton -> gp.setPressed(o.idx, true)
+            is ScOutput.GamepadDpad -> gp.dpad[o.index] = true
+            is ScOutput.Macro -> if (o !in held) playMacro(o, clock())
+            else -> if (o !in held) pressOutput(o)
         }
-        return mask
+        for (o in held) if (o !in want) releaseOutput(o)
+        return want
     }
 
     private fun applyPadDpad(mode: PadMode.DPad, rt: PadRuntime, touched: Boolean, x: Int, y: Int) {
-        rt.dpadMask = driveDpad(x / 32768f, y / 32768f, touched, mode.deadzone, mode.layout, mode.overlap,
-            arrayOf(mode.up, mode.down, mode.left, mode.right), rt.dpadMask)
+        rt.held = driveDpad(x / 32768f, y / 32768f, touched, mode.deadzone, mode.layout, mode.overlap,
+            arrayOf(mode.up, mode.down, mode.left, mode.right), rt.held)
     }
 
     /** Button Pad: press each virtual button whose circle contains the finger (bit0 up, 1 down, 2 left, 3 right). */
@@ -913,19 +933,13 @@ class ProfileInterpreter(
             if (hypot(fx + d, fy) <= r) mask = mask or 0x4
             if (hypot(fx - d, fy) <= r) mask = mask or 0x8
         }
-        val outs = arrayOf(mode.up, mode.down, mode.left, mode.right)
-        for (i in 0..3) {
-            val bit = 1 shl i
-            if (mask and bit != 0 && rt.dpadMask and bit == 0) pressOutput(outs[i])
-            if (mask and bit == 0 && rt.dpadMask and bit != 0) releaseOutput(outs[i])
-        }
-        rt.dpadMask = mask
+        rt.held = driveOutputs(maskOutputs(mask, arrayOf(mode.up, mode.down, mode.left, mode.right)), rt.held)
     }
 
     /** Stick as a d-pad: always live (deflection past the deadzone presses a direction; recenters to neutral). */
     private fun applyStickDpad(mode: StickMode.DPad, rawX: Int, rawY: Int, rt: MenuRuntime) {
-        rt.dpadMask = driveDpad(rawX / 32768f, rawY / 32768f, active = true, mode.deadzone, mode.layout, mode.overlap,
-            arrayOf(mode.up, mode.down, mode.left, mode.right), rt.dpadMask)
+        rt.held = driveDpad(rawX / 32768f, rawY / 32768f, active = true, mode.deadzone, mode.layout, mode.overlap,
+            arrayOf(mode.up, mode.down, mode.left, mode.right), rt.held)
     }
 
     /** Scroll wheel: accumulate vertical travel; each [step] units emits one wheel click. */
@@ -971,8 +985,9 @@ class ProfileInterpreter(
     /** Pad-as-joystick: the finger's absolute position = stick deflection while touched; recenters (zero) on lift.
      *  Same curve/deadzone math as a physical stick ([applyStick]'s JoystickMove branch). */
     private fun applyPadJoystick(mode: PadMode.Joystick, touched: Boolean, x: Int, y: Int) {
-        val vx = if (touched) axisCurved(x, mode.deadzone, mode.curve) else 0f
-        val vy = if (touched) axisCurved(if (mode.invertY) -y else y, mode.deadzone, mode.curve) else 0f
+        if (!touched) return // untouched pad leaves the stick to the physical stick / gyro (gp is zeroed each report)
+        val vx = axisCurved(x, mode.deadzone, mode.curve)
+        val vy = axisCurved(if (mode.invertY) -y else y, mode.deadzone, mode.curve)
         if (mode.stick == Stick.LEFT) { gp.thumbLX = vx; gp.thumbLY = vy } else { gp.thumbRX = vx; gp.thumbRY = vy }
     }
 
@@ -1003,6 +1018,7 @@ class ProfileInterpreter(
             }
         }
         rt.mouseActive = touched; rt.lastX = x; rt.lastY = y; rt.asJoyLastMs = now
+        if (!touched) return // untouched pad leaves the stick to the physical stick / gyro (gp is zeroed each report)
         if (mode.stick == Stick.LEFT) { gp.thumbLX = vx; gp.thumbLY = vy } else { gp.thumbRX = vx; gp.thumbRY = vy }
     }
 

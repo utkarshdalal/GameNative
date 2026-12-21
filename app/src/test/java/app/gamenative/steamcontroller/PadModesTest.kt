@@ -177,7 +177,8 @@ class PadModesTest {
         assertEquals(1f, sink.lastThumbRX, 1e-4f)
         now += 4; interp.apply(leftPadState(touch = false, x = 2000, y = 0)) // lift -> recenters
         assertEquals(0f, sink.lastThumbRX, 1e-4f)
-        assertEquals("cursor never moves", 0, sink.mouseMoves)
+        assertEquals("cursor never moves relatively", 0, sink.mouseMoves)
+        assertEquals("cursor never moves absolutely", 0, sink.mouseAbsMoves)
     }
 
     @Test
@@ -208,6 +209,44 @@ class PadModesTest {
         interp.apply(leftPadState(touch = true, x = 14000, y = 14000))          // click released: both up
         assertEquals(1, sink.keys.count { it.key == XKeycode.KEY_W && !it.pressed })
         assertEquals(1, sink.keys.count { it.key == XKeycode.KEY_D && !it.pressed })
+    }
+
+    @Test
+    fun `button pad drives gamepad buttons and holds a shared key while any circle holds it`() {
+        val sink = RecordingSink()
+        val w = ScOutput.Key(XKeycode.KEY_W)
+        val bp = PadMode.ButtonPad(ScOutput.GamepadButton(0), w, w, ScOutput.Key(XKeycode.KEY_D), requiresClick = false)
+        val interp = ProfileInterpreter(sink, ScProfile(leftPad = bp), haptics = null)
+        interp.apply(leftPadState(touch = true, x = 0, y = 20000))       // up circle: gamepad button 0
+        assertEquals(1, sink.gamepadButtonsSeen and 1)
+        interp.apply(leftPadState(touch = true, x = -14000, y = -14000)) // overlap of down + left, both bound to W
+        interp.apply(leftPadState(touch = true, x = -20000, y = 0))      // left only: W must stay held
+        assertEquals(1, sink.keyPresses(XKeycode.KEY_W))
+        assertEquals(0, sink.keys.count { it.key == XKeycode.KEY_W && !it.pressed })
+        interp.apply(leftPadState(touch = false, x = 0, y = 0))
+        assertEquals(1, sink.keys.count { it.key == XKeycode.KEY_W && !it.pressed })
+    }
+
+    @Test
+    fun `changing the pad mode releases what the old mode held`() {
+        val sink = RecordingSink()
+        val bp = PadMode.ButtonPad(ScOutput.Key(XKeycode.KEY_W), ScOutput.None, ScOutput.None, ScOutput.None, requiresClick = false)
+        val interp = ProfileInterpreter(sink, ScProfile(leftPad = bp), haptics = null)
+        interp.apply(leftPadState(touch = true, x = 0, y = 20000))
+        assertEquals(1, sink.keyPresses(XKeycode.KEY_W))
+        interp.profile = ScProfile(leftPad = PadMode.None)             // action set switch while the finger is down
+        interp.apply(leftPadState(touch = true, x = 0, y = 20000))
+        assertEquals(1, sink.keys.count { it.key == XKeycode.KEY_W && !it.pressed })
+    }
+
+    @Test
+    fun `untouched joystick pads leave the right stick alone`() {
+        for (mode in listOf(PadMode.AsJoystick(Stick.RIGHT), PadMode.Joystick(Stick.RIGHT))) {
+            val sink = RecordingSink()
+            val interp = ProfileInterpreter(sink, ScProfile(leftPad = mode, rightStick = StickMode.JoystickMove(Stick.RIGHT)), haptics = null)
+            interp.apply(TritonState().apply { rightStickX = 32767 })
+            assertEquals("$mode", 1f, sink.lastThumbRX, 0.01f)
+        }
     }
 
     @Test
