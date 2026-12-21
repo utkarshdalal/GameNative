@@ -462,7 +462,10 @@ data class HapticSettings(
      *  Steam, 2026-12-21, bench/haptics/raw/padclick_real). Without it the click has no feel over BLE. */
     val padClickPulse: Boolean = true,
     val clickGain: Int = 0xFE,    // press-down click loudness (int8 dB; less-negative = louder)
-    val touchTick: Boolean = true,
+    /** Tick on pad touch-down and lift. Off: Steam never sends one for a touch. The `82 <side> 01 00` seen at touch in
+     *  the first desktop capture was the desktop click's Soft_Press haptic, set off by that script's pressure 6000;
+     *  real light touches (~800) get none (2026-12-21 recapture + real controller). */
+    val touchTick: Boolean = false,
     val touchGain: Int = 0x00,    // touch-down / lift tick
     val tickGain: Int = 0xF7,     // slide detent loudness (mouse-style pads)
     val detentStep: Int = 3000,   // pad-units of travel between detent ticks (Steam: 2999-3001 at any speed)

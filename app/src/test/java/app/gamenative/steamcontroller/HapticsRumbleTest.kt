@@ -77,7 +77,7 @@ class HapticsRumbleTest {
         h.update(rState(RTOUCH or RCLICK, 100, 100), prevButtons = 0, HapticSettings())
         h.update(rState(RTOUCH, 100, 100), prevButtons = RTOUCH or RCLICK, HapticSettings())
         assertEquals(0, out.count(TritonHaptics.CMD_CLICK))
-        assertEquals(1, out.count(TritonHaptics.CMD_TICK)) // Steam's touch-down tick (82 01 01 00)
+        assertEquals(0, out.count(TritonHaptics.CMD_TICK)) // no touch tick: Steam sends none for a touch
         val pulses = out.filter { (it[0].toInt() and 0xFF) == TritonHaptics.ID_OUT_PULSE }.map { it.toHex() }
         assertEquals(listOf("8100900100000100", "8100900100000100"), pulses) // right pad = side 0, as captured
     }
@@ -111,12 +111,16 @@ class HapticsRumbleTest {
         assertEquals(0, out.count(TritonHaptics.CMD_TICK))
     }
 
-    @Test fun `touch and lift each tick at 0 dB`() {
-        val out = mutableListOf<ByteArray>()
-        val h = TritonHaptics { out.add(it) }
-        h.update(rState(RTOUCH, 5000, 0), prevButtons = 0, HapticSettings())
-        h.update(rState(0, 0, 0), prevButtons = RTOUCH, HapticSettings())
-        assertEquals(listOf("82010100", "82010100"), out.map { b -> b.joinToString("") { "%02x".format(it) } })
+    @Test fun `touch and lift send nothing by default, tick at 0 dB when touchTick is on`() {
+        fun run(cfg: HapticSettings): List<String> {
+            val out = mutableListOf<ByteArray>()
+            val h = TritonHaptics { out.add(it) }
+            h.update(rState(RTOUCH, 5000, 0), prevButtons = 0, cfg)
+            h.update(rState(0, 0, 0), prevButtons = RTOUCH, cfg)
+            return out.map { b -> b.joinToString("") { "%02x".format(it) } }
+        }
+        assertEquals(emptyList<String>(), run(HapticSettings()))
+        assertEquals(listOf("82010100", "82010100"), run(HapticSettings(touchTick = true)))
     }
 
     @Test fun `trigger pulses at 40 percent and on release, re-arming only below 25 percent`() {
