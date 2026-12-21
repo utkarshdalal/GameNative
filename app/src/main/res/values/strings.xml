@@ -1459,6 +1459,10 @@
     <string name="membership_card_how_to">How to use your plan</string>
     <string name="membership_plans_from">Plans from $5/month</string>
     <string name="membership_plans_from_priced">Plans from %1$s/month</string>
+    <plurals name="membership_ai_fixes">
+        <item quantity="one">Answers, replies and %1$d custom fix a month</item>
+        <item quantity="other">Answers, replies and %1$d custom fixes a month</item>
+    </plurals>
     <string name="membership_ai_trial_used">Free analysis used</string>
     <string name="membership_sheet_title">Your membership</string>
     <string name="membership_sheet_optimize_how">Open a game\'s Options and choose Optimize.</string>

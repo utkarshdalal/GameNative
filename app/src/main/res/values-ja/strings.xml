@@ -1362,6 +1362,9 @@
     <string name="membership_card_how_to">プランの使い方</string>
     <string name="membership_plans_from">プラン $5/月から</string>
     <string name="membership_plans_from_priced">プラン %1$s/月から</string>
+    <plurals name="membership_ai_fixes">
+        <item quantity="other">回答、返信、月 %1$d 回のカスタム修正</item>
+    </plurals>
     <string name="membership_ai_trial_used">無料分析は使用済み</string>
     <string name="membership_sheet_title">メンバーシップ</string>
     <string name="membership_sheet_optimize_how">ゲームのオプションを開き、「最適化」を選んでください。</string>

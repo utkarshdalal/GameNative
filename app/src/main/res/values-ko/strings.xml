@@ -1195,6 +1195,9 @@
     <string name="membership_card_how_to">요금제 사용 방법</string>
     <string name="membership_plans_from">플랜 $5/월부터</string>
     <string name="membership_plans_from_priced">플랜 %1$s/월부터</string>
+    <plurals name="membership_ai_fixes">
+        <item quantity="other">답변, 답장, 월 %1$d회 맞춤 수정</item>
+    </plurals>
     <string name="membership_ai_trial_used">무료 분석 사용 완료</string>
     <string name="membership_sheet_title">내 멤버십</string>
     <string name="membership_sheet_optimize_how">게임의 옵션을 열고 “최적화”를 선택하세요.</string>

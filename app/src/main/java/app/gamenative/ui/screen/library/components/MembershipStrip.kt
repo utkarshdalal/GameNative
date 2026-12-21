@@ -119,13 +119,17 @@ private fun plansFromPrice(): String {
         ?: stringResource(R.string.support_see_plans)
 }
 
-/** The free AI analysis for an account with no plan: still there, or used; null for a member or while not known. */
+/** What AI Help gives this account: the plan's answers, replies and custom fixes, or whether the free analysis is still there; null when not known. */
 @Composable
-private fun aiTrialStatus(): String? = when {
-    Membership.isMember() -> null
-    Membership.aiTrialOffered() -> stringResource(R.string.debug_signin_first_free)
-    Membership.aiTrialUsed() -> stringResource(R.string.membership_ai_trial_used)
-    else -> null
+private fun aiHelpLine(): String? {
+    val fixes = Membership.monthlyFixes(AccountApi.account.value?.tier)
+    return when {
+        fixes != null -> pluralStringResource(R.plurals.membership_ai_fixes, fixes, fixes)
+        Membership.isMember() -> null
+        Membership.aiTrialOffered() -> stringResource(R.string.debug_signin_first_free)
+        Membership.aiTrialUsed() -> stringResource(R.string.membership_ai_trial_used)
+        else -> null
+    }
 }
 
 /** The profile card's resting look: the card color, and for a member a wash of the brand colors with one light sweep on open. */
@@ -181,15 +185,17 @@ private fun PlanPill() {
 }
 
 @Composable
-private fun AllowanceLine(label: String, value: String, labelColor: Color, valueColor: Color) {
+private fun AllowanceLine(label: String?, value: String, labelColor: Color, valueColor: Color) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(text = label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = labelColor)
+        if (label != null) {
+            Text(text = label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = labelColor)
+        }
         Text(text = value, style = MaterialTheme.typography.labelMedium, color = valueColor)
     }
 }
 
 /**
- * The plan strip at the foot of the profile card: the plan, the Optimize games and free AI analysis used, and one action.
+ * The plan strip at the foot of the profile card: the plan, what Optimize and AI Help give on it or how much is used, and one action.
  * A member opens the plan sheet; anyone else opens the plans.
  */
 @Composable
@@ -201,8 +207,10 @@ internal fun MembershipStrip(
 ) {
     val member = Membership.isMember()
     val paidTier = Membership.isPaidTier(AccountApi.account.value?.tier)
-    val optimizeValue = optimizeLine()?.takeIf { it != EntitlementLine.Unlimited }?.let { optimizeUse(it) }
-    val aiValue = aiTrialStatus()
+    val line = optimizeLine()
+    val optimizeLabel = stringResource(R.string.option_optimize).takeIf { line != null }
+    val optimizeValue = line?.let { optimizeUse(it) } ?: optimizeAllowance()
+    val aiValue = aiHelpLine()
 
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -282,7 +290,7 @@ internal fun MembershipStrip(
                 )
             }
         }
-        if (optimizeValue != null) AllowanceLine(stringResource(R.string.option_optimize), optimizeValue, titleColor, mutedColor)
+        if (optimizeValue != null) AllowanceLine(optimizeLabel, optimizeValue, titleColor, mutedColor)
         if (aiValue != null) AllowanceLine(stringResource(R.string.support_title), aiValue, titleColor, mutedColor)
     }
 }

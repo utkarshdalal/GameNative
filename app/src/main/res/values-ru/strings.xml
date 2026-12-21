@@ -1395,6 +1395,12 @@ https://gamenative.app
     <string name="membership_card_how_to">Как пользоваться тарифом</string>
     <string name="membership_plans_from">Планы от $5/месяц</string>
     <string name="membership_plans_from_priced">Планы от %1$s/месяц</string>
+    <plurals name="membership_ai_fixes">
+        <item quantity="one">Ответы, уточнения и %1$d индивидуальное исправление в месяц</item>
+        <item quantity="few">Ответы, уточнения и %1$d индивидуальных исправления в месяц</item>
+        <item quantity="many">Ответы, уточнения и %1$d индивидуальных исправлений в месяц</item>
+        <item quantity="other">Ответы, уточнения и %1$d индивидуального исправления в месяц</item>
+    </plurals>
     <string name="membership_ai_trial_used">Бесплатный анализ использован</string>
     <string name="membership_sheet_title">Ваша подписка</string>
     <string name="membership_sheet_optimize_how">Откройте настройки игры и выберите «Оптимизация».</string>

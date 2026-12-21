@@ -1182,6 +1182,9 @@
     <string name="membership_card_how_to">方案使用方法</string>
     <string name="membership_plans_from">方案 $5/月起</string>
     <string name="membership_plans_from_priced">方案 %1$s/月起</string>
+    <plurals name="membership_ai_fixes">
+        <item quantity="other">解答、回复和每月 %1$d 次定制修复</item>
+    </plurals>
     <string name="membership_ai_trial_used">免费分析已使用</string>
     <string name="membership_sheet_title">我的会员</string>
     <string name="membership_sheet_optimize_how">打开游戏的选项，然后选择“优化”。</string>

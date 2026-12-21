@@ -1204,6 +1204,10 @@
     <string name="membership_card_how_to">Cómo usar tu plan</string>
     <string name="membership_plans_from">Planes desde $5/mes</string>
     <string name="membership_plans_from_priced">Planes desde %1$s/mes</string>
+    <plurals name="membership_ai_fixes">
+        <item quantity="one">Respuestas, seguimiento y %1$d solución personalizada al mes</item>
+        <item quantity="other">Respuestas, seguimiento y %1$d soluciones personalizadas al mes</item>
+    </plurals>
     <string name="membership_ai_trial_used">Análisis gratis usado</string>
     <string name="membership_sheet_title">Tu membresía</string>
     <string name="membership_sheet_optimize_how">Abre las Opciones de un juego y elige “Optimizar”.</string>
