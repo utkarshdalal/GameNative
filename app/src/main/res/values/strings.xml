@@ -1458,13 +1458,13 @@
     <string name="membership_plan_pro_optimize">Optimize unlimited games.</string>
     <string name="membership_card_how_to">How to use your plan</string>
     <plurals name="membership_ai_fixes">
-        <item quantity="one">%1$d custom fix a month</item>
-        <item quantity="other">%1$d custom fixes a month</item>
+        <item quantity="one">Answers, replies and %1$d custom fix a month</item>
+        <item quantity="other">Answers, replies and %1$d custom fixes a month</item>
     </plurals>
     <string name="membership_ai_trial_used">Free analysis used</string>
     <string name="membership_sheet_title">Your membership</string>
     <string name="membership_sheet_optimize_how">Open a game\'s Options and choose Optimize.</string>
-    <string name="membership_sheet_ai_how">Choose Get AI help on a game. Replies arrive in AI Help.</string>
+    <string name="membership_sheet_ai_how">Open a game\'s Options and choose Get AI help. Replies arrive in AI Help.</string>
     <string name="support_already_subscribed">This account already has a subscription. You can change your plan on the billing page.</string>
     <string name="support_plan_active">Your plan is active.</string>
     <string name="support_plan_pending">Your plan is still being set up. Please try again in a minute.</string>

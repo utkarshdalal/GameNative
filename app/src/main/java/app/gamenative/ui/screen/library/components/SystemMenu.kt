@@ -359,11 +359,6 @@ fun SystemMenu(
     MembershipSheet(
         visible = showMembership,
         onDismiss = { showMembership = false },
-        onOpenSupport = {
-            showMembership = false
-            onNavigateRoute(PluviaScreen.Support.route)
-            onDismiss()
-        },
         onManage = {
             showMembership = false
             onNavigateRoute(PluviaScreen.Settings.route)

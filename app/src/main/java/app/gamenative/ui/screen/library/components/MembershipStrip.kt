@@ -105,7 +105,7 @@ private fun optimizeUse(line: EntitlementLine): String = when (line) {
     else -> planText(OptimizeStatus.entitlementPill(line))
 }
 
-/** What AI Help gives this account: the plan's custom fixes, or whether the free analysis is still there; null when not known. */
+/** What AI Help gives this account: the plan's answers, replies and custom fixes, or whether the free analysis is still there; null when not known. */
 @Composable
 private fun aiHelpAllowance(): String? {
     val fixes = Membership.monthlyFixes(AccountApi.account.value?.tier)
@@ -280,7 +280,6 @@ internal fun MembershipStrip(
 internal fun MembershipSheet(
     visible: Boolean,
     onDismiss: () -> Unit,
-    onOpenSupport: () -> Unit,
     onManage: () -> Unit,
 ) {
     if (!visible) return
@@ -351,32 +350,26 @@ internal fun MembershipSheet(
                         compact = true,
                     )
                 }
-                val buttons: @Composable (Modifier, Modifier) -> Unit = { each, wide ->
-                    PremiumDialogButton(
-                        text = stringResource(R.string.support_title),
-                        onClick = onOpenSupport,
-                        modifier = each.focusRequester(firstFocus),
-                    )
+                val buttons: @Composable (Modifier) -> Unit = { each ->
                     PremiumDialogButton(
                         text = stringResource(R.string.gamenative_account_manage_subscription),
                         onClick = onManage,
-                        modifier = wide,
+                        modifier = each,
                         primary = false,
                     )
                     PremiumDialogButton(
                         text = stringResource(R.string.close),
                         onClick = onDismiss,
-                        modifier = each,
-                        primary = false,
+                        modifier = each.focusRequester(firstFocus),
                     )
                 }
                 if (landscape) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        buttons(Modifier.weight(1f), Modifier.weight(1.6f))
+                        buttons(Modifier.weight(1f))
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        buttons(Modifier, Modifier)
+                        buttons(Modifier)
                     }
                 }
             }
