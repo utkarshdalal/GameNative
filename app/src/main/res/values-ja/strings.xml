@@ -3658,4 +3658,19 @@
     <string name="base_game_launch_anyway">このまま起動</string>
     <string name="base_game_unknown_name">ベースゲーム（Steam アプリ %1$d）</string>
     <string name="base_game_uninstall_dependents">%1$s は次のゲームに必要です: %2$s。再インストールするまで、これらは起動しません。</string>
+    <string name="first_game_title">快適に動くゲームから始めよう</string>
+    <string name="first_game_subtitle_owned">ライブラリのこれらのゲームはこの端末で快適に動作し、すぐにダウンロードできます。</string>
+    <string name="first_game_subtitle_free">まだ確実に動くゲームがありません。これらの無料ゲームはこの端末で快適に動作し、すぐにダウンロードできます。</string>
+    <string name="first_game_tier_device">お使いの%1$sで快適に動作</string>
+    <string name="first_game_tier_similar">同じような端末で快適に動作</string>
+    <string name="first_game_label_free">無料</string>
+    <string name="first_game_label_demo">体験版</string>
+    <string name="first_game_added_note">Steamライブラリに追加されます</string>
+    <string name="first_game_action_open">ゲームを開く</string>
+    <string name="first_game_action_get">ライブラリに追加</string>
+    <string name="first_game_claiming">追加中…</string>
+    <string name="first_game_claim_failed">このゲームを追加できませんでした。別のゲームを選ぶか、スキップしてください。</string>
+    <string name="first_game_added">Steamライブラリに追加しました</string>
+    <string name="first_game_alternates">または、こちらもおすすめ</string>
+    <string name="first_game_skip">スキップ</string>
 </resources>

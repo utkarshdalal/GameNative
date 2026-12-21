@@ -3489,4 +3489,19 @@
     <string name="base_game_launch_anyway">Iniciar mesmo assim</string>
     <string name="base_game_unknown_name">o jogo base (app Steam %1$d)</string>
     <string name="base_game_uninstall_dependents">%1$s é necessário para: %2$s. Eles não vão iniciar até você reinstalá-lo.</string>
+    <string name="first_game_title">Comece com um jogo que roda bem</string>
+    <string name="first_game_subtitle_owned">Estes jogos da sua biblioteca rodam bem aqui e baixam rápido.</string>
+    <string name="first_game_subtitle_free">Nenhum dos seus jogos é uma aposta certa ainda. Estes jogos grátis rodam bem aqui e baixam rápido.</string>
+    <string name="first_game_tier_device">Roda bem no seu %1$s</string>
+    <string name="first_game_tier_similar">Roda bem em dispositivos parecidos</string>
+    <string name="first_game_label_free">Grátis</string>
+    <string name="first_game_label_demo">Demo</string>
+    <string name="first_game_added_note">Será adicionado à sua biblioteca Steam</string>
+    <string name="first_game_action_open">Abrir jogo</string>
+    <string name="first_game_action_get">Adicionar à biblioteca</string>
+    <string name="first_game_claiming">Adicionando…</string>
+    <string name="first_game_claim_failed">Não foi possível adicionar esse jogo. Tente outro ou pule.</string>
+    <string name="first_game_added">Adicionado à sua biblioteca Steam</string>
+    <string name="first_game_alternates">Ou experimente um destes</string>
+    <string name="first_game_skip">Pular</string>
 </resources>

@@ -3607,4 +3607,19 @@
     <string name="base_game_launch_anyway">仍然启动</string>
     <string name="base_game_unknown_name">基础游戏（Steam 应用 %1$d）</string>
     <string name="base_game_uninstall_dependents">%2$s 需要 %1$s。重新安装之前，这些游戏将无法启动。</string>
+    <string name="first_game_title">从一款运行流畅的游戏开始</string>
+    <string name="first_game_subtitle_owned">你库中的这些游戏在这台设备上运行流畅，下载也很快。</string>
+    <string name="first_game_subtitle_free">你的游戏中暂时没有稳妥的选择。这些免费游戏在这台设备上运行流畅，下载也很快。</string>
+    <string name="first_game_tier_device">在你的 %1$s 上运行流畅</string>
+    <string name="first_game_tier_similar">在类似设备上运行流畅</string>
+    <string name="first_game_label_free">免费</string>
+    <string name="first_game_label_demo">试玩版</string>
+    <string name="first_game_added_note">将添加到你的 Steam 库</string>
+    <string name="first_game_action_open">打开游戏</string>
+    <string name="first_game_action_get">添加到库</string>
+    <string name="first_game_claiming">正在添加…</string>
+    <string name="first_game_claim_failed">无法添加该游戏。请换一个或跳过。</string>
+    <string name="first_game_added">已添加到你的 Steam 库</string>
+    <string name="first_game_alternates">或者试试这些</string>
+    <string name="first_game_skip">跳过</string>
 </resources>

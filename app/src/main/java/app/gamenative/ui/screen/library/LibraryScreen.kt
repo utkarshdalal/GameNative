@@ -208,6 +208,7 @@ fun HomeLibraryScreen(
         isOffline = isOffline,
         isSteamConnected = isSteamConnected,
     )
+    FirstGameHost()
 }
 
 /** Carousel focus target meaning the layout's opening game rather than a picked one. */
@@ -1093,7 +1094,7 @@ private fun LibraryScreenContent(
                 lastFocusedAppId = appId
                 selectedAppId = appId
                 selectedLibraryItem = item
-                if (canInstall) SteamAppScreen.showGameManagerDialog(gameId, GameManagerDialogState(visible = true))
+                if (canInstall && event.showInstallDialog) SteamAppScreen.showGameManagerDialog(gameId, GameManagerDialogState(visible = true))
             }
         }
         PluviaApp.events.on<AndroidEvent.OpenLibraryApp, Unit>(onOpenLibraryApp)

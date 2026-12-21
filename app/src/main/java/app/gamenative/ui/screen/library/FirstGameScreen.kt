@@ -1,0 +1,318 @@
+package app.gamenative.ui.screen.library
+
+import android.text.format.Formatter
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.gamenative.R
+import app.gamenative.ui.component.RingTextButton
+import app.gamenative.ui.component.focusOnOpen
+import app.gamenative.ui.component.ringClickable
+import app.gamenative.ui.model.FirstGameViewModel
+import app.gamenative.ui.model.FirstGameViewModel.Pick
+import app.gamenative.ui.theme.PluviaTheme
+import app.gamenative.ui.theme.ThemeBackdrop
+import com.skydoves.landscapist.ImageOptions
+import com.skydoves.landscapist.coil.CoilImage
+
+/** Steam header art is 460x215. */
+private const val HEADER_ASPECT = 460f / 215f
+
+/** First-run screen suggesting one game that works well on this device. Shows only when the view model decides so. */
+@Composable
+fun FirstGameHost(viewModel: FirstGameViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    if (!state.visible || state.picks.isEmpty()) return
+
+    Dialog(
+        onDismissRequest = viewModel::onSkip,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnClickOutside = false,
+        ),
+    ) {
+        FirstGameContent(
+            state = state,
+            onPick = viewModel::onPick,
+            onSkip = viewModel::onSkip,
+        )
+    }
+}
+
+@Composable
+private fun FirstGameContent(
+    state: FirstGameViewModel.UiState,
+    onPick: (Pick, Int) -> Unit,
+    onSkip: () -> Unit,
+) {
+    val free = state.path == FirstGameViewModel.Path.FREE
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        if (PluviaTheme.hasBackdrop) ThemeBackdrop(modifier = Modifier.fillMaxSize())
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = PluviaTheme.screenBackground,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.first_game_title),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(if (free) R.string.first_game_subtitle_free else R.string.first_game_subtitle_owned),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = PluviaTheme.colors.textMuted,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    RingTextButton(onClick = onSkip) {
+                        Text(text = stringResource(R.string.first_game_skip), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                if (state.claimFailed) {
+                    Text(
+                        text = stringResource(R.string.first_game_claim_failed),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+
+                val main = state.picks.first()
+                val alternates = state.picks.drop(1)
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    if (maxWidth >= 600.dp) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            MainPickCard(
+                                pick = main,
+                                state = state,
+                                modifier = Modifier.weight(1.5f),
+                                onClick = { onPick(main, 0) },
+                            )
+                            if (alternates.isNotEmpty()) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Alternates(alternates, state, onPick)
+                                }
+                            }
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            MainPickCard(
+                                pick = main,
+                                state = state,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { onPick(main, 0) },
+                            )
+                            Alternates(alternates, state, onPick)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Alternates(
+    alternates: List<Pick>,
+    state: FirstGameViewModel.UiState,
+    onPick: (Pick, Int) -> Unit,
+) {
+    if (alternates.isEmpty()) return
+    Text(
+        text = stringResource(R.string.first_game_alternates),
+        style = MaterialTheme.typography.titleSmall,
+        color = PluviaTheme.colors.textMuted,
+    )
+    alternates.forEachIndexed { i, pick ->
+        AlternatePickCard(pick = pick, state = state, onClick = { onPick(pick, i + 1) })
+    }
+}
+
+@Composable
+private fun MainPickCard(
+    pick: Pick,
+    state: FirstGameViewModel.UiState,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val shape = PluviaTheme.shape(16.dp)
+    val claiming = state.claimingAppId == pick.appId
+    Column(
+        modifier = modifier
+            .focusOnOpen()
+            .ringClickable(shape = shape, role = Role.Button, onClick = onClick)
+            .clip(shape)
+            .background(PluviaTheme.cardColor(MaterialTheme.colorScheme.surfaceVariant)),
+    ) {
+        Box {
+            PickArt(pick, Modifier.fillMaxWidth().aspectRatio(HEADER_ASPECT))
+            if (claiming) ClaimingOverlay(Modifier.matchParentSize())
+        }
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = pick.name,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = PluviaTheme.onCardColor(MaterialTheme.colorScheme.onSurfaceVariant),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            PickDetails(pick, state.deviceModel)
+            if (pick.kind != "owned") {
+                Text(
+                    text = stringResource(R.string.first_game_added_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PluviaTheme.colors.textMuted,
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(if (claiming) R.string.first_game_claiming else if (pick.kind == "owned") R.string.first_game_action_open else R.string.first_game_action_get),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier
+                    .clip(PluviaTheme.shape(12.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AlternatePickCard(
+    pick: Pick,
+    state: FirstGameViewModel.UiState,
+    onClick: () -> Unit,
+) {
+    val shape = PluviaTheme.shape(12.dp)
+    val claiming = state.claimingAppId == pick.appId
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .ringClickable(shape = shape, role = Role.Button, onClick = onClick)
+            .clip(shape)
+            .background(PluviaTheme.cardColor(MaterialTheme.colorScheme.surfaceVariant))
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.width(140.dp).clip(PluviaTheme.shape(8.dp))) {
+            PickArt(pick, Modifier.fillMaxWidth().aspectRatio(HEADER_ASPECT))
+            if (claiming) ClaimingOverlay(Modifier.matchParentSize())
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = pick.name,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = PluviaTheme.onCardColor(MaterialTheme.colorScheme.onSurfaceVariant),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            PickDetails(pick, state.deviceModel)
+        }
+    }
+}
+
+/** Tier line, Free/Demo label and download size. */
+@Composable
+private fun PickDetails(pick: Pick, deviceModel: String) {
+    val context = LocalContext.current
+    val tierText = when (pick.tier) {
+        "device" -> stringResource(R.string.first_game_tier_device, deviceModel)
+        "gpu", "family" -> stringResource(R.string.first_game_tier_similar)
+        else -> null
+    }
+    if (tierText != null) {
+        Text(
+            text = tierText,
+            style = MaterialTheme.typography.bodySmall,
+            color = PluviaTheme.colors.compatibilityGood,
+        )
+    }
+    val label = when (pick.kind) {
+        "demo" -> stringResource(R.string.first_game_label_demo)
+        "free" -> stringResource(R.string.first_game_label_free)
+        else -> null
+    }
+    val size = pick.sizeBytes?.let { Formatter.formatShortFileSize(context, it) }
+    val line = listOfNotNull(label, size).joinToString(" · ")
+    if (line.isNotEmpty()) {
+        Text(
+            text = line,
+            style = MaterialTheme.typography.bodySmall,
+            color = PluviaTheme.colors.textMuted,
+        )
+    }
+}
+
+@Composable
+private fun PickArt(pick: Pick, modifier: Modifier) {
+    CoilImage(
+        modifier = modifier,
+        imageModel = { pick.imageUrl },
+        imageOptions = ImageOptions(
+            contentScale = ContentScale.Crop,
+            contentDescription = pick.name,
+        ),
+        loading = {},
+        failure = {},
+    )
+}
+
+@Composable
+private fun ClaimingOverlay(modifier: Modifier) {
+    Box(
+        modifier = modifier.background(Color.Black.copy(alpha = 0.45f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        CircularProgressIndicator(modifier = Modifier.size(32.dp), color = PluviaTheme.progressColor)
+    }
+}

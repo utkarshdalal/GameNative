@@ -3598,4 +3598,19 @@
     <string name="base_game_launch_anyway">仍要啟動</string>
     <string name="base_game_unknown_name">基礎遊戲（Steam 應用程式 %1$d）</string>
     <string name="base_game_uninstall_dependents">%2$s 需要 %1$s。在重新安裝之前，這些遊戲將無法啟動。</string>
+    <string name="first_game_title">從一款執行順暢的遊戲開始</string>
+    <string name="first_game_subtitle_owned">你收藏庫中的這些遊戲在這台裝置上執行順暢，下載也很快。</string>
+    <string name="first_game_subtitle_free">你的遊戲中暫時沒有穩妥的選擇。這些免費遊戲在這台裝置上執行順暢，下載也很快。</string>
+    <string name="first_game_tier_device">在你的 %1$s 上執行順暢</string>
+    <string name="first_game_tier_similar">在類似裝置上執行順暢</string>
+    <string name="first_game_label_free">免費</string>
+    <string name="first_game_label_demo">試玩版</string>
+    <string name="first_game_added_note">將加入你的 Steam 收藏庫</string>
+    <string name="first_game_action_open">開啟遊戲</string>
+    <string name="first_game_action_get">加入收藏庫</string>
+    <string name="first_game_claiming">正在加入…</string>
+    <string name="first_game_claim_failed">無法加入該遊戲。請換一個或略過。</string>
+    <string name="first_game_added">已加入你的 Steam 收藏庫</string>
+    <string name="first_game_alternates">或者試試這些</string>
+    <string name="first_game_skip">略過</string>
 </resources>
