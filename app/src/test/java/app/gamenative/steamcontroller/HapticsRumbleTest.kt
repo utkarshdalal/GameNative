@@ -71,12 +71,18 @@ class HapticsRumbleTest {
     private fun List<ByteArray>.count(cmd: Int) =
         count { it.size >= 3 && (it[0].toInt() and 0xFF) == TritonHaptics.ID_OUT_HAPTIC_COMMAND && it[2].toInt() == cmd }
 
-    @Test fun `default pad click sends no click haptic, like Steam`() {
+    @Test fun `default pad click pulses on press and release like Steam`() {
         val out = mutableListOf<ByteArray>()
-        TritonHaptics { out.add(it) }.update(rState(RTOUCH or RCLICK, 100, 100), prevButtons = 0, HapticSettings())
+        val h = TritonHaptics { out.add(it) }
+        h.update(rState(RTOUCH or RCLICK, 100, 100), prevButtons = 0, HapticSettings())
+        h.update(rState(RTOUCH, 100, 100), prevButtons = RTOUCH or RCLICK, HapticSettings())
         assertEquals(0, out.count(TritonHaptics.CMD_CLICK))
         assertEquals(1, out.count(TritonHaptics.CMD_TICK)) // Steam's touch-down tick (82 01 01 00)
+        val pulses = out.filter { (it[0].toInt() and 0xFF) == TritonHaptics.ID_OUT_PULSE }.map { it.toHex() }
+        assertEquals(listOf("8100900100000100", "8100900100000100"), pulses) // right pad = side 0, as captured
     }
+
+    private fun ByteArray.toHex() = joinToString("") { "%02x".format(it) }
 
     @Test fun `synthClick on fires exactly one click`() {
         val out = mutableListOf<ByteArray>()

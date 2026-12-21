@@ -86,7 +86,8 @@ class TritonHaptics(private val writeOut: (ByteArray) -> Unit) {
     /** Forget rumble state without writing anything (transport going away). */
     fun resetRumble() { rumbleLow = 0; rumbleHigh = 0; rumbleLooping = false }
 
-    /** 0x81 pulse. Steam numbers trigger sides the other way round from 0x82: left trigger = 1, right = 0. */
+    /** 0x81 pulse, used by Steam for trigger and pad-click feel. Its sides are numbered the other way round from
+     *  0x82: left = 1, right = 0 (pad clicks captured with the real controller 2026-12-21). */
     fun triggerPulse(side: Int) = writeOut(byteArrayOf(ID_OUT_PULSE.toByte(), side.toByte()) + TRIGGER_PULSE_TAIL)
 
     /** How a pad's slide ticks are spaced. Steam desktop: mouse = every [HapticSettings.detentStep] of travel at
@@ -139,7 +140,10 @@ class TritonHaptics(private val writeOut: (ByteArray) -> Unit) {
         touchBit: Int, clickBit: Int, x: Int, y: Int, cfg: HapticSettings, style: TickStyle,
     ) {
         val rising = s.buttons and prev.inv()
+        val falling = prev and s.buttons.inv()
         if (cfg.synthClick && rising and clickBit != 0) click(side, cfg.clickGain)  // not in Steam's desktop default
+        // Steam's pad click feel: one 0x81 pulse on press AND on release, numbered like the triggers (right = 0).
+        if (cfg.padClickPulse && (rising or falling) and clickBit != 0) triggerPulse(if (side == SIDE_RIGHT_PAD) 0 else 1)
         if (s.has(touchBit)) {
             if (!st.touched) {
                 st.touched = true; st.lastX = x; st.lastY = y; st.accum = 0f
