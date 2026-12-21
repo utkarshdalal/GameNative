@@ -359,11 +359,6 @@ fun SystemMenu(
     MembershipSheet(
         visible = showMembership,
         onDismiss = { showMembership = false },
-        onManage = {
-            showMembership = false
-            onNavigateRoute(PluviaScreen.Settings.route)
-            onDismiss()
-        },
     )
     if (showThemeManager) {
         // Material pads small controls to a 48dp touch target; the focus outline is drawn on
@@ -512,13 +507,14 @@ fun SystemMenu(
 
                     val member = showMembershipRow && Membership.isMember()
 
-                    Box {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(PluviaTheme.shape(16.dp))
-                                .then(profileCardLook(member)),
-                        ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(PluviaTheme.shape(16.dp))
+                            .then(profileCardLook(member)),
+                    ) {
+                        // The status menu opens under the profile row, not under the plan strip.
+                        Box {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -619,27 +615,6 @@ fun SystemMenu(
                             }
                         }
 
-                        if (showMembershipRow) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(horizontal = 12.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-                            )
-                            MembershipStrip(
-                                onSeePlans = {
-                                    trackMembershipPrompt("membership_prompt_clicked", "system_menu")
-                                    Membership.plansRequested.value = true
-                                    onDismiss()
-                                },
-                                onPlanDetails = { showMembership = true },
-                                focusRequester = membershipFocusRequester,
-                                modifier = Modifier.focusProperties {
-                                    up = rotateFocusRequester
-                                    down = firstItemFocusRequester
-                                },
-                            )
-                        }
-                        }
-
                         // Status picker dropdown
                         MenuColorScope {
                         ThemedDropdownMenu(
@@ -680,6 +655,27 @@ fun SystemMenu(
                                 }
                             }
                         }
+                        }
+                        }
+
+                        if (showMembershipRow) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                            )
+                            MembershipStrip(
+                                onSeePlans = {
+                                    trackMembershipPrompt("membership_prompt_clicked", "system_menu")
+                                    Membership.plansRequested.value = true
+                                    onDismiss()
+                                },
+                                onPlanDetails = { showMembership = true },
+                                focusRequester = membershipFocusRequester,
+                                modifier = Modifier.focusProperties {
+                                    up = rotateFocusRequester
+                                    down = firstItemFocusRequester
+                                },
+                            )
                         }
                     }
 

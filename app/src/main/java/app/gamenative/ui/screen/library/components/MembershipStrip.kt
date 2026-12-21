@@ -27,7 +27,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.gamenative.PrefManager
 import app.gamenative.R
 import app.gamenative.api.AccountApi
 import app.gamenative.billing.Membership
@@ -59,11 +63,13 @@ import app.gamenative.ui.component.dialog.optimizeEntitlementLine
 import app.gamenative.ui.component.dialog.planText
 import app.gamenative.ui.component.focusRing
 import app.gamenative.ui.component.requestFocusAfterLayout
+import app.gamenative.ui.screen.settings.openSubscriptionManagement
 import app.gamenative.ui.screen.settings.tierLabel
 import app.gamenative.ui.theme.PluviaTheme
 import app.gamenative.ui.theme.themedFocusRow
 import app.gamenative.ui.theme.themedRowFocus
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** The plan as the card and the sheet name it: the tier, "Your plan is active." for a plan with no tier loaded, or "No plan". */
 @Composable
@@ -102,14 +108,14 @@ private fun optimizeUse(line: EntitlementLine): String = when (line) {
     else -> planText(OptimizeStatus.entitlementPill(line))
 }
 
-/** The plans button's text with the lowest price: the store's own price on a Play install, the web price elsewhere. */
+/** The plans button's text with the lowest price: the store's own price on a Play install once it is known, the web price elsewhere. */
 @Composable
 private fun plansFromPrice(): String {
     val context = LocalContext.current
-    val playEnabled = remember { PlayBilling.enabled(context) }
-    val playPrice = if (playEnabled) PlayBilling.cachedPlans.value.firstOrNull { it.tier == "basic" }?.price else null
+    if (!remember { PlayBilling.enabled(context) }) return stringResource(R.string.membership_plans_from)
+    val playPrice = PlayBilling.cachedPlans.value.firstOrNull { it.tier == "basic" }?.price
     return playPrice?.let { stringResource(R.string.membership_plans_from_priced, it) }
-        ?: stringResource(R.string.membership_plans_from)
+        ?: stringResource(R.string.support_see_plans)
 }
 
 /** The free AI analysis for an account with no plan: still there, or used; null for a member or while not known. */
@@ -285,9 +291,13 @@ internal fun MembershipStrip(
 internal fun MembershipSheet(
     visible: Boolean,
     onDismiss: () -> Unit,
-    onManage: () -> Unit,
 ) {
     if (!visible) return
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val canManage = PrefManager.gameNativeSignedIn.value || PlayBilling.hasActivePlan.value
+    var manageBusy by remember { mutableStateOf(false) }
+    var manageMessage by remember { mutableStateOf<Int?>(null) }
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val firstFocus = remember { FocusRequester() }
     val line = optimizeLine()
@@ -342,13 +352,31 @@ internal fun MembershipSheet(
                         where = stringResource(R.string.membership_sheet_ai_how),
                     )
                 }
-                val buttons: @Composable (Modifier) -> Unit = { each ->
-                    PremiumDialogButton(
-                        text = stringResource(R.string.gamenative_account_manage_subscription),
-                        onClick = onManage,
-                        modifier = each,
-                        primary = false,
+                manageMessage?.let {
+                    Text(
+                        text = stringResource(it),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = PluviaTheme.colors.textMuted,
                     )
+                }
+                val buttons: @Composable (Modifier) -> Unit = { each ->
+                    if (canManage) {
+                        PremiumDialogButton(
+                            text = stringResource(R.string.gamenative_account_manage_subscription),
+                            onClick = {
+                                if (!manageBusy) {
+                                    manageBusy = true
+                                    manageMessage = R.string.gamenative_account_manage_subscription_opening
+                                    scope.launch {
+                                        manageMessage = openSubscriptionManagement(context, AccountApi.account.value)
+                                        manageBusy = false
+                                    }
+                                }
+                            },
+                            modifier = each,
+                            primary = false,
+                        )
+                    }
                     PremiumDialogButton(
                         text = stringResource(R.string.close),
                         onClick = onDismiss,

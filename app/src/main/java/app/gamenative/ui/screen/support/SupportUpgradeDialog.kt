@@ -133,8 +133,15 @@ fun SupportUpgradeDialog(
     var guestDeviceCode by rememberSaveable { mutableStateOf("") }
     var guestExpired by remember { mutableStateOf(false) }
 
+    var planAnnounced by remember { mutableStateOf(false) }
+    val announcePlan: () -> Unit = {
+        if (!planAnnounced) {
+            planAnnounced = true
+            SnackbarManager.show(context.getString(R.string.support_plan_active))
+        }
+    }
     val planActive: () -> Unit = {
-        SnackbarManager.show(context.getString(R.string.support_plan_active))
+        announcePlan()
         currentOnPlanChanged()
         currentOnDismiss()
     }
@@ -143,7 +150,7 @@ fun SupportUpgradeDialog(
     val alreadyMember = reason == SupportApi.REASON_MEMBERSHIP && phase == PHASE_CHOOSE && Membership.isMember()
     LaunchedEffect(alreadyMember) {
         if (alreadyMember) {
-            SnackbarManager.show(context.getString(R.string.support_plan_active))
+            announcePlan()
             currentOnDismiss()
         }
     }
