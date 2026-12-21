@@ -124,7 +124,7 @@ class MainViewModel @Inject constructor(
             rating == null && sessionLongEnough -> "long_session"
             else -> null
         }
-        FirstGameFollowUp.onSessionEnded(appId, good = trigger != null)
+        FirstGameFollowUp.onSessionEnded(context, appId, good = trigger != null)
         if (trigger == null) return
         if (!warmPitchAllowed()) return
         viewModelScope.launch {

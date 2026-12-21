@@ -2603,6 +2603,7 @@
     <string name="debug_report_no_log">Для цього запуску лог налагодження не було записано.</string>
     <string name="debug_offer_title">Отримайте допомогу AI з цим збоєм</string>
     <string name="debug_offer_message">Сеанс завершився передчасно. Запустіть %1$s ще раз із налагоджувальним логуванням. Наш AI прочитає лог і підкаже, що змінити.</string>
+    <string name="debug_offer_message_asked">Запустіть %1$s ще раз із налагоджувальним логуванням. Наш AI прочитає лог і підкаже, що змінити.</string>
     <string name="debug_offer_confirm">Почати налагоджувальний запуск</string>
     <string name="debug_prerun_title">Отримати допомогу AI</string>
     <string name="debug_prerun_message_1">Запускає гру з журналом налагодження і після виходу надсилає журнал нашому AI в Discord. Грайте, доки не виникне проблема.</string>

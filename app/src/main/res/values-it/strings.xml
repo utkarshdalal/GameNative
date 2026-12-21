@@ -2558,6 +2558,7 @@
     <string name="debug_report_no_log">Nessun log di debug è stato acquisito per questa esecuzione.</string>
     <string name="debug_offer_title">Ottieni aiuto dall\'AI per questo crash</string>
     <string name="debug_offer_message">La sessione è terminata in anticipo. Avvia %1$s ancora una volta con il logging di debug: la nostra AI leggerà il log e ti dirà cosa cambiare.</string>
+    <string name="debug_offer_message_asked">Avvia %1$s ancora una volta con il logging di debug: la nostra AI leggerà il log e ti dirà cosa cambiare.</string>
     <string name="debug_offer_confirm">Avvia esecuzione di debug</string>
     <string name="debug_prerun_title">Ottieni aiuto dall\'AI</string>
     <string name="debug_prerun_message_1">Avvia il gioco con i log di debug e li condivide con la nostra AI su Discord alla chiusura. Gioca finché il problema non si presenta.</string>

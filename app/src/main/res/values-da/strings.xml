@@ -2437,6 +2437,7 @@
     <string name="debug_report_no_log">Der blev ikke optaget nogen fejlfindingslog for denne kørsel.</string>
     <string name="debug_offer_title">Få AI-hjælp til dette nedbrud</string>
     <string name="debug_offer_message">Den session sluttede for tidligt. Kør %1$s en gang til med fejlfindingslogning, så læser vores AI loggen og fortæller dig, hvad du skal ændre.</string>
+    <string name="debug_offer_message_asked">Kør %1$s en gang til med fejlfindingslogning, så læser vores AI loggen og fortæller dig, hvad du skal ændre.</string>
     <string name="debug_offer_confirm">Start fejlfindingskørsel</string>
     <string name="debug_prerun_title">Få AI-hjælp</string>
     <string name="debug_prerun_message_1">Kører spillet med debug-logning og deler loggen med vores AI på Discord, når du afslutter. Spil, indtil du oplever problemet.</string>

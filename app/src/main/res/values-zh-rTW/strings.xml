@@ -2556,6 +2556,7 @@
     <string name="debug_report_no_log">本次執行未擷取除錯記錄。</string>
     <string name="debug_offer_title">取得 AI 協助解決此當機</string>
     <string name="debug_offer_message">該工作階段提前結束了。開啟除錯記錄再執行一次 %1$s，我們的 AI 會閱讀記錄並告訴你需要更改什麼。</string>
+    <string name="debug_offer_message_asked">開啟除錯記錄再執行一次 %1$s，我們的 AI 會閱讀記錄並告訴你需要更改什麼。</string>
     <string name="debug_offer_confirm">開始除錯執行</string>
     <string name="debug_prerun_title">取得 AI 協助</string>
     <string name="debug_prerun_message_1">以除錯日誌執行遊戲，退出後將日誌分享給我們在 Discord 上的 AI。請持續執行遊戲，直到問題出現。</string>

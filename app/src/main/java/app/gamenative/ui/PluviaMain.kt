@@ -943,15 +943,18 @@ fun PluviaMain(
                     aiDebugOfferTrigger = event.trigger
                     AccountApi.loadSignedInState()
                     trackAiDebugOffer("ai_debug_offer_shown", event.appId, event.trigger)
+                    // Asked for from the first-game screen: no crash and no early end is known, so the text names neither.
+                    val asked = event.trigger == "first_game_retry"
+                    val offerGame = ContainerUtils.resolveGameName(event.appId)
                     val offerMessage = context.getString(
-                        R.string.debug_offer_message,
-                        ContainerUtils.resolveGameName(event.appId),
+                        if (asked) R.string.debug_offer_message_asked else R.string.debug_offer_message,
+                        offerGame,
                     )
                     val trialNote = if (Membership.aiTrialOffered()) " " + context.getString(R.string.debug_trial_note) else ""
                     msgDialogState = MessageDialogState(
                         visible = true,
                         type = DialogType.AI_DEBUG_OFFER,
-                        title = context.getString(R.string.debug_offer_title),
+                        title = if (asked) context.getString(R.string.first_game_retry_help, offerGame) else context.getString(R.string.debug_offer_title),
                         message = offerMessage + trialNote,
                         confirmBtnText = context.getString(R.string.debug_offer_confirm),
                         dismissBtnText = context.getString(R.string.close),

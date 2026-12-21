@@ -2518,6 +2518,7 @@ https://gamenative.app
     <string name="debug_report_no_log">Для этого запуска лог отладки не был записан.</string>
     <string name="debug_offer_title">Получите помощь AI с этим сбоем</string>
     <string name="debug_offer_message">Сессия завершилась преждевременно. Запустите %1$s ещё раз с отладочным логированием. Наш AI прочитает лог и подскажет, что изменить.</string>
+    <string name="debug_offer_message_asked">Запустите %1$s ещё раз с отладочным логированием. Наш AI прочитает лог и подскажет, что изменить.</string>
     <string name="debug_offer_confirm">Начать отладочный запуск</string>
     <string name="debug_prerun_title">Получить помощь AI</string>
     <string name="debug_prerun_message_1">Запускает игру с отладочным журналом и после выхода отправляет журнал нашему AI в Discord. Играйте, пока не возникнет проблема.</string>

@@ -2565,6 +2565,7 @@
     <string name="debug_report_no_log">No se capturó ningún registro de depuración en esta ejecución.</string>
     <string name="debug_offer_title">Obtén ayuda de la AI con este fallo</string>
     <string name="debug_offer_message">Esa sesión terminó antes de tiempo. Ejecuta %1$s una vez más con registro de depuración y nuestra AI leerá el registro y te dirá qué cambiar.</string>
+    <string name="debug_offer_message_asked">Ejecuta %1$s una vez más con registro de depuración y nuestra AI leerá el registro y te dirá qué cambiar.</string>
     <string name="debug_offer_confirm">Iniciar ejecución de depuración</string>
     <string name="debug_prerun_title">Obtén ayuda de la AI</string>
     <string name="debug_prerun_message_1">Ejecuta el juego con registro de depuración y comparte el registro con nuestra AI en Discord al salir. Juega hasta que aparezca el problema.</string>

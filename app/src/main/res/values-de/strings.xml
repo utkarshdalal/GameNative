@@ -2507,6 +2507,7 @@
     <string name="debug_report_no_log">Für diesen Lauf wurde kein Debug-Log aufgezeichnet.</string>
     <string name="debug_offer_title">AI-Hilfe zu diesem Absturz erhalten</string>
     <string name="debug_offer_message">Diese Sitzung wurde vorzeitig beendet. Starte %1$s noch einmal mit Debug-Logging, dann liest unsere AI das Log und sagt dir, was du ändern musst.</string>
+    <string name="debug_offer_message_asked">Starte %1$s noch einmal mit Debug-Logging, dann liest unsere AI das Log und sagt dir, was du ändern musst.</string>
     <string name="debug_offer_confirm">Debug-Lauf starten</string>
     <string name="debug_prerun_title">AI-Hilfe erhalten</string>
     <string name="debug_prerun_message_1">Startet das Spiel mit Debug-Logging und teilt das Log nach dem Beenden mit unserer AI auf Discord. Das Spiel so lange ausführen, bis das Problem auftritt.</string>

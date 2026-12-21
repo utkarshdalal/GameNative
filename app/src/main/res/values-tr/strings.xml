@@ -2363,6 +2363,7 @@
     <string name="debug_paywall_not_now">Şimdi değil</string>
     <string name="debug_offer_title">Bu çökme için YZ yardımı alın</string>
     <string name="debug_offer_message">O oturum erken bitti. %1$s oyununu hata ayıklama günlüğüyle bir kez daha çalıştırın; YZ günlüğü okuyup neyi değiştirmeniz gerektiğini söyler.</string>
+    <string name="debug_offer_message_asked">%1$s oyununu hata ayıklama günlüğüyle bir kez daha çalıştırın; YZ günlüğü okuyup neyi değiştirmeniz gerektiğini söyler.</string>
     <string name="debug_offer_confirm">Hata ayıklama çalıştırmasını başlat</string>
     <string name="debug_prerun_title">YZ yardımı al</string>
     <string name="debug_prerun_message_1">Oyunu hata ayıklama günlüğüyle çalıştırır ve siz çıkınca günlüğü Discord’daki YZ ile paylaşır. Sorunu yaşayana kadar oyunu çalıştırın.</string>

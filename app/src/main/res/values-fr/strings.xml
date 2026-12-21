@@ -2585,6 +2585,7 @@
     <string name="debug_report_no_log">Aucun journal de débogage n\'a été capturé pour cette exécution.</string>
     <string name="debug_offer_title">Obtenez l\'aide de l\'AI pour ce plantage</string>
     <string name="debug_offer_message">Cette session s\'est terminée prématurément. Relancez %1$s avec la journalisation de débogage : notre AI lira le journal et vous dira quoi changer.</string>
+    <string name="debug_offer_message_asked">Relancez %1$s avec la journalisation de débogage : notre AI lira le journal et vous dira quoi changer.</string>
     <string name="debug_offer_confirm">Démarrer l\'exécution de débogage</string>
     <string name="debug_prerun_title">Obtenez l\'aide de l\'AI</string>
     <string name="debug_prerun_message_1">Lance le jeu avec les journaux de débogage et les partage avec notre AI sur Discord quand vous quittez. Jouez jusqu\'à ce que le problème se produise.</string>
