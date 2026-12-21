@@ -38,6 +38,7 @@ import coil.intercept.Interceptor
 import coil.request.CachePolicy
 import app.gamenative.BuildConfig
 import app.gamenative.PrefManager
+import app.gamenative.billing.Membership
 import app.gamenative.events.AndroidEvent
 import app.gamenative.mods.NexusAuthManager
 import app.gamenative.mods.NexusDownloadLinkInbox
@@ -50,6 +51,7 @@ import app.gamenative.service.gog.GOGService
 import app.gamenative.service.epic.EpicService
 import app.gamenative.ui.PluviaMain
 import app.gamenative.ui.trackAiDebug
+import app.gamenative.ui.trackMembershipPrompt
 import app.gamenative.ui.enums.Orientation
 import app.gamenative.ui.screen.support.SupportSession
 import app.gamenative.ui.util.LocalSnackbarHostController
@@ -383,6 +385,15 @@ class MainActivity : ComponentActivity() {
             } else if (token.isNotEmpty()) {
                 Timber.w("[IntentLaunch]: Rejecting discord-linked token with mismatched state")
             }
+            return
+        }
+        if (intent.action == Intent.ACTION_VIEW &&
+            intent.data?.scheme.equals("gamenative", ignoreCase = true) &&
+            intent.data?.host.equals("membership", ignoreCase = true)
+        ) {
+            setIntent(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN))
+            trackMembershipPrompt("membership_prompt_clicked", "link")
+            Membership.plansRequested.value = true
             return
         }
         if (intent.action == ACTION_OPEN_SUPPORT) {
