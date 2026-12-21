@@ -58,6 +58,19 @@ class UbisoftSessionTest {
         assertNull(UbisoftWebLogin.fromStorage("not json"))
     }
 
+    @Test fun webLoginIsReadFromTheShapeThePageWritesToday() {
+        // PRODloginData keeps an emptied rememberMeTicket; the real one sits in PRODrememberMe.
+        val storage = JSONArray()
+            .put(JSONObject().put("rememberMeTicket", "rm").put("expirationDate", 1L))
+            .put(
+                JSONObject().put("ticket", "t").put("sessionId", "s").put("userId", "u").put("profileId", "p")
+                    .put("nameOnPlatform", "n").put("rememberMeTicket", "").put("expirationDate", 1L),
+            )
+        val login = UbisoftWebLogin.fromStorage(storage.toString())!!
+        assertEquals("u", login.userId)
+        assertEquals("rm", login.rememberMeTicket)
+    }
+
     @Test fun aFreshTicketNeedsNothing() {
         assertTrue(UbisoftSessionPolicy.isFresh(now, creds(31 * 60 * 1000L)))
         assertEquals(emptyList<UbisoftSessionPolicy.Step>(), UbisoftSessionPolicy.steps(now, creds(hour)))
