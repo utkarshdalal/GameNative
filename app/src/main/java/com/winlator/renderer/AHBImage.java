@@ -2,6 +2,7 @@ package com.winlator.renderer;
 
 import androidx.annotation.Keep;
 
+import java.lang.ref.WeakReference;
 import java.nio.ByteBuffer;
 
 public class AHBImage extends NativeTexture {
@@ -15,6 +16,9 @@ public class AHBImage extends NativeTexture {
     private final long[] swapchainAhbs = new long[3];
     private int swapchainIndex = 0;
     private boolean destroyed = false;
+    private boolean pendingRetry = false;
+    private WeakReference<ASurfaceRenderer> pendingRetryRenderer = null;
+    private int pendingRetryWindowId = -1;
     private long preparedRendererGeneration = -1;
     private static boolean supported = false;
     /**
@@ -162,6 +166,12 @@ public class AHBImage extends NativeTexture {
         }
     }
 
+    private void clearPendingRetry() {
+        pendingRetry = false;
+        pendingRetryRenderer = null;
+        pendingRetryWindowId = -1;
+    }
+
     // Serialize with destroy() so the slot stays owned through native submission.
     // On the direct scanout path, SurfaceFlinger's OnComplete returns the release fence
     // and clears swapchainInFlight asynchronously.
@@ -175,7 +185,14 @@ public class AHBImage extends NativeTexture {
                 break;
             }
         }
-        if (slot < 0) return false;
+        if (slot < 0) {
+            if (renderer != null && windowId >= 0) {
+                pendingRetry = true;
+                pendingRetryRenderer = new WeakReference<>(renderer);
+                pendingRetryWindowId = windowId;
+            }
+            return false;
+        }
         prepareScanoutSources();
         long dst = swapchainAhbs[slot];
         cpuLock.lock();
@@ -185,6 +202,7 @@ public class AHBImage extends NativeTexture {
         } finally {
             cpuLock.unlock();
         }
+        clearPendingRetry();
         if (swapchainFences[slot] >= 0) {
             nativeCloseFd(swapchainFences[slot]);
             swapchainFences[slot] = -1;
@@ -198,15 +216,29 @@ public class AHBImage extends NativeTexture {
     }
 
     @Keep
-    public synchronized void setSwapchainFence(int slot, int fence) {
-        if (destroyed || slot < 0 || slot >= swapchainFences.length) {
-            if (fence >= 0) nativeCloseFd(fence);
-            return;
-        }
+    public void setSwapchainFence(int slot, int fence) {
+        ASurfaceRenderer retryRenderer = null;
+        int retryWindowId = -1;
+        synchronized (this) {
+            if (destroyed || slot < 0 || slot >= swapchainFences.length) {
+                if (fence >= 0) nativeCloseFd(fence);
+                return;
+            }
 
-        if (swapchainFences[slot] >= 0) nativeCloseFd(swapchainFences[slot]);
-        swapchainFences[slot] = fence;
-        swapchainInFlight[slot] = false;
+            if (swapchainFences[slot] >= 0) nativeCloseFd(swapchainFences[slot]);
+            swapchainFences[slot] = fence;
+            swapchainInFlight[slot] = false;
+            if (pendingRetry) {
+                retryRenderer = pendingRetryRenderer != null ? pendingRetryRenderer.get() : null;
+                retryWindowId = pendingRetryWindowId;
+                clearPendingRetry();
+            }
+        }
+        // Schedule asynchronously outside this monitor (and without holding
+        // Drawable.renderLock) so SurfaceFlinger's OnComplete binder thread never deadlocks.
+        if (retryRenderer != null && retryWindowId >= 0) {
+            retryRenderer.scheduleScanoutRetry(retryWindowId);
+        }
     }
 
     public int getHeight() { return height; }
@@ -221,6 +253,7 @@ public class AHBImage extends NativeTexture {
     @Override
     public synchronized void destroy() {
         destroyed = true;
+        clearPendingRetry();
         for (int i = 0; i < swapchainFences.length; i++) {
             if (swapchainFences[i] >= 0) {
                 nativeCloseFd(swapchainFences[i]);

@@ -159,5 +159,9 @@ public class ScopedPixelsTest {
     }
 
     @Test public void gpuMapping() { checkMapping(new GPUImage((short)8, (short)8)); }
-    @Test public void scanoutMapping() { checkMapping(new AHBImage((short)8, (short)8)); }
+    @Test public void scanoutMapping() {
+        AHBImage image = new AHBImage((short)8, (short)8);
+        checkMapping(image);
+        image.setSwapchainFence(0, -1);
+    }
 }

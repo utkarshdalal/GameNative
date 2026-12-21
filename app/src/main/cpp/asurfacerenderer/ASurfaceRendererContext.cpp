@@ -447,11 +447,12 @@ void ASurfaceRendererContext::setWindowBuffer(JNIEnv* env, int64_t contentId, AH
                 std::lock_guard<std::mutex> lock(windowScMutex);
                 if (previousSlot) {
                     currentConvertedSlotMap[contentId] = previousSlot;
+                    currentDirectSlotMap.erase(contentId);
                 } else {
                     currentConvertedSlotMap.erase(contentId);
-                }
-                if (previousDirect.ahbImage) {
-                    currentDirectSlotMap[contentId] = previousDirect;
+                    if (previousDirect.ahbImage) {
+                        currentDirectSlotMap[contentId] = previousDirect;
+                    }
                 }
             }
             recycleConvertedBuffer(convertedPoolState, destinationSlot,
@@ -652,16 +653,13 @@ void ASurfaceRendererContext::transactionCompleteCallback(void* context, void* s
             releaseFenceFd = getPreviousReleaseFence(stats, release.surfaceControl);
         }
         if (release.slot && hasDirect) {
-            int directFenceFd = releaseFenceFd >= 0 ? fcntl(releaseFenceFd, F_DUPFD_CLOEXEC, 0) : -1;
-            if (releaseFenceFd >= 0 && directFenceFd < 0) {
-                pollfd descriptor{};
-                descriptor.fd = releaseFenceFd;
-                descriptor.events = POLLIN;
-                int result;
-                do { result = poll(&descriptor, 1, -1); } while (result < 0 && errno == EINTR);
-            }
+            // Unreachable while currentConvertedSlotMap and currentDirectSlotMap
+            // remain mutually exclusive; never block or poll() on SurfaceFlinger's
+            // OnComplete thread.
+            LOGE("Unexpected dual buffer release on SurfaceControl %p; releasing direct slot without fence",
+                 release.surfaceControl);
             recycleConvertedBuffer(callback->pool, release.slot, releaseFenceFd);
-            releaseDirectSlot(getEnv(), release.direct, directFenceFd);
+            releaseDirectSlot(getEnv(), release.direct, -1);
         } else if (release.slot) {
             recycleConvertedBuffer(callback->pool, release.slot, releaseFenceFd);
         } else if (hasDirect) {

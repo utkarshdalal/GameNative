@@ -27,6 +27,8 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -55,7 +57,7 @@ public class ASurfaceRenderer implements WindowManager.OnWindowModificationListe
     private final Drawable rootCursorDrawable;
     private Cursor lastCursor = null;
     private boolean cursorUploadPending;
-    private boolean surfaceInitialized = false;
+    private volatile boolean surfaceInitialized = false;
     private int renderListSize = 0;
     private Rect cachedDesktopDst = null;
     private int cachedDesktopSrcW = 0, cachedDesktopSrcH = 0;
@@ -107,7 +109,8 @@ public class ASurfaceRenderer implements WindowManager.OnWindowModificationListe
         void onFrameLatched(int windowId, int serial, long presentTimeNs);
     }
 
-    private final java.util.HashMap<Integer, WindowSurface> windowSurfaces = new java.util.HashMap<>();
+    private final ConcurrentHashMap<Integer, WindowSurface> windowSurfaces = new ConcurrentHashMap<>();
+    private final Set<Integer> pendingScanoutRetryWindowIds = ConcurrentHashMap.newKeySet();
 
     private static class WindowGeometry {
         final Rect src = new Rect();
@@ -318,6 +321,7 @@ public class ASurfaceRenderer implements WindowManager.OnWindowModificationListe
             surfaceInitialized = false;
         }
         skipFPSCount.set(0);
+        pendingScanoutRetryWindowIds.clear();
         windowSurfaces.clear();
         cachedDesktopDst = null;
     }
@@ -473,6 +477,33 @@ public class ASurfaceRenderer implements WindowManager.OnWindowModificationListe
         }
     }
 
+    void scheduleScanoutRetry(int windowId) {
+        if (!surfaceInitialized) return;
+        if (pendingScanoutRetryWindowIds.add(windowId)) {
+            xServerView.queueEvent(() -> flushScanoutRetry(windowId));
+        }
+    }
+
+    private void flushScanoutRetry(int windowId) {
+        pendingScanoutRetryWindowIds.remove(windowId);
+        if (!surfaceInitialized || !windowSurfaces.containsKey(windowId)) return;
+        try (XLock xl = xServer.lock(
+                XServer.Lockable.WINDOW_MANAGER,
+                XServer.Lockable.DRAWABLE_MANAGER)) {
+            Window window = xServer.windowManager.getWindow(windowId);
+            if (window == null || window == xServer.windowManager.rootWindow || !window.attributes.isMapped()) return;
+            Drawable drawable = window.getContent();
+            if (drawable == null || !windowSurfaces.containsKey(windowId)) return;
+            if (unviewableWMClasses != null) {
+                String wc = window.getClassName();
+                for (String cls : unviewableWMClasses) {
+                    if (wc != null && wc.contains(cls)) return;
+                }
+            }
+            pushCpuImageToNative(windowId, drawable);
+        }
+    }
+
     private void pushCpuImageToNative(int windowId, Drawable drawable) {
         if (drawable == null) return;
         Window pw = xServer.inputDeviceManager.getPointWindow();
@@ -617,6 +648,7 @@ public class ASurfaceRenderer implements WindowManager.OnWindowModificationListe
         if (xServer.isDesktopWindow(window)) refreshDesktopTransform();
         Drawable content = window.getContent();
         if (content != null) content.setOnDrawListener(null);
+        pendingScanoutRetryWindowIds.remove(window.id);
         windowSurfaces.remove(window.id);
         nativeUnregisterWindowSC(window.id);
         updateScene();
@@ -628,6 +660,7 @@ public class ASurfaceRenderer implements WindowManager.OnWindowModificationListe
         if (window == desktopWindow) desktopWindow = null;
         Drawable content = window.getContent();
         if (content != null) content.setOnDrawListener(null);
+        pendingScanoutRetryWindowIds.remove(window.id);
         windowSurfaces.remove(window.id);
         nativeUnregisterWindowSC(window.id);
         updateScene();
@@ -647,6 +680,7 @@ public class ASurfaceRenderer implements WindowManager.OnWindowModificationListe
             for (String cls : unviewableWMClasses) if (wc.contains(cls)) return;
         }
         if (resized) {
+            pendingScanoutRetryWindowIds.remove(window.id);
             windowSurfaces.remove(window.id);
             nativeUnregisterWindowSC(window.id);
             Drawable newContent = window.getContent();
