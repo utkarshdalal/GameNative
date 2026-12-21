@@ -223,7 +223,8 @@ private const val PLAY_SUBSCRIPTIONS_URL = "https://play.google.com/store/accoun
  */
 internal suspend fun openSubscriptionManagement(context: Context, account: AccountApi.Account?): Int? {
     val failed = R.string.gamenative_account_manage_subscription_failed
-    if (account?.tierSource == "play" || (account == null && PlayBilling.hasActivePlan.value)) {
+    // A Play plan the account does not show yet (signed out, or the sync after the purchase failed) is still managed in Play.
+    if (account?.tierSource == "play" || (account?.tierSource == null && PlayBilling.hasActivePlan.value)) {
         return if (openAccountUrl(context, PLAY_SUBSCRIPTIONS_URL)) null else failed
     }
     return when (val result = AccountApi.createPortal()) {
