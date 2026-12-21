@@ -79,6 +79,9 @@ class FirstGameViewModel @Inject constructor(
 
     private var ownedMatchCount = 0
 
+    // Forced debug runs keep no first-game state.
+    private var debugForced = false
+
     init {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { evaluate() }.onFailure { Timber.tag(TAG).w(it, "First game check failed") }
@@ -86,7 +89,16 @@ class FirstGameViewModel @Inject constructor(
     }
 
     private suspend fun evaluate() {
-        val force = debugForce()
+        var force = debugForce()
+        if (force == FORCE_RESET) {
+            Timber.tag(TAG).i("Debug reset of first game state")
+            PrefManager.firstGameDone = false
+            PrefManager.firstGamePickedAppId = ""
+            PrefManager.firstGameMoreCount = 0
+            FirstGameFollowUp.consume()
+            force = null
+        }
+        debugForced = force != null
         if (force == null) {
             if (PrefManager.firstGameDone) return
             if (!SteamUtils.hasStoredCredentials()) return
@@ -106,7 +118,14 @@ class FirstGameViewModel @Inject constructor(
         val deviceModel = HardwareUtils.getMachineName()
         val response = FirstGamePicksService.fetch(gpuName, deviceModel, BuildConfig.MODERN_ANDROID) ?: return
 
-        val ownedPicks = if (force == FORCE_FREE) emptyList() else ownedPicks(response)
+        val ownedPicks = if (force == FORCE_FREE) {
+            emptyList()
+        } else {
+            ownedPicks(response) ?: run {
+                Timber.tag(TAG).i("Owned Steam library not loaded yet, first game screen deferred")
+                return
+            }
+        }
         val freePicks = response.free.map { free ->
             Pick(
                 appId = free.appId,
@@ -148,14 +167,20 @@ class FirstGameViewModel @Inject constructor(
         )
     }
 
-    /** Owned Steam games the server lists, smallest first within each tier. */
-    private suspend fun ownedPicks(response: FirstGamePicksService.Picks): List<Pick> {
+    /**
+     * Owned Steam games the server lists, smallest first within each tier. Null when the owned library could not be
+     * confirmed as loaded, so the caller can try again on a later start instead of falling back to free games.
+     */
+    private suspend fun ownedPicks(response: FirstGamePicksService.Picks): List<Pick>? {
         if (response.games.isEmpty()) return emptyList()
         val serverNames = response.games.map { it.name }.toHashSet()
         val steamId = PrefManager.steamUserSteamId64.takeIf { it != 0L }
             ?: SteamService.userSteamId?.convertToUInt64()
-        val ownedGames = steamId?.let { id -> runCatching { SteamService.getOwnedGames(id) }.getOrNull() }.orEmpty()
-        awaitLibrary(ownedGames.filter { it.name in serverNames }.map { it.appId })
+        // An empty list is also what the call returns when it fails, so it cannot confirm a loaded library.
+        val ownedGames = steamId?.let { id -> runCatching { SteamService.getOwnedGames(id) }.getOrNull() }
+            ?.takeIf { it.isNotEmpty() }
+            ?: return null
+        if (!awaitLibrary(ownedGames.filter { it.name in serverNames }.map { it.appId })) return null
 
         val accountId = PrefManager.steamUserAccountId
         val rowsByName = steamAppDao.getAllOwnedApps().first()
@@ -207,19 +232,21 @@ class FirstGameViewModel @Inject constructor(
 
     /**
      * After sign-in the owned rows and their product info arrive in the background. Waits (bounded) until every
-     * owned game in [wantedAppIds] has its product info and the owned row count stopped changing between polls.
+     * owned game in [wantedAppIds] has its product info and the non-empty owned row count stopped changing between
+     * polls. False when that did not happen in time.
      */
-    private suspend fun awaitLibrary(wantedAppIds: List<Int>) {
+    private suspend fun awaitLibrary(wantedAppIds: List<Int>): Boolean {
         var lastCount = -1
-        withTimeoutOrNull(LIBRARY_WAIT_MS) {
+        return withTimeoutOrNull(LIBRARY_WAIT_MS) {
             while (true) {
                 val count = steamAppDao._observeOwnedAppCount().first()
                 val wantedReady = wantedAppIds.all { steamAppDao.findApp(it)?.receivedPICS == true }
-                if (wantedReady && count == lastCount && (count > 0 || wantedAppIds.isEmpty())) break
+                if (wantedReady && count > 0 && count == lastCount) break
                 lastCount = count
                 delay(POLL_MS)
             }
-        }
+            true
+        } ?: false
     }
 
     private suspend fun hasExistingActivity(): Boolean {
@@ -268,9 +295,11 @@ class FirstGameViewModel @Inject constructor(
     }
 
     private suspend fun finish(pick: Pick, otherOwned: Int) {
-        PrefManager.firstGameDone = true
-        PrefManager.firstGamePickedAppId = "${GameSource.STEAM.name}_${pick.appId}"
-        PrefManager.firstGameMoreCount = otherOwned
+        if (!debugForced) {
+            PrefManager.firstGameDone = true
+            PrefManager.firstGamePickedAppId = "${GameSource.STEAM.name}_${pick.appId}"
+            PrefManager.firstGameMoreCount = otherOwned
+        }
         _state.update { it.copy(visible = false, claimingAppId = null) }
         val hasRow = withContext(Dispatchers.IO) { SteamService.getAppInfoOf(pick.appId) != null }
         withContext(Dispatchers.Main) {
@@ -284,7 +313,7 @@ class FirstGameViewModel @Inject constructor(
 
     fun onSkip() {
         if (_state.value.claimingAppId != null) return
-        PrefManager.firstGameDone = true
+        if (!debugForced) PrefManager.firstGameDone = true
         _state.update { it.copy(visible = false) }
         capture("first_game_skipped", emptyMap())
     }
@@ -300,13 +329,16 @@ class FirstGameViewModel @Inject constructor(
         else -> 3
     }
 
-    /** Debug builds only: forces the screen with "owned" or "free" picks. */
+    /**
+     * Debug builds only: "owned" or "free" forces the screen with those picks and keeps no state; "reset" clears the
+     * first-game state and then evaluates normally.
+     */
     private fun debugForce(): String? {
         if (!BuildConfig.DEBUG) return null
         return runCatching {
             val cls = Class.forName("android.os.SystemProperties")
             cls.getMethod("get", String::class.java).invoke(null, "debug.gamenative.first_game") as? String
-        }.getOrNull()?.trim()?.takeIf { it == FORCE_OWNED || it == FORCE_FREE }
+        }.getOrNull()?.trim()?.takeIf { it == FORCE_OWNED || it == FORCE_FREE || it == FORCE_RESET }
     }
 
     private companion object {
@@ -314,6 +346,7 @@ class FirstGameViewModel @Inject constructor(
         const val MAX_PICKS = 3
         const val FORCE_OWNED = "owned"
         const val FORCE_FREE = "free"
+        const val FORCE_RESET = "reset"
         const val POLL_MS = 3_000L
         const val LOGIN_WAIT_MS = 120_000L
         const val LIBRARY_WAIT_MS = 90_000L
