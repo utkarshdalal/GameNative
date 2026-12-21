@@ -240,6 +240,27 @@ class PadModesTest {
     }
 
     @Test
+    fun `changing the pad mode releases a held single button`() {
+        val sink = RecordingSink()
+        val interp = ProfileInterpreter(sink, ScProfile(leftPad = PadMode.SingleButton(ScOutput.Key(XKeycode.KEY_SPACE))), haptics = null)
+        interp.apply(leftPadState(touch = true, x = 0, y = 0))
+        interp.profile = ScProfile(leftPad = PadMode.ButtonPad(ScOutput.None, ScOutput.None, ScOutput.None, ScOutput.None))
+        interp.apply(leftPadState(touch = true, x = 0, y = 0))
+        assertEquals(1, sink.keys.count { it.key == XKeycode.KEY_SPACE && !it.pressed })
+    }
+
+    @Test
+    fun `directional chords sharing a modifier keep it held across a direct move`() {
+        val sink = RecordingSink()
+        val up = ScOutput.Key(listOf(XKeycode.KEY_SHIFT_L, XKeycode.KEY_W))
+        val right = ScOutput.Key(listOf(XKeycode.KEY_SHIFT_L, XKeycode.KEY_D))
+        val interp = ProfileInterpreter(sink, ScProfile(leftPad = PadMode.ButtonPad(up, ScOutput.None, ScOutput.None, right, requiresClick = false)), haptics = null)
+        interp.apply(leftPadState(touch = true, x = 0, y = 20000))
+        interp.apply(leftPadState(touch = true, x = 20000, y = 0))
+        assertTrue("shift is down at the end", sink.keys.last { it.key == XKeycode.KEY_SHIFT_L }.pressed)
+    }
+
+    @Test
     fun `untouched joystick pads leave the right stick alone`() {
         for (mode in listOf(PadMode.AsJoystick(Stick.RIGHT), PadMode.Joystick(Stick.RIGHT))) {
             val sink = RecordingSink()

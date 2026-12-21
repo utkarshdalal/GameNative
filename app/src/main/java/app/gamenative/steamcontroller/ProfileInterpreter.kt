@@ -181,6 +181,12 @@ class ProfileInterpreter(
     }
 
     private fun clearScheduled() {
+        // A macro whose press already went out still owes its release: send the releases, drop the rest.
+        val pendingPress = HashSet<ScOutput>(); val owed = LinkedHashSet<ScOutput>()
+        for (op in scheduled.sortedBy { it.dueMs }) {
+            if (op.press) pendingPress.add(op.out) else if (!pendingPress.remove(op.out)) owed.add(op.out)
+        }
+        for (o in owed) releaseOutput(o)
         scheduled.clear(); macroBtns = 0; for (i in 0..3) macroDpad[i] = false
     }
 
@@ -718,6 +724,12 @@ class ProfileInterpreter(
     private fun applyPad(mode: PadMode, rt: PadRuntime, s: TritonState, touchBit: Int, clickBit: Int, x: Int, y: Int, menuId: String) {
         if (mode != rt.lastMode) { // action set / mode shift changed this pad: let go of the old mode's outputs
             rt.held = driveOutputs(emptySet(), rt.held)
+            rt.lastMode?.let { releaseGridCell(it, rt) }
+            if (rt.singlePressed != null) { releaseOutput(rt.singlePressed); rt.singlePressed = null }
+            (rt.lastMode as? PadMode.RadialMenu)?.let { if (rt.menu.heldSlot >= 0) releaseHeldIfContinuous(it.slots, rt.menu.heldSlot) }
+            (rt.lastMode as? PadMode.TouchMenu)?.let { if (rt.menu.heldSlot >= 0) releaseHeldIfContinuous(it.slots, rt.menu.heldSlot) }
+            if (rt.menu.active) hideMenu()
+            rt.menu.slot = -1; rt.menu.active = false; rt.menu.heldSlot = -1
             rt.mouseActive = false
             rt.lastMode = mode
         }
@@ -907,13 +919,14 @@ class ProfileInterpreter(
      *  to one key keep it held while either is active). Gamepad buttons and d-pad are level outputs, set every report
      *  (gp is cleared each report); macros play on the press edge. Returns the new held set (store it back). */
     private fun driveOutputs(want: Set<ScOutput>, held: Set<ScOutput>): Set<ScOutput> {
+        // Releases first, so Shift+W -> Shift+D lets go of Shift+W before pressing Shift+D (Shift ends up held).
+        for (o in held) if (o !in want) releaseOutput(o)
         for (o in want) when (o) {
             is ScOutput.GamepadButton -> gp.setPressed(o.idx, true)
             is ScOutput.GamepadDpad -> gp.dpad[o.index] = true
             is ScOutput.Macro -> if (o !in held) playMacro(o, clock())
             else -> if (o !in held) pressOutput(o)
         }
-        for (o in held) if (o !in want) releaseOutput(o)
         return want
     }
 
