@@ -18,9 +18,9 @@
 [![GitHub stars](https://img.shields.io/github/stars/utkarshdalal/GameNative?style=flat-square&logo=github&color=ffd700)](https://github.com/utkarshdalal/GameNative/stargazers)
 [![Discord](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fdiscord.com%2Fapi%2Fv9%2Finvites%2F2hKv4VfZfE%3Fwith_counts%3Dtrue&query=%24.approximate_member_count&style=flat-square&logo=discord&logoColor=white&label=discord&color=5865F2&suffix=%20members)](https://discord.gg/2hKv4VfZfE)
 [![License](https://img.shields.io/badge/license-GPL%203.0-blue?style=flat-square)](https://github.com/utkarshdalal/GameNative/blob/master/LICENSE)
-[![Membership](https://img.shields.io/badge/ko--fi-membership-FF5E5B?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/gamenative)
+[![Membership](https://img.shields.io/badge/membership-join-FF5E5B?style=flat-square)](https://gamenative.app/join/)
 
-[**Download**](https://github.com/utkarshdalal/GameNative/releases/download/v1.4.2/gamenative-v1.4.2.apk) · [**Discord**](https://discord.gg/2hKv4VfZfE) · [**Become a member**](https://ko-fi.com/gamenative)
+[**Download**](https://github.com/utkarshdalal/GameNative/releases/download/v1.4.2/gamenative-v1.4.2.apk) · [**Discord**](https://discord.gg/2hKv4VfZfE) · [**Become a member**](https://gamenative.app/join/)
 
 <video src="https://github.com/user-attachments/assets/95b5397b-908a-44ef-a10a-dac7723580b0" autoplay loop muted playsinline width="100%"></video>
 
@@ -67,7 +67,7 @@ The fastest way to get help is the [Discord server](https://discord.gg/2hKv4VfZf
 
 Please **don't** open issues on GitHub; they're closed automatically. Bring it to Discord instead.
 
-[**Become a member**](https://ko-fi.com/gamenative) to get Optimize, AI help and early access builds.
+[**Become a member**](https://gamenative.app/join/) to get Optimize, AI help and early access builds.
 
 Questions about paid features, or tuning games yourself? See the [FAQ](FAQ.md).
 
