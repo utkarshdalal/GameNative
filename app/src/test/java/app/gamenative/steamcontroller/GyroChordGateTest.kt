@@ -93,12 +93,17 @@ class GyroChordGateTest {
     private fun mask(vararg steamBits: Int) = steamBits.fold(0L) { m, b -> m or (1L shl b) }
 
     @Test
-    fun `steam bit table maps captured and deck-named bits`() {
+    fun `steam bit table matches the Steam probe`() {
         val m = SteamControllerProfileImporter.steamGateMask(mask(19, 20, 46, 47))
         assertEquals(GyroGate.ANY_TOUCH.mask, m) // captured 4-touch mask
         assertEquals(TritonProtocol.BTN_LGRIP, SteamControllerProfileImporter.steamGateMask(1L shl 44)) // captured grip
         assertEquals(L4 or R4, SteamControllerProfileImporter.steamGateMask(mask(41, 42)))
         assertEquals(0, SteamControllerProfileImporter.steamGateMask(mask(24, 25, 30, 31))) // unnamed bits
+        // probed vs Steam 2026-12-21: Menu is 12 and View is 14 (reverse of SDL's Deck names); 13 dropped
+        assertEquals(TritonProtocol.BTN_MENU, SteamControllerProfileImporter.steamGateMask(1L shl 12))
+        assertEquals(TritonProtocol.BTN_VIEW, SteamControllerProfileImporter.steamGateMask(1L shl 14))
+        assertEquals(0, SteamControllerProfileImporter.steamGateMask(1L shl 13))
+        assertEquals(TritonProtocol.BTN_RSTICK_TOUCH, SteamControllerProfileImporter.steamGateMask(1L shl 47))
     }
 
     @Test

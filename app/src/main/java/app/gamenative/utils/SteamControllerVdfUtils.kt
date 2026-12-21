@@ -799,21 +799,19 @@ object SteamControllerProfileImporter {
         }
     }
 
-    /** Steam's button bit → our [TritonProtocol] bit, for `gyro_ratchet_button_mask`. GUESS, marked: the mask looks
-     *  like the Steam Deck 64-bit button word (`ulButtonsL | ulButtonsH << 32`, `SteamDeckButtons` in vendor/SDL
-     *  `SDL_hidapi_steamdeck.c`), matched here by name to SDL's Triton bits. Evidence: the captured 4-touch mask
-     *  {19,20,46,47} is exactly Deck's touchpad + stick-touch bits, a single-input Triton export put the left grip on
-     *  44 (docs/STEAM-VDF-ADVANCED-SCHEMA.md), and Steam's "all buttons" chord (270483205382143 = 0xF600C75FDFFF)
-     *  leaves out 13 (Steam) and 50 (QAM). Not captured: which touch bit is which surface (Deck naming), 45 = right
-     *  grip (pair of 44), every face/dpad/paddle bit. Bits 24, 25, 30, 31 sit in the "all" chord with no Deck name and
-     *  are dropped. One labeled single-button export per input would pin the table. */
+    /** Steam's button bit → our [TritonProtocol] bit, for `gyro_ratchet_button_mask`. The mask is the Steam Deck
+     *  64-bit button word (`ulButtonsL | ulButtonsH << 32`, `SteamDeckButtons` in vendor/SDL `SDL_hidapi_steamdeck.c`).
+     *  CONFIRMED bit by bit against real Steam 2026-12-21 (bench/oracle/gyro_gate_probe.py: one-bit mask, the input
+     *  held, gyro moved, mouse output or none): every bit below enables only for its input. Steam's Menu/View sit at
+     *  12/14, the reverse of SDL's Deck names. Not probed: 50 (QAM, opens Steam's menu). Bit 13 (Steam button) is
+     *  left out: it enabled for both View and Menu in the probe, so its meaning is unclear. */
     private val STEAM_GATE_BITS = mapOf(
         0 to TritonProtocol.BTN_RTRIG_CLICK, 1 to TritonProtocol.BTN_LTRIG_CLICK,
         2 to TritonProtocol.BTN_RBUMPER, 3 to TritonProtocol.BTN_LBUMPER,
         4 to TritonProtocol.BTN_Y, 5 to TritonProtocol.BTN_B, 6 to TritonProtocol.BTN_X, 7 to TritonProtocol.BTN_A,
         8 to TritonProtocol.BTN_DPAD_UP, 9 to TritonProtocol.BTN_DPAD_RIGHT,
         10 to TritonProtocol.BTN_DPAD_LEFT, 11 to TritonProtocol.BTN_DPAD_DOWN,
-        12 to TritonProtocol.BTN_VIEW, 13 to TritonProtocol.BTN_STEAM, 14 to TritonProtocol.BTN_MENU,
+        12 to TritonProtocol.BTN_MENU, 14 to TritonProtocol.BTN_VIEW,
         15 to TritonProtocol.BTN_L5, 16 to TritonProtocol.BTN_R5,
         17 to TritonProtocol.BTN_LPAD_CLICK, 18 to TritonProtocol.BTN_RPAD_CLICK,
         19 to TritonProtocol.BTN_LPAD_TOUCH, 20 to TritonProtocol.BTN_RPAD_TOUCH,
@@ -824,16 +822,21 @@ object SteamControllerProfileImporter {
         50 to TritonProtocol.BTN_QAM,
     )
 
+    /** Steam's gate for a gyro group with no `gyro_ratchet_button_mask`: right pad touch or right stick touch. */
+    private const val DEFAULT_GYRO_GATE = TritonProtocol.BTN_RPAD_TOUCH or TritonProtocol.BTN_RSTICK_TOUCH
+
     /** Steam `gyro_ratchet_button_mask` → our button mask (unknown bits dropped). */
     internal fun steamGateMask(steamMask: Long): Int =
         STEAM_GATE_BITS.entries.fold(0) { acc, (bit, ours) -> if (steamMask and (1L shl bit) != 0L) acc or ours else acc }
 
     /** Resolve a gyro group's activation gate: `gyro_ratchet_button_mask` (the chord) +
      *  `gyro_ratchet_button_requireany_or_all` (1 = all, 0/absent = any). A chord matching a preset maps to it, else
-     *  [GyroGate.CHORD]. No mask = always on, as Steam reads it (Jonah's call 2026-11-05). A mask with only bits we
-     *  can't map keeps the grip fallback: Steam has *some* gate there, and always-on would be the bigger surprise. */
+     *  [GyroGate.CHORD]. No mask = Steam's default gate, right pad touch or right stick touch (probed 2026-12-21: with
+     *  no mask Steam moves the mouse only while one of those two is touched). An explicit "0" = always on. A mask with
+     *  only bits we can't map keeps the grip fallback: Steam has *some* gate there. */
     private fun gyroGate(s: VdfObject?): Triple<GyroGate, Int, Boolean> {
-        val steamMask = s?.getString("gyro_ratchet_button_mask")?.toLongOrNull() ?: 0L
+        val steamMask = s?.getString("gyro_ratchet_button_mask")?.toLongOrNull()
+            ?: return Triple(GyroGate.CHORD, DEFAULT_GYRO_GATE, false)
         val mask = steamGateMask(steamMask)
         if (steamMask == 0L) return Triple(GyroGate.ALWAYS, 0, false)
         if (mask == 0) {
