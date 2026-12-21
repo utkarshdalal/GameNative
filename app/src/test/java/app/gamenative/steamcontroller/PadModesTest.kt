@@ -194,6 +194,23 @@ class PadModesTest {
     }
 
     @Test
+    fun `button pad presses the circles under the finger, only while clicked by default`() {
+        val sink = RecordingSink()
+        val bp = PadMode.ButtonPad(ScOutput.Key(XKeycode.KEY_W), ScOutput.Key(XKeycode.KEY_S),
+            ScOutput.Key(XKeycode.KEY_A), ScOutput.Key(XKeycode.KEY_D))
+        val interp = ProfileInterpreter(sink, ScProfile(leftPad = bp), haptics = null)
+        interp.apply(leftPadState(touch = true, x = 0, y = 20000))             // on Y, touched only: nothing
+        assertEquals(0, sink.keys.count { it.pressed })
+        interp.apply(leftPadState(touch = true, click = true, x = 0, y = 20000)) // clicked: W
+        assertEquals(1, sink.keyPresses(XKeycode.KEY_W)); assertEquals(0, sink.keyPresses(XKeycode.KEY_D))
+        interp.apply(leftPadState(touch = true, click = true, x = 14000, y = 14000)) // overlap of Y and B: W held, D added
+        assertEquals(1, sink.keyPresses(XKeycode.KEY_W)); assertEquals(1, sink.keyPresses(XKeycode.KEY_D))
+        interp.apply(leftPadState(touch = true, x = 14000, y = 14000))          // click released: both up
+        assertEquals(1, sink.keys.count { it.key == XKeycode.KEY_W && !it.pressed })
+        assertEquals(1, sink.keys.count { it.key == XKeycode.KEY_D && !it.pressed })
+    }
+
+    @Test
     fun `single-button pad fires on touch and releases on lift`() {
         val sink = RecordingSink()
         val interp = ProfileInterpreter(sink, ScProfile(leftPad = PadMode.SingleButton(ScOutput.Key(XKeycode.KEY_SPACE))), haptics = null)

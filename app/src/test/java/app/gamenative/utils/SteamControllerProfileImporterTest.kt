@@ -350,6 +350,24 @@ class SteamControllerProfileImporterTest {
         assertEquals(key(XKeycode.KEY_A), b[TritonProtocol.BTN_X]?.output)
     }
 
+    @Test
+    fun `trackpad four_buttons imports as a Button Pad`() {
+        val vdf = """
+            "controller_mappings" { "version" "3" "controller_type" "controller_triton"
+              "group" { "id" "0" "mode" "four_buttons" "inputs" {
+                "button_y" { "activators" { "Full_Press" { "bindings" { "binding" "key_press W" } } } }
+                "button_a" { "activators" { "Full_Press" { "bindings" { "binding" "key_press S" } } } }
+                "button_x" { "activators" { "Full_Press" { "bindings" { "binding" "key_press A" } } } }
+                "button_b" { "activators" { "Full_Press" { "bindings" { "binding" "key_press D" } } } } }
+                "settings" { "button_size" "12000" "requires_click" "0" } }
+              "preset" { "id" "0" "name" "Default" "group_source_bindings" { "0" "right_trackpad active" } } }
+        """.trimIndent()
+        val p = SteamControllerProfileImporter.importConfig(vdf).defaultProfile()
+        assertEquals(PadMode.ButtonPad(key(XKeycode.KEY_W), key(XKeycode.KEY_S), key(XKeycode.KEY_A), key(XKeycode.KEY_D),
+            radius = 12000, distance = 20000, requiresClick = false), p.rightPad)
+        assertEquals("defaults: requires click", true, (padWithMode("four_buttons") as PadMode.ButtonPad).requiresClick)
+    }
+
     private fun padWithMode(mode: String): PadMode {
         val vdf = """
             "controller_mappings" { "version" "3" "controller_type" "controller_triton"

@@ -632,6 +632,15 @@ object SteamControllerProfileImporter {
             // commit pulses the slot). The visual ring/grid HUD is the step-6 overlay (separate). hotbar ≈ touch grid.
             "touch_menu", "radial_menu", "hotbar" -> importMenu(group, mode)
             // button_pad: a blind grid. Reuse the touch_menu slot naming if present; else None. (Rare in the wild.)
+            // Button Pad: Steam writes it as `four_buttons` with the face-button input names (Y top, A bottom,
+            // X left, B right). `button_pad` is not in Steam's mode table; kept below for old hand-written configs.
+            "four_buttons" -> PadMode.ButtonPad(
+                up = dirOut(group, "button_y"), down = dirOut(group, "button_a"),
+                left = dirOut(group, "button_x"), right = dirOut(group, "button_b"),
+                radius = s?.getString("button_size")?.toIntOrNull() ?: 18000,
+                distance = s?.getString("button_dist")?.toIntOrNull() ?: 20000,
+                requiresClick = s?.getString("requires_click")?.trim()?.let { it == "1" } ?: true,
+            )
             "button_pad" -> {
                 val menu = importMenu(group, "touch_menu")
                 if (menu is PadMode.TouchMenu) {

@@ -725,6 +725,7 @@ class ProfileInterpreter(
             is PadMode.DirectionalSwipe -> applyPadSwipe(mode, rt, s.has(touchBit), x, y)
             is PadMode.ButtonPadGrid -> applyPadGrid(mode, rt, s.has(if (mode.onClick) clickBit else touchBit), x, y)
             is PadMode.DPad -> applyPadDpad(mode, rt, s.has(touchBit), x, y)
+            is PadMode.ButtonPad -> applyPadButtons(mode, rt, s.has(if (mode.requiresClick) clickBit else touchBit), x, y)
             is PadMode.ScrollWheel -> applyPadScroll(mode, rt, s.has(touchBit), y)
             is PadMode.Joystick -> applyPadJoystick(mode, s.has(touchBit), x, y)
             is PadMode.MouseJoystick -> applyPadMouseJoystick(mode, s.has(touchBit), x, y)
@@ -899,6 +900,26 @@ class ProfileInterpreter(
     private fun applyPadDpad(mode: PadMode.DPad, rt: PadRuntime, touched: Boolean, x: Int, y: Int) {
         rt.dpadMask = driveDpad(x / 32768f, y / 32768f, touched, mode.deadzone, mode.layout, mode.overlap,
             arrayOf(mode.up, mode.down, mode.left, mode.right), rt.dpadMask)
+    }
+
+    /** Button Pad: press each virtual button whose circle contains the finger (bit0 up, 1 down, 2 left, 3 right). */
+    private fun applyPadButtons(mode: PadMode.ButtonPad, rt: PadRuntime, engaged: Boolean, x: Int, y: Int) {
+        var mask = 0
+        if (engaged) {
+            val r = mode.radius.toFloat(); val d = mode.distance.toFloat()
+            val fx = x.toFloat(); val fy = y.toFloat() // pad +Y up
+            if (hypot(fx, fy - d) <= r) mask = mask or 0x1
+            if (hypot(fx, fy + d) <= r) mask = mask or 0x2
+            if (hypot(fx + d, fy) <= r) mask = mask or 0x4
+            if (hypot(fx - d, fy) <= r) mask = mask or 0x8
+        }
+        val outs = arrayOf(mode.up, mode.down, mode.left, mode.right)
+        for (i in 0..3) {
+            val bit = 1 shl i
+            if (mask and bit != 0 && rt.dpadMask and bit == 0) pressOutput(outs[i])
+            if (mask and bit == 0 && rt.dpadMask and bit != 0) releaseOutput(outs[i])
+        }
+        rt.dpadMask = mask
     }
 
     /** Stick as a d-pad: always live (deflection past the deadzone presses a direction; recenters to neutral). */

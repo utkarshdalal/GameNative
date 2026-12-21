@@ -300,6 +300,16 @@ sealed class PadMode {
         /** CROSS_GATE dead-diagonal band width, normalized 0..1 (Steam `overlap_region`/32768; def 4000 ≈ 0.122). */
         val overlap: Float = 4000f / 32768f,
     ) : PadMode()
+    /**
+     * Button Pad (Steam pad `four_buttons`): four round virtual buttons, Y top, A bottom, X left, B right, each
+     * centred [distance] pad units from the middle with [radius] reach (Steam `button_dist` def 20000, `button_size`
+     * def 18000). Buttons whose circle holds the finger are pressed, so overlaps press two. [requiresClick] (Steam
+     * default on) = only while the pad is clicked, else while touched.
+     */
+    data class ButtonPad(
+        val up: ScOutput, val down: ScOutput, val left: ScOutput, val right: ScOutput,
+        val radius: Int = 18000, val distance: Int = 20000, val requiresClick: Boolean = true,
+    ) : PadMode()
     /** Finger slide → scroll wheel: every [step] pad-units of vertical travel emits one wheel click. */
     data class ScrollWheel(val step: Int = 6000, val invertY: Boolean = false) : PadMode()
     /**
