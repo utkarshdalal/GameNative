@@ -1195,12 +1195,6 @@
     </plurals>
     <string name="membership_plan_pro_optimize">Оптимізація ігор без обмежень.</string>
     <string name="membership_card_how_to">Як користуватися тарифом</string>
-    <plurals name="membership_ai_fixes">
-        <item quantity="one">Відповіді, уточнення та %1$d індивідуальне виправлення на місяць</item>
-        <item quantity="few">Відповіді, уточнення та %1$d індивідуальні виправлення на місяць</item>
-        <item quantity="many">Відповіді, уточнення та %1$d індивідуальних виправлень на місяць</item>
-        <item quantity="other">Відповіді, уточнення та %1$d індивідуального виправлення на місяць</item>
-    </plurals>
     <string name="membership_ai_trial_used">Безкоштовний аналіз використано</string>
     <string name="membership_sheet_title">Ваша підписка</string>
     <string name="membership_sheet_optimize_how">Відкрийте параметри гри й виберіть «Оптимізація».</string>
