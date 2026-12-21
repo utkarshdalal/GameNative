@@ -1195,6 +1195,8 @@
     </plurals>
     <string name="membership_plan_pro_optimize">Оптимізація ігор без обмежень.</string>
     <string name="membership_card_how_to">Як користуватися тарифом</string>
+    <string name="membership_plans_from">Плани від $5/місяць</string>
+    <string name="membership_plans_from_priced">Плани від %1$s/місяць</string>
     <string name="membership_ai_trial_used">Безкоштовний аналіз використано</string>
     <string name="membership_sheet_title">Ваша підписка</string>
     <string name="membership_sheet_optimize_how">Відкрийте параметри гри й виберіть «Оптимізація».</string>

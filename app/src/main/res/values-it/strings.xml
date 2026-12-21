@@ -1188,6 +1188,8 @@
     </plurals>
     <string name="membership_plan_pro_optimize">Ottimizza giochi senza limiti.</string>
     <string name="membership_card_how_to">Come usare il tuo piano</string>
+    <string name="membership_plans_from">Piani da $5/mese</string>
+    <string name="membership_plans_from_priced">Piani da %1$s/mese</string>
     <string name="membership_ai_trial_used">Analisi gratuita usata</string>
     <string name="membership_sheet_title">La tua iscrizione</string>
     <string name="membership_sheet_optimize_how">Apri le Opzioni di un gioco e scegli “Ottimizza”.</string>
