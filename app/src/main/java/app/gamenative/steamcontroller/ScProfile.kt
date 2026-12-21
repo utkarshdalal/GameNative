@@ -456,9 +456,9 @@ data class HapticSettings(
     val enabled: Boolean = true,
     val leftPadEnabled: Boolean = true,
     val rightPadEnabled: Boolean = true,
-    /** Our own press-down click (`82 side 02`). Steam's desktop default sends none; kept on until a hardware check
-     *  shows the pad click still feels right without it. */
-    val synthClick: Boolean = true,
+    /** Our own press-down click (`82 side 02`). Off: Steam sends none, and with the real controller under Steam the
+     *  controller's own physical click was felt on every press (2026-12-21, bench/haptics/raw/padclick_real). */
+    val synthClick: Boolean = false,
     val clickGain: Int = 0xFE,    // press-down click loudness (int8 dB; less-negative = louder)
     val touchTick: Boolean = true,
     val touchGain: Int = 0x00,    // touch-down / lift tick

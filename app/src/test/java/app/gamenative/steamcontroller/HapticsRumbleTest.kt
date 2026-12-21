@@ -71,11 +71,17 @@ class HapticsRumbleTest {
     private fun List<ByteArray>.count(cmd: Int) =
         count { it.size >= 3 && (it[0].toInt() and 0xFF) == TritonHaptics.ID_OUT_HAPTIC_COMMAND && it[2].toInt() == cmd }
 
-    @Test fun `fresh right-pad click fires exactly one click`() {
+    @Test fun `default pad click sends no click haptic, like Steam`() {
         val out = mutableListOf<ByteArray>()
         TritonHaptics { out.add(it) }.update(rState(RTOUCH or RCLICK, 100, 100), prevButtons = 0, HapticSettings())
-        assertEquals(1, out.count(TritonHaptics.CMD_CLICK))
+        assertEquals(0, out.count(TritonHaptics.CMD_CLICK))
         assertEquals(1, out.count(TritonHaptics.CMD_TICK)) // Steam's touch-down tick (82 01 01 00)
+    }
+
+    @Test fun `synthClick on fires exactly one click`() {
+        val out = mutableListOf<ByteArray>()
+        TritonHaptics { out.add(it) }.update(rState(RTOUCH or RCLICK, 100, 100), prevButtons = 0, HapticSettings(synthClick = true))
+        assertEquals(1, out.count(TritonHaptics.CMD_CLICK))
     }
 
     @Test fun `sliding past detentStep fires a detent tick`() {
