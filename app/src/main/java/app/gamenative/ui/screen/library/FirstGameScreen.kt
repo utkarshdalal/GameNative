@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -23,9 +24,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -84,7 +89,15 @@ private fun FirstGameContent(
     onPick: (Pick, Int) -> Unit,
     onSkip: () -> Unit,
 ) {
-    val free = state.path == FirstGameViewModel.Path.FREE
+    val main = state.picks.first()
+    val alternates = state.picks.drop(1)
+    val mainFocus = remember { FocusRequester() }
+    val firstAlternateFocus = remember { FocusRequester() }
+    val mainModifier = if (alternates.isNotEmpty()) {
+        Modifier.focusRequester(mainFocus).focusProperties { right = firstAlternateFocus }
+    } else {
+        Modifier.focusRequester(mainFocus)
+    }
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (PluviaTheme.hasBackdrop) ThemeBackdrop(modifier = Modifier.fillMaxSize())
         Surface(
@@ -92,68 +105,57 @@ private fun FirstGameContent(
             color = PluviaTheme.screenBackground,
             contentColor = MaterialTheme.colorScheme.onBackground,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.first_game_title),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(if (free) R.string.first_game_subtitle_free else R.string.first_game_subtitle_owned),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = PluviaTheme.colors.textMuted,
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    RingTextButton(onClick = onSkip) {
-                        Text(text = stringResource(R.string.first_game_skip), fontWeight = FontWeight.SemiBold)
-                    }
-                }
-
-                if (state.claimFailed) {
-                    Text(
-                        text = stringResource(R.string.first_game_claim_failed),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-
-                val main = state.picks.first()
-                val alternates = state.picks.drop(1)
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    if (maxWidth >= 600.dp) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                if (maxWidth >= 600.dp) {
+                    // Side by side: everything fits the screen height and the main card's art takes what is left.
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 24.dp, vertical = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Header(state, onSkip)
+                        Row(
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
                             MainPickCard(
                                 pick = main,
                                 state = state,
-                                modifier = Modifier.weight(1.5f),
+                                fillHeight = true,
+                                modifier = Modifier.weight(1.5f).fillMaxHeight().then(mainModifier),
                                 onClick = { onPick(main, 0) },
                             )
                             if (alternates.isNotEmpty()) {
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Alternates(alternates, state, onPick)
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .verticalScroll(rememberScrollState()),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Alternates(alternates, state, mainFocus, firstAlternateFocus, onPick)
                                 }
                             }
                         }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            MainPickCard(
-                                pick = main,
-                                state = state,
-                                modifier = Modifier.fillMaxWidth(),
-                                onClick = { onPick(main, 0) },
-                            )
-                            Alternates(alternates, state, onPick)
-                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 24.dp, vertical = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Header(state, onSkip)
+                        MainPickCard(
+                            pick = main,
+                            state = state,
+                            fillHeight = false,
+                            modifier = Modifier.fillMaxWidth().then(mainModifier),
+                            onClick = { onPick(main, 0) },
+                        )
+                        Alternates(alternates, state, mainFocus, firstAlternateFocus, onPick)
                     }
                 }
             }
@@ -162,9 +164,42 @@ private fun FirstGameContent(
 }
 
 @Composable
+private fun Header(state: FirstGameViewModel.UiState, onSkip: () -> Unit) {
+    val free = state.path == FirstGameViewModel.Path.FREE
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.first_game_title),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(if (free) R.string.first_game_subtitle_free else R.string.first_game_subtitle_owned),
+                style = MaterialTheme.typography.bodyMedium,
+                color = PluviaTheme.colors.textMuted,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        RingTextButton(onClick = onSkip) {
+            Text(text = stringResource(R.string.first_game_skip), fontWeight = FontWeight.SemiBold)
+        }
+    }
+    if (state.claimFailed) {
+        Text(
+            text = stringResource(R.string.first_game_claim_failed),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+}
+
+@Composable
 private fun Alternates(
     alternates: List<Pick>,
     state: FirstGameViewModel.UiState,
+    mainFocus: FocusRequester,
+    firstAlternateFocus: FocusRequester,
     onPick: (Pick, Int) -> Unit,
 ) {
     if (alternates.isEmpty()) return
@@ -174,7 +209,13 @@ private fun Alternates(
         color = PluviaTheme.colors.textMuted,
     )
     alternates.forEachIndexed { i, pick ->
-        AlternatePickCard(pick = pick, state = state, onClick = { onPick(pick, i + 1) })
+        val focus = if (i == 0) Modifier.focusRequester(firstAlternateFocus) else Modifier
+        AlternatePickCard(
+            pick = pick,
+            state = state,
+            modifier = focus.focusProperties { left = mainFocus },
+            onClick = { onPick(pick, i + 1) },
+        )
     }
 }
 
@@ -182,6 +223,7 @@ private fun Alternates(
 private fun MainPickCard(
     pick: Pick,
     state: FirstGameViewModel.UiState,
+    fillHeight: Boolean,
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
@@ -194,8 +236,14 @@ private fun MainPickCard(
             .clip(shape)
             .background(PluviaTheme.cardColor(MaterialTheme.colorScheme.surfaceVariant)),
     ) {
-        Box {
-            PickArt(pick, Modifier.fillMaxWidth().aspectRatio(HEADER_ASPECT))
+        Box(
+            modifier = if (fillHeight) {
+                Modifier.weight(1f).fillMaxWidth()
+            } else {
+                Modifier.fillMaxWidth().aspectRatio(HEADER_ASPECT)
+            },
+        ) {
+            PickArt(pick, Modifier.fillMaxSize())
             if (claiming) ClaimingOverlay(Modifier.matchParentSize())
         }
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -207,7 +255,7 @@ private fun MainPickCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            PickDetails(pick, state.deviceModel)
+            PickDetails(pick)
             if (pick.kind != "owned") {
                 Text(
                     text = stringResource(R.string.first_game_added_note),
@@ -234,12 +282,13 @@ private fun MainPickCard(
 private fun AlternatePickCard(
     pick: Pick,
     state: FirstGameViewModel.UiState,
+    modifier: Modifier,
     onClick: () -> Unit,
 ) {
     val shape = PluviaTheme.shape(12.dp)
     val claiming = state.claimingAppId == pick.appId
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .ringClickable(shape = shape, role = Role.Button, onClick = onClick)
             .clip(shape)
@@ -261,17 +310,17 @@ private fun AlternatePickCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            PickDetails(pick, state.deviceModel)
+            PickDetails(pick)
         }
     }
 }
 
-/** Tier line, Free/Demo label and download size. */
+/** Tier line, Free/Demo label and size. */
 @Composable
-private fun PickDetails(pick: Pick, deviceModel: String) {
+private fun PickDetails(pick: Pick) {
     val context = LocalContext.current
     val tierText = when (pick.tier) {
-        "device" -> stringResource(R.string.first_game_tier_device, deviceModel)
+        "device" -> stringResource(R.string.first_game_tier_device)
         "gpu", "family" -> stringResource(R.string.first_game_tier_similar)
         else -> null
     }

@@ -3610,7 +3610,7 @@
     <string name="first_game_title">从一款运行流畅的游戏开始</string>
     <string name="first_game_subtitle_owned">你库中的这些游戏在这台设备上运行流畅，下载也很快。</string>
     <string name="first_game_subtitle_free">你的游戏中暂时没有稳妥的选择。这些免费游戏在这台设备上运行流畅，下载也很快。</string>
-    <string name="first_game_tier_device">在你的 %1$s 上运行流畅</string>
+    <string name="first_game_tier_device">在这台设备上运行流畅</string>
     <string name="first_game_tier_similar">在类似设备上运行流畅</string>
     <string name="first_game_label_free">免费</string>
     <string name="first_game_label_demo">试玩版</string>

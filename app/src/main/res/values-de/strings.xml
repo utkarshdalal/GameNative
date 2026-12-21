@@ -3562,7 +3562,7 @@
     <string name="first_game_title">Starte mit einem Spiel, das gut läuft</string>
     <string name="first_game_subtitle_owned">Diese Spiele aus deiner Bibliothek laufen hier gut und sind schnell heruntergeladen.</string>
     <string name="first_game_subtitle_free">Keines deiner Spiele passt sicher. Diese kostenlosen Spiele laufen hier gut und sind schnell heruntergeladen.</string>
-    <string name="first_game_tier_device">Läuft gut auf deinem %1$s</string>
+    <string name="first_game_tier_device">Läuft gut auf diesem Gerät</string>
     <string name="first_game_tier_similar">Läuft gut auf ähnlichen Geräten</string>
     <string name="first_game_label_free">Kostenlos</string>
     <string name="first_game_label_demo">Demo</string>

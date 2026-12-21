@@ -3678,7 +3678,7 @@
     <string name="first_game_title">Почніть із гри, яка добре працює</string>
     <string name="first_game_subtitle_owned">Ці ігри з вашої бібліотеки добре працюють тут і швидко завантажуються.</string>
     <string name="first_game_subtitle_free">Поки жодна з ваших ігор не підходить напевно. Ці безкоштовні ігри добре працюють тут і швидко завантажуються.</string>
-    <string name="first_game_tier_device">Добре працює на вашому %1$s</string>
+    <string name="first_game_tier_device">Добре працює на цьому пристрої</string>
     <string name="first_game_tier_similar">Добре працює на схожих пристроях</string>
     <string name="first_game_label_free">Безкоштовно</string>
     <string name="first_game_label_demo">Демо</string>

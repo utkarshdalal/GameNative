@@ -3661,7 +3661,7 @@
     <string name="first_game_title">快適に動くゲームから始めよう</string>
     <string name="first_game_subtitle_owned">ライブラリのこれらのゲームはこの端末で快適に動作し、すぐにダウンロードできます。</string>
     <string name="first_game_subtitle_free">まだ確実に動くゲームがありません。これらの無料ゲームはこの端末で快適に動作し、すぐにダウンロードできます。</string>
-    <string name="first_game_tier_device">お使いの%1$sで快適に動作</string>
+    <string name="first_game_tier_device">この端末で快適に動作</string>
     <string name="first_game_tier_similar">同じような端末で快適に動作</string>
     <string name="first_game_label_free">無料</string>
     <string name="first_game_label_demo">体験版</string>

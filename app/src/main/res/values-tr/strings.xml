@@ -3481,7 +3481,7 @@
     <string name="first_game_title">İyi çalışan bir oyunla başla</string>
     <string name="first_game_subtitle_owned">Kütüphanendeki bu oyunlar burada iyi çalışıyor ve hızlı iniyor.</string>
     <string name="first_game_subtitle_free">Oyunlarından hiçbiri henüz kesin uygun değil. Bu ücretsiz oyunlar burada iyi çalışıyor ve hızlı iniyor.</string>
-    <string name="first_game_tier_device">%1$s cihazında iyi çalışıyor</string>
+    <string name="first_game_tier_device">Bu cihazda iyi çalışıyor</string>
     <string name="first_game_tier_similar">Benzer cihazlarda iyi çalışıyor</string>
     <string name="first_game_label_free">Ücretsiz</string>
     <string name="first_game_label_demo">Demo</string>

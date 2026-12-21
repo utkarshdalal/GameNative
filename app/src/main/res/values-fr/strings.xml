@@ -3622,7 +3622,7 @@
     <string name="first_game_title">Commencez par un jeu qui tourne bien</string>
     <string name="first_game_subtitle_owned">Ces jeux de votre bibliothèque tournent bien ici et se téléchargent vite.</string>
     <string name="first_game_subtitle_free">Aucun de vos jeux n\'est encore un choix sûr. Ces jeux gratuits tournent bien ici et se téléchargent vite.</string>
-    <string name="first_game_tier_device">Tourne bien sur votre %1$s</string>
+    <string name="first_game_tier_device">Tourne bien sur cet appareil</string>
     <string name="first_game_tier_similar">Tourne bien sur des appareils similaires</string>
     <string name="first_game_label_free">Gratuit</string>
     <string name="first_game_label_demo">Démo</string>

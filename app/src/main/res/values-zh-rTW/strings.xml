@@ -3601,7 +3601,7 @@
     <string name="first_game_title">從一款執行順暢的遊戲開始</string>
     <string name="first_game_subtitle_owned">你收藏庫中的這些遊戲在這台裝置上執行順暢，下載也很快。</string>
     <string name="first_game_subtitle_free">你的遊戲中暫時沒有穩妥的選擇。這些免費遊戲在這台裝置上執行順暢，下載也很快。</string>
-    <string name="first_game_tier_device">在你的 %1$s 上執行順暢</string>
+    <string name="first_game_tier_device">在這台裝置上執行順暢</string>
     <string name="first_game_tier_similar">在類似裝置上執行順暢</string>
     <string name="first_game_label_free">免費</string>
     <string name="first_game_label_demo">試玩版</string>

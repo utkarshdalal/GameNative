@@ -3613,7 +3613,7 @@
     <string name="first_game_title">Inizia con un gioco che funziona bene</string>
     <string name="first_game_subtitle_owned">Questi giochi della tua libreria funzionano bene qui e si scaricano in fretta.</string>
     <string name="first_game_subtitle_free">Nessuno dei tuoi giochi è ancora una scelta sicura. Questi giochi gratuiti funzionano bene qui e si scaricano in fretta.</string>
-    <string name="first_game_tier_device">Funziona bene sul tuo %1$s</string>
+    <string name="first_game_tier_device">Funziona bene su questo dispositivo</string>
     <string name="first_game_tier_similar">Funziona bene su dispositivi simili</string>
     <string name="first_game_label_free">Gratis</string>
     <string name="first_game_label_demo">Demo</string>

@@ -3590,7 +3590,7 @@
     <string name="first_game_title">잘 돌아가는 게임으로 시작하세요</string>
     <string name="first_game_subtitle_owned">라이브러리의 이 게임들은 이 기기에서 잘 돌아가고 빠르게 다운로드할 수 있습니다.</string>
     <string name="first_game_subtitle_free">아직 확실히 맞는 게임이 없습니다. 이 무료 게임들은 이 기기에서 잘 돌아가고 빠르게 다운로드할 수 있습니다.</string>
-    <string name="first_game_tier_device">내 %1$s에서 잘 돌아감</string>
+    <string name="first_game_tier_device">이 기기에서 잘 돌아감</string>
     <string name="first_game_tier_similar">비슷한 기기에서 잘 돌아감</string>
     <string name="first_game_label_free">무료</string>
     <string name="first_game_label_demo">데모</string>

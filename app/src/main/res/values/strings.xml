@@ -3748,7 +3748,7 @@
     <string name="first_game_title">Start with a game that runs well</string>
     <string name="first_game_subtitle_owned">These games from your library run well here and are quick to download.</string>
     <string name="first_game_subtitle_free">None of your games is a sure fit yet. These free games run well here and are quick to download.</string>
-    <string name="first_game_tier_device">Runs well on your %1$s</string>
+    <string name="first_game_tier_device">Runs well on this device</string>
     <string name="first_game_tier_similar">Runs well on similar devices</string>
     <string name="first_game_label_free">Free</string>
     <string name="first_game_label_demo">Demo</string>

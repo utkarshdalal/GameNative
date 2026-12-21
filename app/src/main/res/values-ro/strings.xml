@@ -3653,7 +3653,7 @@
     <string name="first_game_title">Începe cu un joc care rulează bine</string>
     <string name="first_game_subtitle_owned">Aceste jocuri din biblioteca ta rulează bine aici și se descarcă repede.</string>
     <string name="first_game_subtitle_free">Niciunul dintre jocurile tale nu e încă o alegere sigură. Aceste jocuri gratuite rulează bine aici și se descarcă repede.</string>
-    <string name="first_game_tier_device">Rulează bine pe %1$s-ul tău</string>
+    <string name="first_game_tier_device">Rulează bine pe acest dispozitiv</string>
     <string name="first_game_tier_similar">Rulează bine pe dispozitive similare</string>
     <string name="first_game_label_free">Gratuit</string>
     <string name="first_game_label_demo">Demo</string>

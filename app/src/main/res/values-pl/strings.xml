@@ -3680,7 +3680,7 @@
     <string name="first_game_title">Zacznij od gry, która dobrze działa</string>
     <string name="first_game_subtitle_owned">Te gry z Twojej biblioteki dobrze tu działają i szybko się pobierają.</string>
     <string name="first_game_subtitle_free">Żadna z Twoich gier nie jest jeszcze pewnym wyborem. Te darmowe gry dobrze tu działają i szybko się pobierają.</string>
-    <string name="first_game_tier_device">Dobrze działa na Twoim %1$s</string>
+    <string name="first_game_tier_device">Dobrze działa na tym urządzeniu</string>
     <string name="first_game_tier_similar">Dobrze działa na podobnych urządzeniach</string>
     <string name="first_game_label_free">Darmowa</string>
     <string name="first_game_label_demo">Demo</string>

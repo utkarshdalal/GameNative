@@ -3593,7 +3593,7 @@ https://gamenative.app
     <string name="first_game_title">Начните с игры, которая хорошо работает</string>
     <string name="first_game_subtitle_owned">Эти игры из вашей библиотеки хорошо работают здесь и быстро скачиваются.</string>
     <string name="first_game_subtitle_free">Пока ни одна из ваших игр не подходит наверняка. Эти бесплатные игры хорошо работают здесь и быстро скачиваются.</string>
-    <string name="first_game_tier_device">Хорошо работает на вашем %1$s</string>
+    <string name="first_game_tier_device">Хорошо работает на этом устройстве</string>
     <string name="first_game_tier_similar">Хорошо работает на похожих устройствах</string>
     <string name="first_game_label_free">Бесплатно</string>
     <string name="first_game_label_demo">Демо</string>

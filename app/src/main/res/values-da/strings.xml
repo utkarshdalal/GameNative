@@ -3492,7 +3492,7 @@
     <string name="first_game_title">Start med et spil, der kører godt</string>
     <string name="first_game_subtitle_owned">Disse spil fra dit bibliotek kører godt her og er hurtige at downloade.</string>
     <string name="first_game_subtitle_free">Ingen af dine spil er et sikkert valg endnu. Disse gratis spil kører godt her og er hurtige at downloade.</string>
-    <string name="first_game_tier_device">Kører godt på din %1$s</string>
+    <string name="first_game_tier_device">Kører godt på denne enhed</string>
     <string name="first_game_tier_similar">Kører godt på lignende enheder</string>
     <string name="first_game_label_free">Gratis</string>
     <string name="first_game_label_demo">Demo</string>

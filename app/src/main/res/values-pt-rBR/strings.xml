@@ -3492,7 +3492,7 @@
     <string name="first_game_title">Comece com um jogo que roda bem</string>
     <string name="first_game_subtitle_owned">Estes jogos da sua biblioteca rodam bem aqui e baixam rápido.</string>
     <string name="first_game_subtitle_free">Nenhum dos seus jogos é uma aposta certa ainda. Estes jogos grátis rodam bem aqui e baixam rápido.</string>
-    <string name="first_game_tier_device">Roda bem no seu %1$s</string>
+    <string name="first_game_tier_device">Roda bem neste dispositivo</string>
     <string name="first_game_tier_similar">Roda bem em dispositivos parecidos</string>
     <string name="first_game_label_free">Grátis</string>
     <string name="first_game_label_demo">Demo</string>

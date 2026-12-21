@@ -70,7 +70,6 @@ class FirstGameViewModel @Inject constructor(
         val visible: Boolean = false,
         val path: Path = Path.OWNED,
         val picks: List<Pick> = emptyList(),
-        val deviceModel: String = "",
         val claimingAppId: Int? = null,
         val claimFailed: Boolean = false,
     )
@@ -136,7 +135,7 @@ class FirstGameViewModel @Inject constructor(
         }
 
         val shown = picks.take(MAX_PICKS)
-        _state.update { UiState(visible = true, path = path, picks = shown, deviceModel = deviceModel) }
+        _state.update { UiState(visible = true, path = path, picks = shown) }
         capture(
             "first_game_shown",
             mapOf(
