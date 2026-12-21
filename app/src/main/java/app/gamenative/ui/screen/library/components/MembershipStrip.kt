@@ -38,6 +38,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +49,7 @@ import androidx.compose.ui.window.DialogProperties
 import app.gamenative.R
 import app.gamenative.api.AccountApi
 import app.gamenative.billing.Membership
+import app.gamenative.billing.PlayBilling
 import app.gamenative.optimize.EntitlementLine
 import app.gamenative.optimize.OptimizeController
 import app.gamenative.optimize.OptimizeStatus
@@ -98,6 +100,16 @@ private fun optimizeAllowance(): String? = when (AccountApi.account.value?.tier)
 private fun optimizeUse(line: EntitlementLine): String = when (line) {
     is EntitlementLine.Monthly -> pluralStringResource(R.plurals.optimize_plan_monthly, line.limit, line.used, line.limit)
     else -> planText(OptimizeStatus.entitlementPill(line))
+}
+
+/** The plans button's text with the lowest price: the store's own price on a Play install, the web price elsewhere. */
+@Composable
+private fun plansFromPrice(): String {
+    val context = LocalContext.current
+    val playEnabled = remember { PlayBilling.enabled(context) }
+    val playPrice = if (playEnabled) PlayBilling.cachedPlans.value.firstOrNull { it.tier == "basic" }?.price else null
+    return playPrice?.let { stringResource(R.string.membership_plans_from_priced, it) }
+        ?: stringResource(R.string.membership_plans_from)
 }
 
 /** The free AI analysis for an account with no plan: still there, or used; null for a member or while not known. */
@@ -251,7 +263,7 @@ internal fun MembershipStrip(
                 )
             } else {
                 Text(
-                    text = stringResource(R.string.support_see_plans),
+                    text = plansFromPrice(),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onPrimary,

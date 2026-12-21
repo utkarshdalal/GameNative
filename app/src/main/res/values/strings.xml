@@ -1457,6 +1457,8 @@
     </plurals>
     <string name="membership_plan_pro_optimize">Optimize unlimited games.</string>
     <string name="membership_card_how_to">How to use your plan</string>
+    <string name="membership_plans_from">Plans from $5/month</string>
+    <string name="membership_plans_from_priced">Plans from %1$s/month</string>
     <string name="membership_ai_trial_used">Free analysis used</string>
     <string name="membership_sheet_title">Your membership</string>
     <string name="membership_sheet_optimize_how">Open a game\'s Options and choose Optimize.</string>
