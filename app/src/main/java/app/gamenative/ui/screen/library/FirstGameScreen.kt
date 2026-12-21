@@ -293,14 +293,14 @@ private fun AlternatePickCard(
             .ringClickable(shape = shape, role = Role.Button, onClick = onClick)
             .clip(shape)
             .background(PluviaTheme.cardColor(MaterialTheme.colorScheme.surfaceVariant))
-            .padding(10.dp),
+            .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(modifier = Modifier.width(140.dp).clip(PluviaTheme.shape(8.dp))) {
+        Box(modifier = Modifier.width(84.dp).clip(PluviaTheme.shape(8.dp))) {
             PickArt(pick, Modifier.fillMaxWidth().aspectRatio(HEADER_ASPECT))
             if (claiming) ClaimingOverlay(Modifier.matchParentSize())
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(10.dp))
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = pick.name,
@@ -329,6 +329,8 @@ private fun PickDetails(pick: Pick) {
             text = tierText,
             style = MaterialTheme.typography.bodySmall,
             color = PluviaTheme.colors.compatibilityGood,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
     val label = when (pick.kind) {
@@ -343,6 +345,8 @@ private fun PickDetails(pick: Pick) {
             text = line,
             style = MaterialTheme.typography.bodySmall,
             color = PluviaTheme.colors.textMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
