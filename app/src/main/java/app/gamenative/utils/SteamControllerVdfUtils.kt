@@ -571,7 +571,7 @@ object SteamControllerProfileImporter {
         val s = group.getObject("settings")
         fun mouse() = PadMode.Mouse(
             sensitivity = (1.0f / 70f) * readSensScale(s), invertY = readInvertY(s, default = true),
-            rotation = s?.getString("rotation")?.toFloatOrNull() ?: 0f,
+            rotation = readRotation(s),
             horizScale = readPctScale(s, "sensitivity_horiz_scale"), vertScale = readPctScale(s, "sensitivity_vert_scale"),
         )
         return when (val mode = group.getString("mode")?.lowercase().orEmpty()) {
@@ -593,7 +593,7 @@ object SteamControllerProfileImporter {
                     centerX = pct("position_x", 50f), centerY = pct("position_y", 50f),
                     sizeX = scale * pct("scale_x", 100f), sizeY = scale * pct("scale_y", 100f),
                     invertX = s?.getString("invert_x") == "1", invertY = s?.getString("invert_y") == "1",
-                    rotation = s?.getString("rotation")?.toFloatOrNull() ?: 0f,
+                    rotation = readRotation(s),
                 )
             }
             // Single-button pad (whole surface = one button). The vdf binds it on the "click" input; importPad
@@ -822,6 +822,11 @@ object SteamControllerProfileImporter {
     }
 
     // ---- per-group tunable settings -> existing model fields (the common ones; the long tail is step 3/7) ----
+
+    /** Rotate Output in degrees. Current Steam writes `rotation_2` (confirmed: UI 17 exported as "rotation_2" "17",
+     *  2026-12-21); older configs carry `rotation`. */
+    private fun readRotation(s: VdfObject?): Float =
+        (s?.getString("rotation_2") ?: s?.getString("rotation"))?.toFloatOrNull() ?: 0f
 
     /** A percent-scale setting ([key], %/100; def 100 → 1.0). Used for per-axis H/V output scale. */
     private fun readPctScale(s: VdfObject?, key: String): Float =

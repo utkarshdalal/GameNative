@@ -82,8 +82,8 @@ object TritonProtocol {
         s.triggerRight = s16(buf, p + 7)
         s.leftStickX = s16(buf, p + 9); s.leftStickY = s16(buf, p + 11)
         s.rightStickX = s16(buf, p + 13); s.rightStickY = s16(buf, p + 15)
-        s.leftPadX = s16(buf, p + 17); s.leftPadY = s16(buf, p + 19)
-        s.rightPadX = s16(buf, p + 23); s.rightPadY = s16(buf, p + 25)
+        s.leftPadX = s16(buf, p + 17); s.leftPadY = s16(buf, p + 19); s.leftPadPressure = u16(buf, p + 21)
+        s.rightPadX = s16(buf, p + 23); s.rightPadY = s16(buf, p + 25); s.rightPadPressure = u16(buf, p + 27)
         // imu: u32 ts at p+29, then s16 accelX/Y/Z, s16 gyroX/Y/Z
         s.accelX = s16(buf, p + 33); s.accelY = s16(buf, p + 35); s.accelZ = s16(buf, p + 37)
         s.gyroX = s16(buf, p + 39); s.gyroY = s16(buf, p + 41); s.gyroZ = s16(buf, p + 43)
@@ -117,6 +117,9 @@ class TritonState {
     var leftPadY = 0
     var rightPadX = 0
     var rightPadY = 0
+    /** Pad force, u16 (0..32767). Steam decides pad clicks from this, see [PadClick]. */
+    var leftPadPressure = 0
+    var rightPadPressure = 0
     var accelX = 0
     var accelY = 0
     var accelZ = 0
@@ -125,4 +128,32 @@ class TritonState {
     var gyroZ = 0
 
     fun has(bit: Int) = (buttons and bit) != 0
+}
+
+/**
+ * Pad clicks the way Steam decides them: from pad pressure, not the controller's click bit. Measured with the real
+ * controller under Steam (bench/haptics/raw/padclick_real, 2026-12-21, ~100 clicks, both pads, centre and edge):
+ * click when pressure reaches [PRESS], release when it drops below [RELEASE]; the hardware bit only sets near 8900,
+ * far past the physical click, and Steam ignores it. Re-pressing without lifting clicks again (hysteresis).
+ * One instance per stream: [apply] rewrites BTN_LPAD_CLICK / BTN_RPAD_CLICK in place.
+ */
+class PadClick {
+    private var left = false
+    private var right = false
+
+    fun apply(s: TritonState) {
+        left = next(left, s.leftPadPressure)
+        right = next(right, s.rightPadPressure)
+        var b = s.buttons and (TritonProtocol.BTN_LPAD_CLICK or TritonProtocol.BTN_RPAD_CLICK).inv()
+        if (left) b = b or TritonProtocol.BTN_LPAD_CLICK
+        if (right) b = b or TritonProtocol.BTN_RPAD_CLICK
+        s.buttons = b
+    }
+
+    private fun next(down: Boolean, p: Int) = if (down) p >= RELEASE else p >= PRESS
+
+    companion object {
+        const val PRESS = 2048
+        const val RELEASE = 1390
+    }
 }

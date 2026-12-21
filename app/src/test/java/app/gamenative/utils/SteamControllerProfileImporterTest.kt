@@ -108,6 +108,18 @@ class SteamControllerProfileImporterTest {
     }
 
     @Test
+    fun `Rotate Output reads rotation_2 as current Steam exports it`() {
+        // trimmed from a real export (DOOM + DOOM II, right pad As Mouse, Rotate Output 17), 2026-12-21
+        val vdf = """
+            "controller_mappings" { "version" "3" "controller_type" "controller_triton"
+              "group" { "id" "18" "mode" "absolute_mouse" "inputs" {} "settings" { "rotation_2" "17" } }
+              "preset" { "id" "0" "name" "Default" "group_source_bindings" { "18" "right_trackpad active" } } }
+        """.trimIndent()
+        val m = SteamControllerProfileImporter.importConfig(vdf).defaultProfile().rightPad as PadMode.Mouse
+        assertEquals(17f, m.rotation, 1e-4f)
+    }
+
+    @Test
     fun `stick response curve decodes from curve_exponent`() {
         fun stickWith(settings: String): StickMode {
             val vdf = """
