@@ -23,6 +23,7 @@ import app.gamenative.service.SteamService.Companion.INVALID_APP_ID
 import app.gamenative.ui.data.GameDisplayInfo
 import app.gamenative.ui.internal.fakeAppInfo
 import app.gamenative.ui.theme.PluviaTheme
+import app.gamenative.utils.FirstLaunchSpace
 import app.gamenative.utils.SteamUtils
 import app.gamenative.utils.StorageUtils
 import kotlin.collections.orEmpty
@@ -252,13 +253,17 @@ fun GameManagerDialog(
         derivedStateOf { getInstallSizeInfo() }
     }
 
+    // The first launch of any game sets up the Windows layer on internal storage, wherever the game goes.
+    val firstLaunchShortfall = remember { FirstLaunchSpace.shortfall(context) }
+
     fun installSizeDisplay() : String {
-        return context.getString(
+        val sizes = context.getString(
             R.string.steam_install_space,
             installSizeInfo.downloadSize,
             installSizeInfo.installSize,
             installSizeInfo.availableSpace
         )
+        return firstLaunchShortfall?.let { sizes + "\n" + context.getString(R.string.first_launch_space_warning, it) } ?: sizes
     }
 
     fun installButtonEnabled() : Boolean {

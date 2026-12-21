@@ -1807,6 +1807,14 @@ object PrefManager {
             setPref(FIRST_GAME_RETRY_APP_ID, value)
         }
 
+    // Why that first session counted as bad ("low_rating", "no_window" or "short_session").
+    private val FIRST_GAME_RETRY_TRIGGER = stringPreferencesKey("first_game_retry_trigger")
+    var firstGameRetryTrigger: String
+        get() = getPref(FIRST_GAME_RETRY_TRIGGER, "")
+        set(value) {
+            setPref(FIRST_GAME_RETRY_TRIGGER, value)
+        }
+
     // Show dialog when adding custom game folder
     private val SHOW_ADD_CUSTOM_GAME_DIALOG = booleanPreferencesKey("show_add_custom_game_dialog")
     var showAddCustomGameDialog: Boolean

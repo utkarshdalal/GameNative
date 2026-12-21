@@ -1206,9 +1206,10 @@
         <item quantity="few">%1$d jocuri rulează mai bine</item>
         <item quantity="other">%1$d de jocuri rulează mai bine</item>
     </plurals>
-    <string name="membership_win_fps">Cadre pe secundă +%1$d %%</string>
-    <string name="membership_win_stutter">Sacadări −%1$d %%</string>
-    <string name="membership_win_steady">Stabil la %1$d fps</string>
+    <string name="optimize_result_fps">Cadre pe secundă +%1$d %%</string>
+    <string name="optimize_result_fps_range">Cadre pe secundă %1$d → %2$d</string>
+    <string name="optimize_result_stutter">Sacadări −%1$d %%</string>
+    <string name="optimize_result_steady">Stabil la %1$d fps</string>
     <string name="membership_plans_from">Planuri de la $5/lună</string>
     <string name="membership_plans_from_priced">Planuri de la %1$s/lună</string>
     <plurals name="membership_ai_fixes">
@@ -2129,8 +2130,6 @@
     <string name="optimize_after_helped_cooler">Modificarea a ajutat: mai puțină căldură și o baterie care ține mai mult</string>
     <string name="optimize_after_kept_no_visible">Încă nicio schimbare vizibilă</string>
     <string name="optimize_after_kept_no_visible_body">Am păstrat acest pas și îl vom încerca pe următorul la următoarea lansare.</string>
-    <string name="optimize_measured_fps">+%1$d %% rată de cadre</string>
-    <string name="optimize_measured_stutter">Sacadări reduse cu %1$d %%</string>
     <string name="optimize_keep_going">Continuă</string>
     <string name="optimize_happy">Sunt mulțumit</string>
     <string name="optimize_undo">Anulează</string>
@@ -3687,9 +3686,11 @@
     <string name="first_game_alternates">Sau încearcă unul dintre acestea</string>
     <string name="first_game_alternate_one">Sau încearcă-l pe acesta</string>
     <string name="first_game_retry_title">%1$s nu a rulat bine</string>
+    <string name="first_game_retry_title_soft">Probleme cu %1$s?</string>
     <string name="first_game_retry_subtitle_owned">Și aceste jocuri din biblioteca ta rulează bine aici.</string>
-    <string name="first_game_retry_subtitle_free">Aceste jocuri gratuite rulează bine aici și se descarcă repede.</string>
+    <string name="first_game_retry_subtitle_free">Aceste jocuri gratuite rulează bine aici.</string>
     <string name="first_game_retry_help">Obține ajutor pentru %1$s</string>
+    <string name="first_launch_space_warning">Prima lansare are nevoie de aproximativ 3,5 GB liberi în memoria internă. Ai %1$s.</string>
     <string name="first_game_skip">Sari peste</string>
     <string name="first_game_more_title">Mai multe jocuri pentru acest dispozitiv</string>
     <string name="first_game_more_body">Alte jocuri din biblioteca ta care rulează bine pe acest dispozitiv: %1$d</string>

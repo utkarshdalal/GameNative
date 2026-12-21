@@ -1,6 +1,7 @@
 package app.gamenative.ui.model
 
 import android.content.Context
+import android.os.StatFs
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.gamenative.BuildConfig
@@ -23,13 +24,21 @@ import app.gamenative.ui.util.SnackbarManager
 import app.gamenative.utils.ContainerUtils
 import app.gamenative.utils.CustomGameScanner
 import app.gamenative.utils.FirstGamePicksService
+import app.gamenative.utils.FirstLaunchSpace
 import app.gamenative.utils.HardwareUtils
 import app.gamenative.utils.SteamUtils
 import com.posthog.PostHog
 import com.winlator.core.GPUInformation
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import java.io.IOException
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,6 +86,10 @@ class FirstGameViewModel @Inject constructor(
         /** Set when the screen follows a bad first session: the library app id and name of the game that failed. */
         val retryAppId: String? = null,
         val retryName: String? = null,
+        /** That session only ended early; nothing says the game failed. */
+        val retrySoft: Boolean = false,
+        /** Free internal space as text when it is too little for the first launch's one-time setup. */
+        val lowSpace: String? = null,
     ) {
         val retry: Boolean get() = retryAppId != null
     }
@@ -171,6 +184,7 @@ class FirstGameViewModel @Inject constructor(
                     picks = rest.take(MAX_PICKS),
                     retryAppId = "${GameSource.STEAM.name}_${failed.appId}",
                     retryName = failed.name,
+                    lowSpace = FirstLaunchSpace.shortfall(context),
                 )
             }
             return
@@ -190,7 +204,7 @@ class FirstGameViewModel @Inject constructor(
         }
 
         val shown = picks.take(MAX_PICKS)
-        _state.update { UiState(visible = true, path = path, picks = shown) }
+        _state.update { UiState(visible = true, path = path, picks = shown, lowSpace = FirstLaunchSpace.shortfall(context)) }
         capture(
             "first_game_shown",
             mapOf(
@@ -217,7 +231,17 @@ class FirstGameViewModel @Inject constructor(
         }
         val shown = picks.take(MAX_PICKS)
         val name = runCatching { ContainerUtils.resolveGameName(failedAppId) }.getOrNull().orEmpty()
-        _state.update { UiState(visible = true, path = path, picks = shown, retryAppId = failedAppId, retryName = name) }
+        _state.update {
+            UiState(
+                visible = true,
+                path = path,
+                picks = shown,
+                retryAppId = failedAppId,
+                retryName = name,
+                retrySoft = PrefManager.firstGameRetryTrigger == "short_session",
+                lowSpace = FirstLaunchSpace.shortfall(context),
+            )
+        }
         capture("first_game_retry_shown", mapOf("path" to path.wire, "count" to shown.size))
     }
 
@@ -487,10 +511,11 @@ object FirstGameFollowUp {
      * Only the first ended session of the picked game counts. True when that session was bad and the first-game
      * screen takes over with the other picks, so the caller offers nothing else for it.
      */
-    fun onSessionEnded(appId: String, good: Boolean): Boolean {
+    fun onSessionEnded(context: Context, appId: String, good: Boolean, trigger: String? = null): Boolean {
         val picked = PrefManager.firstGamePickedAppId
         if (picked.isEmpty() || !sameGame(picked, appId)) return false
         PrefManager.firstGamePickedAppId = ""
+        reportSetupSize(context.applicationContext)
         if (good) {
             PrefManager.firstGameAlternates = ""
             if (PrefManager.firstGameMoreCount > 0) {
@@ -500,6 +525,7 @@ object FirstGameFollowUp {
             return false
         }
         if (alternates().isEmpty()) return false
+        PrefManager.firstGameRetryTrigger = trigger.orEmpty()
         PrefManager.firstGameRetryAppId = picked
         _retry.value = picked
         return true
@@ -510,8 +536,48 @@ object FirstGameFollowUp {
         _pending.value = false
     }
 
+    /** What the one-time setup took on this install, read once the first game has run; replaces the estimate in [FirstLaunchSpace]. */
+    private fun reportSetupSize(context: Context) {
+        if (!PrefManager.usageAnalyticsEnabled) return
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching {
+                val files = context.filesDir
+                val archives = files.listFiles { file -> file.isFile && (file.name.endsWith(".txz") || file.name.endsWith(".tzst")) }
+                    .orEmpty().sumOf { it.length() }
+                PostHog.capture(
+                    event = "first_game_setup_size",
+                    properties = mapOf(
+                        "image_mb" to (treeBytes(File(files, "imagefs")) shr 20),
+                        "proton_mb" to (treeBytes(File(files, "imagefs_shared/proton")) shr 20),
+                        "archives_mb" to (archives shr 20),
+                        "free_mb" to (StatFs(files.path).availableBytes shr 20),
+                    ),
+                )
+            }.onFailure { Timber.tag("FirstGame").w(it, "Setup size not read") }
+        }
+    }
+
+    /** Size of the files under [root]; links are not followed, so a linked folder is not counted twice. */
+    private fun treeBytes(root: File): Long {
+        if (!root.isDirectory) return 0L
+        var total = 0L
+        Files.walkFileTree(
+            root.toPath(),
+            object : SimpleFileVisitor<java.nio.file.Path>() {
+                override fun visitFile(file: java.nio.file.Path, attrs: BasicFileAttributes): FileVisitResult {
+                    if (attrs.isRegularFile) total += attrs.size()
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun visitFileFailed(file: java.nio.file.Path, exc: IOException): FileVisitResult = FileVisitResult.CONTINUE
+            },
+        )
+        return total
+    }
+
     fun consumeRetry() {
         PrefManager.firstGameRetryAppId = ""
+        PrefManager.firstGameRetryTrigger = ""
         PrefManager.firstGameAlternates = ""
         _retry.value = null
     }

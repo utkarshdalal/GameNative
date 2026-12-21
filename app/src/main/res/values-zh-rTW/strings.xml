@@ -1187,9 +1187,10 @@
     <plurals name="membership_wins_count">
         <item quantity="other">%1$d 款遊戲執行更好</item>
     </plurals>
-    <string name="membership_win_fps">影格率 +%1$d %%</string>
-    <string name="membership_win_stutter">卡頓 −%1$d %%</string>
-    <string name="membership_win_steady">穩定在 %1$d fps</string>
+    <string name="optimize_result_fps">影格率 +%1$d %%</string>
+    <string name="optimize_result_fps_range">影格率 %1$d → %2$d fps</string>
+    <string name="optimize_result_stutter">卡頓 −%1$d %%</string>
+    <string name="optimize_result_steady">穩定在 %1$d fps</string>
     <string name="membership_plans_from">方案 $5/月起</string>
     <string name="membership_plans_from_priced">方案 %1$s/月起</string>
     <plurals name="membership_ai_fixes">
@@ -2117,8 +2118,6 @@
     <string name="optimize_after_helped_cooler">這項變更有效：發熱更少，續航更長</string>
     <string name="optimize_after_kept_no_visible">暫時還看不出變化</string>
     <string name="optimize_after_kept_no_visible_body">我們保留了這一步，下次啟動時會嘗試下一步。</string>
-    <string name="optimize_measured_fps">幀率 +%1$d %%</string>
-    <string name="optimize_measured_stutter">卡頓減少 %1$d %%</string>
     <string name="optimize_keep_going">繼續</string>
     <string name="optimize_happy">我很滿意</string>
     <string name="optimize_undo">復原</string>
@@ -3631,9 +3630,11 @@
     <string name="first_game_alternates">或者試試這些</string>
     <string name="first_game_alternate_one">或者試試這款</string>
     <string name="first_game_retry_title">%1$s 執行不佳</string>
+    <string name="first_game_retry_title_soft">%1$s 遇到問題了嗎？</string>
     <string name="first_game_retry_subtitle_owned">你收藏庫中的這些遊戲在這台裝置上也執行順暢。</string>
-    <string name="first_game_retry_subtitle_free">這些免費遊戲在這台裝置上執行順暢，下載也很快。</string>
+    <string name="first_game_retry_subtitle_free">這些免費遊戲在這台裝置上執行順暢。</string>
     <string name="first_game_retry_help">取得 %1$s 的協助</string>
+    <string name="first_launch_space_warning">首次啟動需要內部儲存空間約 3.5 GB 可用空間。目前可用 %1$s。</string>
     <string name="first_game_skip">略過</string>
     <string name="first_game_more_title">更多適合這台裝置的遊戲</string>
     <string name="first_game_more_body">你收藏庫中其他在這台裝置上也執行順暢的遊戲：%1$d 款</string>

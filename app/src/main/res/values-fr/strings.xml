@@ -1220,9 +1220,10 @@
         <item quantity="one">%1$d jeu tourne mieux</item>
         <item quantity="other">%1$d jeux tournent mieux</item>
     </plurals>
-    <string name="membership_win_fps">Images par seconde +%1$d %%</string>
-    <string name="membership_win_stutter">Saccades −%1$d %%</string>
-    <string name="membership_win_steady">Stable à %1$d fps</string>
+    <string name="optimize_result_fps">Images par seconde +%1$d %%</string>
+    <string name="optimize_result_fps_range">Images par seconde %1$d → %2$d</string>
+    <string name="optimize_result_stutter">Saccades −%1$d %%</string>
+    <string name="optimize_result_steady">Stable à %1$d fps</string>
     <string name="membership_plans_from">Abonnements dès $5/mois</string>
     <string name="membership_plans_from_priced">Abonnements dès %1$s/mois</string>
     <plurals name="membership_ai_fixes">
@@ -2178,8 +2179,6 @@
     <string name="optimize_after_helped_cooler">Cette modification a aidé : moins de chaleur et une meilleure autonomie</string>
     <string name="optimize_after_kept_no_visible">Pas encore de changement visible</string>
     <string name="optimize_after_kept_no_visible_body">Nous avons conservé cette étape et essaierons la suivante au prochain lancement.</string>
-    <string name="optimize_measured_fps">+%1$d %% de fréquence d\'images</string>
-    <string name="optimize_measured_stutter">Saccades réduites de %1$d %%</string>
     <string name="optimize_keep_going">Continuer</string>
     <string name="optimize_happy">Ça me convient</string>
     <string name="optimize_undo">Annuler</string>
@@ -3654,9 +3653,11 @@
     <string name="first_game_alternates">Ou essayez l\'un de ceux-ci</string>
     <string name="first_game_alternate_one">Ou essayez celui-ci</string>
     <string name="first_game_retry_title">%1$s n\'a pas bien tourné</string>
+    <string name="first_game_retry_title_soft">Un problème avec %1$s ?</string>
     <string name="first_game_retry_subtitle_owned">Ces jeux de votre bibliothèque tournent bien ici aussi.</string>
-    <string name="first_game_retry_subtitle_free">Ces jeux gratuits tournent bien ici et se téléchargent vite.</string>
+    <string name="first_game_retry_subtitle_free">Ces jeux gratuits tournent bien ici.</string>
     <string name="first_game_retry_help">Obtenir de l\'aide pour %1$s</string>
+    <string name="first_launch_space_warning">Le premier lancement nécessite environ 3,5 Go libres sur le stockage interne. Vous avez %1$s.</string>
     <string name="first_game_skip">Passer</string>
     <string name="first_game_more_title">Plus de jeux pour cet appareil</string>
     <string name="first_game_more_body">Autres jeux de votre bibliothèque qui tournent bien sur cet appareil : %1$d</string>

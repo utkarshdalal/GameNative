@@ -116,10 +116,22 @@ private fun offerText(offer: OptimizeEvidence.Offer): String = when (offer) {
         stringResource(if (offer.lessHeat) R.string.optimize_offer_steady_heat else R.string.optimize_offer_steady, offer.fps)
 }
 
+/** A frame-rate gain as every screen words it: both frame rates for a large gain, a percent for a small one. */
+@Composable
+internal fun fpsGainText(gainPct: Int, before: Double?, after: Double?): String =
+    if (gainPct >= RANGE_GAIN_PCT && before != null && after != null) {
+        stringResource(R.string.optimize_result_fps_range, before.roundToInt(), after.roundToInt())
+    } else {
+        stringResource(R.string.optimize_result_fps, gainPct)
+    }
+
+/** From this gain on, a percent reads as less believable than the two frame rates. */
+private const val RANGE_GAIN_PCT = 50
+
 @Composable
 private fun measuredText(card: OptimizeCard): String? {
-    val fps = card.fpsGainPct?.let { stringResource(R.string.optimize_measured_fps, it) }
-    val stutter = card.stutterDropPct?.let { stringResource(R.string.optimize_measured_stutter, it) }
+    val fps = card.fpsGainPct?.let { fpsGainText(it, card.before?.steadyFps, card.metrics?.steadyFps) }
+    val stutter = card.stutterDropPct?.let { stringResource(R.string.optimize_result_stutter, it) }
     return when (card.outcome) {
         OptimizeCard.OUTCOME_FPS -> fps
         OptimizeCard.OUTCOME_STUTTER -> stutter

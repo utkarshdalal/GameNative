@@ -172,7 +172,11 @@ private fun Header(state: FirstGameViewModel.UiState, onSkip: () -> Unit, onHelp
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = if (failed != null) stringResource(R.string.first_game_retry_title, failed) else stringResource(R.string.first_game_title),
+                text = when {
+                    failed != null && state.retrySoft -> stringResource(R.string.first_game_retry_title_soft, failed)
+                    failed != null -> stringResource(R.string.first_game_retry_title, failed)
+                    else -> stringResource(R.string.first_game_title)
+                },
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
@@ -204,6 +208,13 @@ private fun Header(state: FirstGameViewModel.UiState, onSkip: () -> Unit, onHelp
                 fontWeight = FontWeight.SemiBold,
             )
         }
+    }
+    state.lowSpace?.let { free ->
+        Text(
+            text = stringResource(R.string.first_launch_space_warning, free),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
     }
     if (state.claimFailed) {
         Text(

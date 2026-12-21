@@ -18,6 +18,9 @@ data class OptimizeWin(
     val fpsGainPct: Int?,
     val stutterDropPct: Int?,
     val capFps: Int?,
+    /** The frame rates of the two sessions behind [fpsGainPct]. */
+    val fpsBefore: Double? = null,
+    val fpsAfter: Double? = null,
 )
 
 /** The games Optimize improved on this device, read from each game's own Optimize state. */
@@ -53,10 +56,12 @@ object OptimizeWins {
         val helped = ladder.tried.filter { it.result == OptimizeJudge.HELPED }.map { it.rungId to it.version }.toSet()
         val steps = ladder.kept.filter { it.applied && (it.rungId to it.version) in helped }
         if (steps.isEmpty()) return null
-        val fps = steps.mapNotNull { step -> step.baseline?.let { OptimizeCards.fpsGainPct(step.before, it) } }.maxOrNull()
+        val fpsStep = steps.filter { step -> step.baseline?.let { OptimizeCards.fpsGainPct(step.before, it) } != null }
+            .maxByOrNull { step -> OptimizeCards.fpsGainPct(step.before, step.baseline!!) ?: 0 }
+        val fps = fpsStep?.let { OptimizeCards.fpsGainPct(it.before, it.baseline!!) }
         val stutter = steps.mapNotNull { step -> step.baseline?.let { OptimizeCards.stutterDropPct(step.before, it) } }.maxOrNull()
         val cap = steps.lastOrNull { OptimizeCards.capFps(it.rung) != null }?.let { OptimizeCards.capFps(it.rung) }
         if (fps == null && stutter == null && cap == null) return null
-        return OptimizeWin("", "", steps.maxOf { it.appliedAt }, fps, stutter, cap)
+        return OptimizeWin("", "", steps.maxOf { it.appliedAt }, fps, stutter, cap, fpsStep?.before?.steadyFps, fpsStep?.baseline?.steadyFps)
     }
 }

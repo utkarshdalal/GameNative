@@ -1203,9 +1203,10 @@
         <item quantity="many">%1$d ігор працюють краще</item>
         <item quantity="other">%1$d гри працюють краще</item>
     </plurals>
-    <string name="membership_win_fps">FPS +%1$d %%</string>
-    <string name="membership_win_stutter">Підгальмовування −%1$d %%</string>
-    <string name="membership_win_steady">Стабільно %1$d fps</string>
+    <string name="optimize_result_fps">FPS +%1$d %%</string>
+    <string name="optimize_result_fps_range">FPS %1$d → %2$d</string>
+    <string name="optimize_result_stutter">Підгальмовування −%1$d %%</string>
+    <string name="optimize_result_steady">Стабільно %1$d fps</string>
     <string name="membership_plans_from">Плани від $5/місяць</string>
     <string name="membership_plans_from_priced">Плани від %1$s/місяць</string>
     <plurals name="membership_ai_fixes">
@@ -2172,8 +2173,6 @@
     <string name="optimize_after_helped_cooler">Ця зміна допомогла: менше нагрівання й довша робота від батареї</string>
     <string name="optimize_after_kept_no_visible">Поки що без помітних змін</string>
     <string name="optimize_after_kept_no_visible_body">Ми зберегли цей крок і під час наступного запуску спробуємо наступний.</string>
-    <string name="optimize_measured_fps">+%1$d %% до частоти кадрів</string>
-    <string name="optimize_measured_stutter">Підгальмовувань менше на %1$d %%</string>
     <string name="optimize_keep_going">Продовжити</string>
     <string name="optimize_happy">Мене все влаштовує</string>
     <string name="optimize_undo">Скасувати</string>
@@ -3714,9 +3713,11 @@
     <string name="first_game_alternates">Або спробуйте одну з цих</string>
     <string name="first_game_alternate_one">Або спробуйте цю</string>
     <string name="first_game_retry_title">%1$s працює погано</string>
+    <string name="first_game_retry_title_soft">Проблеми з %1$s?</string>
     <string name="first_game_retry_subtitle_owned">Ці ігри з вашої бібліотеки теж добре працюють тут.</string>
-    <string name="first_game_retry_subtitle_free">Ці безкоштовні ігри добре працюють тут і швидко завантажуються.</string>
+    <string name="first_game_retry_subtitle_free">Ці безкоштовні ігри добре працюють тут.</string>
     <string name="first_game_retry_help">Отримати допомогу з %1$s</string>
+    <string name="first_launch_space_warning">Для першого запуску потрібно близько 3,5 ГБ вільного місця у внутрішній пам\'яті. У вас %1$s.</string>
     <string name="first_game_skip">Пропустити</string>
     <string name="first_game_more_title">Більше ігор для цього пристрою</string>
     <string name="first_game_more_body">Інші ігри з вашої бібліотеки, які теж добре працюють на цьому пристрої: %1$d</string>

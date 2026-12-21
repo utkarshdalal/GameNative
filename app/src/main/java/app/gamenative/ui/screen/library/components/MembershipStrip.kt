@@ -23,7 +23,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,6 +66,7 @@ import app.gamenative.optimize.OptimizeWin
 import app.gamenative.optimize.OptimizeWins
 import app.gamenative.ui.component.GradientBorderSurface
 import app.gamenative.ui.component.PremiumDialogButton
+import app.gamenative.ui.component.dialog.fpsGainText
 import app.gamenative.ui.component.dialog.optimizeEntitlementLine
 import app.gamenative.ui.component.dialog.planText
 import app.gamenative.ui.component.focusRing
@@ -133,9 +133,9 @@ private fun optimizeWins(): List<OptimizeWin> {
 /** A game's result as the sheet words it: frame rate first, then stutter, then a held frame rate. */
 @Composable
 private fun winText(win: OptimizeWin): String = when {
-    win.fpsGainPct != null -> stringResource(R.string.membership_win_fps, win.fpsGainPct)
-    win.stutterDropPct != null -> stringResource(R.string.membership_win_stutter, win.stutterDropPct)
-    else -> stringResource(R.string.membership_win_steady, win.capFps ?: 0)
+    win.fpsGainPct != null -> fpsGainText(win.fpsGainPct, win.fpsBefore, win.fpsAfter)
+    win.stutterDropPct != null -> stringResource(R.string.optimize_result_stutter, win.stutterDropPct)
+    else -> stringResource(R.string.optimize_result_steady, win.capFps ?: 0)
 }
 
 /** The plans button's text with the lowest price: the store's own price on a Play install once it is known, the web price elsewhere. */
@@ -470,7 +470,6 @@ private fun PlanSection(title: String, detail: String?, where: String, wins: Lis
         }
         if (wins.isNotEmpty()) {
             Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                HorizontalDivider(color = PluviaTheme.colors.borderDefault.copy(alpha = 0.5f))
                 wins.forEach { win ->
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -491,7 +490,6 @@ private fun PlanSection(title: String, detail: String?, where: String, wins: Lis
                             maxLines = 1,
                         )
                     }
-                    HorizontalDivider(color = PluviaTheme.colors.borderDefault.copy(alpha = 0.5f))
                 }
             }
         }

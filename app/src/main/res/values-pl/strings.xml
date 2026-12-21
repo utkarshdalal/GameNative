@@ -1215,9 +1215,10 @@
         <item quantity="many">%1$d gier działa lepiej</item>
         <item quantity="other">%1$d gry działa lepiej</item>
     </plurals>
-    <string name="membership_win_fps">Liczba klatek +%1$d %%</string>
-    <string name="membership_win_stutter">Przycięcia −%1$d %%</string>
-    <string name="membership_win_steady">Stabilnie %1$d fps</string>
+    <string name="optimize_result_fps">Liczba klatek +%1$d %%</string>
+    <string name="optimize_result_fps_range">Liczba klatek %1$d → %2$d fps</string>
+    <string name="optimize_result_stutter">Przycięcia −%1$d %%</string>
+    <string name="optimize_result_steady">Stabilnie %1$d fps</string>
     <string name="membership_plans_from">Plany od $5/miesiąc</string>
     <string name="membership_plans_from_priced">Plany od %1$s/miesiąc</string>
     <plurals name="membership_ai_fixes">
@@ -2174,8 +2175,6 @@
     <string name="optimize_after_helped_cooler">Ta zmiana pomogła: mniej ciepła i dłuższa praca na baterii</string>
     <string name="optimize_after_kept_no_visible">Na razie bez widocznej zmiany</string>
     <string name="optimize_after_kept_no_visible_body">Zachowaliśmy ten krok i przy następnym uruchomieniu wypróbujemy kolejny.</string>
-    <string name="optimize_measured_fps">+%1$d %% klatek na sekundę</string>
-    <string name="optimize_measured_stutter">Przycięcia mniejsze o %1$d %%</string>
     <string name="optimize_keep_going">Kontynuuj</string>
     <string name="optimize_happy">Jestem zadowolony</string>
     <string name="optimize_undo">Cofnij</string>
@@ -3716,9 +3715,11 @@
     <string name="first_game_alternates">Albo wypróbuj jedną z tych</string>
     <string name="first_game_alternate_one">Albo wypróbuj tę</string>
     <string name="first_game_retry_title">%1$s nie działa dobrze</string>
+    <string name="first_game_retry_title_soft">Problemy z %1$s?</string>
     <string name="first_game_retry_subtitle_owned">Te gry z Twojej biblioteki też dobrze tu działają.</string>
-    <string name="first_game_retry_subtitle_free">Te darmowe gry dobrze tu działają i szybko się pobierają.</string>
+    <string name="first_game_retry_subtitle_free">Te darmowe gry dobrze tu działają.</string>
     <string name="first_game_retry_help">Uzyskaj pomoc dla %1$s</string>
+    <string name="first_launch_space_warning">Pierwsze uruchomienie wymaga około 3,5 GB wolnego miejsca w pamięci wewnętrznej. Masz %1$s.</string>
     <string name="first_game_skip">Pomiń</string>
     <string name="first_game_more_title">Więcej gier na to urządzenie</string>
     <string name="first_game_more_body">Inne gry z Twojej biblioteki, które też dobrze działają na tym urządzeniu: %1$d</string>

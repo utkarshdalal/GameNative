@@ -1017,9 +1017,10 @@
         <item quantity="one">%1$d jogo roda melhor</item>
         <item quantity="other">%1$d jogos rodam melhor</item>
     </plurals>
-    <string name="membership_win_fps">Taxa de quadros +%1$d %%</string>
-    <string name="membership_win_stutter">Travadas −%1$d %%</string>
-    <string name="membership_win_steady">Estável a %1$d fps</string>
+    <string name="optimize_result_fps">Taxa de quadros +%1$d %%</string>
+    <string name="optimize_result_fps_range">Taxa de quadros %1$d → %2$d fps</string>
+    <string name="optimize_result_stutter">Travadas −%1$d %%</string>
+    <string name="optimize_result_steady">Estável a %1$d fps</string>
     <string name="membership_plans_from">Planos a partir de $5/mês</string>
     <string name="membership_plans_from_priced">Planos a partir de %1$s/mês</string>
     <plurals name="membership_ai_fixes">
@@ -2030,8 +2031,6 @@
     <string name="optimize_after_helped_cooler">Essa mudança ajudou: menos calor e mais duração da bateria</string>
     <string name="optimize_after_kept_no_visible">Ainda sem mudança visível</string>
     <string name="optimize_after_kept_no_visible_body">Mantivemos esta etapa e vamos tentar a próxima na próxima vez que você iniciar o jogo.</string>
-    <string name="optimize_measured_fps">+%1$d %% de taxa de quadros</string>
-    <string name="optimize_measured_stutter">Travadas %1$d %% menores</string>
     <string name="optimize_keep_going">Continuar</string>
     <string name="optimize_happy">Estou satisfeito</string>
     <string name="optimize_undo">Desfazer</string>
@@ -3524,9 +3523,11 @@
     <string name="first_game_alternates">Ou experimente um destes</string>
     <string name="first_game_alternate_one">Ou experimente este</string>
     <string name="first_game_retry_title">%1$s não rodou bem</string>
+    <string name="first_game_retry_title_soft">Problemas com %1$s?</string>
     <string name="first_game_retry_subtitle_owned">Estes jogos da sua biblioteca também rodam bem aqui.</string>
-    <string name="first_game_retry_subtitle_free">Estes jogos grátis rodam bem aqui e baixam rápido.</string>
+    <string name="first_game_retry_subtitle_free">Estes jogos grátis rodam bem aqui.</string>
     <string name="first_game_retry_help">Obter ajuda com %1$s</string>
+    <string name="first_launch_space_warning">A primeira inicialização precisa de cerca de 3,5 GB livres no armazenamento interno. Você tem %1$s.</string>
     <string name="first_game_skip">Pular</string>
     <string name="first_game_more_title">Mais jogos para este dispositivo</string>
     <string name="first_game_more_body">Outros jogos da sua biblioteca que também rodam bem neste dispositivo: %1$d</string>

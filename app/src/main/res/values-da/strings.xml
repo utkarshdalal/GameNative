@@ -1017,9 +1017,10 @@
         <item quantity="one">%1$d spil kører bedre</item>
         <item quantity="other">%1$d spil kører bedre</item>
     </plurals>
-    <string name="membership_win_fps">Billedhastighed +%1$d %%</string>
-    <string name="membership_win_stutter">Hak −%1$d %%</string>
-    <string name="membership_win_steady">Stabilt på %1$d fps</string>
+    <string name="optimize_result_fps">Billedhastighed +%1$d %%</string>
+    <string name="optimize_result_fps_range">Billedhastighed %1$d → %2$d fps</string>
+    <string name="optimize_result_stutter">Hak −%1$d %%</string>
+    <string name="optimize_result_steady">Stabilt på %1$d fps</string>
     <string name="membership_plans_from">Planer fra $5/måned</string>
     <string name="membership_plans_from_priced">Planer fra %1$s/måned</string>
     <plurals name="membership_ai_fixes">
@@ -2030,8 +2031,6 @@
     <string name="optimize_after_helped_cooler">Den ændring hjalp: mindre varme og længere batteritid</string>
     <string name="optimize_after_kept_no_visible">Ingen synlig ændring endnu</string>
     <string name="optimize_after_kept_no_visible_body">Vi har beholdt dette trin og prøver det næste, næste gang du starter spillet.</string>
-    <string name="optimize_measured_fps">+%1$d %% billedhastighed</string>
-    <string name="optimize_measured_stutter">Hak ned med %1$d %%</string>
     <string name="optimize_keep_going">Fortsæt</string>
     <string name="optimize_happy">Jeg er tilfreds</string>
     <string name="optimize_undo">Fortryd</string>
@@ -3524,9 +3523,11 @@
     <string name="first_game_alternates">Eller prøv et af disse</string>
     <string name="first_game_alternate_one">Eller prøv dette</string>
     <string name="first_game_retry_title">%1$s kørte ikke godt</string>
+    <string name="first_game_retry_title_soft">Problemer med %1$s?</string>
     <string name="first_game_retry_subtitle_owned">Disse spil fra dit bibliotek kører også godt her.</string>
-    <string name="first_game_retry_subtitle_free">Disse gratis spil kører godt her og er hurtige at downloade.</string>
+    <string name="first_game_retry_subtitle_free">Disse gratis spil kører godt her.</string>
     <string name="first_game_retry_help">Få hjælp til %1$s</string>
+    <string name="first_launch_space_warning">Første start kræver ca. 3,5 GB ledig plads på den interne lagerplads. Du har %1$s.</string>
     <string name="first_game_skip">Spring over</string>
     <string name="first_game_more_title">Flere spil til denne enhed</string>
     <string name="first_game_more_body">Andre spil i dit bibliotek, der også kører godt på denne enhed: %1$d</string>

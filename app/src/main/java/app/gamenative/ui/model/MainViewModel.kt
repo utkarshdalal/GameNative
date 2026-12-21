@@ -115,7 +115,7 @@ class MainViewModel @Inject constructor(
         pendingWarmPitch = null
         if (rating != null && (rating <= LOW_RATING_MAX || tags.any { it in FAILURE_TAGS })) {
             // After a bad first session of the first game, the other first-game picks come before the AI offer.
-            if (FirstGameFollowUp.onSessionEnded(appId, good = false)) return
+            if (FirstGameFollowUp.onSessionEnded(context, appId, good = false, trigger = "low_rating")) return
             viewModelScope.launch { offerAiDebugRun(context, appId, "low_rating") }
             return
         }
@@ -861,7 +861,7 @@ class MainViewModel @Inject constructor(
 
                 val failureTrigger = aiDebugTrigger(context, appId, sessionLengthMs)
                 if (failureTrigger != null) {
-                    if (FirstGameFollowUp.onSessionEnded(appId, good = false)) return@launch
+                    if (FirstGameFollowUp.onSessionEnded(context, appId, good = false, trigger = failureTrigger)) return@launch
                     if (offerAiDebugRun(context, appId, failureTrigger)) return@launch
                 }
 
@@ -897,7 +897,7 @@ class MainViewModel @Inject constructor(
                     Timber.w(e, "Failed to check/update feedback dialog state for $appId")
                 }
 
-                if (!feedbackRequested) FirstGameFollowUp.onSessionEnded(appId, good = sessionLongEnough)
+                if (!feedbackRequested) FirstGameFollowUp.onSessionEnded(context, appId, good = sessionLongEnough)
                 if (feedbackRequested) {
                     pendingWarmPitch = appId to sessionLongEnough
                 } else if (sessionLongEnough && warmPitchAllowed()) {
