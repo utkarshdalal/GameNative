@@ -136,6 +136,56 @@ class HapticsRumbleTest {
         lt(31000, false, true); assertEquals(2, out.size)       // click bit lets go: release pulse
         lt(30000, false, false); assertEquals(2, out.size)      // still deep: no re-press
         lt(7000, false, false); lt(14000, false, false); assertEquals(3, out.size) // re-armed below 25%, press again
-        assertEquals("81019001000001", out[0].joinToString("") { "%02x".format(it) }.trimEnd('0').let { if (it.length % 2 == 1) it + "0" else it })
+        assertEquals("8101900100000100", out[0].toHex())
+    }
+
+    @Test fun `trigger state follows the trigger while a menu suppresses feedback`() {
+        val out = mutableListOf<ByteArray>()
+        val h = TritonHaptics { out.add(it) }
+        val cfg = HapticSettings(leftPadEnabled = false, rightPadEnabled = false)
+        h.update(TritonState().apply { triggerLeft = 20000 }, 0, cfg)          // pull in game: press pulse
+        h.syncTriggers(TritonState().apply { triggerLeft = 0 }, cfg)           // released while the menu is up
+        h.update(TritonState().apply { triggerLeft = 20000 }, 0, cfg)          // pull again after the menu: pulses
+        assertEquals(2, out.size)
+    }
+
+    @Test fun `stopRumble sends one zero only when something is running`() {
+        val out = mutableListOf<ByteArray>()
+        val h = TritonHaptics { out += it }
+        h.stopRumble(); assertEquals(0, out.size)
+        h.setRumble(0x8000, 0); h.stopRumble()
+        assertEquals(0 to 0, motors(out.last())); assertEquals(2, out.size)
+        assertEquals(false, h.rumbleTick())
+    }
+
+    @Test fun `zero tick spacing never loops`() {
+        val out = mutableListOf<ByteArray>()
+        val h = TritonHaptics { out.add(it) }
+        for (cfg in listOf(HapticSettings(detentStep = 0), HapticSettings(rotaryStepDeg = 0f))) {
+            val style = if (cfg.detentStep == 0) TritonHaptics.TickStyle.DISTANCE else TritonHaptics.TickStyle.ROTARY
+            h.update(rState(RTOUCH, 10000, 0), 0, cfg, rightStyle = style)
+            h.update(rState(RTOUCH, 0, 10000), RTOUCH, cfg, rightStyle = style)
+            h.update(rState(0), RTOUCH, cfg, rightStyle = style)
+        }
+        assertEquals(0, out.count(TritonHaptics.CMD_TICK))
+    }
+
+    @Test fun `scroll wheel ticks skip a pass through the centre`() {
+        val out = mutableListOf<ByteArray>()
+        val h = TritonHaptics { out.add(it) }
+        val r = TritonHaptics.TickStyle.ROTARY
+        h.update(rState(RTOUCH, 10000, 0), 0, HapticSettings(), rightStyle = r)
+        h.update(rState(RTOUCH, 0, 0), RTOUCH, HapticSettings(), rightStyle = r)
+        h.update(rState(RTOUCH, -10000, 0), RTOUCH, HapticSettings(), rightStyle = r)
+        assertEquals(0, out.count(TritonHaptics.CMD_TICK))
+    }
+
+    @Test fun `switching tick style mid-touch drops the other style's travel`() {
+        val out = mutableListOf<ByteArray>()
+        val h = TritonHaptics { out.add(it) }
+        h.update(rState(RTOUCH, 10000, 0), 0, HapticSettings())
+        h.update(rState(RTOUCH, 12980, 0), RTOUCH, HapticSettings())               // 2980 units, no tick yet
+        h.update(rState(RTOUCH, 13020, 0), RTOUCH, HapticSettings(), rightStyle = TritonHaptics.TickStyle.ROTARY)
+        assertEquals(0, out.count(TritonHaptics.CMD_TICK))
     }
 }

@@ -5,14 +5,14 @@ import kotlin.math.atan2
 import kotlin.math.hypot
 
 /**
- * Regenerates the trackpad "feel" Steam Input gives — required because disabling lizard mode (to read
- * raw reports) turns off the firmware's automatic click-feel. Recipe + tuning from docs/HAPTICS-RESEARCH.md
- * (captured from Steam Input via USBPcap and feel-confirmed on hardware):
- *   - per-pad CLICK  = output report 0x82 <side> 02 <gain>   (command 2 = CLICK)
- *   - slide DETENT   = output report 0x82 <side> 01 <gain>   (command 1 = TICK)
- *   - side ids: 0 = LEFT pad, 1 = RIGHT pad (2 is skipped; 3/4 = rumble motors)
- *   - the 0x81 pulse is NON-directional (fires both pads) -> not used for per-pad feedback
- * Reports are written by the transport (over BLE via TritonBle.writeOutputReport) — this class just builds them.
+ * Regenerates the trackpad and trigger feel Steam Input gives (lizard mode off turns the firmware's own feel off).
+ * Report shapes, all captured from Steam driving the controller:
+ *   - slide DETENT   = 0x82 <side> 01 <gain>   (command 1 = TICK), side 0 = left pad, 1 = right pad
+ *   - optional CLICK = 0x82 <side> 02 <gain>   (command 2; Steam never sends it, off by default)
+ *   - PULSE          = 0x81 <side> 90 01 00 00 01 00, Steam's feel for pad clicks and trigger pulls; its sides are
+ *     numbered the other way round (left = 1, right = 0)
+ *   - RUMBLE         = 0x80, see [rumbleReport]
+ * Reports are written by the transport (over BLE via TritonBle.writeOutputReport); this class only builds them.
  */
 class TritonHaptics(private val writeOut: (ByteArray) -> Unit) {
     companion object {
@@ -83,8 +83,14 @@ class TritonHaptics(private val writeOut: (ByteArray) -> Unit) {
         return rumbleLooping
     }
 
-    /** Forget rumble state without writing anything (transport going away). */
+    /** Forget rumble state without writing anything (transport already gone). */
     fun resetRumble() { rumbleLow = 0; rumbleHigh = 0; rumbleLooping = false }
+
+    /** Stop the motors on a live transport: one zero report if anything is running, then forget the state. */
+    fun stopRumble() {
+        if (rumbleLooping || rumbleLow != 0 || rumbleHigh != 0) rumble(0, 0)
+        resetRumble()
+    }
 
     /** 0x81 pulse, used by Steam for trigger and pad-click feel. Its sides are numbered the other way round from
      *  0x82: left = 1, right = 0 (pad clicks captured with the real controller 2026-12-21). */
@@ -97,6 +103,7 @@ class TritonHaptics(private val writeOut: (ByteArray) -> Unit) {
     private val pads = arrayOf(PadState(), PadState())
     private class PadState {
         var touched = false; var lastX = 0; var lastY = 0; var accum = 0f
+        var style = TickStyle.DISTANCE // accum is pad units or degrees by style, so a style change resets it
     }
     private val trigHeld = BooleanArray(2)
     private val trigArmed = booleanArrayOf(true, true)
@@ -125,6 +132,14 @@ class TritonHaptics(private val writeOut: (ByteArray) -> Unit) {
         }
     }
 
+    /** Keep the trigger state in step while game feedback is suppressed (menu capture), without pulsing, so the
+     *  first pull after the menu closes still pulses. */
+    fun syncTriggers(s: TritonState, cfg: HapticSettings) {
+        for ((i, v) in intArrayOf(s.triggerLeft, s.triggerRight).withIndex()) {
+            if (v < cfg.triggerOff) { trigHeld[i] = false; trigArmed[i] = true }
+        }
+    }
+
     /** Steam desktop trigger feel: pulse when travel rises past [HapticSettings.triggerOn], pulse again on release,
      *  which is travel below [HapticSettings.triggerOff] or the click bit letting go, whichever comes first. */
     private fun handleTrigger(i: Int, value: Int, s: TritonState, prev: Int, clickBit: Int, cfg: HapticSettings) {
@@ -145,6 +160,8 @@ class TritonHaptics(private val writeOut: (ByteArray) -> Unit) {
         // Steam's pad click feel: one 0x81 pulse on press AND on release, numbered like the triggers (right = 0).
         if (cfg.padClickPulse && (rising or falling) and clickBit != 0) triggerPulse(if (side == SIDE_RIGHT_PAD) 0 else 1)
         if (s.has(touchBit)) {
+            if (st.touched && style != st.style) { st.accum = 0f; st.lastX = x; st.lastY = y } // action set / mode changed
+            st.style = style
             if (!st.touched) {
                 st.touched = true; st.lastX = x; st.lastY = y; st.accum = 0f
                 if (cfg.touchTick) tick(side, cfg.touchGain)
@@ -155,11 +172,15 @@ class TritonHaptics(private val writeOut: (ByteArray) -> Unit) {
                 if (abs(dx) + abs(dy) < cfg.moveNoise) return    // ignore stationary jitter
                 when (style) {
                     TickStyle.DISTANCE -> {
-                        st.accum += hypot(dx, dy)
+                        if (cfg.detentStep <= 0) return
+                        st.accum += hypot(dx, dy) // Euclidean: Steam's captured spacing is 2999-3001 units in any direction
                         while (st.accum >= cfg.detentStep) { tick(side, cfg.tickGain); st.accum -= cfg.detentStep }
                     }
                     TickStyle.ROTARY -> {
-                        if (hypot(x.toFloat(), y.toFloat()) < cfg.rotaryMinRadius) return
+                        if (cfg.rotaryStepDeg <= 0f) return
+                        // the angle is noise near the centre: both ends of the step must be out of it
+                        if (hypot(x.toFloat(), y.toFloat()) < cfg.rotaryMinRadius ||
+                            hypot(lx.toFloat(), ly.toFloat()) < cfg.rotaryMinRadius) return
                         var dA = Math.toDegrees((atan2(y.toFloat(), x.toFloat()) - atan2(ly.toFloat(), lx.toFloat())).toDouble()).toFloat()
                         if (dA > 180f) dA -= 360f else if (dA < -180f) dA += 360f
                         st.accum += abs(dA)

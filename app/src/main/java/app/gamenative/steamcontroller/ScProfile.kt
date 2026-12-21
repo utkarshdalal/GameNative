@@ -444,14 +444,10 @@ enum class GyroActivation { ENABLE, SUPPRESS, TOGGLE }
  *  ACCEL_REF being a raw-speed reference tuned on-device. */
 enum class GyroAccel(val gain: Float) { OFF(0f), LINEAR(1f), RELAXED(0.5f), AGGRESSIVE(2f) }
 
-/**
- * Trackpad/haptic feel parameters — profile-driven so the binding-editor UI can expose full haptics control
- * (docs/STEAM-INPUT-FEATURES.md §8). Defaults are the values tuned-by-feel from the USBPcap capture and
- * confirmed over USB on-phone 2026-06-17.
- */
-/** Trackpad/trigger haptics. Defaults = Steam's desktop layout, captured from Steam 11347972 via the fake Triton
- *  (bench/haptics, docs/STEAM-ORACLE.md): touch-down and lift tick at 0 dB, mouse pad tick every 3000 units of
- *  travel at -9 dB, scroll-wheel pad tick every 20° at -1 dB, trigger pulse at 40% travel / release below 25%. */
+/** Trackpad/trigger haptics, profile-driven so the editor can expose them. Defaults = what Steam sends, captured
+ *  from Steam 11347972 via a fake Triton and the real controller: mouse pad tick every 3000 units of travel at
+ *  -9 dB, scroll-wheel pad tick every 20° at -1 dB, pad click pulse on press and release, trigger pulse at 40%
+ *  travel and on release below 25%, no touch tick. */
 data class HapticSettings(
     val enabled: Boolean = true,
     val leftPadEnabled: Boolean = true,

@@ -269,6 +269,7 @@ class ProfileInterpreter(
         if (prevCapturing && !capturing) uiBridge.hideCursor()
         prevCapturing = capturing
         if (capturing) {
+            haptics?.syncTriggers(s, profile.haptics)
             handleMenuNav(s)
             prevButtons = s.buttons
             return

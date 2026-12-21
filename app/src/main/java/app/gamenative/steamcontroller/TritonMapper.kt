@@ -71,17 +71,19 @@ class TritonMapper(
 
     /** Claim/release the game's rumble output for [gamepadSlot] — the slot [XServerOutputSink] feeds. */
     private fun setRumbleForwarder(claim: Boolean) {
+        val gen = ++rumbleGen // a message queued by an older forwarder must not restart rumble after this point
         if (claim) {
             // Forward game rumble (poller thread) onto the main looper so motor writes serialize with the rest.
             WinHandler.setScRumbleForwarder(gamepadSlot) { low, high ->
-                bleHandler.post { onGameRumble(low.toInt() and 0xFFFF, high.toInt() and 0xFFFF) }
+                bleHandler.post { if (rumbleGen == gen) onGameRumble(low.toInt() and 0xFFFF, high.toInt() and 0xFFFF) }
             }
         } else {
             WinHandler.setScRumbleForwarder(gamepadSlot, null)
-            bleHandler.removeCallbacks(rumbleResend)
-            haptics?.resetRumble()
+            // BLE errors arrive off the main looper; the rumble state belongs to it.
+            bleHandler.post { bleHandler.removeCallbacks(rumbleResend); haptics?.resetRumble() }
         }
     }
+    @Volatile private var rumbleGen = 0
 
     private fun onGameRumble(low: Int, high: Int) {
         if (haptics?.setRumble(low, high) == true) bleHandler.postDelayed(rumbleResend, TritonHaptics.RUMBLE_RESEND_MS)
@@ -220,6 +222,7 @@ class TritonMapper(
     fun stop() {
         transportReady = false
         running = false
+        haptics?.stopRumble() // the link is still up here: stop the motors instead of leaving the last level
         setRumbleForwarder(false)
         releaseSlot()
         bleHandler.removeCallbacksAndMessages(null)
