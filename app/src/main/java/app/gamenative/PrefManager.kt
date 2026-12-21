@@ -1751,6 +1751,14 @@ object PrefManager {
             setPref(FIRST_GAME_DONE, value)
         }
 
+    // Reasons already reported for the first-game screen not showing, comma-separated.
+    private val FIRST_GAME_NOT_SHOWN_REASONS = stringPreferencesKey("first_game_not_shown_reasons")
+    var firstGameNotShownReasons: String
+        get() = getPref(FIRST_GAME_NOT_SHOWN_REASONS, "")
+        set(value) {
+            setPref(FIRST_GAME_NOT_SHOWN_REASONS, value)
+        }
+
     // Set on the first start of a fresh install, so a later update does not count as an existing install.
     private val FIRST_GAME_FRESH_INSTALL = booleanPreferencesKey("first_game_fresh_install")
     var firstGameFreshInstall: Boolean
@@ -1781,6 +1789,30 @@ object PrefManager {
         get() = getPref(FIRST_GAME_MORE_PENDING, false)
         set(value) {
             setPref(FIRST_GAME_MORE_PENDING, value)
+        }
+
+    // The other games the first-game screen could offer, saved as JSON when a first game is picked.
+    private val FIRST_GAME_ALTERNATES = stringPreferencesKey("first_game_alternates")
+    var firstGameAlternates: String
+        get() = getPref(FIRST_GAME_ALTERNATES, "")
+        set(value) {
+            setPref(FIRST_GAME_ALTERNATES, value)
+        }
+
+    // Library app id of the picked first game whose first session went badly; empty once the player picked, skipped or asked for help on the screen that offers the other games.
+    private val FIRST_GAME_RETRY_APP_ID = stringPreferencesKey("first_game_retry_app_id")
+    var firstGameRetryAppId: String
+        get() = getPref(FIRST_GAME_RETRY_APP_ID, "")
+        set(value) {
+            setPref(FIRST_GAME_RETRY_APP_ID, value)
+        }
+
+    // Why that first session counted as bad ("low_rating", "no_window" or "short_session").
+    private val FIRST_GAME_RETRY_TRIGGER = stringPreferencesKey("first_game_retry_trigger")
+    var firstGameRetryTrigger: String
+        get() = getPref(FIRST_GAME_RETRY_TRIGGER, "")
+        set(value) {
+            setPref(FIRST_GAME_RETRY_TRIGGER, value)
         }
 
     // Show dialog when adding custom game folder

@@ -1260,6 +1260,16 @@
     </plurals>
     <string name="membership_plan_pro_optimize">Sınırsız oyunu optimize edin.</string>
     <string name="membership_card_how_to">Planınızı nasıl kullanırsınız</string>
+    <string name="membership_strip_unlimited_wins">Sınırsız · %1$d oyun daha iyi</string>
+    <string name="membership_strip_left_wins">Bu ay %1$d kaldı · %2$d daha iyi</string>
+    <plurals name="membership_wins_count">
+        <item quantity="one">%1$d oyun daha iyi çalışıyor</item>
+        <item quantity="other">%1$d oyun daha iyi çalışıyor</item>
+    </plurals>
+    <string name="optimize_result_fps">Kare hızı +%1$d %%</string>
+    <string name="optimize_result_fps_range">Kare hızı %1$d → %2$d fps</string>
+    <string name="optimize_result_stutter">Takılmalar −%1$d %%</string>
+    <string name="optimize_result_steady">%1$d fps\'de sabit</string>
     <string name="membership_plans_from">5 $/ay\'dan başlayan planlar</string>
     <string name="membership_plans_from_priced">%1$s/ay\'dan başlayan planlar</string>
     <plurals name="membership_ai_fixes">
@@ -2190,8 +2200,6 @@
     <string name="optimize_after_helped_cooler">Bu değişiklik işe yaradı: daha az ısınma ve daha uzun pil ömrü</string>
     <string name="optimize_after_kept_no_visible">Henüz gözle görülür bir değişiklik yok</string>
     <string name="optimize_after_kept_no_visible_body">Bu adımı koruduk ve bir sonraki başlatmada sıradakini deneyeceğiz.</string>
-    <string name="optimize_measured_fps">+%1$d %% kare hızı</string>
-    <string name="optimize_measured_stutter">Takılmalar %1$d %% azaldı</string>
     <string name="optimize_keep_going">Devam et</string>
     <string name="optimize_happy">Memnunum</string>
     <string name="optimize_undo">Geri al</string>
@@ -2355,6 +2363,7 @@
     <string name="debug_paywall_not_now">Şimdi değil</string>
     <string name="debug_offer_title">Bu çökme için YZ yardımı alın</string>
     <string name="debug_offer_message">O oturum erken bitti. %1$s oyununu hata ayıklama günlüğüyle bir kez daha çalıştırın; YZ günlüğü okuyup neyi değiştirmeniz gerektiğini söyler.</string>
+    <string name="debug_offer_message_asked">%1$s oyununu hata ayıklama günlüğüyle bir kez daha çalıştırın; YZ günlüğü okuyup neyi değiştirmeniz gerektiğini söyler.</string>
     <string name="debug_offer_confirm">Hata ayıklama çalıştırmasını başlat</string>
     <string name="debug_prerun_title">YZ yardımı al</string>
     <string name="debug_prerun_message_1">Oyunu hata ayıklama günlüğüyle çalıştırır ve siz çıkınca günlüğü Discord’daki YZ ile paylaşır. Sorunu yaşayana kadar oyunu çalıştırın.</string>
@@ -3497,12 +3506,18 @@
     <string name="first_game_label_free">Ücretsiz</string>
     <string name="first_game_label_demo">Demo</string>
     <string name="first_game_added_note">Steam kütüphanene eklenecek</string>
-    <string name="first_game_action_open">Oyunu aç</string>
     <string name="first_game_action_get">Kütüphaneye ekle</string>
     <string name="first_game_claiming">Ekleniyor…</string>
     <string name="first_game_claim_failed">Oyun eklenemedi. Başka birini dene veya atla.</string>
     <string name="first_game_added">Steam kütüphanene eklendi</string>
     <string name="first_game_alternates">Ya da bunlardan birini dene</string>
+    <string name="first_game_alternate_one">Ya da bunu dene</string>
+    <string name="first_game_retry_title">%1$s iyi çalışmadı</string>
+    <string name="first_game_retry_title_soft">%1$s ile sorun mu var?</string>
+    <string name="first_game_retry_subtitle_owned">Kütüphanendeki bu oyunlar da burada iyi çalışıyor.</string>
+    <string name="first_game_retry_subtitle_free">Bu ücretsiz oyunlar burada iyi çalışıyor.</string>
+    <string name="first_game_retry_help">%1$s için yardım al</string>
+    <string name="first_launch_space_warning">İlk açılış için dahili depolamada yaklaşık 3,5 GB boş alan gerekir. Sende %1$s var.</string>
     <string name="first_game_skip">Atla</string>
     <string name="first_game_more_title">Bu cihaz için daha fazla oyun</string>
     <string name="first_game_more_body">Kütüphanende bu cihazda da iyi çalışan diğer oyunlar: %1$d</string>

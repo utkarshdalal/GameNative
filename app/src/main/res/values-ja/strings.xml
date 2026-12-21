@@ -1360,6 +1360,15 @@
     </plurals>
     <string name="membership_plan_pro_optimize">無制限に最適化。</string>
     <string name="membership_card_how_to">プランの使い方</string>
+    <string name="membership_strip_unlimited_wins">無制限 · %1$d 本が改善</string>
+    <string name="membership_strip_left_wins">今月残り %1$d 本 · %2$d 本が改善</string>
+    <plurals name="membership_wins_count">
+        <item quantity="other">%1$d 本のゲームが改善</item>
+    </plurals>
+    <string name="optimize_result_fps">フレームレート +%1$d %%</string>
+    <string name="optimize_result_fps_range">フレームレート %1$d → %2$d fps</string>
+    <string name="optimize_result_stutter">カクつき −%1$d %%</string>
+    <string name="optimize_result_steady">%1$d fps で安定</string>
     <string name="membership_plans_from">プラン $5/月から</string>
     <string name="membership_plans_from_priced">プラン %1$s/月から</string>
     <plurals name="membership_ai_fixes">
@@ -2377,8 +2386,6 @@
     <string name="optimize_after_helped_cooler">その変更が効果あり：発熱が減り、バッテリーが長持ちします</string>
     <string name="optimize_after_kept_no_visible">まだ目に見える変化はありません</string>
     <string name="optimize_after_kept_no_visible_body">このステップは維持し、次回の起動時に次のステップを試します。</string>
-    <string name="optimize_measured_fps">フレームレート +%1$d %%</string>
-    <string name="optimize_measured_stutter">カクつき %1$d %% 減少</string>
     <string name="optimize_keep_going">続ける</string>
     <string name="optimize_happy">これで満足</string>
     <string name="optimize_undo">元に戻す</string>
@@ -2530,6 +2537,7 @@
     <string name="debug_paywall_not_now">今はしない</string>
     <string name="debug_offer_title">このクラッシュについて AI のサポートを受ける</string>
     <string name="debug_offer_message">セッションが途中で終了しました。デバッグログを有効にして %1$s をもう一度実行すると、AI がログを読んで変更すべき点をお伝えします。</string>
+    <string name="debug_offer_message_asked">デバッグログを有効にして %1$s をもう一度実行すると、AI がログを読んで変更すべき点をお伝えします。</string>
     <string name="debug_offer_confirm">デバッグ実行を開始</string>
     <string name="debug_prerun_title">AI のサポートを受ける</string>
     <string name="debug_prerun_message_1">デバッグログ付きでゲームを起動し、終了時にログを Discord の AI に共有します。問題が発生するまでゲームをプレイしてください。</string>
@@ -3676,12 +3684,18 @@
     <string name="first_game_label_free">無料</string>
     <string name="first_game_label_demo">体験版</string>
     <string name="first_game_added_note">Steamライブラリに追加されます</string>
-    <string name="first_game_action_open">ゲームを開く</string>
     <string name="first_game_action_get">ライブラリに追加</string>
     <string name="first_game_claiming">追加中…</string>
     <string name="first_game_claim_failed">このゲームを追加できませんでした。別のゲームを選ぶか、スキップしてください。</string>
     <string name="first_game_added">Steamライブラリに追加しました</string>
     <string name="first_game_alternates">または、こちらもおすすめ</string>
+    <string name="first_game_alternate_one">または、こちらもおすすめ</string>
+    <string name="first_game_retry_title">%1$s は快適に動作しませんでした</string>
+    <string name="first_game_retry_title_soft">%1$s で問題がありましたか？</string>
+    <string name="first_game_retry_subtitle_owned">ライブラリのこれらのゲームもこの端末で快適に動作します。</string>
+    <string name="first_game_retry_subtitle_free">これらの無料ゲームはこの端末で快適に動作します。</string>
+    <string name="first_game_retry_help">%1$s のヘルプを見る</string>
+    <string name="first_launch_space_warning">初回起動には内部ストレージに約 3.5 GB の空きが必要です。現在の空きは %1$s です。</string>
     <string name="first_game_skip">スキップ</string>
     <string name="first_game_more_title">この端末で遊べるゲーム</string>
     <string name="first_game_more_body">ライブラリ内でこの端末でも快適に動くほかのゲーム：%1$d</string>

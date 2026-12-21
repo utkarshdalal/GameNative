@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -69,7 +70,7 @@ fun FirstGameHost(viewModel: FirstGameViewModel = hiltViewModel()) {
     if (!state.visible || state.picks.isEmpty()) return
 
     Dialog(
-        onDismissRequest = viewModel::onSkip,
+        onDismissRequest = viewModel::onDismiss,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             dismissOnClickOutside = false,
@@ -79,6 +80,7 @@ fun FirstGameHost(viewModel: FirstGameViewModel = hiltViewModel()) {
             state = state,
             onPick = viewModel::onPick,
             onSkip = viewModel::onSkip,
+            onHelp = viewModel::onHelp,
         )
     }
 }
@@ -88,6 +90,7 @@ private fun FirstGameContent(
     state: FirstGameViewModel.UiState,
     onPick: (Pick, Int) -> Unit,
     onSkip: () -> Unit,
+    onHelp: () -> Unit,
 ) {
     val main = state.picks.first()
     val alternates = state.picks.drop(1)
@@ -114,7 +117,7 @@ private fun FirstGameContent(
                             .padding(horizontal = 24.dp, vertical = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Header(state, onSkip)
+                        Header(state, onSkip, onHelp)
                         Row(
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -147,7 +150,7 @@ private fun FirstGameContent(
                             .padding(horizontal = 24.dp, vertical = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Header(state, onSkip)
+                        Header(state, onSkip, onHelp)
                         MainPickCard(
                             pick = main,
                             state = state,
@@ -164,26 +167,61 @@ private fun FirstGameContent(
 }
 
 @Composable
-private fun Header(state: FirstGameViewModel.UiState, onSkip: () -> Unit) {
+private fun Header(state: FirstGameViewModel.UiState, onSkip: () -> Unit, onHelp: () -> Unit) {
     val free = state.path == FirstGameViewModel.Path.FREE
+    val failed = state.retryName
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = stringResource(R.string.first_game_title),
+                text = when {
+                    failed != null && state.retrySoft -> stringResource(R.string.first_game_retry_title_soft, failed)
+                    failed != null -> stringResource(R.string.first_game_retry_title, failed)
+                    else -> stringResource(R.string.first_game_title)
+                },
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = stringResource(if (free) R.string.first_game_subtitle_free else R.string.first_game_subtitle_owned),
+                text = stringResource(
+                    when {
+                        failed != null && free -> R.string.first_game_retry_subtitle_free
+                        failed != null -> R.string.first_game_retry_subtitle_owned
+                        free -> R.string.first_game_subtitle_free
+                        else -> R.string.first_game_subtitle_owned
+                    },
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = PluviaTheme.colors.textMuted,
             )
         }
         Spacer(Modifier.width(12.dp))
-        RingTextButton(onClick = onSkip) {
-            Text(text = stringResource(R.string.first_game_skip), fontWeight = FontWeight.SemiBold)
+        if (failed != null && !PrefManager.hideAiFeatures) {
+            // A long game name must not take the title's room or push "Not now" off the row.
+            RingTextButton(onClick = onHelp, modifier = Modifier.widthIn(max = 260.dp)) {
+                Text(
+                    text = stringResource(R.string.first_game_retry_help, failed),
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
+        RingTextButton(onClick = onSkip) {
+            Text(
+                text = stringResource(if (failed != null) R.string.first_game_more_dismiss else R.string.first_game_skip),
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+    state.lowSpace?.let { free ->
+        Text(
+            text = stringResource(R.string.first_launch_space_warning, free),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
     }
     if (state.claimFailed) {
         Text(
@@ -204,7 +242,7 @@ private fun Alternates(
 ) {
     if (alternates.isEmpty()) return
     Text(
-        text = stringResource(R.string.first_game_alternates),
+        text = stringResource(if (alternates.size == 1) R.string.first_game_alternate_one else R.string.first_game_alternates),
         style = MaterialTheme.typography.titleSmall,
         color = PluviaTheme.colors.textMuted,
     )
@@ -265,7 +303,7 @@ private fun MainPickCard(
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                text = stringResource(if (claiming) R.string.first_game_claiming else if (pick.kind == "owned") R.string.first_game_action_open else R.string.first_game_action_get),
+                text = stringResource(if (claiming) R.string.first_game_claiming else if (pick.kind == "owned") R.string.install else R.string.first_game_action_get),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onPrimary,

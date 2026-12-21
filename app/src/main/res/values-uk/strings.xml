@@ -1195,6 +1195,18 @@
     </plurals>
     <string name="membership_plan_pro_optimize">Оптимізація ігор без обмежень.</string>
     <string name="membership_card_how_to">Як користуватися тарифом</string>
+    <string name="membership_strip_unlimited_wins">Без обмежень · краще працюють: %1$d</string>
+    <string name="membership_strip_left_wins">Залишилось цього місяця: %1$d · краще: %2$d</string>
+    <plurals name="membership_wins_count">
+        <item quantity="one">%1$d гра працює краще</item>
+        <item quantity="few">%1$d гри працюють краще</item>
+        <item quantity="many">%1$d ігор працюють краще</item>
+        <item quantity="other">%1$d гри працюють краще</item>
+    </plurals>
+    <string name="optimize_result_fps">FPS +%1$d %%</string>
+    <string name="optimize_result_fps_range">FPS %1$d → %2$d</string>
+    <string name="optimize_result_stutter">Підгальмовування −%1$d %%</string>
+    <string name="optimize_result_steady">Стабільно %1$d fps</string>
     <string name="membership_plans_from">Плани від $5/місяць</string>
     <string name="membership_plans_from_priced">Плани від %1$s/місяць</string>
     <plurals name="membership_ai_fixes">
@@ -2161,8 +2173,6 @@
     <string name="optimize_after_helped_cooler">Ця зміна допомогла: менше нагрівання й довша робота від батареї</string>
     <string name="optimize_after_kept_no_visible">Поки що без помітних змін</string>
     <string name="optimize_after_kept_no_visible_body">Ми зберегли цей крок і під час наступного запуску спробуємо наступний.</string>
-    <string name="optimize_measured_fps">+%1$d %% до частоти кадрів</string>
-    <string name="optimize_measured_stutter">Підгальмовувань менше на %1$d %%</string>
     <string name="optimize_keep_going">Продовжити</string>
     <string name="optimize_happy">Мене все влаштовує</string>
     <string name="optimize_undo">Скасувати</string>
@@ -2593,6 +2603,7 @@
     <string name="debug_report_no_log">Для цього запуску лог налагодження не було записано.</string>
     <string name="debug_offer_title">Отримайте допомогу AI з цим збоєм</string>
     <string name="debug_offer_message">Сеанс завершився передчасно. Запустіть %1$s ще раз із налагоджувальним логуванням. Наш AI прочитає лог і підкаже, що змінити.</string>
+    <string name="debug_offer_message_asked">Запустіть %1$s ще раз із налагоджувальним логуванням. Наш AI прочитає лог і підкаже, що змінити.</string>
     <string name="debug_offer_confirm">Почати налагоджувальний запуск</string>
     <string name="debug_prerun_title">Отримати допомогу AI</string>
     <string name="debug_prerun_message_1">Запускає гру з журналом налагодження і після виходу надсилає журнал нашому AI в Discord. Грайте, доки не виникне проблема.</string>
@@ -3696,12 +3707,18 @@
     <string name="first_game_label_free">Безкоштовно</string>
     <string name="first_game_label_demo">Демо</string>
     <string name="first_game_added_note">Буде додано до вашої бібліотеки Steam</string>
-    <string name="first_game_action_open">Відкрити гру</string>
     <string name="first_game_action_get">Додати до бібліотеки</string>
     <string name="first_game_claiming">Додавання…</string>
     <string name="first_game_claim_failed">Не вдалося додати гру. Виберіть іншу або пропустіть.</string>
     <string name="first_game_added">Додано до вашої бібліотеки Steam</string>
     <string name="first_game_alternates">Або спробуйте одну з цих</string>
+    <string name="first_game_alternate_one">Або спробуйте цю</string>
+    <string name="first_game_retry_title">%1$s працює погано</string>
+    <string name="first_game_retry_title_soft">Проблеми з %1$s?</string>
+    <string name="first_game_retry_subtitle_owned">Ці ігри з вашої бібліотеки теж добре працюють тут.</string>
+    <string name="first_game_retry_subtitle_free">Ці безкоштовні ігри добре працюють тут.</string>
+    <string name="first_game_retry_help">Отримати допомогу з %1$s</string>
+    <string name="first_launch_space_warning">Для першого запуску потрібно близько 3,5 ГБ вільного місця у внутрішній пам\'яті. У вас %1$s.</string>
     <string name="first_game_skip">Пропустити</string>
     <string name="first_game_more_title">Більше ігор для цього пристрою</string>
     <string name="first_game_more_body">Інші ігри з вашої бібліотеки, які теж добре працюють на цьому пристрої: %1$d</string>

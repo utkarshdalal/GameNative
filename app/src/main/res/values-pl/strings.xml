@@ -1207,6 +1207,18 @@
     </plurals>
     <string name="membership_plan_pro_optimize">Optymalizacja gier bez limitu.</string>
     <string name="membership_card_how_to">Jak korzystać z planu</string>
+    <string name="membership_strip_unlimited_wins">Bez limitu · lepiej działa: %1$d</string>
+    <string name="membership_strip_left_wins">Zostało w tym miesiącu: %1$d · lepiej: %2$d</string>
+    <plurals name="membership_wins_count">
+        <item quantity="one">%1$d gra działa lepiej</item>
+        <item quantity="few">%1$d gry działają lepiej</item>
+        <item quantity="many">%1$d gier działa lepiej</item>
+        <item quantity="other">%1$d gry działa lepiej</item>
+    </plurals>
+    <string name="optimize_result_fps">Liczba klatek +%1$d %%</string>
+    <string name="optimize_result_fps_range">Liczba klatek %1$d → %2$d fps</string>
+    <string name="optimize_result_stutter">Przycięcia −%1$d %%</string>
+    <string name="optimize_result_steady">Stabilnie %1$d fps</string>
     <string name="membership_plans_from">Plany od $5/miesiąc</string>
     <string name="membership_plans_from_priced">Plany od %1$s/miesiąc</string>
     <plurals name="membership_ai_fixes">
@@ -2163,8 +2175,6 @@
     <string name="optimize_after_helped_cooler">Ta zmiana pomogła: mniej ciepła i dłuższa praca na baterii</string>
     <string name="optimize_after_kept_no_visible">Na razie bez widocznej zmiany</string>
     <string name="optimize_after_kept_no_visible_body">Zachowaliśmy ten krok i przy następnym uruchomieniu wypróbujemy kolejny.</string>
-    <string name="optimize_measured_fps">+%1$d %% klatek na sekundę</string>
-    <string name="optimize_measured_stutter">Przycięcia mniejsze o %1$d %%</string>
     <string name="optimize_keep_going">Kontynuuj</string>
     <string name="optimize_happy">Jestem zadowolony</string>
     <string name="optimize_undo">Cofnij</string>
@@ -2595,6 +2605,7 @@
     <string name="debug_report_no_log">Dla tego uruchomienia nie przechwycono logu debugowania.</string>
     <string name="debug_offer_title">Uzyskaj pomoc AI przy tej awarii</string>
     <string name="debug_offer_message">Ta sesja zakończyła się przedwcześnie. Uruchom %1$s jeszcze raz z logowaniem debugowania, a nasza AI przeczyta log i powie Ci, co zmienić.</string>
+    <string name="debug_offer_message_asked">Uruchom %1$s jeszcze raz z logowaniem debugowania, a nasza AI przeczyta log i powie Ci, co zmienić.</string>
     <string name="debug_offer_confirm">Rozpocznij uruchomienie debugowania</string>
     <string name="debug_prerun_title">Uzyskaj pomoc AI</string>
     <string name="debug_prerun_message_1">Uruchamia grę z logowaniem debugowania i po wyjściu udostępnia log naszemu AI na Discordzie. Graj, aż wystąpi problem.</string>
@@ -3698,12 +3709,18 @@
     <string name="first_game_label_free">Darmowa</string>
     <string name="first_game_label_demo">Demo</string>
     <string name="first_game_added_note">Zostanie dodana do Twojej biblioteki Steam</string>
-    <string name="first_game_action_open">Otwórz grę</string>
     <string name="first_game_action_get">Dodaj do biblioteki</string>
     <string name="first_game_claiming">Dodawanie…</string>
     <string name="first_game_claim_failed">Nie udało się dodać tej gry. Wybierz inną lub pomiń.</string>
     <string name="first_game_added">Dodano do Twojej biblioteki Steam</string>
     <string name="first_game_alternates">Albo wypróbuj jedną z tych</string>
+    <string name="first_game_alternate_one">Albo wypróbuj tę</string>
+    <string name="first_game_retry_title">%1$s nie działa dobrze</string>
+    <string name="first_game_retry_title_soft">Problemy z %1$s?</string>
+    <string name="first_game_retry_subtitle_owned">Te gry z Twojej biblioteki też dobrze tu działają.</string>
+    <string name="first_game_retry_subtitle_free">Te darmowe gry dobrze tu działają.</string>
+    <string name="first_game_retry_help">Uzyskaj pomoc dla %1$s</string>
+    <string name="first_launch_space_warning">Pierwsze uruchomienie wymaga około 3,5 GB wolnego miejsca w pamięci wewnętrznej. Masz %1$s.</string>
     <string name="first_game_skip">Pomiń</string>
     <string name="first_game_more_title">Więcej gier na to urządzenie</string>
     <string name="first_game_more_body">Inne gry z Twojej biblioteki, które też dobrze działają na tym urządzeniu: %1$d</string>

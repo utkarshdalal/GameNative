@@ -1457,6 +1457,16 @@
     </plurals>
     <string name="membership_plan_pro_optimize">Optimize unlimited games.</string>
     <string name="membership_card_how_to">How to use your plan</string>
+    <string name="membership_strip_unlimited_wins">Unlimited · %1$d running better</string>
+    <string name="membership_strip_left_wins">%1$d left this month · %2$d better</string>
+    <plurals name="membership_wins_count">
+        <item quantity="one">%1$d game running better</item>
+        <item quantity="other">%1$d games running better</item>
+    </plurals>
+    <string name="optimize_result_fps">Frame rate +%1$d%%</string>
+    <string name="optimize_result_fps_range">Frame rate %1$d → %2$d fps</string>
+    <string name="optimize_result_stutter">Stutter −%1$d%%</string>
+    <string name="optimize_result_steady">Steady at %1$d fps</string>
     <string name="membership_plans_from">Plans from $5/month</string>
     <string name="membership_plans_from_priced">Plans from %1$s/month</string>
     <plurals name="membership_ai_fixes">
@@ -2485,8 +2495,6 @@
     <string name="optimize_after_helped_cooler">That change helped: less heat and longer battery life</string>
     <string name="optimize_after_kept_no_visible">No change you can see yet</string>
     <string name="optimize_after_kept_no_visible_body">We kept this step and will try the next one on your next launch.</string>
-    <string name="optimize_measured_fps">+%1$d %% frame rate</string>
-    <string name="optimize_measured_stutter">Stutter down %1$d %%</string>
     <string name="optimize_keep_going">Keep going</string>
     <string name="optimize_happy">I\'m happy</string>
     <string name="optimize_undo">Undo</string>
@@ -2650,6 +2658,7 @@
     <string name="debug_paywall_not_now">Not now</string>
     <string name="debug_offer_title">Get AI help with this crash</string>
     <string name="debug_offer_message">That session ended early. Run %1$s once more with debug logging and our AI will read the log and tell you what to change.</string>
+    <string name="debug_offer_message_asked">Run %1$s once more with debug logging and our AI will read the log and tell you what to change.</string>
     <string name="debug_offer_confirm">Start debug run</string>
     <string name="debug_prerun_title">Get AI help</string>
     <string name="debug_prerun_message_1">Runs the game with debug logging and shares the log with our AI on Discord when you quit. Run the game until you experience the issue.</string>
@@ -3764,12 +3773,18 @@
     <string name="first_game_label_free">Free</string>
     <string name="first_game_label_demo">Demo</string>
     <string name="first_game_added_note">Will be added to your Steam library</string>
-    <string name="first_game_action_open">Open game</string>
     <string name="first_game_action_get">Add to library</string>
     <string name="first_game_claiming">Adding…</string>
     <string name="first_game_claim_failed">Couldn\'t add that game. Try another one or skip.</string>
     <string name="first_game_added">Added to your Steam library</string>
     <string name="first_game_alternates">Or try one of these</string>
+    <string name="first_game_alternate_one">Or try this one</string>
+    <string name="first_game_retry_title">%1$s did not run well</string>
+    <string name="first_game_retry_title_soft">Trouble with %1$s?</string>
+    <string name="first_game_retry_subtitle_owned">These games from your library also run well here.</string>
+    <string name="first_game_retry_subtitle_free">These free games run well here.</string>
+    <string name="first_game_retry_help">Get help with %1$s</string>
+    <string name="first_launch_space_warning">First launch needs about 3.5 GB free on internal storage. You have %1$s.</string>
     <string name="first_game_skip">Skip</string>
     <string name="first_game_more_title">More games for this device</string>
     <string name="first_game_more_body">Other games in your library that also run well on this device: %1$d</string>

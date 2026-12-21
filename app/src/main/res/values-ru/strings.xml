@@ -1393,6 +1393,18 @@ https://gamenative.app
     </plurals>
     <string name="membership_plan_pro_optimize">Оптимизация игр без ограничений.</string>
     <string name="membership_card_how_to">Как пользоваться тарифом</string>
+    <string name="membership_strip_unlimited_wins">Без ограничений · улучшено игр: %1$d</string>
+    <string name="membership_strip_left_wins">Осталось в этом месяце: %1$d · улучшено: %2$d</string>
+    <plurals name="membership_wins_count">
+        <item quantity="one">%1$d игра работает лучше</item>
+        <item quantity="few">%1$d игры работают лучше</item>
+        <item quantity="many">%1$d игр работают лучше</item>
+        <item quantity="other">%1$d игры работают лучше</item>
+    </plurals>
+    <string name="optimize_result_fps">FPS +%1$d %%</string>
+    <string name="optimize_result_fps_range">FPS %1$d → %2$d</string>
+    <string name="optimize_result_stutter">Подтормаживания −%1$d %%</string>
+    <string name="optimize_result_steady">Стабильно %1$d fps</string>
     <string name="membership_plans_from">Планы от $5/месяц</string>
     <string name="membership_plans_from_priced">Планы от %1$s/месяц</string>
     <plurals name="membership_ai_fixes">
@@ -2076,8 +2088,6 @@ https://gamenative.app
     <string name="optimize_after_helped_cooler">Это изменение помогло: меньше нагрев и дольше работа от батареи</string>
     <string name="optimize_after_kept_no_visible">Пока без заметных изменений</string>
     <string name="optimize_after_kept_no_visible_body">Мы сохранили этот шаг и при следующем запуске попробуем следующий.</string>
-    <string name="optimize_measured_fps">+%1$d %% к частоте кадров</string>
-    <string name="optimize_measured_stutter">Подтормаживаний меньше на %1$d %%</string>
     <string name="optimize_keep_going">Продолжить</string>
     <string name="optimize_happy">Меня всё устраивает</string>
     <string name="optimize_undo">Отменить</string>
@@ -2508,6 +2518,7 @@ https://gamenative.app
     <string name="debug_report_no_log">Для этого запуска лог отладки не был записан.</string>
     <string name="debug_offer_title">Получите помощь AI с этим сбоем</string>
     <string name="debug_offer_message">Сессия завершилась преждевременно. Запустите %1$s ещё раз с отладочным логированием. Наш AI прочитает лог и подскажет, что изменить.</string>
+    <string name="debug_offer_message_asked">Запустите %1$s ещё раз с отладочным логированием. Наш AI прочитает лог и подскажет, что изменить.</string>
     <string name="debug_offer_confirm">Начать отладочный запуск</string>
     <string name="debug_prerun_title">Получить помощь AI</string>
     <string name="debug_prerun_message_1">Запускает игру с отладочным журналом и после выхода отправляет журнал нашему AI в Discord. Играйте, пока не возникнет проблема.</string>
@@ -3611,12 +3622,18 @@ https://gamenative.app
     <string name="first_game_label_free">Бесплатно</string>
     <string name="first_game_label_demo">Демо</string>
     <string name="first_game_added_note">Будет добавлена в вашу библиотеку Steam</string>
-    <string name="first_game_action_open">Открыть игру</string>
     <string name="first_game_action_get">Добавить в библиотеку</string>
     <string name="first_game_claiming">Добавление…</string>
     <string name="first_game_claim_failed">Не удалось добавить игру. Выберите другую или пропустите.</string>
     <string name="first_game_added">Добавлено в вашу библиотеку Steam</string>
     <string name="first_game_alternates">Или попробуйте одну из этих</string>
+    <string name="first_game_alternate_one">Или попробуйте эту</string>
+    <string name="first_game_retry_title">%1$s работает плохо</string>
+    <string name="first_game_retry_title_soft">Проблемы с %1$s?</string>
+    <string name="first_game_retry_subtitle_owned">Эти игры из вашей библиотеки тоже хорошо работают здесь.</string>
+    <string name="first_game_retry_subtitle_free">Эти бесплатные игры хорошо работают здесь.</string>
+    <string name="first_game_retry_help">Получить помощь с %1$s</string>
+    <string name="first_launch_space_warning">Для первого запуска нужно около 3,5 ГБ свободного места во внутренней памяти. У вас %1$s.</string>
     <string name="first_game_skip">Пропустить</string>
     <string name="first_game_more_title">Ещё игры для этого устройства</string>
     <string name="first_game_more_body">Другие игры из вашей библиотеки, которые тоже хорошо работают на этом устройстве: %1$d</string>

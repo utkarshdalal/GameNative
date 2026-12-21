@@ -25,6 +25,8 @@ interface AndroidEvent<T> : Event<T> {
     data class ExternalGameLaunch(val appId: String, val execArgs: String? = null) : AndroidEvent<Unit>
     data class PromptSaveContainerConfig(val appId: String) : AndroidEvent<Unit>
     data class ShowGameFeedback(val appId: String) : AndroidEvent<Unit>
+    /** Shows the AI help offer for a game the user asked help with. */
+    data class ShowAiHelpOffer(val appId: String, val trigger: String) : AndroidEvent<Unit>
     data class ShowLaunchingOverlay(val appName: String) : AndroidEvent<Unit>
     data object HideLaunchingOverlay : AndroidEvent<Unit>
     data class SetBootingSplashText @JvmOverloads constructor(val text: String, val progress: Float = -1f) : AndroidEvent<Unit>
@@ -39,8 +41,8 @@ interface AndroidEvent<T> : Event<T> {
     data class LibraryInstallStatusChanged(val appId: Int, val source: GameSource) : AndroidEvent<Unit>
     data class PreferredCopyChanged(val appId: Int) : AndroidEvent<Unit>
 
-    /** Opens a Steam app's library page and, unless [showInstallDialog] is false, its install dialog when it can be installed. */
-    data class OpenLibraryApp(val steamAppId: Int, val showInstallDialog: Boolean = true) : AndroidEvent<Unit>
+    /** Opens a Steam app's library page and its install dialog when it can be installed. */
+    data class OpenLibraryApp(val steamAppId: Int) : AndroidEvent<Unit>
     data class CustomGameImagesFetched(val appId: String) : AndroidEvent<Unit>
     data object RecommendationToggleChanged : AndroidEvent<Unit>
     data object AllowedAppsLoaded : AndroidEvent<Unit>

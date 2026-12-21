@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,8 +62,11 @@ import app.gamenative.billing.PlayBilling
 import app.gamenative.optimize.EntitlementLine
 import app.gamenative.optimize.OptimizeController
 import app.gamenative.optimize.OptimizeStatus
+import app.gamenative.optimize.OptimizeWin
+import app.gamenative.optimize.OptimizeWins
 import app.gamenative.ui.component.GradientBorderSurface
 import app.gamenative.ui.component.PremiumDialogButton
+import app.gamenative.ui.component.dialog.fpsGainText
 import app.gamenative.ui.component.dialog.optimizeEntitlementLine
 import app.gamenative.ui.component.dialog.planText
 import app.gamenative.ui.component.focusRing
@@ -105,11 +109,33 @@ private fun optimizeAllowance(): String? = when (AccountApi.account.value?.tier)
     else -> null
 }
 
-/** The Optimize games as the strip words them: the use the server last reported, without the reset date. */
+/**
+ * The Optimize games as the strip words them: the use the server last reported, without the reset date. Once Optimize
+ * has improved games on this device, a member's line is the allowance and how many games run better ([wins]).
+ */
 @Composable
-private fun optimizeUse(line: EntitlementLine): String = when (line) {
-    is EntitlementLine.Monthly -> pluralStringResource(R.plurals.optimize_plan_monthly, line.limit, line.used, line.limit)
+private fun optimizeUse(line: EntitlementLine, wins: Int): String = when {
+    wins > 0 && line is EntitlementLine.Unlimited -> stringResource(R.string.membership_strip_unlimited_wins, wins)
+    wins > 0 && line is EntitlementLine.Monthly ->
+        stringResource(R.string.membership_strip_left_wins, (line.limit - line.used).coerceAtLeast(0), wins)
+    line is EntitlementLine.Monthly -> pluralStringResource(R.plurals.optimize_plan_monthly, line.limit, line.used, line.limit)
     else -> planText(OptimizeStatus.entitlementPill(line))
+}
+
+/** The games Optimize improved on this device, read again each time the plan strip or sheet opens. */
+@Composable
+private fun optimizeWins(): List<OptimizeWin> {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { OptimizeWins.refresh(context.applicationContext) }
+    return OptimizeWins.wins.collectAsState().value
+}
+
+/** A game's result as the sheet words it: frame rate first, then stutter, then a held frame rate. */
+@Composable
+private fun winText(win: OptimizeWin): String = when {
+    win.fpsGainPct != null -> fpsGainText(win.fpsGainPct, win.fpsBefore, win.fpsAfter)
+    win.stutterDropPct != null -> stringResource(R.string.optimize_result_stutter, win.stutterDropPct)
+    else -> stringResource(R.string.optimize_result_steady, win.capFps ?: 0)
 }
 
 /** The plans button's text with the lowest price: the store's own price on a Play install once it is known, the web price elsewhere. */
@@ -224,8 +250,9 @@ internal fun MembershipStrip(
     val member = Membership.isMember()
     val paidTier = Membership.isPaidTier(AccountApi.account.value?.tier)
     val line = optimizeLine()
+    val wins = optimizeWins()
     val optimizeLabel = stringResource(R.string.option_optimize).takeIf { line != null }
-    val optimizeValue = line?.let { optimizeUse(it) } ?: optimizeAllowance()
+    val optimizeValue = line?.let { optimizeUse(it, wins.size) } ?: optimizeAllowance()
     val aiValue = aiHelpLine()
 
     val interactionSource = remember { MutableInteractionSource() }
@@ -332,7 +359,10 @@ internal fun MembershipSheet(
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val firstFocus = remember { FocusRequester() }
     val line = optimizeLine()
-    val optimizeDetail = line?.let { planText(OptimizeStatus.entitlementPill(it)) } ?: optimizeAllowance()
+    val wins = optimizeWins()
+    val winsCount = if (wins.isEmpty()) null else pluralStringResource(R.plurals.membership_wins_count, wins.size, wins.size)
+    val optimizeDetail = listOfNotNull(line?.let { planText(OptimizeStatus.entitlementPill(it)) } ?: optimizeAllowance(), winsCount)
+        .takeIf { it.isNotEmpty() }?.joinToString(" · ")
     val aiDetail = when (AccountApi.account.value?.tier) {
         "basic" -> stringResource(R.string.debug_paywall_tier5_body)
         "pro", "patron" -> stringResource(R.string.debug_paywall_tier10_body)
@@ -376,6 +406,7 @@ internal fun MembershipSheet(
                         title = stringResource(R.string.option_optimize),
                         detail = optimizeDetail,
                         where = stringResource(R.string.membership_sheet_optimize_how),
+                        wins = wins.take(MAX_SHEET_WINS),
                     )
                     PlanSection(
                         title = stringResource(R.string.support_title),
@@ -431,12 +462,40 @@ internal fun MembershipSheet(
 
 /** One part of the plan in the sheet: its name, what the plan gives in it, and where it is in the app. */
 @Composable
-private fun PlanSection(title: String, detail: String?, where: String) {
+private fun PlanSection(title: String, detail: String?, where: String, wins: List<OptimizeWin> = emptyList()) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(text = title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         if (detail != null) {
             Text(text = detail, style = MaterialTheme.typography.bodyMedium, color = PluviaTheme.colors.textMuted)
         }
+        if (wins.isNotEmpty()) {
+            Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                wins.forEach { win ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = win.gameName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = winText(win),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = PluviaTheme.colors.compatibilityGood,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
         Text(text = where, style = MaterialTheme.typography.bodyMedium)
     }
 }
+
+/** The sheet lists this many improved games, newest first; its count line holds the total. */
+private const val MAX_SHEET_WINS = 3

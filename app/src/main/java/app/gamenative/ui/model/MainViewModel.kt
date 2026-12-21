@@ -114,7 +114,8 @@ class MainViewModel @Inject constructor(
         val (appId, sessionLongEnough) = pendingWarmPitch ?: return
         pendingWarmPitch = null
         if (rating != null && (rating <= LOW_RATING_MAX || tags.any { it in FAILURE_TAGS })) {
-            FirstGameFollowUp.onSessionEnded(appId, good = false)
+            // After a bad first session of the first game, the other first-game picks come before the AI offer.
+            if (FirstGameFollowUp.onSessionEnded(context, appId, good = false, trigger = "low_rating")) return
             viewModelScope.launch { offerAiDebugRun(context, appId, "low_rating") }
             return
         }
@@ -123,7 +124,7 @@ class MainViewModel @Inject constructor(
             rating == null && sessionLongEnough -> "long_session"
             else -> null
         }
-        FirstGameFollowUp.onSessionEnded(appId, good = trigger != null)
+        FirstGameFollowUp.onSessionEnded(context, appId, good = trigger != null)
         if (trigger == null) return
         if (!warmPitchAllowed()) return
         viewModelScope.launch {
@@ -299,7 +300,7 @@ class MainViewModel @Inject constructor(
      * The gamescope counterpart of [onWindowMapped]'s application-window check: the game maps its
      * window on gamescope's Xwayland, which this X server never sees, so the daemon's published
      * frames stand in for the map (see [GameNativeDrm.GAME_CONTENT_FRAMES]). Without this every
-     * gamescope quit looked like "no window" to [maybeOfferAiDebugRun] and to game_exited.
+     * gamescope quit looked like "no window" to [aiDebugTrigger] and to game_exited.
      */
     private val onGamescopeGameContent: (AndroidEvent.GamescopeGameContent) -> Unit = {
         if (!gameWindowSeen) Timber.i("gamescope session published game content; counting the game window as seen")
@@ -858,10 +859,10 @@ class MainViewModel @Inject constructor(
                     }
                 }
 
-                val aiOfferRequested = maybeOfferAiDebugRun(context, appId, sessionLengthMs)
-                if (aiOfferRequested) {
-                    FirstGameFollowUp.onSessionEnded(appId, good = false)
-                    return@launch
+                val failureTrigger = aiDebugTrigger(context, appId, sessionLengthMs)
+                if (failureTrigger != null) {
+                    if (FirstGameFollowUp.onSessionEnded(context, appId, good = false, trigger = failureTrigger)) return@launch
+                    if (offerAiDebugRun(context, appId, failureTrigger)) return@launch
                 }
 
                 var feedbackRequested = false
@@ -896,7 +897,7 @@ class MainViewModel @Inject constructor(
                     Timber.w(e, "Failed to check/update feedback dialog state for $appId")
                 }
 
-                if (!feedbackRequested) FirstGameFollowUp.onSessionEnded(appId, good = sessionLongEnough)
+                if (!feedbackRequested) FirstGameFollowUp.onSessionEnded(context, appId, good = sessionLongEnough)
                 if (feedbackRequested) {
                     pendingWarmPitch = appId to sessionLongEnough
                 } else if (sessionLongEnough && warmPitchAllowed()) {
@@ -912,16 +913,23 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    private suspend fun maybeOfferAiDebugRun(context: Context, appId: String, sessionLengthMs: Long): Boolean {
+    /** Why the session that just ended counts as failed, or null when it does not. */
+    private suspend fun aiDebugTrigger(context: Context, appId: String, sessionLengthMs: Long): String? {
         val trigger = when {
             !gameWindowSeen -> "no_window"
             sessionLengthMs in 1 until SHORT_SESSION_MS -> "short_session"
-            else -> return false
+            else -> return null
         }
         // html5 never maps an X window, so without this the "no_window" offer would fire after every
         // html5 session.
-        if (withContext(Dispatchers.IO) { app.gamenative.html5.host.Html5Routing.isHtml5App(context, appId) }) return false
-        return offerAiDebugRun(context, appId, trigger)
+        if (withContext(Dispatchers.IO) { app.gamenative.html5.host.Html5Routing.isHtml5App(context, appId) }) return null
+        return trigger
+    }
+
+    /** The AI help offer for a game the user asked help with; not limited to once per interval. */
+    fun showAiDebugOffer(appId: String, trigger: String) {
+        if (PrefManager.hideAiFeatures) return
+        viewModelScope.launch { _uiEvent.send(MainUiEvent.ShowAiDebugOffer(appId, trigger)) }
     }
 
     private suspend fun offerAiDebugRun(context: Context, appId: String, trigger: String): Boolean {

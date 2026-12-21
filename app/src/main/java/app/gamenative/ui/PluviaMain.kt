@@ -126,6 +126,7 @@ import app.gamenative.launch.LaunchReadiness
 import app.gamenative.launch.SteamAgreementGate
 import app.gamenative.ui.enums.DialogType
 import app.gamenative.ui.enums.Orientation
+import app.gamenative.ui.model.FirstGameFollowUp
 import app.gamenative.ui.model.MainViewModel
 import app.gamenative.ui.screen.DebugPaywallScreen
 import app.gamenative.ui.screen.HomeScreen
@@ -943,15 +944,18 @@ fun PluviaMain(
                     aiDebugOfferTrigger = event.trigger
                     AccountApi.loadSignedInState()
                     trackAiDebugOffer("ai_debug_offer_shown", event.appId, event.trigger)
+                    // Asked for from the first-game screen: no crash and no early end is known, so the text names neither.
+                    val asked = event.trigger == FirstGameFollowUp.HELP_TRIGGER
+                    val offerGame = ContainerUtils.resolveGameName(event.appId)
                     val offerMessage = context.getString(
-                        R.string.debug_offer_message,
-                        ContainerUtils.resolveGameName(event.appId),
+                        if (asked) R.string.debug_offer_message_asked else R.string.debug_offer_message,
+                        offerGame,
                     )
                     val trialNote = if (Membership.aiTrialOffered()) " " + context.getString(R.string.debug_trial_note) else ""
                     msgDialogState = MessageDialogState(
                         visible = true,
                         type = DialogType.AI_DEBUG_OFFER,
-                        title = context.getString(R.string.debug_offer_title),
+                        title = if (asked) context.getString(R.string.first_game_retry_help, offerGame) else context.getString(R.string.debug_offer_title),
                         message = offerMessage + trialNote,
                         confirmBtnText = context.getString(R.string.debug_offer_confirm),
                         dismissBtnText = context.getString(R.string.close),
@@ -1096,15 +1100,21 @@ fun PluviaMain(
         )
     }
 
+    val onShowAiHelpOffer: (AndroidEvent.ShowAiHelpOffer) -> Unit = { event ->
+        viewModel.showAiDebugOffer(event.appId, event.trigger)
+    }
+
     LaunchedEffect(Unit) {
         PluviaApp.events.on<AndroidEvent.PromptSaveContainerConfig, Unit>(onPromptSaveConfig)
         PluviaApp.events.on<AndroidEvent.ShowGameFeedback, Unit>(onShowGameFeedback)
+        PluviaApp.events.on<AndroidEvent.ShowAiHelpOffer, Unit>(onShowAiHelpOffer)
     }
 
     DisposableEffect(Unit) {
         onDispose {
             PluviaApp.events.off<AndroidEvent.PromptSaveContainerConfig, Unit>(onPromptSaveConfig)
             PluviaApp.events.off<AndroidEvent.ShowGameFeedback, Unit>(onShowGameFeedback)
+            PluviaApp.events.off<AndroidEvent.ShowAiHelpOffer, Unit>(onShowAiHelpOffer)
         }
     }
 

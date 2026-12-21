@@ -1180,6 +1180,15 @@
     </plurals>
     <string name="membership_plan_pro_optimize">无限制优化游戏。</string>
     <string name="membership_card_how_to">方案使用方法</string>
+    <string name="membership_strip_unlimited_wins">无限制 · %1$d 款运行更好</string>
+    <string name="membership_strip_left_wins">本月剩余 %1$d 款 · %2$d 款更好</string>
+    <plurals name="membership_wins_count">
+        <item quantity="other">%1$d 款游戏运行更好</item>
+    </plurals>
+    <string name="optimize_result_fps">帧率 +%1$d %%</string>
+    <string name="optimize_result_fps_range">帧率 %1$d → %2$d fps</string>
+    <string name="optimize_result_stutter">卡顿 −%1$d %%</string>
+    <string name="optimize_result_steady">稳定在 %1$d fps</string>
     <string name="membership_plans_from">方案 $5/月起</string>
     <string name="membership_plans_from_priced">方案 %1$s/月起</string>
     <plurals name="membership_ai_fixes">
@@ -2107,8 +2116,6 @@
     <string name="optimize_after_helped_cooler">这项更改有效：发热更少，续航更长</string>
     <string name="optimize_after_kept_no_visible">暂时还看不出变化</string>
     <string name="optimize_after_kept_no_visible_body">我们保留了这一步，下次启动时会尝试下一步。</string>
-    <string name="optimize_measured_fps">帧率 +%1$d %%</string>
-    <string name="optimize_measured_stutter">卡顿减少 %1$d %%</string>
     <string name="optimize_keep_going">继续</string>
     <string name="optimize_happy">我很满意</string>
     <string name="optimize_undo">撤销</string>
@@ -2558,6 +2565,7 @@
     <string name="debug_report_no_log">本次运行未捕获调试日志。</string>
     <string name="debug_offer_title">获取 AI 帮助解决此崩溃</string>
     <string name="debug_offer_message">该会话提前结束了。开启调试日志再运行一次 %1$s，我们的 AI 会阅读日志并告诉你需要更改什么。</string>
+    <string name="debug_offer_message_asked">开启调试日志再运行一次 %1$s，我们的 AI 会阅读日志并告诉你需要更改什么。</string>
     <string name="debug_offer_confirm">开始调试运行</string>
     <string name="debug_prerun_title">获取 AI 帮助</string>
     <string name="debug_prerun_message_1">以调试日志运行游戏，退出后将日志分享给我们在 Discord 上的 AI。请一直运行游戏，直到出现问题。</string>
@@ -3625,12 +3633,18 @@
     <string name="first_game_label_free">免费</string>
     <string name="first_game_label_demo">试玩版</string>
     <string name="first_game_added_note">将添加到你的 Steam 库</string>
-    <string name="first_game_action_open">打开游戏</string>
     <string name="first_game_action_get">添加到库</string>
     <string name="first_game_claiming">正在添加…</string>
     <string name="first_game_claim_failed">无法添加该游戏。请换一个或跳过。</string>
     <string name="first_game_added">已添加到你的 Steam 库</string>
     <string name="first_game_alternates">或者试试这些</string>
+    <string name="first_game_alternate_one">或者试试这款</string>
+    <string name="first_game_retry_title">%1$s 运行不佳</string>
+    <string name="first_game_retry_title_soft">%1$s 遇到问题了吗？</string>
+    <string name="first_game_retry_subtitle_owned">你库中的这些游戏在这台设备上也运行流畅。</string>
+    <string name="first_game_retry_subtitle_free">这些免费游戏在这台设备上运行流畅。</string>
+    <string name="first_game_retry_help">获取 %1$s 的帮助</string>
+    <string name="first_launch_space_warning">首次启动需要内部存储约 3.5 GB 可用空间。当前可用 %1$s。</string>
     <string name="first_game_skip">跳过</string>
     <string name="first_game_more_title">更多适合这台设备的游戏</string>
     <string name="first_game_more_body">你库中其他在这台设备上也运行流畅的游戏：%1$d 款</string>

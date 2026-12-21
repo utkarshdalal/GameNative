@@ -1158,6 +1158,16 @@
     </plurals>
     <string name="membership_plan_pro_optimize">Unbegrenzt viele Spiele optimieren.</string>
     <string name="membership_card_how_to">So nutzt du deinen Plan</string>
+    <string name="membership_strip_unlimited_wins">Unbegrenzt · %1$d besser</string>
+    <string name="membership_strip_left_wins">%1$d übrig diesen Monat · %2$d besser</string>
+    <plurals name="membership_wins_count">
+        <item quantity="one">%1$d Spiel läuft besser</item>
+        <item quantity="other">%1$d Spiele laufen besser</item>
+    </plurals>
+    <string name="optimize_result_fps">Bildrate +%1$d %%</string>
+    <string name="optimize_result_fps_range">Bildrate %1$d → %2$d fps</string>
+    <string name="optimize_result_stutter">Ruckler −%1$d %%</string>
+    <string name="optimize_result_steady">Stabil bei %1$d fps</string>
     <string name="membership_plans_from">Pläne ab $5/Monat</string>
     <string name="membership_plans_from_priced">Pläne ab %1$s/Monat</string>
     <plurals name="membership_ai_fixes">
@@ -2091,8 +2101,6 @@
     <string name="optimize_after_helped_cooler">Diese Änderung hat geholfen: weniger Wärme und längere Akkulaufzeit</string>
     <string name="optimize_after_kept_no_visible">Noch keine sichtbare Änderung</string>
     <string name="optimize_after_kept_no_visible_body">Wir haben diesen Schritt behalten und probieren beim nächsten Start den nächsten.</string>
-    <string name="optimize_measured_fps">+%1$d %% Bildrate</string>
-    <string name="optimize_measured_stutter">Ruckler um %1$d %% weniger</string>
     <string name="optimize_keep_going">Weitermachen</string>
     <string name="optimize_happy">Ich bin zufrieden</string>
     <string name="optimize_undo">Rückgängig</string>
@@ -2499,6 +2507,7 @@
     <string name="debug_report_no_log">Für diesen Lauf wurde kein Debug-Log aufgezeichnet.</string>
     <string name="debug_offer_title">AI-Hilfe zu diesem Absturz erhalten</string>
     <string name="debug_offer_message">Diese Sitzung wurde vorzeitig beendet. Starte %1$s noch einmal mit Debug-Logging, dann liest unsere AI das Log und sagt dir, was du ändern musst.</string>
+    <string name="debug_offer_message_asked">Starte %1$s noch einmal mit Debug-Logging, dann liest unsere AI das Log und sagt dir, was du ändern musst.</string>
     <string name="debug_offer_confirm">Debug-Lauf starten</string>
     <string name="debug_prerun_title">AI-Hilfe erhalten</string>
     <string name="debug_prerun_message_1">Startet das Spiel mit Debug-Logging und teilt das Log nach dem Beenden mit unserer AI auf Discord. Das Spiel so lange ausführen, bis das Problem auftritt.</string>
@@ -3578,12 +3587,18 @@
     <string name="first_game_label_free">Kostenlos</string>
     <string name="first_game_label_demo">Demo</string>
     <string name="first_game_added_note">Wird deiner Steam-Bibliothek hinzugefügt</string>
-    <string name="first_game_action_open">Spiel öffnen</string>
     <string name="first_game_action_get">Zur Bibliothek hinzufügen</string>
     <string name="first_game_claiming">Wird hinzugefügt…</string>
     <string name="first_game_claim_failed">Das Spiel konnte nicht hinzugefügt werden. Versuche ein anderes oder überspringe.</string>
     <string name="first_game_added">Zu deiner Steam-Bibliothek hinzugefügt</string>
     <string name="first_game_alternates">Oder probiere eines davon</string>
+    <string name="first_game_alternate_one">Oder probiere dieses</string>
+    <string name="first_game_retry_title">%1$s lief nicht gut</string>
+    <string name="first_game_retry_title_soft">Probleme mit %1$s?</string>
+    <string name="first_game_retry_subtitle_owned">Diese Spiele aus deiner Bibliothek laufen hier ebenfalls gut.</string>
+    <string name="first_game_retry_subtitle_free">Diese kostenlosen Spiele laufen hier gut.</string>
+    <string name="first_game_retry_help">Hilfe zu %1$s</string>
+    <string name="first_launch_space_warning">Der erste Start braucht etwa 3,5 GB freien internen Speicher. Du hast %1$s.</string>
     <string name="first_game_skip">Überspringen</string>
     <string name="first_game_more_title">Mehr Spiele für dieses Gerät</string>
     <string name="first_game_more_body">Weitere Spiele in deiner Bibliothek, die auf diesem Gerät gut laufen: %1$d</string>
