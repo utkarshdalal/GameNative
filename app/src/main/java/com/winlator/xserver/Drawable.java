@@ -111,8 +111,19 @@ public class Drawable extends XResource {
         this.data = data;
     }
 
-    private short getStride() {
+    private short getStride(Texture texture) {
         return texture instanceof NativeTexture ? ((NativeTexture)texture).getStride() : width;
+    }
+
+    // A GPUImage has no lasting mapping: its pixels are only valid between lockData and unlockData,
+    // which must be called with the same texture, also when lockData returns null. Writes lock for
+    // reading too, so bytes of a cache line the write does not cover are not written back stale.
+    public ByteBuffer lockData(Texture texture, int access) {
+        return texture instanceof GPUImage ? ((GPUImage)texture).lockPixels(access) : data;
+    }
+
+    public static void unlockData(Texture texture) {
+        if (texture instanceof GPUImage) ((GPUImage)texture).unlockPixels();
     }
 
     public Runnable getOnDrawListener() {
@@ -132,41 +143,54 @@ public class Drawable extends XResource {
     }
 
     public void drawImage(short srcX, short srcY, short dstX, short dstY, short width, short height, byte depth, ByteBuffer data, short totalWidth, short totalHeight) {
-        ByteBuffer byteBuffer = this.data;
-        if (byteBuffer == null) {
-            return;
-        }
-        if (depth == 1) {
-            drawBitmap(width, height, data, byteBuffer);
-        }
-        else {
-            if (depth == 24 || depth == 32) {
-                dstX = (short)Mathf.clamp(dstX, 0, this.width-1);
-                dstY = (short)Mathf.clamp(dstY, 0, this.height-1);
-                if ((dstX + width) > this.width) width = (short)((this.width - dstX));
-                if ((dstY + height) > this.height) height = (short)((this.height - dstY));
-
-                copyArea(srcX, srcY, dstX, dstY, width, height, totalWidth, this.getStride(), data, this.data);
+        Texture texture = this.texture;
+        ByteBuffer byteBuffer = lockData(texture, GPUImage.READ | GPUImage.WRITE);
+        try {
+            if (byteBuffer == null) {
+                return;
             }
+            if (depth == 1) {
+                drawBitmap(width, height, data, byteBuffer);
+            }
+            else {
+                if (depth == 24 || depth == 32) {
+                    dstX = (short)Mathf.clamp(dstX, 0, this.width-1);
+                    dstY = (short)Mathf.clamp(dstY, 0, this.height-1);
+                    if ((dstX + width) > this.width) width = (short)((this.width - dstX));
+                    if ((dstY + height) > this.height) height = (short)((this.height - dstY));
+
+                    copyArea(srcX, srcY, dstX, dstY, width, height, totalWidth, getStride(texture), data, byteBuffer);
+                }
+            }
+            byteBuffer.rewind();
+            data.rewind();
         }
-        this.data.rewind();
-        data.rewind();
+        finally {
+            unlockData(texture);
+        }
         forceUpdate();
     }
 
     public ByteBuffer getImage(short x, short y, short width, short height) {
         ByteBuffer dstData = ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.LITTLE_ENDIAN);
-        if (this.data == null) {
-            return dstData;
+        Texture texture = this.texture;
+        ByteBuffer srcData = lockData(texture, GPUImage.READ);
+        try {
+            if (srcData == null) {
+                return dstData;
+            }
+            x = (short)Mathf.clamp(x, 0, this.width-1);
+            y = (short)Mathf.clamp(y, 0, this.height-1);
+            if ((x + width) > this.width) width = (short)(this.width - x);
+            if ((y + height) > this.height) height = (short)(this.height - y);
+
+            copyArea(x, y, (short)0, (short)0, width, height, getStride(texture), width, srcData, dstData);
+
+            srcData.rewind();
         }
-        x = (short)Mathf.clamp(x, 0, this.width-1);
-        y = (short)Mathf.clamp(y, 0, this.height-1);
-        if ((x + width) > this.width) width = (short)(this.width - x);
-        if ((y + height) > this.height) height = (short)(this.height - y);
-
-        copyArea(x, y, (short)0, (short)0, width, height, this.getStride(), width, this.data, dstData);
-
-        this.data.rewind();
+        finally {
+            unlockData(texture);
+        }
         dstData.rewind();
         return dstData;
     }
@@ -176,21 +200,32 @@ public class Drawable extends XResource {
     }
 
     public void copyArea(short srcX, short srcY, short dstX, short dstY, short width, short height, Drawable drawable, GraphicsContext.Function gcFunction) {
-        if (this.data != null && drawable.data != null) {
+        Texture dstTexture = this.texture;
+        Texture srcTexture = drawable.texture;
+        ByteBuffer dstData = lockData(dstTexture, GPUImage.READ | GPUImage.WRITE);
+        ByteBuffer srcData = drawable.lockData(srcTexture, GPUImage.READ);
+        try {
+            if (dstData == null || srcData == null) {
+                return;
+            }
             dstX = (short)Mathf.clamp(dstX, 0, this.width-1);
             dstY = (short)Mathf.clamp(dstY, 0, this.height-1);
             if ((dstX + width) > this.width) width = (short)(this.width - dstX);
             if ((dstY + height) > this.height) height = (short)(this.height - dstY);
 
             if (gcFunction == GraphicsContext.Function.COPY) {
-                copyArea(srcX, srcY, dstX, dstY, width, height, drawable.getStride(), this.getStride(), drawable.data, this.data);
+                copyArea(srcX, srcY, dstX, dstY, width, height, drawable.getStride(srcTexture), getStride(dstTexture), srcData, dstData);
             }
-            else copyAreaOp(srcX, srcY, dstX, dstY, width, height, drawable.getStride(), this.getStride(), drawable.data, this.data, gcFunction.ordinal());
+            else copyAreaOp(srcX, srcY, dstX, dstY, width, height, drawable.getStride(srcTexture), getStride(dstTexture), srcData, dstData, gcFunction.ordinal());
 
-            this.data.rewind();
-            drawable.data.rewind();
-            forceUpdate();
+            dstData.rewind();
+            srcData.rewind();
         }
+        finally {
+            unlockData(srcTexture);
+            unlockData(dstTexture);
+        }
+        forceUpdate();
     }
 
     public void fillColor(int color) {
@@ -198,52 +233,87 @@ public class Drawable extends XResource {
     }
 
     public void fillRect(int x, int y, int width, int height, int color) {
-        if (this.data == null) {
-            return;
-        }
-        x = (short)Mathf.clamp(x, 0, this.width-1);
-        y = (short)Mathf.clamp(y, 0, this.height-1);
-        if ((x + width) > this.width) width = (short)((this.width - x));
-        if ((y + height) > this.height) height = (short)((this.height - y));
+        fillRects(color, (short)x, (short)y, (short)width, (short)height);
+    }
 
-        fillRect((short)x, (short)y, (short)width, (short)height, color, this.getStride(), this.data);
-        this.data.rewind();
+    /** Fills each (x, y, width, height) quadruple in rects. */
+    public void fillRects(int color, short... rects) {
+        if (rects.length < 4) return;
+        Texture texture = this.texture;
+        ByteBuffer byteBuffer = lockData(texture, GPUImage.READ | GPUImage.WRITE);
+        try {
+            if (byteBuffer == null) {
+                return;
+            }
+            for (int i = 0; i + 3 < rects.length; i += 4) {
+                int x = rects[i], y = rects[i+1], width = rects[i+2], height = rects[i+3];
+                x = (short)Mathf.clamp(x, 0, this.width-1);
+                y = (short)Mathf.clamp(y, 0, this.height-1);
+                if ((x + width) > this.width) width = (short)((this.width - x));
+                if ((y + height) > this.height) height = (short)((this.height - y));
+
+                fillRect((short)x, (short)y, (short)width, (short)height, color, getStride(texture), byteBuffer);
+                byteBuffer.rewind();
+            }
+        }
+        finally {
+            unlockData(texture);
+        }
         forceUpdate();
     }
 
     public void drawLines(int color, int lineWidth, short... points) {
-        for (int i = 2; i < points.length; i += 2) {
-            drawLine(points[i-2], points[i-1], points[i+0], points[i+1], color, (short)lineWidth);
+        if (points.length < 4) return;
+        Texture texture = this.texture;
+        ByteBuffer byteBuffer = lockData(texture, GPUImage.READ | GPUImage.WRITE);
+        try {
+            if (byteBuffer == null) {
+                return;
+            }
+            for (int i = 2; i < points.length; i += 2) {
+                drawLineSegment(points[i-2], points[i-1], points[i+0], points[i+1], color, lineWidth, getStride(texture), byteBuffer);
+            }
         }
+        finally {
+            unlockData(texture);
+        }
+        forceUpdate();
     }
 
     public void drawLine(int x0, int y0, int x1, int y1, int color, int lineWidth) {
-        if (this.data == null) {
-            return;
-        }
+        drawLines(color, lineWidth, (short)x0, (short)y0, (short)x1, (short)y1);
+    }
+
+    private void drawLineSegment(int x0, int y0, int x1, int y1, int color, int lineWidth, short stride, ByteBuffer byteBuffer) {
         x0 = Mathf.clamp(x0, 0, width-lineWidth);
         y0 = Mathf.clamp(y0, 0, height-lineWidth);
         x1 = Mathf.clamp(x1, 0, width-lineWidth);
         y1 = Mathf.clamp(y1, 0, height-lineWidth);
 
-        drawLine((short)x0, (short)y0, (short)x1, (short)y1, color, (short)lineWidth, this.getStride(), this.data);
-
-        this.data.rewind();
-        forceUpdate();
+        drawLine((short)x0, (short)y0, (short)x1, (short)y1, color, (short)lineWidth, stride, byteBuffer);
+        byteBuffer.rewind();
     }
 
     public void drawAlphaMaskedBitmap(byte foreRed, byte foreGreen, byte foreBlue, byte backRed, byte backGreen, byte backBlue, Drawable srcDrawable, Drawable maskDrawable) {
-        ByteBuffer byteBuffer;
-        ByteBuffer byteBuffer2 = this.data;
-        if (byteBuffer2 != null && (byteBuffer = srcDrawable.data) != null) {
-            ByteBuffer byteBuffer3 = maskDrawable.data;
-            if (byteBuffer3 == null) {
+        Texture dstTexture = this.texture;
+        Texture srcTexture = srcDrawable.texture;
+        Texture maskTexture = maskDrawable.texture;
+        ByteBuffer dstData = lockData(dstTexture, GPUImage.READ | GPUImage.WRITE);
+        ByteBuffer srcData = srcDrawable.lockData(srcTexture, GPUImage.READ);
+        ByteBuffer maskData = maskDrawable.lockData(maskTexture, GPUImage.READ);
+        try {
+            if (dstData == null || srcData == null || maskData == null) {
                 return;
             }
-            drawAlphaMaskedBitmap(foreRed, foreGreen, foreBlue, backRed, backGreen, backBlue, byteBuffer, byteBuffer3, byteBuffer2);
-            this.data.rewind();
-            forceUpdate();
+            drawAlphaMaskedBitmap(foreRed, foreGreen, foreBlue, backRed, backGreen, backBlue, srcData, maskData, dstData);
+            dstData.rewind();
         }
+        finally {
+            unlockData(maskTexture);
+            unlockData(srcTexture);
+            unlockData(dstTexture);
+        }
+        forceUpdate();
     }
 
     public void forceUpdate() {

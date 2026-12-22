@@ -2,6 +2,10 @@ package com.winlator.xserver;
 
 import android.util.SparseArray;
 
+import com.winlator.renderer.GPUImage;
+import com.winlator.renderer.Texture;
+
+import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 
 public class CursorManager extends XResourceManager {
@@ -31,15 +35,23 @@ public class CursorManager extends XResourceManager {
     }
 
     private static boolean isEmptyMaskImage(Drawable maskImage) {
-        IntBuffer maskData = maskImage.getData().asIntBuffer();
-        boolean result = true;
-        for (int i = 0; i < maskData.capacity(); i++) {
-            if (maskData.get(i) != 0x000000) {
-                result = false;
-                break;
+        Texture texture = maskImage.getTexture();
+        ByteBuffer data = maskImage.lockData(texture, GPUImage.READ);
+        try {
+            if (data == null) return true;
+            IntBuffer maskData = data.asIntBuffer();
+            boolean result = true;
+            for (int i = 0; i < maskData.capacity(); i++) {
+                if (maskData.get(i) != 0x000000) {
+                    result = false;
+                    break;
+                }
             }
+            return result;
         }
-        return result;
+        finally {
+            Drawable.unlockData(texture);
+        }
     }
 
     public void recolorCursor(Cursor cursor, byte foreRed, byte foreGreen, byte foreBlue, byte backRed, byte backGreen, byte backBlue) {
