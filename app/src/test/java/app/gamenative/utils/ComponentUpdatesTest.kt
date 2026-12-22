@@ -76,10 +76,12 @@ class ComponentUpdatesTest {
     }
 
     @Test
-    fun protonMovesOnlyWithinItsArchitectureAndOnlyForward() {
+    fun protonMovesOnlyWithinItsLineAndOnlyForward() {
         assertEquals("proton-11.0-3-arm64ec-9", ComponentUpdates.protonTarget(state("proton-11.0-3-arm64ec-2"), latest))
-        assertEquals("proton-11.0-3-arm64ec-9", ComponentUpdates.protonTarget(state("proton-10.0-arm64ec-2"), latest))
-        assertEquals("proton-11.0-3-x86_64-4", ComponentUpdates.protonTarget(state("proton-11.0-2-x86_64-13"), latest))
+        assertEquals("proton-11.0-3-x86_64-4", ComponentUpdates.protonTarget(state("proton-11.0-3-x86_64-1"), latest))
+        assertNull(ComponentUpdates.protonTarget(state("proton-10.0-arm64ec-2"), latest))
+        assertNull(ComponentUpdates.protonTarget(state("proton-11.0-1-arm64ec-1"), latest))
+        assertNull(ComponentUpdates.protonTarget(state("proton-11.0-2-x86_64-13"), latest))
         assertNull(ComponentUpdates.protonTarget(state("proton-11.0-3-arm64ec-9"), latest))
         assertNull(ComponentUpdates.protonTarget(state("proton-11.0-3-arm64ec-12"), latest))
         assertNull(ComponentUpdates.protonTarget(state("proton-12.0-1-arm64ec-1"), latest))
@@ -115,7 +117,7 @@ class ComponentUpdatesTest {
         val s = state("proton-11.0-2-x86_64-1", realSteam = true, box64 = "0.3.7")
         assertNull(ComponentUpdates.protonTarget(s, latest))
         assertNull(ComponentUpdates.box64Target(s, latest))
-        assertEquals("proton-11.0-3-arm64ec-9", ComponentUpdates.protonTarget(state("proton-11.0-2-arm64ec-1", realSteam = true), latest))
+        assertEquals("proton-11.0-3-arm64ec-9", ComponentUpdates.protonTarget(state("proton-11.0-3-arm64ec-1", realSteam = true), latest))
     }
 
     @Test

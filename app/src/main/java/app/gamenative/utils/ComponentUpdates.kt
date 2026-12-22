@@ -218,12 +218,14 @@ object ComponentUpdates {
 
     private fun isBionic(state: ContainerState) = state.variant.equals(Container.BIONIC, ignoreCase = true)
 
+    /** A newer rebuild of the container's own Proton line (same major, minor and patch) and architecture. */
     internal fun protonTarget(state: ContainerState, latest: LatestComponents): String? {
         if (!isBionic(state) || !state.protonSwitchSafe) return null
         val current = parseProton(state.wineVersion) ?: return null
         if (current.arch == "x86_64" && state.launchRealSteam) return null
         val target = clean(if (current.arch == "arm64ec") latest.proton?.arm64ec else latest.proton?.x86) ?: return null
         val parsed = parseProton(target)?.takeIf { it.arch == current.arch } ?: return null
+        if (current.order.take(3) != parsed.order.take(3)) return null
         return target.takeIf { isOlder(current.order, parsed.order) }
     }
 
