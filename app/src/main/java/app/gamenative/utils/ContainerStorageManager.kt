@@ -230,6 +230,7 @@ object ContainerStorageManager {
         entry: Entry,
         target: MoveTarget,
         onProgressUpdate: (currentFile: String, fileProgress: Float, movedFiles: Int, totalFiles: Int) -> Unit,
+        targetRootOverride: String? = null,
     ): Result<Unit> = withContext(Dispatchers.IO) {
         val normalizedContainerId = normalizeContainerId(entry.containerId)
         val gameSource = entry.gameSource ?: detectGameSource(normalizedContainerId)
@@ -238,7 +239,7 @@ object ContainerStorageManager {
         if (!canMoveGame(entry)) {
             return@withContext Result.failure(IllegalArgumentException("This game cannot be moved"))
         }
-        if (target == MoveTarget.EXTERNAL && !isExternalStorageConfigured()) {
+        if (target == MoveTarget.EXTERNAL && targetRootOverride.isNullOrBlank() && !isExternalStorageConfigured()) {
             return@withContext Result.failure(IllegalStateException("External storage is not enabled"))
         }
 
@@ -258,7 +259,15 @@ object ContainerStorageManager {
             }
         }
 
-        val targetRoot = resolveTargetInstallRoot(context, gameSource, target)
+        val targetRoot = targetRootOverride?.trim()?.takeIf { it.isNotBlank() }
+            ?.let { path ->
+                val root = File(path)
+                if (!root.exists()) {
+                    return@withContext Result.failure(IllegalStateException("Selected drive is not available: $path"))
+                }
+                path
+            }
+            ?: resolveTargetInstallRoot(context, gameSource, target)
             ?: return@withContext Result.failure(IllegalArgumentException("Unsupported game source"))
         val targetDir = File(targetRoot, sourceDir.name)
 
@@ -965,7 +974,7 @@ object ContainerStorageManager {
         )
     }
 
-    private fun canMoveGame(entry: Entry): Boolean {
+    fun canMoveGame(entry: Entry): Boolean {
         return (entry.status == Status.READY || entry.status == Status.NO_CONTAINER) &&
             entry.gameSource != null &&
             entry.gameSource != GameSource.CUSTOM_GAME &&

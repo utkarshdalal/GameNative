@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.SdStorage
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -72,6 +73,7 @@ import app.gamenative.R
 import app.gamenative.ui.component.RingFilledTonalButton
 import app.gamenative.ui.component.RingIconButton
 import app.gamenative.ui.component.RingTextButton
+import app.gamenative.ui.component.dialog.MoveGameDriveDialog
 import app.gamenative.ui.component.dialog.dialogScrollKeys
 import app.gamenative.ui.component.focusOnOpen
 import app.gamenative.ui.component.focusRing
@@ -84,10 +86,13 @@ import app.gamenative.ui.screen.library.GameMigrationDialog
 import app.gamenative.ui.theme.PluviaTheme
 import app.gamenative.ui.util.SnackbarManager
 import app.gamenative.utils.ContainerStorageManager
+import app.gamenative.utils.InstallVolumes
 import app.gamenative.utils.StorageUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 @Stable
@@ -117,6 +122,12 @@ class ContainerStorageManagerUiState internal constructor(
         private set
 
     var pendingReclaim by mutableStateOf<ContainerStorageManager.Entry?>(null)
+        private set
+
+    var pendingMove by mutableStateOf<ContainerStorageManager.Entry?>(null)
+        private set
+
+    var pendingMoveVolume by mutableStateOf<String?>(null)
         private set
 
     var movingEntryName by mutableStateOf<String?>(null)
@@ -289,13 +300,37 @@ class ContainerStorageManagerUiState internal constructor(
         }
     }
 
+    fun requestMove(entry: ContainerStorageManager.Entry) {
+        if (isMoving) return
+        pendingMove = entry
+        scope.launch {
+            pendingMoveVolume = withContext(Dispatchers.IO) {
+                val options = InstallVolumes.options(appContext)
+                entry.installPath?.let { path ->
+                    options.firstOrNull { it.path != null && path.startsWith(it.path) }?.path
+                }
+            }
+        }
+    }
+
+    fun dismissMove() {
+        if (isMoving) return
+        pendingMove = null
+    }
+
     fun startMove(
         entry: ContainerStorageManager.Entry,
         target: ContainerStorageManager.MoveTarget,
+        targetRootOverride: String? = null,
     ) {
         if (isMoving) return
+        pendingMove = null
 
-        if (target == ContainerStorageManager.MoveTarget.EXTERNAL && !ContainerStorageManager.isExternalStorageConfigured()) {
+        if (
+            targetRootOverride.isNullOrBlank() &&
+                target == ContainerStorageManager.MoveTarget.EXTERNAL &&
+                !ContainerStorageManager.isExternalStorageConfigured()
+        ) {
             SnackbarManager.show(appContext.getString(R.string.container_storage_move_external_disabled))
             return
         }
@@ -322,6 +357,7 @@ class ContainerStorageManagerUiState internal constructor(
                         moveMovedFiles = movedFiles
                         moveTotalFiles = totalFiles
                     },
+                    targetRootOverride = targetRootOverride,
                 )
             } catch (error: CancellationException) {
                 throw error
@@ -376,6 +412,28 @@ fun rememberContainerStorageManagerUiState(): ContainerStorageManagerUiState {
 fun ContainerStorageManagerTransientUi(
     state: ContainerStorageManagerUiState,
 ) {
+    state.pendingMove?.let { entry ->
+        val entryName = entry.displayName.ifBlank {
+            stringResource(R.string.container_storage_unknown_container)
+        }
+        MoveGameDriveDialog(
+            gameName = entryName,
+            currentVolume = state.pendingMoveVolume,
+            onMove = { volume ->
+                state.startMove(
+                    entry = entry,
+                    target = if (volume == null) {
+                        ContainerStorageManager.MoveTarget.INTERNAL
+                    } else {
+                        ContainerStorageManager.MoveTarget.EXTERNAL
+                    },
+                    targetRootOverride = volume,
+                )
+            },
+            onDismiss = state::dismissMove,
+        )
+    }
+
     state.pendingRemoval?.let { entry ->
         val entryName = entry.displayName.ifBlank {
             stringResource(R.string.container_storage_unknown_container)
@@ -627,12 +685,7 @@ fun ContainerStorageManagerContent(
                             entry = entry,
                             actionsEnabled = !state.isMoving,
                             onOpenGame = onOpenGame,
-                            onMoveToExternal = {
-                                state.startMove(entry, ContainerStorageManager.MoveTarget.EXTERNAL)
-                            },
-                            onMoveToInternal = {
-                                state.startMove(entry, ContainerStorageManager.MoveTarget.INTERNAL)
-                            },
+                            onMove = { state.requestMove(entry) },
                             onReclaim = { state.requestReclaim(entry) },
                             onRemove = { state.requestRemove(entry) },
                             onUninstall = { state.requestUninstall(entry) },
@@ -697,8 +750,7 @@ private fun StorageEntryCard(
     entry: ContainerStorageManager.Entry,
     actionsEnabled: Boolean,
     onOpenGame: ((GameSource, String, String, String) -> Unit)?,
-    onMoveToExternal: () -> Unit,
-    onMoveToInternal: () -> Unit,
+    onMove: () -> Unit,
     onReclaim: () -> Unit,
     onRemove: () -> Unit,
     onUninstall: () -> Unit,
@@ -708,8 +760,7 @@ private fun StorageEntryCard(
         stringResource(R.string.container_storage_unknown_container)
     }
     val storageLocation = ContainerStorageManager.getStorageLocation(context, entry)
-    val canMoveToExternal = ContainerStorageManager.canMoveToExternal(context, entry)
-    val canMoveToInternal = ContainerStorageManager.canMoveToInternal(context, entry)
+    val canMove = ContainerStorageManager.canMoveGame(entry)
     val canOpenGame = onOpenGame != null && entry.gameSource != null && !entry.appId.isNullOrBlank()
 
     Card(
@@ -803,28 +854,18 @@ private fun StorageEntryCard(
 
             val canRemoveContainer = entry.hasContainer
             val canReclaim = entry.canReclaimWineStorage
-            if (canMoveToExternal || canMoveToInternal || canReclaim || entry.canUninstallGame || canRemoveContainer) {
+            if (canMove || canReclaim || entry.canUninstallGame || canRemoveContainer) {
                 Spacer(modifier = Modifier.height(14.dp))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (canMoveToExternal) {
+                    if (canMove) {
                         StorageActionButton(
-                            text = stringResource(R.string.container_storage_move_to_external_button),
-                            icon = Icons.Default.ArrowDownward,
-                            onClick = onMoveToExternal,
-                            enabled = actionsEnabled,
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                    if (canMoveToInternal) {
-                        StorageActionButton(
-                            text = stringResource(R.string.container_storage_move_to_internal_button),
-                            icon = Icons.Default.ArrowUpward,
-                            onClick = onMoveToInternal,
+                            text = stringResource(R.string.container_storage_move_button),
+                            icon = Icons.Default.SdStorage,
+                            onClick = onMove,
                             enabled = actionsEnabled,
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
