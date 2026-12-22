@@ -47,6 +47,8 @@ object ComponentUpdates {
         val launchRealSteam: Boolean,
         val fexcoreVersion: String,
         val box64Version: String,
+        /** Launch re-patches the prefix for a new Proton (false: a booted container without the applied-version markers). */
+        val protonSwitchSafe: Boolean = true,
     ) {
         companion object {
             fun of(container: Container) = ContainerState(
@@ -55,6 +57,8 @@ object ComponentUpdates {
                 launchRealSteam = container.isLaunchRealSteam(),
                 fexcoreVersion = container.getFEXCoreVersion().orEmpty(),
                 box64Version = container.getBox64Version().orEmpty(),
+                protonSwitchSafe = container.getExtra("appVersion").isEmpty() ||
+                    (container.getExtra("appliedWineVersion").isNotEmpty() && container.getExtra("appliedContainerVariant").isNotEmpty()),
             )
         }
     }
@@ -63,26 +67,27 @@ object ComponentUpdates {
     enum class Component(
         val id: String,
         internal val manifestType: String,
-        internal val contentType: ContentProfile.ContentType,
+        /** Null for a graphics driver. */
+        internal val contentType: ContentProfile.ContentType?,
         internal val baseArray: Int,
     ) {
         PROTON("proton", ManifestContentTypes.PROTON, ContentProfile.ContentType.CONTENT_TYPE_PROTON, R.array.bionic_wine_entries) {
             override fun target(state: ContainerState, latest: LatestComponents) = ComponentUpdates.protonTarget(state, latest)
             override fun read(container: Container): String = container.getWineVersion().orEmpty()
             override fun write(container: Container, value: String) = container.setWineVersion(value)
-            override fun installed(lists: ManifestComponentHelper.InstalledContentLists) = lists.proton + lists.wine
+            override fun installed(lists: ManifestComponentHelper.InstalledContentListsAndDrivers) = lists.installed.proton + lists.installed.wine
         },
         FEXCORE("fexcore", ManifestContentTypes.FEXCORE, ContentProfile.ContentType.CONTENT_TYPE_FEXCORE, R.array.fexcore_version_entries) {
             override fun target(state: ContainerState, latest: LatestComponents) = ComponentUpdates.fexTarget(state, latest)
             override fun read(container: Container): String = container.getFEXCoreVersion().orEmpty()
             override fun write(container: Container, value: String) = container.setFEXCoreVersion(value)
-            override fun installed(lists: ManifestComponentHelper.InstalledContentLists) = lists.fexcore
+            override fun installed(lists: ManifestComponentHelper.InstalledContentListsAndDrivers) = lists.installed.fexcore
         },
         BOX64("box64", ManifestContentTypes.BOX64, ContentProfile.ContentType.CONTENT_TYPE_BOX64, R.array.box64_bionic_version_entries) {
             override fun target(state: ContainerState, latest: LatestComponents) = ComponentUpdates.box64Target(state, latest)
             override fun read(container: Container): String = container.getBox64Version().orEmpty()
             override fun write(container: Container, value: String) = container.setBox64Version(value)
-            override fun installed(lists: ManifestComponentHelper.InstalledContentLists) = lists.box64
+            override fun installed(lists: ManifestComponentHelper.InstalledContentListsAndDrivers) = lists.installed.box64
         },
         ;
 
@@ -90,7 +95,7 @@ object ComponentUpdates {
         abstract fun target(state: ContainerState, latest: LatestComponents): String?
         abstract fun read(container: Container): String
         abstract fun write(container: Container, value: String)
-        internal abstract fun installed(lists: ManifestComponentHelper.InstalledContentLists): List<String>
+        internal abstract fun installed(lists: ManifestComponentHelper.InstalledContentListsAndDrivers): List<String>
     }
 
     data class PendingUpdate(val component: Component, val from: String, val to: String)
@@ -191,11 +196,15 @@ object ComponentUpdates {
         return ProtonId(g[4].lowercase(), order)
     }
 
-    private fun parseFex(id: String): List<Int>? =
-        FEX_ID.matchEntire(id.trim())?.groupValues?.drop(1)?.map { it.toIntOrNull() ?: return null }
+    private fun parseFex(id: String): List<Int>? {
+        val m = FEX_ID.matchEntire(id.trim()) ?: return null
+        return m.groupValues.drop(1).map { it.toIntOrNull() ?: return null }
+    }
 
-    private fun parseBox64(id: String): List<Int>? =
-        BOX64_ID.matchEntire(id.trim())?.groupValues?.drop(1)?.map { it.ifEmpty { "0" }.toIntOrNull() ?: return null }
+    private fun parseBox64(id: String): List<Int>? {
+        val m = BOX64_ID.matchEntire(id.trim()) ?: return null
+        return m.groupValues.drop(1).map { it.ifEmpty { "0" }.toIntOrNull() ?: return null }
+    }
 
     internal fun isOlder(current: List<Int>, target: List<Int>): Boolean {
         for (i in current.indices) {
@@ -210,7 +219,7 @@ object ComponentUpdates {
     private fun isBionic(state: ContainerState) = state.variant.equals(Container.BIONIC, ignoreCase = true)
 
     internal fun protonTarget(state: ContainerState, latest: LatestComponents): String? {
-        if (!isBionic(state)) return null
+        if (!isBionic(state) || !state.protonSwitchSafe) return null
         val current = parseProton(state.wineVersion) ?: return null
         if (current.arch == "x86_64" && state.launchRealSteam) return null
         val target = clean(if (current.arch == "arm64ec") latest.proton?.arm64ec else latest.proton?.x86) ?: return null
@@ -222,7 +231,8 @@ object ComponentUpdates {
         if (!isBionic(state) || !state.wineVersion.contains("arm64ec", ignoreCase = true)) return null
         val current = parseFex(state.fexcoreVersion) ?: return null
         val target = clean(latest.fexcore) ?: return null
-        return target.takeIf { isOlder(current, parseFex(it) ?: return null) }
+        val parsed = parseFex(target) ?: return null
+        return target.takeIf { isOlder(current, parsed) }
     }
 
     internal fun box64Target(state: ContainerState, latest: LatestComponents): String? {
@@ -230,7 +240,8 @@ object ComponentUpdates {
         if (parseProton(state.wineVersion)?.arch != "x86_64") return null
         val current = parseBox64(state.box64Version) ?: return null
         val target = clean(latest.box64) ?: return null
-        return target.takeIf { isOlder(current, parseBox64(it) ?: return null) }
+        val parsed = parseBox64(target) ?: return null
+        return target.takeIf { isOlder(current, parsed) }
     }
 
     fun pendingFor(container: Container, latest: LatestComponents? = cached()): List<PendingUpdate> {
@@ -342,10 +353,10 @@ object ComponentUpdates {
         onProgress: (String, Float) -> Unit,
     ): List<SkippedBuild> {
         if (needed.isEmpty()) return emptyList()
-        fun available(lists: ManifestComponentHelper.InstalledContentLists, c: Component) =
+        fun available(lists: ManifestComponentHelper.InstalledContentListsAndDrivers, c: Component) =
             context.resources.getStringArray(c.baseArray).toList() + c.installed(lists)
 
-        val before = ManifestComponentHelper.loadInstalledContentLists(context).installed
+        val before = ManifestComponentHelper.loadInstalledContentLists(context)
         val missing = needed.filterNot { (c, v) -> ManifestComponentHelper.versionExists(v, available(before, c)) }
         if (missing.isEmpty()) return emptyList()
 
@@ -366,7 +377,7 @@ object ComponentUpdates {
                 !NetworkMonitor.hasInternet.value -> SkipReason.OFFLINE
                 else -> {
                     val result = try {
-                        ManifestInstaller.installManifestEntry(context, entry, false, c.contentType) { onProgress(entry.name, it) }
+                        ManifestInstaller.installManifestEntry(context, entry, c.contentType == null, c.contentType) { onProgress(entry.name, it) }
                     } catch (e: Exception) {
                         Timber.w(e, "ComponentUpdates: install of ${entry.name} failed")
                         null
@@ -377,7 +388,7 @@ object ComponentUpdates {
             if (reason != null) skipped.add(SkippedBuild(c, v, reason))
         }
 
-        val after = ManifestComponentHelper.loadInstalledContentLists(context).installed
+        val after = ManifestComponentHelper.loadInstalledContentLists(context)
         for ((c, v) in missing) {
             if (skipped.none { it.component == c && it.version == v } &&
                 !ManifestComponentHelper.versionExists(v, available(after, c))

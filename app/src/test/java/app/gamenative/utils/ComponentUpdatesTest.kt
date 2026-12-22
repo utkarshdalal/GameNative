@@ -101,6 +101,16 @@ class ComponentUpdatesTest {
     }
 
     @Test
+    fun protonLeftAloneWhenLaunchWouldNotRepatch() {
+        val booted = container("proton-11.0-3-arm64ec-2").apply { putExtra("appVersion", "31") }
+        assertTrue(ComponentUpdates.pendingFor(booted, latest).none { it.component == Component.PROTON })
+        booted.putExtra("appliedWineVersion", "proton-11.0-3-arm64ec-2")
+        booted.putExtra("appliedContainerVariant", Container.BIONIC)
+        assertEquals("proton-11.0-3-arm64ec-9", ComponentUpdates.pendingFor(booted, latest).first().to)
+        assertNull(ComponentUpdates.protonTarget(state("proton-11.0-3-arm64ec-2").copy(protonSwitchSafe = false), latest))
+    }
+
+    @Test
     fun realSteamX86ContainerIsNotUpdated() {
         val s = state("proton-11.0-2-x86_64-1", realSteam = true, box64 = "0.3.7")
         assertNull(ComponentUpdates.protonTarget(s, latest))
