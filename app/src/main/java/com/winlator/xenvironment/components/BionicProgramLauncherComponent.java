@@ -177,27 +177,57 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
     // Runs after each guest launch, with the guest's own wine already spawned.
     private Runnable onGuestStarted;
     public void setOnGuestStarted(Runnable r) { this.onGuestStarted = r; }
+    private static final Object startState = new Object();
+    private static Thread startingThread;
+    private static final List<BionicProgramLauncherComponent> deferredStops = new ArrayList<>();
+
     @Override
     public void start() {
         synchronized (lock) {
-            FexCodeCaches.onGuestStarting(environment.getContext(), contentsManager, this, gameStart);
-            stop();
-            if (wineInfo.isArm64EC())
-                extractEmulatorsDlls();
-            else
-                extractBox64Files();
-            if (preUnpack != null) preUnpack.run();
-            if (launchCancelled != null && launchCancelled.getAsBoolean()) throw new IllegalStateException("Launch cancelled before the guest started");
-            FexCodeCaches.onGuestReady(this);
-            pid = execGuestProgram();
-            Log.d("BionicProgramLauncherComponent", "Process " + pid + " started");
-            SteamService.setKeepAlive(true);
-            if (pid != -1 && onGuestStarted != null) onGuestStarted.run();
+            synchronized (startState) {
+                startingThread = Thread.currentThread();
+            }
+            try {
+                FexCodeCaches.onGuestStarting(environment.getContext(), contentsManager, this, gameStart);
+                stop();
+                if (wineInfo.isArm64EC())
+                    extractEmulatorsDlls();
+                else
+                    extractBox64Files();
+                if (preUnpack != null) preUnpack.run();
+                if (launchCancelled != null && launchCancelled.getAsBoolean()) throw new IllegalStateException("Launch cancelled before the guest started");
+                FexCodeCaches.onGuestReady(this);
+                pid = execGuestProgram();
+                Log.d("BionicProgramLauncherComponent", "Process " + pid + " started");
+                SteamService.setKeepAlive(true);
+                if (pid != -1 && onGuestStarted != null) onGuestStarted.run();
+            } finally {
+                List<BionicProgramLauncherComponent> stops;
+                synchronized (startState) {
+                    startingThread = null;
+                    stops = new ArrayList<>(deferredStops);
+                    deferredStops.clear();
+                }
+                for (BionicProgramLauncherComponent component : stops) {
+                    try {
+                        component.stop();
+                    } catch (RuntimeException e) {
+                        Log.e("BionicProgramLauncherComponent", "Deferred stop failed", e);
+                    }
+                }
+            }
         }
     }
 
     @Override
     public void stop() {
+        synchronized (startState) {
+            if (startingThread != null && startingThread != Thread.currentThread()) {
+                if (!deferredStops.contains(this)) deferredStops.add(this);
+                Log.w("BionicProgramLauncherComponent", "Stop requested while " + startingThread.getName() + " is starting the guest; it stops once start ends");
+                return;
+            }
+        }
         synchronized (lock) {
             if (pid != -1) {
                 Process.killProcess(pid);

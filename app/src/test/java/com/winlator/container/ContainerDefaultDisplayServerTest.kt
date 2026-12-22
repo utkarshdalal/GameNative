@@ -11,13 +11,14 @@ import org.robolectric.RobolectricTestRunner
 class ContainerDefaultDisplayServerTest {
 
     @Test
-    fun `adreno on API 29 or newer defaults to gamescope`() {
-        assertEquals(Container.DISPLAY_SERVER_GAMESCOPE, Container.defaultDisplayServer(true, 29))
+    fun `adreno on API 30 or newer defaults to gamescope`() {
+        assertEquals(Container.DISPLAY_SERVER_GAMESCOPE, Container.defaultDisplayServer(true, 30))
         assertEquals(Container.DISPLAY_SERVER_GAMESCOPE, Container.defaultDisplayServer(true, 36))
     }
 
     @Test
-    fun `adreno below API 29 defaults to x11 because ASurfaceControl is missing`() {
+    fun `adreno below API 30 defaults to x11 because the gamescope library cannot load`() {
+        assertEquals(Container.DISPLAY_SERVER_X11, Container.defaultDisplayServer(true, 29))
         assertEquals(Container.DISPLAY_SERVER_X11, Container.defaultDisplayServer(true, 28))
         assertEquals(Container.DISPLAY_SERVER_X11, Container.defaultDisplayServer(true, 26))
     }
@@ -29,8 +30,8 @@ class ContainerDefaultDisplayServerTest {
     }
 
     @Test
-    fun `gamescope support follows the ASurfaceControl API floor`() {
-        assertFalse(Container.isGamescopeSupported(28))
-        assertTrue(Container.isGamescopeSupported(29))
+    fun `gamescope support follows the gamescope library API floor`() {
+        assertFalse(Container.isGamescopeSupported(29))
+        assertTrue(Container.isGamescopeSupported(30))
     }
 }

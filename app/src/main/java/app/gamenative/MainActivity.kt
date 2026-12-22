@@ -930,16 +930,17 @@ class MainActivity : ComponentActivity() {
 
         val nearest = distances.minBy { it.second }
 
+        val current = requestedOrientation
         // set the requested orientation to the nearest if it is not already as long as it is nearer than what is currently set
         val currentOrientationDist = distances
-            .firstOrNull { it.first.activityInfoValue == requestedOrientation }
+            .firstOrNull { it.first.activityInfoValue == current }
             ?.second
             ?: Int.MAX_VALUE
 
-        if (requestedOrientation != nearest.first.activityInfoValue && currentOrientationDist > nearest.second) {
+        if (current != nearest.first.activityInfoValue && currentOrientationDist > nearest.second) {
             Timber.d(
                 "$adjustedOrientation => currentOrientation(" +
-                    "${Orientation.fromActivityInfoValue(requestedOrientation)}) " +
+                    "${Orientation.fromActivityInfoValue(current)}) " +
                     "!= nearestOrientation(${nearest.first}) && " +
                     "currentDistance($currentOrientationDist) > nearestDistance(${nearest.second})",
             )
