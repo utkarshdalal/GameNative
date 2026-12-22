@@ -2,7 +2,8 @@ package app.gamenative.utils
 
 import android.content.Context
 import android.os.Environment
-import android.os.StorageManager
+import android.os.storage.StorageManager
+import app.gamenative.PrefManager
 import app.gamenative.R
 import java.io.File
 
@@ -40,7 +41,7 @@ object InstallVolumes {
     fun options(context: Context): List<VolumeOption> {
         val sm = context.getSystemService(StorageManager::class.java)
         val externalRoots = StorageUtils.getExternalInstallTargets(context)
-            .mapNotNull { StorageUtils.preferredInstallRoot(it)?.absolutePath }
+            .map { StorageUtils.preferredInstallRoot(it) }
             .distinct()
         return (
             listOf(VolumeOption(null, context.getString(R.string.install_storage_volume_internal))) +
@@ -53,8 +54,8 @@ object InstallVolumes {
 
     /** Free space on a volume (null = internal). 0 on failure. */
     fun availableBytes(context: Context, volume: String?): Long = try {
-        if (volume.isNullOrEmpty()) StorageUtils.getAvailableSpace(context)
-        else StorageUtils.getAvailableSpaceForUncreatedPath(File(volume))
+        if (volume.isNullOrEmpty()) StorageUtils.getAvailableSpace(context.filesDir.path)
+        else StorageUtils.getAvailableSpaceForUncreatedPath(volume)
     } catch (e: Exception) {
         0L
     }

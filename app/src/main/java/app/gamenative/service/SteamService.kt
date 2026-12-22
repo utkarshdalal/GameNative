@@ -1919,6 +1919,7 @@ class SteamService : Service(), IChallengeUrlChanged {
             return firstExisting
         }
 
+        @JvmOverloads
         fun getAppDirPath(gameId: Int, volume: String? = null): String {
             val info = getAppInfoOf(gameId)
 

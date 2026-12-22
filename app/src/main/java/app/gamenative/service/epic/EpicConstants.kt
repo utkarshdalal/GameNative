@@ -196,6 +196,9 @@ object EpicConstants {
      * Sanitizes the game title to be filesystem-safe
      * @param volume optional install root (external volume from the install-location picker); null = default
      */
+    fun getGameInstallPath(context: android.content.Context, gameTitle: String): String =
+        getGameInstallPath(context, null, gameTitle)
+
     fun getGameInstallPath(context: android.content.Context, volume: String?, gameTitle: String): String {
         // Sanitize game title for filesystem
         val sanitizedTitle = gameTitle.replace(Regex("[^a-zA-Z0-9 \\-_]"), "").trim()

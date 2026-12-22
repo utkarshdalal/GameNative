@@ -719,7 +719,7 @@ fun SettingsGroupInterface(
         val installVolumeIndex = remember(dirs, selectedInstallVolume) {
             if (selectedInstallVolume.isEmpty()) 0 else dirs.indexOfFirst { dir ->
                     dir.absolutePath == selectedInstallVolume ||
-                        StorageUtils.preferredInstallRoot(dir)?.absolutePath == selectedInstallVolume
+                        StorageUtils.preferredInstallRoot(dir) == selectedInstallVolume
                 }.takeIf { it >= 0 } ?: 0
         }
         SettingsListDropdown(
