@@ -15,9 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import app.gamenative.R
 import app.gamenative.ui.component.ActionHintChip
-import app.gamenative.ui.util.SnackbarManager
 import app.gamenative.utils.ComponentUpdates
-import app.gamenative.utils.ComponentUpdates.Component
 import app.gamenative.utils.ContainerUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -55,33 +53,22 @@ internal fun ComponentUpdateChip(
     }
     if (pending.isEmpty()) return
 
-    val components = pending.map { it.component }.toSet()
-    val subtitle = when {
-        Component.PROTON in components && Component.FEXCORE in components -> R.string.component_update_proton_fex
-        Component.PROTON in components && Component.BOX64 in components -> R.string.component_update_proton_box64
-        Component.PROTON in components -> R.string.component_update_proton
-        Component.FEXCORE in components -> R.string.component_update_fex
-        else -> R.string.component_update_box64
-    }
-
     ActionHintChip(
         icon = Icons.Default.Update,
         text = stringResource(R.string.component_update_title),
-        subtitle = stringResource(subtitle),
         modifier = modifier,
         enabled = !updating,
         onClick = {
             updating = true
             scope.launch {
                 try {
-                    val updated = withContext(Dispatchers.IO) {
+                    withContext(Dispatchers.IO) {
                         runCatching {
                             ComponentUpdates.update(context, ContainerUtils.getContainer(context, appId))
-                        }.onFailure { Timber.w(it, "Component update failed for $appId") }.getOrDefault(emptyList())
+                        }.onFailure { Timber.w(it, "Component update failed for $appId") }
                     }
                     runCatching { playFocusRequester.requestFocus() }
                     pending = emptyList()
-                    if (updated.isNotEmpty()) SnackbarManager.show(context.getString(R.string.component_update_done))
                 } finally {
                     updating = false
                 }

@@ -3607,13 +3607,7 @@
     <string name="html5_optin_install_path_unresolvable">Activarea HTML5 nu a putut rezolva calea de instalare.</string>
     <string name="html5_engine_changed">Motorul %1$s actualizat: %2$s → %3$s. Configurația containerului a fost reîmprospătată.</string>
     <string name="html5_switch_hint">Folosește HTML5 pentru performanță mai bună (beta)</string>
-    <string name="component_update_title">Actualizează</string>
-    <string name="component_update_proton_fex">Versiuni mai noi de Proton și FEX</string>
-    <string name="component_update_proton_box64">Versiuni mai noi de Proton și Box64</string>
-    <string name="component_update_proton">Versiune mai nouă de Proton</string>
-    <string name="component_update_fex">Versiune mai nouă de FEX</string>
-    <string name="component_update_box64">Versiune mai nouă de Box64</string>
-    <string name="component_update_done">Actualizat. Versiunile noi se descarcă când apeși Pornește.</string>
+    <string name="component_update_title">Componente noi disponibile</string>
     <string name="html5_runtime_graphics_alloc_failure">Nu se pot aloca resurse grafice pentru acest titlu în modul HTML5. Încercați să comutați la Wine în setările containerului.</string>
     <string name="library_runtime_label">Runtime</string>
     <string name="library_runtime_value_webview">WebView</string>
