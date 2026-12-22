@@ -40,8 +40,10 @@ class ComponentUpdatesTest {
         box64: String = "0.4.2",
     ) = ContainerState(variant, wine, realSteam, fex, box64)
 
+    private var nextId = 0
+
     private fun container(wine: String, fex: String = "2610-gn-5", box64: String = "0.4.2") =
-        Container("STEAM_1").apply {
+        Container("STEAM_${++nextId}").apply {
             rootDir = tmp.newFolder()
             containerVariant = Container.BIONIC
             wineVersion = wine
@@ -175,6 +177,25 @@ class ComponentUpdatesTest {
         assertEquals(1, fetches)
     }
 
+    private fun applyPlan(
+        vararg containers: Container,
+        to: LatestComponents = latest,
+        unavailable: Set<Pair<Component, String>> = emptySet(),
+        running: (Container) -> Boolean = { false },
+    ): ComponentUpdates.ApplyResult {
+        var asked: List<Pair<Component, String>> = emptyList()
+        val result = runBlocking {
+            ComponentUpdates.applyPlan(containers.toList(), to, running) { needed ->
+                asked = needed
+                needed.filter { it in unavailable }.map { (c, v) -> ComponentUpdates.SkippedBuild(c, v, ComponentUpdates.SkipReason.INSTALL_FAILED) }
+            }
+        }
+        lastAsked = asked
+        return result
+    }
+
+    private var lastAsked: List<Pair<Component, String>> = emptyList()
+
     @Test
     fun applyAndRevertRoundTrip() {
         val c = container("proton-11.0-3-arm64ec-2", fex = "2611-gn-13")
@@ -187,8 +208,10 @@ class ComponentUpdatesTest {
             pending,
         )
 
-        val result = ComponentUpdates.applyPlan(mapOf(c to pending), emptySet()) { false }
+        assertTrue(!ComponentUpdates.canRevert(c))
+        val result = applyPlan(c)
         assertEquals(1, result.updated.size)
+        assertTrue(ComponentUpdates.canRevert(c))
         assertEquals("proton-11.0-3-arm64ec-9", c.wineVersion)
         assertEquals("2611-gn-14", c.getFEXCoreVersion())
         assertEquals(listOf(Component.PROTON, Component.FEXCORE), ComponentUpdates.appliedOn(c))
@@ -198,6 +221,7 @@ class ComponentUpdatesTest {
         assertEquals("proton-11.0-3-arm64ec-2", c.wineVersion)
         assertEquals("2611-gn-13", c.getFEXCoreVersion())
         assertTrue(ComponentUpdates.appliedOn(c).isEmpty())
+        assertTrue(!ComponentUpdates.canRevert(c))
         assertTrue(ComponentUpdates.revert(c).isEmpty())
     }
 
@@ -205,8 +229,8 @@ class ComponentUpdatesTest {
     fun secondUpdateStillRevertsToTheOriginal() {
         val c = container("proton-11.0-3-arm64ec-2")
         val first = latest.copy(proton = LatestProton(arm64ec = "proton-11.0-3-arm64ec-8"), fexcore = null)
-        ComponentUpdates.applyPlan(mapOf(c to ComponentUpdates.pendingFor(c, first)), emptySet()) { false }
-        ComponentUpdates.applyPlan(mapOf(c to ComponentUpdates.pendingFor(c, latest.copy(fexcore = null))), emptySet()) { false }
+        applyPlan(c, to = first)
+        applyPlan(c, to = latest.copy(fexcore = null))
         assertEquals("proton-11.0-3-arm64ec-9", c.wineVersion)
         ComponentUpdates.revert(c)
         assertEquals("proton-11.0-3-arm64ec-2", c.wineVersion)
@@ -215,8 +239,12 @@ class ComponentUpdatesTest {
     @Test
     fun handChangedValueIsNotReverted() {
         val c = container("proton-11.0-3-arm64ec-2", fex = "2611-gn-13")
-        ComponentUpdates.applyPlan(mapOf(c to ComponentUpdates.pendingFor(c, latest)), emptySet()) { false }
+        applyPlan(c)
         c.wineVersion = "proton-11.0-3-arm64ec-7"
+        c.setFEXCoreVersion("2611-gn-13")
+        assertTrue(!ComponentUpdates.canRevert(c))
+        c.setFEXCoreVersion("2611-gn-14")
+        assertTrue(ComponentUpdates.canRevert(c))
 
         assertEquals(listOf(Component.FEXCORE), ComponentUpdates.revert(c))
         assertEquals("proton-11.0-3-arm64ec-7", c.wineVersion)
@@ -227,14 +255,58 @@ class ComponentUpdatesTest {
     @Test
     fun unavailableBuildsAndRunningContainersAreSkipped() {
         val a = container("proton-11.0-3-arm64ec-2", fex = "2611-gn-13")
-        val b = container("proton-11.0-2-x86_64-1")
-        val plan = mapOf(a to ComponentUpdates.pendingFor(a, latest), b to ComponentUpdates.pendingFor(b, latest))
-        val result = ComponentUpdates.applyPlan(plan, setOf(Component.PROTON to "proton-11.0-3-arm64ec-9")) { it === b }
+        val b = container("proton-11.0-3-x86_64-1", box64 = "0.4.2")
+        val result = applyPlan(a, b, unavailable = setOf(Component.PROTON to "proton-11.0-3-arm64ec-9")) { it === b }
 
         assertEquals("proton-11.0-3-arm64ec-2", a.wineVersion)
         assertEquals("2611-gn-14", a.getFEXCoreVersion())
         assertEquals(listOf(Component.FEXCORE), result.updated.single().updates.map { it.component })
-        assertEquals("proton-11.0-2-x86_64-1", b.wineVersion)
+        assertEquals(listOf(Component.PROTON), result.skippedBuilds.map { it.component })
+        assertEquals("proton-11.0-3-x86_64-1", b.wineVersion)
+        assertEquals("0.4.2", b.box64Version)
         assertEquals(listOf(b.id), result.skippedRunning)
+        assertTrue(lastAsked.none { it.second == "proton-11.0-3-x86_64-4" || it.second == "0.4.4-1" })
+    }
+
+    @Test
+    fun runningContainerAloneIsSkippedAndUnchanged() {
+        val c = container("proton-11.0-3-arm64ec-2", fex = "2611-gn-13")
+        val result = applyPlan(c) { true }
+        assertEquals(listOf(c.id), result.skippedRunning)
+        assertTrue(result.updated.isEmpty())
+        assertTrue(lastAsked.isEmpty())
+        assertEquals("proton-11.0-3-arm64ec-2", c.wineVersion)
+        assertEquals("2611-gn-13", c.getFEXCoreVersion())
+        assertTrue(!ComponentUpdates.canRevert(c))
+    }
+
+    @Test
+    fun applyingOneContainerLeavesOthersUntouched() {
+        val game = container("proton-11.0-3-arm64ec-2", fex = "2611-gn-13")
+        val other = container("proton-11.0-3-arm64ec-3", fex = "2611-gn-10")
+        val result = applyPlan(game)
+        assertEquals(listOf(game.id), result.updated.map { it.containerId })
+        assertEquals("proton-11.0-3-arm64ec-9", game.wineVersion)
+        assertEquals("proton-11.0-3-arm64ec-3", other.wineVersion)
+        assertEquals("2611-gn-10", other.getFEXCoreVersion())
+        assertTrue(!ComponentUpdates.canRevert(other))
+    }
+
+    @Test
+    fun downloadsListOnlyWhatIsNotInstalled() {
+        val needed = listOf(Component.PROTON to "proton-11.0-3-arm64ec-9", Component.FEXCORE to "2611-gn-14")
+        val installed = mapOf(Component.PROTON to listOf("proton-11.0-3-arm64ec-9"), Component.FEXCORE to listOf("2611-gn-14"))
+        val entries = mapOf("proton-11.0-3-arm64ec-9" to "Proton 11.0-3 ARM64ec (9)")
+
+        assertTrue(ComponentUpdates.downloadsNeeded(needed, { installed[it].orEmpty() }) { _, v -> entries[v] }.isEmpty())
+
+        val downloads = ComponentUpdates.downloadsNeeded(needed, { emptyList() }) { _, v -> entries[v] }
+        assertEquals(
+            listOf(
+                ComponentUpdates.Download(Component.PROTON, "proton-11.0-3-arm64ec-9", "Proton 11.0-3 ARM64ec (9)"),
+                ComponentUpdates.Download(Component.FEXCORE, "2611-gn-14", null),
+            ),
+            downloads,
+        )
     }
 }

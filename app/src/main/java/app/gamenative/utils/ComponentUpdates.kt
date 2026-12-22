@@ -104,6 +104,9 @@ object ComponentUpdates {
 
     enum class SkipReason { OFFLINE, NOT_IN_MANIFEST, INSTALL_FAILED }
 
+    /** A build an update still has to download; [entryName] is null when the cached manifest does not list it. */
+    data class Download(val component: Component, val version: String, val entryName: String?)
+
     data class SkippedBuild(val component: Component, val version: String, val reason: SkipReason)
 
     data class ApplyResult(
@@ -262,38 +265,64 @@ object ComponentUpdates {
 
     /** Installs every needed build, then moves each container that is behind to it. */
     suspend fun applyAll(context: Context, onProgress: (String, Float) -> Unit = { _, _ -> }): ApplyResult =
-        withContext(Dispatchers.IO) {
-            val latest = latest(context) ?: return@withContext ApplyResult(emptyList(), emptyList(), emptyList())
-            val plan = ContainerManager(context).getContainers()
-                .associateWith { pendingFor(it, latest) }
-                .filterValues { it.isNotEmpty() }
-            val needed = plan.values.flatten().map { it.component to it.to }.distinct()
-            val skipped = ensureInstalled(context, needed, onProgress)
-            val running = runningContainerIds()
-            applyPlan(plan, skipped.map { it.component to it.version }.toSet()) { running == null || it.id in running }
-                .copy(skippedBuilds = skipped)
-        }
+        withContext(Dispatchers.IO) { applyTo(context, ContainerManager(context).getContainers(), onProgress) }
 
-    internal fun applyPlan(
-        plan: Map<Container, List<PendingUpdate>>,
-        unavailable: Set<Pair<Component, String>>,
+    /** Installs the builds [container] needs, then moves only that container to them. */
+    suspend fun applyFor(context: Context, container: Container, onProgress: (String, Float) -> Unit = { _, _ -> }): ApplyResult =
+        withContext(Dispatchers.IO) { applyTo(context, listOf(container), onProgress) }
+
+    private suspend fun applyTo(context: Context, containers: List<Container>, onProgress: (String, Float) -> Unit): ApplyResult {
+        val latest = latest(context) ?: return ApplyResult(emptyList(), emptyList(), emptyList())
+        val running = runningContainerIds()
+        return applyPlan(containers, latest, { running == null || it.id in running }) { ensureInstalled(context, it, onProgress) }
+    }
+
+    internal suspend fun applyPlan(
+        containers: List<Container>,
+        latest: LatestComponents,
         isRunning: (Container) -> Boolean,
+        install: suspend (List<Pair<Component, String>>) -> List<SkippedBuild>,
     ): ApplyResult {
+        val plan = containers.associateWith { pendingFor(it, latest) }.filterValues { it.isNotEmpty() }
+        val running = plan.keys.filter(isRunning)
+        val todo = plan - running.toSet()
+        val skipped = install(todo.values.flatten().map { it.component to it.to }.distinct())
+        val unavailable = skipped.map { it.component to it.version }.toSet()
         val updated = ArrayList<ContainerUpdates>()
-        val skippedRunning = ArrayList<String>()
-        for ((container, updates) in plan) {
-            if (isRunning(container)) {
-                skippedRunning.add(container.id)
-                continue
-            }
+        for ((container, updates) in todo) {
             val doable = updates.filter { (it.component to it.to) !in unavailable }
             if (doable.isEmpty()) continue
             doable.forEach { apply(container, it) }
             container.saveData()
             updated.add(ContainerUpdates(container.id, doable))
         }
-        return ApplyResult(updated, emptyList(), skippedRunning)
+        return ApplyResult(updated, skipped, running.map { it.id })
     }
+
+    /** The builds [container]'s update still has to download; empty = no download needed. Never refreshes the manifest. */
+    suspend fun downloadsFor(context: Context, container: Container): List<Download> = withContext(Dispatchers.IO) {
+        val needed = pendingFor(container).map { it.component to it.to }
+        if (needed.isEmpty()) return@withContext emptyList()
+        val lists = ManifestComponentHelper.loadInstalledContentLists(context)
+        val manifest = ManifestRepository.loadManifest(context)
+        downloadsNeeded(needed, { available(context, lists, it) }) { c, v -> entryFor(manifest, c, v)?.name }
+    }
+
+    internal fun downloadsNeeded(
+        needed: List<Pair<Component, String>>,
+        available: (Component) -> List<String>,
+        entryName: (Component, String) -> String?,
+    ): List<Download> = needed
+        .filterNot { (c, v) -> ManifestComponentHelper.versionExists(v, available(c)) }
+        .map { (c, v) -> Download(c, v, entryName(c, v)) }
+
+    private fun available(context: Context, lists: ManifestComponentHelper.InstalledContentListsAndDrivers, c: Component) =
+        context.resources.getStringArray(c.baseArray).toList() + c.installed(lists)
+
+    private fun entryFor(manifest: ManifestData, c: Component, v: String) = ManifestComponentHelper.findManifestEntryForVersion(
+        v,
+        ManifestComponentHelper.filterManifestByVariant(manifest.items[c.manifestType].orEmpty(), Container.BIONIC),
+    )
 
     private fun apply(container: Container, update: PendingUpdate) {
         val c = update.component
@@ -309,6 +338,14 @@ object ComponentUpdates {
         applied.isNotEmpty() && c.read(container) == applied
     }
 
+    private fun restorable(container: Container, c: Component): Boolean {
+        val applied = container.getExtra(APPLIED + c.id)
+        return container.getExtra(PREV + c.id).isNotEmpty() && applied.isNotEmpty() && c.read(container) == applied
+    }
+
+    /** Whether [revert] would put back at least one component. */
+    fun canRevert(container: Container): Boolean = Component.entries.any { restorable(container, it) }
+
     /**
      * Puts back what each update replaced. A key changed by hand since is left as it is.
      * Returns the components put back.
@@ -320,7 +357,7 @@ object ComponentUpdates {
             val prev = container.getExtra(PREV + c.id)
             val applied = container.getExtra(APPLIED + c.id)
             if (prev.isEmpty() && applied.isEmpty()) continue
-            if (prev.isNotEmpty() && c.read(container) == applied) {
+            if (restorable(container, c)) {
                 c.write(container, prev)
                 reverted.add(c)
             }
@@ -355,25 +392,18 @@ object ComponentUpdates {
         onProgress: (String, Float) -> Unit,
     ): List<SkippedBuild> {
         if (needed.isEmpty()) return emptyList()
-        fun available(lists: ManifestComponentHelper.InstalledContentListsAndDrivers, c: Component) =
-            context.resources.getStringArray(c.baseArray).toList() + c.installed(lists)
-
         val before = ManifestComponentHelper.loadInstalledContentLists(context)
-        val missing = needed.filterNot { (c, v) -> ManifestComponentHelper.versionExists(v, available(before, c)) }
+        val missing = downloadsNeeded(needed, { available(context, before, it) }) { _, _ -> null }.map { it.component to it.version }
         if (missing.isEmpty()) return emptyList()
 
         var manifest = ManifestRepository.loadManifest(context)
-        fun entryFor(c: Component, v: String) = ManifestComponentHelper.findManifestEntryForVersion(
-            v,
-            ManifestComponentHelper.filterManifestByVariant(manifest.items[c.manifestType].orEmpty(), Container.BIONIC),
-        )
-        if (missing.any { (c, v) -> entryFor(c, v) == null }) {
+        if (missing.any { (c, v) -> entryFor(manifest, c, v) == null }) {
             manifest = ManifestRepository.loadManifest(context, forceRefresh = true)
         }
 
         val skipped = ArrayList<SkippedBuild>()
         for ((c, v) in missing) {
-            val entry = entryFor(c, v)
+            val entry = entryFor(manifest, c, v)
             val reason = when {
                 entry == null -> SkipReason.NOT_IN_MANIFEST
                 !NetworkMonitor.hasInternet.value -> SkipReason.OFFLINE
@@ -393,7 +423,7 @@ object ComponentUpdates {
         val after = ManifestComponentHelper.loadInstalledContentLists(context)
         for ((c, v) in missing) {
             if (skipped.none { it.component == c && it.version == v } &&
-                !ManifestComponentHelper.versionExists(v, available(after, c))
+                !ManifestComponentHelper.versionExists(v, available(context, after, c))
             ) {
                 skipped.add(SkippedBuild(c, v, SkipReason.INSTALL_FAILED))
             }
