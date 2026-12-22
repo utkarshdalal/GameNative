@@ -24,6 +24,7 @@ import app.gamenative.neuralscale.NeuralscaleSettings
 import app.gamenative.powercontrol.autotuning.DeviceGate
 import app.gamenative.enums.AppTheme
 import app.gamenative.ui.enums.AppFilter
+import app.gamenative.ui.enums.CompatBadgeScope
 import app.gamenative.ui.enums.HomeDestination
 import app.gamenative.ui.enums.LibraryTab
 import app.gamenative.ui.enums.Orientation
@@ -1168,6 +1169,14 @@ object PrefManager {
     var libraryCuratedListsCache: String
         get() = getPref(LIBRARY_CURATED_LISTS_CACHE, "")
         set(value) { setPref(LIBRARY_CURATED_LISTS_CACHE, value) }
+
+    // Where community compatibility badges show in the library (see [CompatBadgeScope])
+    private val COMPAT_BADGE_SCOPE = stringPreferencesKey("compat_badge_scope")
+    var compatBadgeScope: CompatBadgeScope
+        get() = CompatBadgeScope.fromKey(getPref(COMPAT_BADGE_SCOPE, CompatBadgeScope.ALL.key))
+        set(value) {
+            setPref(COMPAT_BADGE_SCOPE, value.key)
+        }
 
     private val LIBRARY_TAB_PREFERENCES = stringPreferencesKey("library_tab_preferences")
     var libraryTabs: List<LibraryTab>

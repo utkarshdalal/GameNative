@@ -319,6 +319,7 @@ internal fun LibraryCarouselPane(
     val horizontalPadding = AdaptivePadding.horizontal()
     val showGamepadHints = shouldShowGamepadUI() && !PluviaTheme.hideFooterHints
     val hideStatusBar = PrefManager.hideStatusBarWhenNotInGame
+    val compatBadgeScope = PrefManager.compatBadgeScope
 
     // Fine-Tuned Values by JT, working on both landscape and portrait screens
     val hintBarHeight = if (showGamepadHints) 56.dp else 0.dp
@@ -724,7 +725,9 @@ internal fun LibraryCarouselPane(
                                             paneType = PaneType.GRID_CAPSULE,
                                             imageRefreshCounter = state.imageRefreshCounter,
                                             compatibilityStatus = state.compatibilityMap[item.name],
-                                            communityCompatibility = state.communityCompatibilityFor(item),
+                                            communityCompatibility = state.communityCompatibilityFor(item)?.takeIf {
+                                                compatBadgeScope.shouldShowBadge(item.isInstalled)
+                                            },
                                             gameStats = state.statsFor(item),
                                             showFocusGlow = false,
                                             enableFocusScale = false,
@@ -977,6 +980,7 @@ private fun LibraryShelf(
         }
     }
     val density = LocalDensity.current
+    val compatBadgeScope = PrefManager.compatBadgeScope
     // A theme can lean or turn each cover by its place against the focused one; otherwise the card leans all alike.
     val posePerSlot = PluviaTheme.cardPosePerSlot
     val tilt = PluviaTheme.cardTilt
@@ -1124,7 +1128,9 @@ private fun LibraryShelf(
                             paneType = if (wide) PaneType.GRID_HERO else PaneType.GRID_CAPSULE,
                             imageRefreshCounter = state.imageRefreshCounter,
                             compatibilityStatus = state.compatibilityMap[item.name],
-                            communityCompatibility = state.communityCompatibilityFor(item),
+                            communityCompatibility = state.communityCompatibilityFor(item)?.takeIf {
+                                compatBadgeScope.shouldShowBadge(item.isInstalled)
+                            },
                             gameStats = state.statsFor(item),
                             showFocusGlow = false,
                             enableFocusScale = false,

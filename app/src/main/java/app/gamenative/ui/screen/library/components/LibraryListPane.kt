@@ -174,6 +174,9 @@ internal fun LibraryListPane(
         }
     }
 
+    // where community compatibility badges show in the library
+    val compatBadgeScope = PrefManager.compatBadgeScope
+
     // the search bar grows a results line under its field once a query is typed
     val topPadding = if (state.isSearching && state.searchQuery.isNotEmpty()) 104.dp else 80.dp
     val horizontalPadding = AdaptivePadding.horizontal()
@@ -313,7 +316,9 @@ internal fun LibraryListPane(
                                         },
                                         imageRefreshCounter = state.imageRefreshCounter,
                                         compatibilityStatus = state.compatibilityMap[item.name],
-                                        communityCompatibility = state.communityCompatibilityFor(item),
+                                        communityCompatibility = state.communityCompatibilityFor(item)?.takeIf {
+                                            compatBadgeScope.shouldShowBadge(item.isInstalled)
+                                        },
                                         gameStats = state.statsFor(item),
                                         coverAspect = themeTileAspect,
                                         coverIndex = listIndex,
