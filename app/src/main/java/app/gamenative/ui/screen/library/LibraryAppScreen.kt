@@ -1565,7 +1565,7 @@ internal fun AppScreenContent(
                         } else {
                             // the html5 offer sits in the bar in landscape; portrait has no room beside Play.
                             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                                if (!isPortrait) downloadDisplayDetails.html5SwitchHint?.invoke(Modifier)
+                                if (!isPortrait) downloadDisplayDetails.html5SwitchHint?.invoke(Modifier, playButtonFocusRequester)
                             }
                         }
 
@@ -1586,7 +1586,7 @@ internal fun AppScreenContent(
                     }
 
                     if (isPortrait) {
-                        downloadDisplayDetails.html5SwitchHint?.invoke(Modifier.fillMaxWidth().padding(top = 8.dp))
+                        downloadDisplayDetails.html5SwitchHint?.invoke(Modifier.fillMaxWidth().padding(top = 8.dp), playButtonFocusRequester)
                     }
 
                     if (immersiveMode.isSupported && isInstalled) {

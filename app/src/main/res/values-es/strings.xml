@@ -3572,6 +3572,8 @@
     <string name="html5_optin_install_path_unresolvable">La activación de HTML5 no pudo resolver la ruta de instalación.</string>
     <string name="html5_engine_changed">Motor de %1$s actualizado: %2$s → %3$s. Configuración del contenedor actualizada.</string>
     <string name="html5_switch_hint">Usar HTML5 para mejorar el rendimiento (beta)</string>
+    <string name="component_update_title">Componentes más nuevos · Actualizar</string>
+    <string name="component_update_done">Componentes actualizados.</string>
     <string name="html5_runtime_graphics_alloc_failure">No se pueden asignar recursos gráficos a este título en modo HTML5. Intenta cambiar a Wine en los ajustes del contenedor.</string>
     <string name="library_runtime_label">Runtime</string>
     <string name="library_runtime_value_webview">WebView</string>

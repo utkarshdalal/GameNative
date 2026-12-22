@@ -144,7 +144,8 @@ object SessionReport {
         "sharpnessLevel", "sharpnessEffect", "sharpnessDenoise", "configAppliedTs", "configAppliedAppVersion",
     )
 
-    private fun isIgnoredExtra(key: String) = key in CONFIG_DIFF_IGNORED_EXTRA || key.startsWith("screenEffects")
+    private fun isIgnoredExtra(key: String) =
+        key in CONFIG_DIFF_IGNORED_EXTRA || key.startsWith("screenEffects") || key.startsWith(ComponentUpdates.EXTRA_PREFIX)
 
     fun markConfigApplied(container: Container, source: String, match: BestConfigService.BestConfigMatch? = null) {
         try {
@@ -261,6 +262,7 @@ object SessionReport {
     fun configProperties(container: Container): Map<String, Any> = buildMap {
         try {
             put("config_source", configSourceValue(container.configSource))
+            put("component_updates", ComponentUpdates.appliedOn(container).joinToString(",") { it.id })
             val applied = appliedConfigFile(container).takeIf { it.exists() }?.readText().orEmpty()
             if (applied.isEmpty()) {
                 markConfigApplied(container, container.configSource.ifEmpty { "existing" })
