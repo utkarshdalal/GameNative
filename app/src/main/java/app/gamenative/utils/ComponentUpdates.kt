@@ -254,7 +254,7 @@ object ComponentUpdates {
     }
 
     /** The builds of each component on the device: bundled plus installed. */
-    private fun installedBuilds(context: Context): (Component) -> List<String> {
+    private suspend fun installedBuilds(context: Context): (Component) -> List<String> {
         val lists = ManifestComponentHelper.loadInstalledContentLists(context)
         return { c -> context.resources.getStringArray(c.baseArray).toList() + c.installed(lists) }
     }
@@ -297,7 +297,7 @@ object ComponentUpdates {
         container: Container,
         updates: List<PendingUpdate>,
         running: () -> Boolean,
-        present: () -> Boolean,
+        present: suspend () -> Boolean,
         install: suspend () -> Boolean,
     ): List<PendingUpdate> {
         if (updates.isEmpty() || running() || !busy.add(container.id)) return emptyList()
