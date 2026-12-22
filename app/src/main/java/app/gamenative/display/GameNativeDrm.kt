@@ -8,11 +8,18 @@ import android.view.Surface
 import app.gamenative.PluviaApp
 import app.gamenative.events.AndroidEvent
 import com.winlator.widget.FrameRating
+import timber.log.Timber
 
 /** JNI binding for `libgamenative_drm.so` (Gamescope display-server mode); failures are logged under `GN_DRM`. */
 object GameNativeDrm {
-    init {
+    /** False when `libgamenative_drm.so` cannot load on this device; every native below then throws. */
+    @JvmStatic
+    val isLoaded: Boolean = try {
         System.loadLibrary("gamenative_drm")
+        true
+    } catch (e: UnsatisfiedLinkError) {
+        Timber.w(e, "libgamenative_drm.so could not be loaded; gamescope is unavailable")
+        false
     }
 
     /** [nativeRetargetSurface] return when no daemon session is running. */
