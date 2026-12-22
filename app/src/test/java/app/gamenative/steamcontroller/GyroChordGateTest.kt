@@ -135,4 +135,12 @@ class GyroChordGateTest {
         assertEquals(L4 or TritonProtocol.BTN_A, back.gateChord)
         assertTrue(back.gateAll)
     }
+
+    @Test
+    fun `a gyro gate on quick access aims instead of opening the keyboard`() {
+        val qam = TritonProtocol.BTN_QAM
+        assertEquals(listOf(false, true, true, false), aims(chordMouse(qam, all = false), 0, qam, qam, 0))
+        // Without that gate the unbound button still opens the keyboard, which takes over the controller.
+        assertEquals(listOf(true, false), aims(GyroMode.Mouse(sensitivity = 5f, gate = GyroGate.ALWAYS), 0, qam))
+    }
 }

@@ -288,7 +288,7 @@ class ProfileInterpreter(
         prevCapturing = capturing
         if (capturing) {
             haptics?.syncTriggers(s, profile.haptics)
-            gyroSpace.pause()
+            gyroSpace.idle(s)
             handleMenuNav(s)
             prevButtons = s.buttons
             return
@@ -300,7 +300,7 @@ class ProfileInterpreter(
         handleKeyboardToggle(s)
         if (keyboard.active) {
             haptics?.syncTriggers(s, profile.haptics)
-            gyroSpace.pause()
+            gyroSpace.idle(s)
             keyboard.update(s)
             prevButtons = s.buttons
             return
@@ -391,8 +391,10 @@ class ProfileInterpreter(
         }
         // Global fallback: if the active profile binds the keyboard nowhere AND the "..." Quick-Access (3-dots)
         // button is otherwise unbound, let it toggle the keyboard — so per-game .vdf configs that omit
-        // SHOW_KEYBOARD (e.g. ToME4) still get the on-screen keyboard.
-        if (!hasBinding && !profile.buttons.containsKey(TritonProtocol.BTN_QAM) && rising(s, TritonProtocol.BTN_QAM)) {
+        // SHOW_KEYBOARD (e.g. ToME4) still get the on-screen keyboard. A gyro gate on it counts as bound.
+        if (!hasBinding && !profile.buttons.containsKey(TritonProtocol.BTN_QAM) &&
+            gyroGateMask(profile.gyro) and TritonProtocol.BTN_QAM == 0 && rising(s, TritonProtocol.BTN_QAM)
+        ) {
             toggleKeyboard()
         }
     }
@@ -1162,6 +1164,13 @@ class ProfileInterpreter(
         }
     }
 
+    /** The buttons a gyro mode's gate reads (0 = none). */
+    private fun gyroGateMask(mode: GyroMode): Int = when (mode) {
+        is GyroMode.Mouse -> if (mode.gate == GyroGate.CHORD) mode.gateChord else mode.gate.mask
+        is GyroMode.Joystick -> if (mode.gate == GyroGate.CHORD) mode.gateChord else mode.gate.mask
+        GyroMode.None -> 0
+    }
+
     /** Whether the gyro is aiming this frame, combining the gate chord with its [activation] behavior:
      *  ENABLE = while held, SUPPRESS = while NOT held, TOGGLE = flip on each press edge. A [GyroGate.CHORD] gate reads
      *  its buttons from [chord]/[all]; every other gate is a fixed preset chord. No gate button = always on. */
@@ -1208,13 +1217,11 @@ class ProfileInterpreter(
                     val sx = if (mode.invertX) 1f else -1f
                     val sy = if (mode.invertY) 1f else -1f
                     // Conversion style picks which rotation is "horizontal" (YAW = raw Z / raw X, the old behavior).
-                    // Laser Pointer moves a stateful angle, so the speed deadzone must gate it before convert() runs.
-                    val laserStill = mode.space == GyroSpace.LASER && mode.speedDeadzone > 0f &&
-                        hypot(s.gyroX.toFloat(), s.gyroZ.toFloat()) < mode.speedDeadzone
-                    val hv = if (laserStill) ZERO2 else gyroSpace.convert(s, mode.space, mode.rollScale, mode.sampleAngle, dt)
+                    // Laser Pointer moves a stateful angle, so convert() applies the speed deadzone before moving it.
+                    val hv = gyroSpace.convert(s, mode.space, mode.rollScale, mode.sampleAngle, dt, mode.speedDeadzone)
                     val gz = hv[0]; val gx = hv[1]
                     val speed = hypot(gx, gz)                                   // rotation speed (raw units)
-                    if (!laserStill && (mode.speedDeadzone <= 0f || speed >= mode.speedDeadzone)) { // below speed deadzone → no output
+                    if (mode.speedDeadzone <= 0f || speed >= mode.speedDeadzone) { // below speed deadzone → no output
                         // Base gain: Steam's natural-angle model (degrees turned × Degree Sensitivity × Dots per
                         // 360° / 360 = pixels) when calibrated, else the legacy per-report raw sensitivity.
                         var sens = if (mode.dotsPer360 > 0f) {
@@ -1279,7 +1286,7 @@ class ProfileInterpreter(
                     gp.thumbRX = (gp.thumbRX + ox).coerceIn(-1f, 1f); gp.thumbRY = (gp.thumbRY + oy).coerceIn(-1f, 1f)
                 }
             }
-            GyroMode.None -> gyroSpace.resetLaser()
+            GyroMode.None -> gyroSpace.idle(s)
         }
     }
 

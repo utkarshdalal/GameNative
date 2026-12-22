@@ -92,9 +92,9 @@ class GyroSpaceTracker {
     /** Drop the laser angle back to center (called whenever the gyro is not aiming). */
     fun resetLaser() { laserYaw = 0f; laserPitch = 0f }
 
-    /** Samples are being skipped (menu or keyboard up): forget the clock so the next dt isn't the whole gap, and
-     *  recentre the laser. */
-    fun pause() { hasTs = false; resetLaser() }
+    /** One sample while nothing aims (menu or keyboard up, or no gyro mode): keep the clock and the gravity estimate
+     *  current, so aiming resumes with a normal dt and the right orientation, and recentre the laser. */
+    fun idle(s: TritonState) { update(s, dt(s)); resetLaser() }
 
     /** Current gravity estimate (down, unit) — for tests/diagnostics. */
     fun gravity(): FloatArray = floatArrayOf(gx, gy, gz)
@@ -103,9 +103,12 @@ class GyroSpaceTracker {
      * (horizontal, vertical) raw-unit rates for [space]. [rollScale] = Steam `gyro_roll_scale` as a fraction (Roll
      * Axis Contribution for Yaw + Roll, Complementary Axis Contribution for Local Space); [sampleAngleDeg] = Steam
      * `gyro_mouse_sample_angle_offset` (Local Space "Primary Axis Offset", tilts the yaw axis towards roll around
-     * the controller's X axis). [dt] only matters for [GyroSpace.LASER].
+     * the controller's X axis). [dt] and [laserDeadzone] only matter for [GyroSpace.LASER]: below that world-space
+     * speed (raw units) the laser angle doesn't move.
      */
-    fun convert(s: TritonState, space: GyroSpace, rollScale: Float, sampleAngleDeg: Float, dt: Float): FloatArray {
+    fun convert(
+        s: TritonState, space: GyroSpace, rollScale: Float, sampleAngleDeg: Float, dt: Float, laserDeadzone: Float = 0f,
+    ): FloatArray {
         val pitch = s.gyroX.toFloat()
         val yaw = s.gyroZ.toFloat()
         val roll = -s.gyroY.toFloat()
@@ -129,7 +132,8 @@ class GyroSpaceTracker {
             GyroSpace.WORLD -> world(pitch, yaw, roll)
             GyroSpace.LASER -> {
                 val w = world(pitch, yaw, roll)
-                floatArrayOf(laser(w[0], dt, true), laser(w[1], dt, false))
+                if (hypot(w[0], w[1]) < laserDeadzone) floatArrayOf(0f, 0f)
+                else floatArrayOf(laser(w[0], dt, true), laser(w[1], dt, false))
             }
         }
     }

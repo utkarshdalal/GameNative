@@ -248,4 +248,36 @@ class GyroConversionTest {
         val s = TritonProtocol.decodeBleState(buf, buf.size)!!
         assertEquals(ts, s.imuTimestamp.toLong() and 0xFFFFFFFFL)
     }
+
+    @Test
+    fun `laser deadzone measures world rotation, so an upright turn still aims`() {
+        val mode = mouse(GyroSpace.LASER).copy(speedDeadzone = 100f)
+        // Upright, turning the body is raw Y only.
+        val turn = settledThen(mode, 0, -16384, 0, TritonState().apply { gyroY = -1050 })
+        assertTrue("aims (${turn.first})", abs(turn.first + 10L) <= 1L)
+        assertEquals("below the deadzone", 0L, settledThen(mode.copy(sensitivity = 1f), 0, -16384, 0, TritonState().apply { gyroY = -50 }).first)
+    }
+
+    @Test
+    fun `clock and gravity stay current while a menu is up or the gyro is off`() {
+        val aim = GyroMode.Mouse(sensitivity = 0f, gate = GyroGate.ALWAYS, space = GyroSpace.PLAYER, dotsPer360 = 6500f, degreeSens = 1f)
+        for (viaMenu in listOf(true, false)) {
+            val sink = RecordingSink()
+            var menuUp = false
+            val bridge = object : ScUiBridge by NoOpScUiBridge { override fun isMenuCapturing() = menuUp }
+            val interp = ProfileInterpreter(sink, ScProfile(gyro = aim), haptics = null, uiBridge = bridge)
+            var ts = 0
+            fun frame(ay: Int, az: Int, gy: Int = 0) {
+                ts += 4000
+                interp.apply(TritonState().apply { accelY = ay; accelZ = az; gyroY = gy; imuTimestamp = ts })
+            }
+            repeat(50) { frame(0, 16384) } // flat
+            if (viaMenu) menuUp = true else interp.profile = ScProfile()
+            repeat(1000) { frame(-16384, 0) } // stood upright meanwhile
+            if (viaMenu) menuUp = false else interp.profile = ScProfile(gyro = aim)
+            sink.mouseDx = 0
+            frame(-16384, 0, gy = -4096) // 250 deg/s for one 4 ms step = 1 degree = 18 px
+            assertEquals("viaMenu=$viaMenu", -18L, sink.mouseDx)
+        }
+    }
 }
