@@ -86,7 +86,6 @@ import app.gamenative.ui.screen.library.GameMigrationDialog
 import app.gamenative.ui.theme.PluviaTheme
 import app.gamenative.ui.util.SnackbarManager
 import app.gamenative.utils.ContainerStorageManager
-import app.gamenative.utils.InstallVolumes
 import app.gamenative.utils.StorageUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -125,9 +124,6 @@ class ContainerStorageManagerUiState internal constructor(
         private set
 
     var pendingMove by mutableStateOf<ContainerStorageManager.Entry?>(null)
-        private set
-
-    var pendingMoveVolume by mutableStateOf<String?>(null)
         private set
 
     var movingEntryName by mutableStateOf<String?>(null)
@@ -303,14 +299,6 @@ class ContainerStorageManagerUiState internal constructor(
     fun requestMove(entry: ContainerStorageManager.Entry) {
         if (isMoving) return
         pendingMove = entry
-        scope.launch {
-            pendingMoveVolume = withContext(Dispatchers.IO) {
-                val options = InstallVolumes.options(appContext)
-                entry.installPath?.let { path ->
-                    options.firstOrNull { it.path != null && path.startsWith(it.path) }?.path
-                }
-            }
-        }
     }
 
     fun dismissMove() {
@@ -418,8 +406,9 @@ fun ContainerStorageManagerTransientUi(
         }
         MoveGameDriveDialog(
             gameName = entryName,
-            currentVolume = state.pendingMoveVolume,
-            onMove = { volume ->
+            appId = entry.containerId,
+            preloadedEntry = entry,
+            onMove = { _, volume ->
                 state.startMove(
                     entry = entry,
                     target = if (volume == null) {

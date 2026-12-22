@@ -202,6 +202,46 @@ object ContainerStorageManager {
         entries
     }
 
+    /**
+     * Fast single-game lookup for the per-game "Move Game" dialog: resolves just this game's
+     * container entry without the full-storage inventory and without a recursive size walk,
+     * so the dialog can open instantly.
+     *
+     * @return the entry, or null when the game has no container and no installed record.
+     */
+    suspend fun findEntryForGame(context: Context, appId: String): Entry? =
+        withContext(Dispatchers.IO) {
+            if (appId.isBlank()) return@withContext null
+            val normalizedAppId = normalizeContainerId(appId)
+            val prefix = "${ImageFs.USER}-"
+            val homeDir = File(ImageFs.find(context).rootDir, "home")
+            // Home dirs are listed once (no per-entry size walk); duplicate containers
+            // like `STEAM_123(1)` resolve to the same normalized id as the primary dir.
+            val containerDir = homeDir.listFiles()
+                ?.filter { it.isDirectory && it.name.startsWith(prefix) }
+                ?.firstOrNull { normalizeContainerId(it.name.removePrefix(prefix)) == normalizedAppId }
+            val entryPoint = EntryPointAccessors.fromApplication(
+                context.applicationContext,
+                StorageManagerDaoEntryPoint::class.java,
+            )
+            val installedGames = loadInstalledGames(context, entryPoint)
+            if (containerDir != null) {
+                val claimedInstallPaths = installedGames.values
+                    .mapNotNull { it.installPath?.let(::normalizePath) }
+                    .toSet()
+                buildContainerEntry(
+                    context = context,
+                    dir = containerDir,
+                    prefix = prefix,
+                    installedGames = installedGames,
+                    claimedInstallPaths = claimedInstallPaths,
+                    measureSize = false,
+                )
+            } else {
+                installedGames[normalizedAppId]?.let { buildInstalledOnlyEntry(it) }
+            }
+        }
+
     fun isExternalStorageConfigured(): Boolean {
         return PrefManager.useExternalStorage &&
             PrefManager.externalStoragePath.isNotBlank() &&
@@ -813,12 +853,15 @@ object ContainerStorageManager {
         prefix: String,
         installedGames: Map<String, InstalledGame>,
         claimedInstallPaths: Set<String>,
+        measureSize: Boolean = true,
     ): Entry {
         val containerId = dir.name.removePrefix(prefix)
         val normalizedContainerId = normalizeContainerId(containerId)
         val installedGame = installedGames[normalizedContainerId]
         val gameSource = installedGame?.gameSource ?: detectGameSource(normalizedContainerId)
-        val containerSizeBytes = getContainerDirectorySize(dir.toPath())
+        // Recursive size walks over big installs take seconds; callers that only need
+        // identity/paths (e.g. the per-game Move dialog) skip the measurement.
+        val containerSizeBytes = if (measureSize) getContainerDirectorySize(dir.toPath()) else 0L
         val configFile = File(dir, ".container")
 
         val config = readConfig(configFile)

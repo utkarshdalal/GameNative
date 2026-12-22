@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -87,7 +88,6 @@ import app.gamenative.utils.DiagnosticsLog
 import app.gamenative.utils.GameCompatibilityCache
 import app.gamenative.utils.GameCompatibilityService
 import app.gamenative.utils.GpuGameStatsCache
-import app.gamenative.utils.InstallVolumes
 import app.gamenative.utils.ManifestInstaller
 import app.gamenative.utils.createPinnedShortcut
 import app.gamenative.store.StorePageLaunchResult
@@ -215,11 +215,6 @@ abstract class BaseAppScreen {
         private var saveBackupsRevision by mutableIntStateOf(0)
         private val importFilesRequests = mutableStateMapOf<String, Boolean>()
 
-        private data class MoveGamePending(
-            val entry: ContainerStorageManager.Entry,
-            val currentVolume: String?,
-        )
-
         private data class MoveGameProgressState(
             val progress: Float,
             val currentFile: String,
@@ -227,18 +222,18 @@ abstract class BaseAppScreen {
             val totalFiles: Int,
         )
 
-        private val moveGamePending = mutableStateMapOf<String, MoveGamePending>()
+        private val moveGameDialogs = mutableStateSetOf<String>()
         private val moveGameProgress = mutableStateMapOf<String, MoveGameProgressState>()
 
-        fun showMoveGameDialog(appId: String, entry: ContainerStorageManager.Entry, currentVolume: String?) {
-            moveGamePending[appId] = MoveGamePending(entry, currentVolume)
+        fun showMoveGameDialog(appId: String) {
+            moveGameDialogs.add(appId)
         }
 
         fun clearMoveGameDialog(appId: String) {
-            moveGamePending.remove(appId)
+            moveGameDialogs.remove(appId)
         }
 
-        private fun getMoveGamePending(appId: String): MoveGamePending? = moveGamePending[appId]
+        private fun shouldShowMoveGameDialog(appId: String): Boolean = appId in moveGameDialogs
 
         fun setMoveGameProgress(appId: String, progress: Float, currentFile: String, movedFiles: Int, totalFiles: Int) {
             moveGameProgress[appId] = MoveGameProgressState(progress, currentFile, movedFiles, totalFiles)
@@ -1499,31 +1494,11 @@ abstract class BaseAppScreen {
     @Composable
     protected open fun getMoveGameOption(context: Context, libraryItem: LibraryItem): AppMenuOption {
         val appId = libraryItem.appId
-        val scope = rememberCoroutineScope()
         return AppMenuOption(
             optionType = AppOptionMenuType.MoveGame,
-            onClick = {
-                scope.launch {
-                    val gameSource = getGameSource(libraryItem)
-                    val (entry, currentVolume) = withContext(Dispatchers.IO) {
-                        val volumeOptions = InstallVolumes.options(context)
-                        val found = ContainerStorageManager.loadEntries(context).firstOrNull { e ->
-                            e.gameSource == gameSource &&
-                                !e.appId.isNullOrBlank() &&
-                                e.appId.equals(libraryItem.appId, ignoreCase = true)
-                        }
-                        val volume = found?.installPath?.let { path ->
-                            volumeOptions.firstOrNull { it.path != null && path.startsWith(it.path) }?.path
-                        }
-                        found to volume
-                    }
-                    if (entry != null) {
-                        showMoveGameDialog(appId, entry, currentVolume)
-                    } else {
-                        SnackbarManager.show(context.getString(R.string.move_game_not_installed))
-                    }
-                }
-            },
+            // No pre-flight work: the dialog opens instantly and resolves the game's
+            // entry in the background (see MoveGameDriveDialog).
+            onClick = { showMoveGameDialog(appId) },
         )
     }
 
@@ -2392,13 +2367,11 @@ abstract class BaseAppScreen {
         }
 
         // Per-game "Move Game": drive picker, then container migration with progress.
-        val moveGamePending = getMoveGamePending(appId)
-        if (moveGamePending != null) {
-            val moveEntry = moveGamePending.entry
+        if (shouldShowMoveGameDialog(appId)) {
             MoveGameDriveDialog(
-                gameName = moveEntry.displayName,
-                currentVolume = moveGamePending.currentVolume,
-                onMove = { volume ->
+                gameName = displayInfo.name,
+                appId = appId,
+                onMove = { moveEntry, volume ->
                     clearMoveGameDialog(appId)
                     uiScope.launch {
                         setMoveGameProgress(appId, 0f, moveEntry.displayName, 0, 1)

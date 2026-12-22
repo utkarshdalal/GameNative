@@ -1801,6 +1801,9 @@
     <string name="move_game_dialog_subtitle">Choose the drive to move the container to.</string>
     <string name="move_game_current">current</string>
     <string name="move_game_free_space">%1$s free</string>
+    <string name="move_game_loading">Loading…</string>
+    <string name="move_game_size">Size: %1$s</string>
+    <string name="move_game_not_enough_space">Not enough space (%1$s free)</string>
     <string name="move_game_unknown_volume">Drive</string>
     <string name="move_game_confirm">Move</string>
     <string name="move_game_success">%1$s moved to %2$s</string>
