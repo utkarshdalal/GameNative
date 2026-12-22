@@ -46,8 +46,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,13 +59,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -77,12 +72,15 @@ import androidx.compose.ui.unit.sp
 import app.gamenative.PrefManager
 import app.gamenative.R
 import app.gamenative.enums.AppTheme
-import app.gamenative.ui.component.FocusOnOpen
+import app.gamenative.ui.component.ConfigTabFocus
+import app.gamenative.ui.component.ConfigTabFocusEffects
+import app.gamenative.ui.component.configTabContentFocus
+import app.gamenative.ui.component.configTabFocus
 import app.gamenative.ui.component.focusOnNavigationKey
 import app.gamenative.ui.component.barBlurSource
 import app.gamenative.ui.component.focusRing
 import app.gamenative.ui.component.rememberBarBlurState
-import app.gamenative.ui.component.requestFocusAfterLayout
+import app.gamenative.ui.component.tabBumpers
 import app.gamenative.ui.component.themedBar
 import app.gamenative.ui.component.themedHeaderOrNull
 import app.gamenative.ui.theme.PluviaTheme
@@ -142,13 +140,15 @@ private fun SettingsScreenContent(
     onBack: () -> Unit,
 ) {
     val hasBackdrop = PluviaTheme.hasBackdrop
-    val rowsFocus = remember { FocusRequester() }
+    val selectedTabState = rememberSaveable { mutableIntStateOf(0) }
+    var selectedTab by selectedTabState
+    val section = SettingsTab.entries[selectedTab]
+    val tabFocus = remember { ConfigTabFocus() }
     val backFocus = remember { FocusRequester() }
-    FocusOnOpen(rowsFocus, fallback = backFocus)
+    ConfigTabFocusEffects(tabFocus, selectedTabState, fallback = backFocus)
     val barBlur = if (hasBackdrop) rememberBarBlurState(footer = false) else null
 
-    // selected section; per-section scroll positions survive tab switches
-    var selectedTab by remember { mutableStateOf(SettingsTab.EMULATION) }
+    // per-section scroll positions survive tab switches
     val emulationScroll = rememberScrollState()
     val gameNativeScroll = rememberScrollState()
     val accountsScroll = rememberScrollState()
@@ -156,7 +156,7 @@ private fun SettingsScreenContent(
     val interfaceScroll = rememberScrollState()
     val infoScroll = rememberScrollState()
     val debugScroll = rememberScrollState()
-    val scrollState = when (selectedTab) {
+    val scrollState = when (section) {
         SettingsTab.EMULATION -> emulationScroll
         SettingsTab.GAME_NATIVE_ACCOUNT -> gameNativeScroll
         SettingsTab.ACCOUNTS -> accountsScroll
@@ -166,51 +166,11 @@ private fun SettingsScreenContent(
         SettingsTab.DEBUG -> debugScroll
     }
 
-    fun selectAdjacentTab(delta: Int) {
-        selectedTab = SettingsTab.entries[
-            (selectedTab.ordinal + delta + SettingsTab.entries.size) % SettingsTab.entries.size
-        ]
-    }
-
-    LaunchedEffect(selectedTab) {
-        // the previously focused row has left composition; bring controller focus back to the section
-        rowsFocus.requestFocusAfterLayout()
-    }
-
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .focusOnNavigationKey(rowsFocus, fallback = backFocus)
-            // switch sections with the d-pad or the shoulder buttons
-            .onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                when (event.key) {
-                    Key.DirectionLeft, Key.ButtonL1 -> {
-                        selectAdjacentTab(-1)
-                        true
-                    }
-                    Key.DirectionRight, Key.ButtonR1 -> {
-                        selectAdjacentTab(1)
-                        true
-                    }
-                    else -> false
-                }
-            }
-            .then(
-                if (hasBackdrop) {
-                    Modifier
-                } else {
-                    Modifier.background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                PluviaTheme.colors.surfacePanel,
-                                MaterialTheme.colorScheme.background,
-                                MaterialTheme.colorScheme.background,
-                            ),
-                        ),
-                    )
-                },
-            ),
+            .tabBumpers(selectedTabState, SettingsTab.entries.size)
+            .focusOnNavigationKey(tabFocus.selectedTab, fallback = backFocus),
     ) {
         ThemeBackdrop(modifier = Modifier.barBlurSource(barBlur))
         Column(
@@ -231,8 +191,9 @@ private fun SettingsScreenContent(
             )
 
             SettingsTabRail(
-                selectedTab = selectedTab,
-                onTabSelected = { selectedTab = it },
+                selectedTab = section,
+                onTabSelected = { selectedTab = it.ordinal },
+                focus = tabFocus,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
 
@@ -240,14 +201,14 @@ private fun SettingsScreenContent(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .focusRequester(rowsFocus)
+                    .configTabContentFocus(tabFocus)
                     .verticalScroll(scrollState)
                     .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Spacer(modifier = Modifier.height(8.dp))
 
-                when (selectedTab) {
+                when (section) {
                     SettingsTab.EMULATION ->
                         SettingsSection {
                             SettingsGroupEmulation()
@@ -296,15 +257,15 @@ private fun SettingsScreenContent(
 }
 
 /**
- * The section selector strip. The chips are tap-only: controller users switch sections with the
- * d-pad or the shoulder buttons, which the screen binds globally, so the strip stays out of the
- * d-pad focus flow.
+ * The section selector strip. The chips are the submenu tabs: the d-pad moves between them, up/down
+ * enters the selected section, and the shoulder buttons cycle them; see [ConfigTabFocus].
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SettingsTabRail(
     selectedTab: SettingsTab,
     onTabSelected: (SettingsTab) -> Unit,
+    focus: ConfigTabFocus,
     modifier: Modifier = Modifier,
 ) {
     val colors = PluviaTheme.colors
@@ -342,6 +303,7 @@ private fun SettingsTabRail(
             Row(
                 modifier = Modifier
                     .pointerInput(tab) { detectTapGestures { onTabSelected(tab) } }
+                    .configTabFocus(selected, focus)
                     .clip(RoundedCornerShape(14.dp))
                     .background(if (selected) tint.copy(alpha = 0.16f) else colors.surfaceElevated)
                     .border(

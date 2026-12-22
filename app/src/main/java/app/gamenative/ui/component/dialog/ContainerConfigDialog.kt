@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -44,8 +43,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
-import app.gamenative.ui.component.FocusOnOpen
-import app.gamenative.ui.component.requestFocusAfterLayout
+import app.gamenative.ui.component.ConfigTabFocus
+import app.gamenative.ui.component.ConfigTabFocusEffects
+import app.gamenative.ui.component.configTabContentFocus
+import app.gamenative.ui.component.configTabFocus
+import app.gamenative.ui.component.tabBumpers
 import app.gamenative.ui.component.NoExtractOutlinedTextField
 import app.gamenative.ui.component.focusRing
 import androidx.compose.material3.Scaffold
@@ -68,18 +70,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -341,69 +337,6 @@ private fun Html5SaveAction(save: (onComplete: () -> Unit) -> Unit) {
             }
         },
     )
-}
-
-// tab focus helpers, also kept out of ContainerConfigDialog for the verifier limit.
-private class ConfigTabFocus {
-    val selectedTab = FocusRequester()
-    val content = FocusRequester()
-}
-
-// the selected tab holds the requester (open focus, up from the content); down from any tab enters the content.
-// each tab sits in its own group so down from the top bar (save, close), which picks the nearest tab, is sent on to
-// the selected one.
-private fun Modifier.configTabFocus(isSelected: Boolean, focus: ConfigTabFocus): Modifier =
-    focusProperties {
-        onEnter = {
-            if (!isSelected && requestedFocusDirection == FocusDirection.Down) {
-                runCatching { focus.selectedTab.requestFocus() }
-            }
-        }
-    }
-        .focusGroup()
-        .then(if (isSelected) Modifier.focusRequester(focus.selectedTab) else Modifier)
-        .focusProperties { down = focus.content }
-
-// up out of the content lands on the selected tab, not the geometrically nearest one.
-private fun Modifier.configTabContentFocus(focus: ConfigTabFocus): Modifier =
-    focusRequester(focus.content)
-        .focusProperties {
-            onExit = {
-                if (requestedFocusDirection == FocusDirection.Up) runCatching { focus.selectedTab.requestFocus() }
-            }
-        }
-        .focusGroup()
-
-// opens on the selected tab. a tab change (L1/R1) moves focus to the new tab: the old tab's content, which may
-// have held it, is gone.
-@Composable
-private fun ConfigTabFocusEffects(focus: ConfigTabFocus, selectedTab: MutableIntState) {
-    FocusOnOpen(focus.selectedTab)
-    val tab = selectedTab.intValue
-    val inputModeManager = LocalInputModeManager.current
-    val shownTab = remember { mutableIntStateOf(tab) }
-    LaunchedEffect(tab) {
-        if (tab == shownTab.intValue) return@LaunchedEffect
-        shownTab.intValue = tab
-        if (inputModeManager.inputMode == InputMode.Keyboard) focus.selectedTab.requestFocusAfterLayout()
-    }
-}
-
-// controller shoulder buttons cycle the tabs: R1/R2 forward, L1/L2 back (both wrap). on the scaffold, so it
-// fires wherever focus is in the dialog, top bar included.
-private fun Modifier.tabBumpers(selectedTab: MutableIntState): Modifier = onPreviewKeyEvent { event ->
-    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-    when (event.key) {
-        Key.ButtonR1, Key.ButtonR2 -> {
-            selectedTab.intValue = (selectedTab.intValue + 1) % CONFIG_TAB_COUNT
-            true
-        }
-        Key.ButtonL1, Key.ButtonL2 -> {
-            selectedTab.intValue = (selectedTab.intValue - 1 + CONFIG_TAB_COUNT) % CONFIG_TAB_COUNT
-            true
-        }
-        else -> false
-    }
 }
 
 // general, graphics, emulation, controller, wine, win components, environment, drives, advanced
@@ -1365,7 +1298,7 @@ fun ContainerConfigDialog(
                 val selectedTabState = rememberSaveable { mutableIntStateOf(0) }
 
                 Scaffold(
-                    modifier = Modifier.fillMaxSize().tabBumpers(selectedTabState),
+                    modifier = Modifier.fillMaxSize().tabBumpers(selectedTabState, CONFIG_TAB_COUNT),
                     topBar = {
                         CenterAlignedTopAppBar(
                             title = {
