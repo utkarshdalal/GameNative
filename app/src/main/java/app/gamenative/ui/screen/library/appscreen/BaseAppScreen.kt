@@ -130,6 +130,7 @@ internal suspend fun installMissingComponentsForConfig(
     matchType: String,
     matchedGpu: String = "",
     preserveConfigValues: Boolean = false,
+    reportInstalled: Boolean = true,
 ): Boolean {
     val missingRequests = BestConfigService.resolveMissingManifestInstallRequests(
         context = context,
@@ -186,7 +187,7 @@ internal suspend fun installMissingComponentsForConfig(
                     }
                 },
             )
-            SnackbarManager.show(result.message)
+            if (!result.success || reportInstalled) SnackbarManager.show(result.message)
             if (!result.success) return false
         }
         return true
@@ -2090,6 +2091,7 @@ abstract class BaseAppScreen {
                         otherwise = {
                             ComponentUpdateChip(
                                 appId = libraryItem.appId,
+                                gameId = displayInfo.gameId,
                                 eligible = isInstalledState && !isDownloadingState && PluviaApp.xEnvironment == null,
                                 refreshKey = showConfigDialog to getKnownConfigInstallState(displayInfo.gameId),
                                 playFocusRequester = playFocusRequester,

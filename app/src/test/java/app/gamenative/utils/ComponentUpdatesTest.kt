@@ -78,12 +78,13 @@ class ComponentUpdatesTest {
     }
 
     @Test
-    fun protonMovesOnlyWithinItsLineAndOnlyForward() {
+    fun protonMovesToTheNewerBuildAcrossLinesButNeverBack() {
         assertEquals("proton-11.0-3-arm64ec-9", ComponentUpdates.protonTarget(state("proton-11.0-3-arm64ec-2"), latest))
         assertEquals("proton-11.0-3-x86_64-4", ComponentUpdates.protonTarget(state("proton-11.0-3-x86_64-1"), latest))
-        assertNull(ComponentUpdates.protonTarget(state("proton-10.0-arm64ec-2"), latest))
-        assertNull(ComponentUpdates.protonTarget(state("proton-11.0-1-arm64ec-1"), latest))
-        assertNull(ComponentUpdates.protonTarget(state("proton-11.0-2-x86_64-13"), latest))
+        assertEquals("proton-11.0-3-arm64ec-9", ComponentUpdates.protonTarget(state("proton-10.0-arm64ec-2"), latest))
+        assertEquals("proton-11.0-3-arm64ec-9", ComponentUpdates.protonTarget(state("proton-11.0-1-arm64ec-1"), latest))
+        assertEquals("proton-11.0-3-x86_64-4", ComponentUpdates.protonTarget(state("proton-11.0-2-x86_64-13"), latest))
+        assertEquals("proton-11.0-3-x86_64-4", ComponentUpdates.protonTarget(state("proton-10.0-4-x86_64-1"), latest))
         assertNull(ComponentUpdates.protonTarget(state("proton-11.0-3-arm64ec-9"), latest))
         assertNull(ComponentUpdates.protonTarget(state("proton-11.0-3-arm64ec-12"), latest))
         assertNull(ComponentUpdates.protonTarget(state("proton-12.0-1-arm64ec-1"), latest))
@@ -227,5 +228,99 @@ class ComponentUpdatesTest {
 
         val listed = ComponentUpdates.reachable(updates, { emptyList() }) { c, _ -> c == Component.PROTON }
         assertEquals(listOf(Component.PROTON), listed.map { it.component })
+    }
+
+    private val bothPending = listOf(
+        PendingUpdate(Component.PROTON, "proton-11.0-3-arm64ec-2", "proton-11.0-3-arm64ec-9"),
+        PendingUpdate(Component.FEXCORE, "2611-gn-13", "2611-gn-14"),
+    )
+
+    @Test
+    fun pressWritesOnlyAfterTheInstallSucceeds() = runBlocking {
+        val c = container("proton-11.0-3-arm64ec-2", fex = "2611-gn-13")
+        var wineDuringInstall: String? = null
+        val written = ComponentUpdates.installThenWrite(c, bothPending, running = { false }, present = { true }) {
+            wineDuringInstall = c.wineVersion
+            true
+        }
+        assertEquals("proton-11.0-3-arm64ec-2", wineDuringInstall)
+        assertEquals(bothPending, written)
+        assertEquals("proton-11.0-3-arm64ec-9", c.wineVersion)
+        assertEquals("2611-gn-14", c.getFEXCoreVersion())
+    }
+
+    @Test
+    fun failedInstallWritesNothing() = runBlocking {
+        val c = container("proton-11.0-3-arm64ec-2", fex = "2611-gn-13")
+        assertTrue(ComponentUpdates.installThenWrite(c, bothPending, running = { false }, present = { true }) { false }.isEmpty())
+        assertEquals("proton-11.0-3-arm64ec-2", c.wineVersion)
+        assertEquals("2611-gn-13", c.getFEXCoreVersion())
+        assertTrue(ComponentUpdates.appliedOn(c).isEmpty())
+    }
+
+    @Test
+    fun gameStartedDuringTheInstallBlocksTheWrite() = runBlocking {
+        val c = container("proton-11.0-3-arm64ec-2", fex = "2611-gn-13")
+        var running = false
+        var installs = 0
+        assertTrue(ComponentUpdates.installThenWrite(c, bothPending, running = { running }, present = { true }) { installs++; running = true; true }.isEmpty())
+        assertEquals("proton-11.0-3-arm64ec-2", c.wineVersion)
+        assertTrue(ComponentUpdates.installThenWrite(c, bothPending, running = { true }, present = { true }) { installs++; true }.isEmpty())
+        assertEquals(1, installs)
+    }
+
+    @Test
+    fun secondPressWhileInstallingDoesNothing() = runBlocking {
+        val c = container("proton-11.0-3-arm64ec-2", fex = "2611-gn-13")
+        var installs = 0
+        var inner: List<PendingUpdate>? = null
+        val outer = ComponentUpdates.installThenWrite(c, bothPending, running = { false }, present = { true }) {
+            installs++
+            inner = ComponentUpdates.installThenWrite(c, bothPending, running = { false }, present = { true }) { installs++; true }
+            true
+        }
+        assertEquals(1, installs)
+        assertTrue(inner!!.isEmpty())
+        assertEquals(bothPending, outer)
+        val again = container("proton-11.0-3-arm64ec-2", fex = "2611-gn-13")
+        assertEquals(bothPending, ComponentUpdates.installThenWrite(again, bothPending, running = { false }, present = { true }) { true })
+    }
+
+    @Test
+    fun installConfigNamesExactlyTheTargetBuilds() {
+        val arm = ComponentUpdates.installConfig(state("proton-11.0-3-arm64ec-2", fex = "2611-gn-13"), "FEXCore", bothPending)
+        assertEquals(
+            mapOf(
+                "containerVariant" to Container.BIONIC,
+                "wineVersion" to "proton-11.0-3-arm64ec-9",
+                "emulator" to "FEXCore",
+                "fexcoreVersion" to "2611-gn-14",
+            ),
+            arm.mapValues { it.value.toString().trim('"') },
+        )
+        val x86 = ComponentUpdates.installConfig(
+            state("proton-10.0-4-x86_64-1"),
+            "",
+            listOf(PendingUpdate(Component.BOX64, "0.4.2", "0.4.4-1")),
+        )
+        assertEquals("proton-10.0-4-x86_64-1", x86["wineVersion"].toString().trim('"'))
+        assertEquals("0.4.4-1", x86["box64Version"].toString().trim('"'))
+        assertNull(x86["fexcoreVersion"])
+    }
+
+    @Test
+    fun noOfferWhileOffline() {
+        assertTrue(ComponentUpdates.shown(online = false, bothPending).isEmpty())
+        assertEquals(bothPending, ComponentUpdates.shown(online = true, bothPending))
+    }
+
+    @Test
+    fun buildMissingAfterTheInstallWritesNothing() = runBlocking {
+        val c = container("proton-11.0-3-arm64ec-2", fex = "2611-gn-13")
+        assertTrue(ComponentUpdates.installThenWrite(c, bothPending, running = { false }, present = { false }) { true }.isEmpty())
+        assertEquals("proton-11.0-3-arm64ec-2", c.wineVersion)
+        val onlyFex = { comp: Component -> if (comp == Component.FEXCORE) listOf("2611-gn-14") else emptyList() }
+        assertTrue(!ComponentUpdates.onDevice(bothPending, onlyFex))
+        assertTrue(ComponentUpdates.onDevice(bothPending.drop(1), onlyFex))
     }
 }

@@ -11,10 +11,13 @@ import com.winlator.core.GPUInformation
 import com.winlator.xenvironment.components.BionicProgramLauncherComponent
 import com.winlator.xenvironment.components.GuestProgramLauncherComponent
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import timber.log.Timber
@@ -200,14 +203,13 @@ object ComponentUpdates {
 
     private fun isBionic(state: ContainerState) = state.variant.equals(Container.BIONIC, ignoreCase = true)
 
-    /** A newer rebuild of the container's own Proton line (same major, minor and patch) and architecture. */
+    /** The server's Proton for the container's architecture, when it is newer than the container's. */
     internal fun protonTarget(state: ContainerState, latest: LatestComponents): String? {
         if (!isBionic(state) || !state.protonSwitchSafe) return null
         val current = parseProton(state.wineVersion) ?: return null
         if (current.arch == "x86_64" && state.launchRealSteam) return null
         val target = clean(if (current.arch == "arm64ec") latest.proton?.arm64ec else latest.proton?.x86) ?: return null
         val parsed = parseProton(target)?.takeIf { it.arch == current.arch } ?: return null
-        if (current.order.take(3) != parsed.order.take(3)) return null
         return target.takeIf { isOlder(current.order, parsed.order) }
     }
 
@@ -242,14 +244,19 @@ object ComponentUpdates {
         val latest = latest(context) ?: return@withContext emptyList()
         val updates = byRules(container, latest)
         if (updates.isEmpty()) return@withContext emptyList()
-        val lists = ManifestComponentHelper.loadInstalledContentLists(context)
-        val installed = { c: Component -> context.resources.getStringArray(c.baseArray).toList() + c.installed(lists) }
+        val installed = installedBuilds(context)
         fun listedIn(manifest: ManifestData) = { c: Component, v: String ->
             val entries = ManifestComponentHelper.filterManifestByVariant(manifest.items[c.manifestType].orEmpty(), Container.BIONIC)
             ManifestComponentHelper.findManifestEntryForVersion(v, entries) != null
         }
         val manifest = ManifestRepository.loadManifestListing(context) { reachable(updates, installed, listedIn(it)).size == updates.size }
         reachable(updates, installed, listedIn(manifest))
+    }
+
+    /** The builds of each component on the device: bundled plus installed. */
+    private fun installedBuilds(context: Context): (Component) -> List<String> {
+        val lists = ManifestComponentHelper.loadInstalledContentLists(context)
+        return { c -> context.resources.getStringArray(c.baseArray).toList() + c.installed(lists) }
     }
 
     internal fun reachable(
@@ -260,9 +267,63 @@ object ComponentUpdates {
         ManifestComponentHelper.versionExists(it.to, installed(it.component)) || listed(it.component, it.to)
     }
 
-    /** Writes the offered updates into [container]; does nothing while a game runs in it. Returns what was written. */
-    suspend fun update(context: Context, container: Container): List<PendingUpdate> =
-        write(container, pendingFor(context, container), isRunning(container))
+    /** No offer while the device is offline: the builds could not be fetched. */
+    internal fun shown(online: Boolean, updates: List<PendingUpdate>): List<PendingUpdate> = if (online) updates else emptyList()
+
+    /**
+     * Installs the builds the offered updates name, then writes them into [container]; writes nothing when the install
+     * fails or a game runs in the container. [install] gets the config to fetch builds for. Returns what was written.
+     */
+    suspend fun update(
+        context: Context,
+        container: Container,
+        install: suspend (JsonObject) -> Boolean,
+    ): List<PendingUpdate> {
+        val updates = pendingFor(context, container)
+        return installThenWrite(
+            container,
+            updates,
+            running = { isRunning(container) },
+            present = { onDevice(updates, installedBuilds(context)) },
+        ) {
+            install(installConfig(ContainerState.of(container), container.getEmulator().orEmpty(), updates))
+        }
+    }
+
+    internal fun onDevice(updates: List<PendingUpdate>, installed: (Component) -> List<String>): Boolean =
+        updates.all { ManifestComponentHelper.versionExists(it.to, installed(it.component)) }
+
+    internal suspend fun installThenWrite(
+        container: Container,
+        updates: List<PendingUpdate>,
+        running: () -> Boolean,
+        present: () -> Boolean,
+        install: suspend () -> Boolean,
+    ): List<PendingUpdate> {
+        if (updates.isEmpty() || running() || !busy.add(container.id)) return emptyList()
+        try {
+            // The install reports success when it finds nothing to fetch, so the builds are looked for on the device too
+            if (!install() || !present()) return emptyList()
+            return withContext(NonCancellable) { write(container, updates, running()) }
+        } finally {
+            busy.remove(container.id)
+        }
+    }
+
+    private val busy = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** The container's build keys with [updates] applied: only what the install step needs to resolve those builds. */
+    internal fun installConfig(state: ContainerState, emulator: String, updates: List<PendingUpdate>): JsonObject {
+        val to = updates.associate { it.component to it.to }
+        val keys = linkedMapOf(
+            "containerVariant" to state.variant,
+            "wineVersion" to (to[Component.PROTON] ?: state.wineVersion),
+            "emulator" to emulator,
+        )
+        to[Component.FEXCORE]?.let { keys["fexcoreVersion"] = it }
+        to[Component.BOX64]?.let { keys["box64Version"] = it }
+        return JsonObject(keys.mapValues { JsonPrimitive(it.value) })
+    }
 
     internal fun write(container: Container, updates: List<PendingUpdate>, running: Boolean): List<PendingUpdate> {
         if (running || updates.isEmpty()) return emptyList()
