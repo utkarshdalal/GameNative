@@ -7,6 +7,7 @@ import android.view.Surface;
 import android.widget.Toast;
 
 import app.gamenative.R;
+import com.winlator.core.GPUInformation;
 import com.winlator.widget.FrameRating;
 import com.winlator.widget.XServerRendererView;
 import com.winlator.widget.XServerView;
@@ -218,7 +219,11 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
     }
 
     public void onSurfaceCreated(Surface surface) {
-        if (!gpuImageChecked) { GPUImage.checkIsSupported(); gpuImageChecked = true; }
+        if (!gpuImageChecked) {
+            GPUImage.configureCpuAccess(GPUInformation.getRenderer(xServerView.getContext()));
+            GPUImage.checkIsSupported();
+            gpuImageChecked = true;
+        }
         if (initExecutor != null) {
             initExecutor.shutdownNow();
             try { initExecutor.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS); }

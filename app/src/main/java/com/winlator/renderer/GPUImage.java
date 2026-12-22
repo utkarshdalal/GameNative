@@ -3,6 +3,7 @@ package com.winlator.renderer;
 import androidx.annotation.Keep;
 import com.winlator.xserver.Drawable;
 import java.nio.ByteBuffer;
+import java.util.Locale;
 import java.util.concurrent.locks.ReentrantLock;
 
 public class GPUImage extends NativeTexture {
@@ -11,6 +12,9 @@ public class GPUImage extends NativeTexture {
     // One lock for every CPU mapping of every GPUImage: X threads can hold several images at once
     // (CopyArea, cursors), and destroy() must wait for any open mapping.
     private static final ReentrantLock cpuAccess = new ReentrantLock();
+    // PowerVR is not I/O-coherent: a mapping kept across GPU writes reads stale cache lines there, so
+    // its pixels are mapped for each access only. Other GPUs keep one mapping, which costs nothing per frame.
+    private static volatile boolean scopedCpuAccess;
     private long hardwareBufferPtr;
     private long imageKHRPtr;
     private ByteBuffer mappedData;
@@ -43,6 +47,7 @@ public class GPUImage extends NativeTexture {
                 System.err.println("Error: Failed to create EGL image");
                 cpuAccess.lock();
                 try {
+                    unmap();
                     destroyHardwareBuffer(hardwareBufferPtr);
                     hardwareBufferPtr = 0;
                 }
@@ -68,7 +73,7 @@ public class GPUImage extends NativeTexture {
         this.stride = stride;
     }
 
-    /** The pixels are mapped only between {@link #lockPixels} and {@link #unlockPixels}. */
+    /** Read and write the pixels between {@link #lockPixels} and {@link #unlockPixels} only. */
     @Override
     public ByteBuffer getVirtualData() {
         return null;
@@ -81,25 +86,32 @@ public class GPUImage extends NativeTexture {
      */
     public ByteBuffer lockPixels(int access) {
         cpuAccess.lock();
-        if (++lockDepth > 1) return (access & ~mappedAccess) == 0 ? mappedData : null;
+        if (++lockDepth > 1 || mappedData != null) return (access & ~mappedAccess) == 0 ? mappedData : null;
         if (hardwareBufferPtr != 0) {
-            mappedData = lockHardwareBuffer(hardwareBufferPtr, access);
-            mappedAccess = mappedData != null ? access : 0;
+            mappedData = lockHardwareBuffer(hardwareBufferPtr, scopedCpuAccess ? access : WRITE);
+            mappedAccess = mappedData == null ? 0 : scopedCpuAccess ? access : READ | WRITE;
         }
         return mappedData;
     }
 
     public void unlockPixels() {
         try {
-            if (--lockDepth == 0 && mappedData != null) {
-                unlockHardwareBuffer(hardwareBufferPtr);
-                mappedData = null;
-                mappedAccess = 0;
-            }
+            if (--lockDepth == 0 && scopedCpuAccess) unmap();
         }
         finally {
             cpuAccess.unlock();
         }
+    }
+
+    private void unmap() {
+        if (mappedData == null) return;
+        unlockHardwareBuffer(hardwareBufferPtr);
+        mappedData = null;
+        mappedAccess = 0;
+    }
+
+    public static void configureCpuAccess(String gpuRenderer) {
+        scopedCpuAccess = gpuRenderer != null && gpuRenderer.toLowerCase(Locale.ROOT).contains("powervr");
     }
 
     @Override
@@ -111,6 +123,7 @@ public class GPUImage extends NativeTexture {
                 imageKHRPtr = 0;
             }
             if (hardwareBufferPtr != 0) {
+                unmap();
                 destroyHardwareBuffer(hardwareBufferPtr);
                 hardwareBufferPtr = 0;
             }
