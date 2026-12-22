@@ -82,6 +82,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import app.gamenative.utils.InstallVolumes
 import app.gamenative.utils.LocaleHelper
 import app.gamenative.service.epic.EpicAuthManager
 import android.content.Context
@@ -707,47 +708,33 @@ fun SettingsGroupInterface(
                 StorageUtils.findStorageVolume(sm, dir)?.getDescription(ctx) ?: externalStorageFallbackLabel
             }
         }
-        var useExternalStorage by rememberSaveable { mutableStateOf(PrefManager.useExternalStorage) }
-        SettingsSwitch(
-            colors = settingsTileColorsAlt(),
-            enabled = dirs.isNotEmpty(),
-            title = { Text(text = stringResource(R.string.settings_interface_external_storage_title)) },
-            subtitle = {
-                if (dirs.isEmpty())
-                    Text(stringResource(R.string.settings_interface_no_external_storage))
-                else
-                    Text(stringResource(R.string.settings_interface_external_storage_subtitle))
-            },
-            state = useExternalStorage,
-            onCheckedChange = {
-                useExternalStorage = it
-                PrefManager.useExternalStorage = it
-                if (it && dirs.isNotEmpty()) {
-                    PrefManager.externalStoragePath = StorageUtils.preferredInstallRoot(dirs[0])
-                }
-            },
-        )
-        if (useExternalStorage) {
-            // Currently selected item
-            var selectedIndex by rememberSaveable(dirs) {
-                mutableStateOf(
-                    dirs.indexOfFirst { dir ->
-                        dir.absolutePath == PrefManager.externalStoragePath ||
-                            StorageUtils.publicInstallRoot(dir)?.absolutePath == PrefManager.externalStoragePath
-                    }.takeIf { it >= 0 } ?: 0,
-                )
-            }
-            SettingsListDropdown(
-                title = { Text(text = stringResource(R.string.settings_interface_storage_volume_title)) },
-                items = labels,
-                value = selectedIndex,
-                onItemSelected = { idx ->
-                    selectedIndex = idx
-                    PrefManager.externalStoragePath = StorageUtils.preferredInstallRoot(dirs[idx])
-                },
-                colors = settingsTileColorsAlt(),
-            )
+        // "Default install volume": internal drive plus every writable external
+        // volume, replacing the old "Write to external storage" switch and the
+        // "Storage volume" dropdown. "" means internal.
+        var selectedInstallVolume by rememberSaveable {
+            mutableStateOf(InstallVolumes.defaultVolume(ctx).orEmpty())
         }
+        // Match the stored path against the discovered dirs (a legacy value may be
+        // the per-app files dir rather than the public root); fall back to internal.
+        val installVolumeIndex = remember(dirs, selectedInstallVolume) {
+            if (selectedInstallVolume.isEmpty()) 0 else dirs.indexOfFirst { dir ->
+                    dir.absolutePath == selectedInstallVolume ||
+                        StorageUtils.preferredInstallRoot(dir)?.absolutePath == selectedInstallVolume
+                }.takeIf { it >= 0 } ?: 0
+        }
+        SettingsListDropdown(
+            title = { Text(text = stringResource(R.string.settings_interface_default_install_volume_title)) },
+            items = listOf(
+                stringResource(R.string.install_storage_volume_internal)
+            ) + labels,
+            value = installVolumeIndex,
+            onItemSelected = { idx ->
+                val path = if (idx == 0) "" else StorageUtils.preferredInstallRoot(dirs[idx])
+                selectedInstallVolume = path
+                InstallVolumes.persist(ctx, path.takeIf { it.isNotBlank() })
+            },
+            colors = settingsTileColorsAlt(),
+        )
         // Steam download server selection
         SettingsMenuLink(
             colors = settingsTileColorsAlt(),

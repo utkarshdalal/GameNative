@@ -24,6 +24,7 @@ import app.gamenative.ui.data.GameDisplayInfo
 import app.gamenative.ui.internal.fakeAppInfo
 import app.gamenative.ui.theme.PluviaTheme
 import app.gamenative.utils.FirstLaunchSpace
+import app.gamenative.utils.InstallVolumes
 import app.gamenative.utils.SteamUtils
 import app.gamenative.utils.StorageUtils
 import kotlin.collections.orEmpty
@@ -44,7 +45,7 @@ fun GameManagerDialog(
     visible: Boolean,
     onGetDisplayInfo: @Composable (Context) -> GameDisplayInfo,
     branch: String? = null,
-    onInstall: (List<Int>) -> Unit,
+    onInstall: (String?, List<Int>) -> Unit,
     onDismissRequest: () -> Unit
 ) {
     val context = LocalContext.current
@@ -60,6 +61,9 @@ fun GameManagerDialog(
 
     val displayInfo = onGetDisplayInfo(context)
     val gameId = displayInfo.gameId
+
+    // null = internal drive; otherwise the external install root picked by the user
+    var installVolume by remember(gameId) { mutableStateOf(InstallVolumes.defaultVolume(context)) }
 
     val isBaseGameInstalled = remember(gameId) {
         SteamService.isAppInstalled(gameId)
@@ -192,7 +196,9 @@ fun GameManagerDialog(
     }
 
     fun getInstallSizeInfo(): InstallSizeInfo {
-        val availableBytes = StorageUtils.getAvailableSpaceForUncreatedPath(SteamService.getAppDirPath(gameId))
+        val availableBytes = StorageUtils.getAvailableSpaceForUncreatedPath(
+            SteamService.getAppDirPath(gameId, installVolume)
+        )
 
         val baseGameInstallBytes = if (!isBaseGameInstalled) {
             downloadableDepots
@@ -249,7 +255,7 @@ fun GameManagerDialog(
         }
     }
 
-    val installSizeInfo by remember(downloadableDepots.keys.toSet(), selectedAppIds.toMap(), enabledAppIds.toMap()) {
+    val installSizeInfo by remember(downloadableDepots.keys.toSet(), selectedAppIds.toMap(), enabledAppIds.toMap(), installVolume) {
         derivedStateOf { getInstallSizeInfo() }
     }
 
@@ -315,11 +321,18 @@ fun GameManagerDialog(
         footerText = installSizeDisplay(),
         installEnabled = installButtonEnabled(),
         onInstall = {
-            onInstall(selectedAppIds
+            val ids = selectedAppIds
                 .filter { selectedId -> selectedId.key in enabledAppIds.filter { enabledId -> enabledId.value } }
-                .filter { selectedId -> selectedId.value }.keys.toList())
+                .filter { selectedId -> selectedId.value }.keys.toList()
+            onInstall(if (isBaseGameInstalled) null else installVolume, ids)
         },
         onDismissRequest = onDismissRequest,
+        topContent = if (isBaseGameInstalled) {
+            // Managing an installed game keeps it on the volume it was installed to.
+            null
+        } else {
+            { InstallVolumeSelector(selected = installVolume, onSelected = { installVolume = it }) }
+        },
         headerNote = if (branch != null && branch != "public") {
             stringResource(R.string.steam_installing_branch, branch)
         } else {

@@ -1919,7 +1919,7 @@ class SteamService : Service(), IChallengeUrlChanged {
             return firstExisting
         }
 
-        fun getAppDirPath(gameId: Int): String {
+        fun getAppDirPath(gameId: Int, volume: String? = null): String {
             val info = getAppInfoOf(gameId)
 
             // For installed game, check whether it has customInstallPath and return it
@@ -1936,11 +1936,10 @@ class SteamService : Service(), IChallengeUrlChanged {
             val resolved = resolveExistingAppDir(allInstallPaths, names)
             if (resolved != null) return resolved
 
-            // nothing on disk yet — default to preferred install location
-            if (PrefManager.useExternalStorage) {
-                return Paths.get(externalAppInstallPath, appName).pathString
-            }
-            return Paths.get(internalAppInstallPath, appName).pathString
+            // nothing on disk yet — use the requested volume, else the preferred install location
+            val root = volume?.takeIf { it.isNotBlank() }?.let { Paths.get(it, "Steam", "steamapps", "common").pathString }
+                ?: if (PrefManager.useExternalStorage) externalAppInstallPath else internalAppInstallPath
+            return Paths.get(root, appName).pathString
         }
 
         private fun isExecutable(flags: Any): Boolean = when (flags) {
@@ -2354,6 +2353,7 @@ class SteamService : Service(), IChallengeUrlChanged {
             dlcAppIds: List<Int>,
             branch: String = "public",
             mode: SteamDownloadMode,
+            installVolume: String? = null,
         ): DownloadInfo? {
             if (!checkWifiOrNotify()) return null
             // A queued (auto-paused) entry being resumed keeps showing "Queued" until the
@@ -2385,6 +2385,7 @@ class SteamService : Service(), IChallengeUrlChanged {
                     branch = branch,
                     containerLanguage = containerLanguage,
                     mode = mode,
+                    installVolume = installVolume,
                     // The app's own record of what is installed per depot: VERIFY pins to it,
                     // UPDATE uses it to skip depots that are already current. Empty for INSTALL.
                     installedGids = if (mode == SteamDownloadMode.INSTALL) {
@@ -2738,8 +2739,9 @@ class SteamService : Service(), IChallengeUrlChanged {
             containerLanguage: String,
             mode: SteamDownloadMode,
             installedGids: Map<Int, ULong>,
+            installVolume: String? = null,
         ): DownloadInfo? {
-            val appDirPath = getAppDirPath(appId)
+            val appDirPath = getAppDirPath(appId, installVolume)
 
             if (!checkWifiOrNotify()) return null
             if (downloadJobs.containsKey(appId)) return getAppDownloadInfo(appId)

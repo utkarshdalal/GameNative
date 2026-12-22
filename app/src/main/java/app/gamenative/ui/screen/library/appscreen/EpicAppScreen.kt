@@ -397,7 +397,7 @@ class EpicAppScreen : BaseAppScreen() {
      * @param scope Lifecycle-aware CoroutineScope from the calling composable
      * @param selectedGameIds List of game IDs to download (base game + selected DLCs)
      */
-    private fun performDownload(scope: CoroutineScope, context: Context, libraryItem: LibraryItem, selectedGameIds: List<Int>, onClickPlay: (Boolean) -> Unit) {
+    private fun performDownload(scope: CoroutineScope, context: Context, libraryItem: LibraryItem, selectedGameIds: List<Int>, installVolume: String? = null, onClickPlay: (Boolean) -> Unit) {
         Timber.tag(TAG).i("Starting Epic game download: ${libraryItem.gameId} with ${selectedGameIds.size} items (including DLCs)")
         scope.launch(Dispatchers.IO) {
             try {
@@ -410,7 +410,7 @@ class EpicAppScreen : BaseAppScreen() {
                 }
 
                 // Get install path
-                val installPath = EpicConstants.getGameInstallPath(context, game.appName)
+                val installPath = EpicConstants.getGameInstallPath(context, installVolume, game.appName)
                 Timber.tag(TAG).d("Downloading Epic game to: $installPath")
 
                 // Determine if we should download DLCs (if more than just the base game is selected)
@@ -458,7 +458,7 @@ class EpicAppScreen : BaseAppScreen() {
                 }
 
                 val installPath = game.installPath.takeIf { it.isNotEmpty() }
-                    ?: EpicConstants.getGameInstallPath(context, game.appName)
+                    ?: EpicConstants.getGameInstallPath(context, null, game.appName)
 
                 SnackbarManager.show(context.getString(R.string.epic_starting_download_with_dlcs, game.title))
 
@@ -625,7 +625,7 @@ class EpicAppScreen : BaseAppScreen() {
 
             val game = EpicService.getEpicGameOf(gameId) ?: return@launch
             val installPath = game.installPath.takeIf { it.isNotEmpty() }
-                ?: EpicConstants.getGameInstallPath(context, game.appName)
+                ?: EpicConstants.getGameInstallPath(context, null, game.appName)
 
             if (clearPrerequisiteMarkers) {
                 MarkerUtils.clearInstalledPrerequisiteMarkers(installPath)
@@ -1032,12 +1032,12 @@ class EpicAppScreen : BaseAppScreen() {
                 onGetDisplayInfo = { context ->
                     getGameDisplayInfo(context, libraryItem)
                 },
-                onInstall = { selectedGameIds ->
+                onInstall = { installVolume, selectedGameIds ->
                     hideGameManagerDialog(gameId)
                     if (manageDlc) {
                         performDlcDownload(scope, context, libraryItem, selectedGameIds)
                     } else {
-                        performDownload(scope, context, libraryItem, selectedGameIds) {}
+                        performDownload(scope, context, libraryItem, selectedGameIds, installVolume, {})
                     }
                 },
                 onDismissRequest = {

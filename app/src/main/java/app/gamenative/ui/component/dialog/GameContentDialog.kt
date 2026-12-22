@@ -82,6 +82,8 @@ fun <K> GameContentDialog(
     showSelectAll: Boolean = false,
     allSelected: Boolean = false,
     onToggleSelectAll: () -> Unit = {},
+    /** Optional content above the loading spinner / rows (e.g. the install-location selector). */
+    topContent: (@Composable () -> Unit)? = null,
 ) {
     Dialog(
         onDismissRequest = onDismissRequest,
@@ -121,6 +123,8 @@ fun <K> GameContentDialog(
                             CircularProgressIndicator(color = PluviaTheme.progressColor)
                         }
                     } else {
+                        if (topContent != null) topContent()
+
                         if (errorMessage != null) {
                             Row(
                                 modifier = Modifier

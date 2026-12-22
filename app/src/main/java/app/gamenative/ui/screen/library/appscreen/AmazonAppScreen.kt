@@ -245,7 +245,7 @@ override fun isInstalled(context: Context, libraryItem: LibraryItem): Boolean =
         }
     }
 
-    private fun performDownload(context: Context, libraryItem: LibraryItem) {
+    private fun performDownload(context: Context, libraryItem: LibraryItem, installVolume: String? = null) {
         val productId = productIdOf(libraryItem)
         CoroutineScope(Dispatchers.IO).launch {
             val game = AmazonService.getAmazonGameOf(productId) ?: run {
@@ -253,7 +253,7 @@ override fun isInstalled(context: Context, libraryItem: LibraryItem): Boolean =
                 SnackbarManager.show(context.getString(R.string.library_game_not_found))
                 return@launch
             }
-            val installPath = AmazonConstants.getGameInstallPath(context, game.title)
+            val installPath = AmazonConstants.getGameInstallPath(context, installVolume, game.title)
             Timber.tag(TAG).i("Downloading '${game.title}' → $installPath")
 
             val result = AmazonService.downloadGame(context, productId, installPath)
@@ -635,9 +635,9 @@ override fun isInstalled(context: Context, libraryItem: LibraryItem): Boolean =
                 onGetDisplayInfo = { context ->
                     getGameDisplayInfo(context, libraryItem)
                 },
-                onInstall = {
+                onInstall = { installVolume ->
                     gameManagerDialogAppIds.remove(appId)
-                    performDownload(context, libraryItem)
+                    performDownload(context, libraryItem, installVolume)
                 },
                 onDismissRequest = {
                     gameManagerDialogAppIds.remove(appId)

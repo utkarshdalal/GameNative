@@ -143,8 +143,16 @@ object GOGConstants {
         }
 
     fun getGameInstallPath(gameTitle: String): String {
+        return getGameInstallPath(null, gameTitle)
+    }
+
+    /**
+     * Get the installation path for a specific GOG game on a given volume.
+     * @param volume optional install root (external volume from the install-location picker); null = default
+     */
+    fun getGameInstallPath(volume: String?, gameTitle: String): String {
         // Sanitize game title for filesystem
         val sanitizedTitle = gameTitle.replace(Regex("[^a-zA-Z0-9 ]"), "").trim()
-        return Paths.get(defaultGOGGamesPath, sanitizedTitle).toString()
+        return Paths.get(volume?.takeIf { it.isNotBlank() } ?: defaultGOGGamesPath, sanitizedTitle).toString()
     }
 }

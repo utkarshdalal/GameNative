@@ -15,6 +15,7 @@ import app.gamenative.R
 import app.gamenative.service.amazon.AmazonConstants
 import app.gamenative.service.amazon.AmazonService
 import app.gamenative.ui.data.GameDisplayInfo
+import app.gamenative.utils.InstallVolumes
 import app.gamenative.utils.StorageUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +28,7 @@ fun AmazonGameManagerDialog(
     visible: Boolean,
     productId: String,
     onGetDisplayInfo: @Composable (Context) -> GameDisplayInfo,
-    onInstall: () -> Unit,
+    onInstall: (String?) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -39,6 +40,9 @@ fun AmazonGameManagerDialog(
     var availableBytes by remember { mutableLongStateOf(0L) }
 
     val displayInfo = onGetDisplayInfo(context)
+
+    // null = internal drive; otherwise the external install root picked by the user
+    var installVolume by remember(productId) { mutableStateOf(InstallVolumes.defaultVolume(context)) }
 
     LaunchedEffect(visible, productId) {
         launch { scrollState.scrollTo(0) }
@@ -59,12 +63,19 @@ fun AmazonGameManagerDialog(
         }
         downloadBytes = sizes.first
         installBytes = sizes.second
+        loading = false
+    }
+
+    // Free space on the target volume; re-checked whenever the picked volume changes.
+    LaunchedEffect(visible, installVolume) {
+        if (!visible) return@LaunchedEffect
         availableBytes = try {
-            StorageUtils.getAvailableSpace(AmazonConstants.defaultAmazonGamesPath(context))
+            StorageUtils.getAvailableSpaceForUncreatedPath(
+                AmazonConstants.getGameInstallPath(context, installVolume, displayInfo.name)
+            )
         } catch (e: Exception) {
             0L
         }
-        loading = false
     }
 
     if (!visible) return
@@ -92,7 +103,10 @@ fun AmazonGameManagerDialog(
             StorageUtils.formatBinarySize(availableBytes),
         ),
         installEnabled = availableBytes >= installBytes,
-        onInstall = onInstall,
+        onInstall = { onInstall(installVolume) },
         onDismissRequest = onDismissRequest,
+        topContent = {
+            InstallVolumeSelector(selected = installVolume, onSelected = { installVolume = it })
+        },
     )
 }

@@ -1666,7 +1666,7 @@ class SteamAppScreen : BaseAppScreen() {
                     return@GameManagerDialog getGameDisplayInfo(context, libraryItem)
                 },
                 branch = gameManagerDialogState.branch,
-                onInstall = { dlcAppIds ->
+                onInstall = { installVolume, dlcAppIds ->
                     val branch = gameManagerDialogState.branch
                         ?: SteamService.getInstalledApp(gameId)?.branch
                         ?: "public"
@@ -1685,7 +1685,13 @@ class SteamAppScreen : BaseAppScreen() {
                             ConversionTracker.campaignAttribution(gameId),
                     )
                     CoroutineScope(Dispatchers.IO).launch {
-                        SteamService.downloadApp(gameId, dlcAppIds, branch = branch, mode = SteamDownloadMode.INSTALL)
+                        SteamService.downloadApp(
+                            gameId,
+                            dlcAppIds,
+                            branch = branch,
+                            mode = SteamDownloadMode.INSTALL,
+                            installVolume = installVolume,
+                        )
                     }
                 },
                 onDismissRequest = {
