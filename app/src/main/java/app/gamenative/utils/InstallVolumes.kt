@@ -37,6 +37,25 @@ object InstallVolumes {
         }
     }
 
+    /**
+     * The configured default volume, or null when none is configured **or the
+     * configured volume is not currently mounted** — callers must never resolve
+     * to a root that doesn't exist on disk.
+     */
+    fun defaultVolumeMounted(context: Context): String? {
+        val root = defaultVolume(context) ?: return null
+        val sm = context.getSystemService(StorageManager::class.java)
+        return if (StorageUtils.isOnMountedVolume(sm, File(root))) root else null
+    }
+
+    /**
+     * What the [InstallTarget.Default] chip actually resolves to right now —
+     * used to tag the right chip in selectors. An unconfigured or unmounted
+     * default behaves like internal storage.
+     */
+    fun defaultResolvesTo(context: Context): InstallTarget =
+        InstallVolumes.defaultVolumeMounted(context)?.let { InstallTarget.External(it) } ?: InstallTarget.Internal
+
     /** All selectable volumes: internal drive first, then every external install target. */
     fun options(context: Context): List<VolumeOption> {
         val sm = context.getSystemService(StorageManager::class.java)

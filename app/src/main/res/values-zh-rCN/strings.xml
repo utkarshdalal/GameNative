@@ -1449,6 +1449,11 @@
     <string name="settings_interface_no_external_storage">未检测到外部存储设备</string>
     <string name="settings_interface_external_storage_subtitle">将游戏存档存储至外部存储设备</string>
     <string name="settings_interface_storage_volume_title">存储容量</string>
+    <string name="settings_interface_default_install_volume_title">默认安装卷</string>
+    <string name="install_storage_volume">安装位置</string>
+    <string name="install_storage_volume_internal">内部存储</string>
+    <string name="install_storage_volume_default">（默认）</string>
+    <string name="install_storage_volume_not_connected">未连接（将安装到内部存储）</string>
     <string name="settings_interface_download_server_title">Steam 下载服务器</string>
     <string name="settings_interface_restart_required_title">需要重新启动</string>
 

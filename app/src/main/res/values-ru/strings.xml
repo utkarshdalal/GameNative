@@ -1484,6 +1484,11 @@ https://gamenative.app
     <string name="settings_interface_no_external_storage">Внешнее хранилище не обнаружено</string>
     <string name="settings_interface_restart_required_title">Требуется перезагрузка</string>
     <string name="settings_interface_storage_volume_title">Том хранилища</string>
+    <string name="settings_interface_default_install_volume_title">Том установки по умолчанию</string>
+    <string name="install_storage_volume">Место установки</string>
+    <string name="install_storage_volume_internal">Встроенная память</string>
+    <string name="install_storage_volume_default">(по умолчанию)</string>
+    <string name="install_storage_volume_not_connected">Не подключено (установка во встроенную память)</string>
     <!-- Settings: Themes -->
     <string name="themes_title">Темы</string>
     <string name="themes_tab_installed">Установленные</string>

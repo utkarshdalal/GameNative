@@ -28,6 +28,7 @@ import app.gamenative.ui.theme.PluviaTheme
 import app.gamenative.ui.theme.ThemedAlertDialog
 import app.gamenative.utils.StorageUtils
 import app.gamenative.utils.CloudSaveBackupManager
+import app.gamenative.utils.InstallTarget
 import app.gamenative.utils.MarkerUtils
 import app.gamenative.store.StorePageResolver
 import java.io.File
@@ -310,7 +311,7 @@ class GOGAppScreen : BaseAppScreen() {
     private fun performDownload(
         context: Context,
         libraryItem: LibraryItem,
-        installVolume: String? = null,
+        installVolume: InstallTarget? = null,
         dlcIds: Set<String>? = null,
         onClickPlay: (Boolean) -> Unit,
     ) {

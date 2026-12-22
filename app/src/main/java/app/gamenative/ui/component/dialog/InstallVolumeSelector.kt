@@ -3,7 +3,6 @@ package app.gamenative.ui.component.dialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ButtonDefaults
@@ -12,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -19,22 +19,31 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.gamenative.R
 import app.gamenative.ui.component.RingButton
-
+import app.gamenative.utils.InstallTarget
 import app.gamenative.utils.InstallVolumes
 import app.gamenative.utils.VolumeOption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Compact "install location" selector shown inside install dialogs.
- * Renders nothing when only the internal drive is available.
+ * Compact "install location" selector shown inside install dialogs. Renders
+ * nothing when only the internal drive is available.
  *
- * [selected] is null for the internal drive, otherwise an external install root.
+ * [selected] is an [InstallTarget]; [InstallTarget.Default] means "wherever
+ * the app's configured default resolves to". The chip the default currently
+ * resolves to carries a "(default)" marker, and the marker follows the
+ * resolution: when the configured default volume is not mounted, the marker
+ * moves to the chip a default install would actually land on, so the picker
+ * never advertises a volume that isn't there.
+ *
+ * Highlighting always shows where the install goes: a selected external
+ * volume that has since been detached is stale and highlights the default
+ * resolution instead — the same fallback the install path takes.
  */
 @Composable
 fun InstallVolumeSelector(
-    selected: String?,
-    onSelected: (String?) -> Unit,
+    selected: InstallTarget,
+    onSelected: (InstallTarget) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -42,6 +51,22 @@ fun InstallVolumeSelector(
         value = withContext(Dispatchers.IO) { InstallVolumes.options(context) }
     }
     if (options.size <= 1) return
+
+    val defaultTarget = remember(context, options) {
+        InstallVolumes.defaultResolvesTo(context)
+    }
+    // Where the install actually goes: Default → the default's resolution,
+    // Internal → internal, a detached external → the default's resolution
+    // (the store path helpers apply the same fallback, so the highlight and
+    // the install destination always agree).
+    val effective = remember(selected, options, defaultTarget) {
+        when (selected) {
+            InstallTarget.Default -> defaultTarget
+            InstallTarget.Internal -> InstallTarget.Internal
+            is InstallTarget.External ->
+                if (options.any { it.path == selected.root }) selected else defaultTarget
+        }
+    }
 
     Row(
         modifier = modifier
@@ -58,7 +83,15 @@ fun InstallVolumeSelector(
         )
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             options.forEach { option ->
-                VolumeChip(option = option, isSelected = option.path == selected, onClick = { onSelected(option.path) })
+                val target: InstallTarget =
+                    if (option.path == null) InstallTarget.Internal
+                    else InstallTarget.External(requireNotNull(option.path))
+                VolumeChip(
+                    option = option,
+                    isDefault = target == defaultTarget,
+                    isSelected = target == effective,
+                    onClick = { onSelected(target) },
+                )
             }
         }
     }
@@ -67,6 +100,7 @@ fun InstallVolumeSelector(
 @Composable
 private fun VolumeChip(
     option: VolumeOption,
+    isDefault: Boolean,
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -91,6 +125,12 @@ private fun VolumeChip(
             color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
         ),
     ) {
-        Text(text = option.label)
+        Text(
+            text = if (isDefault) {
+                option.label + " " + stringResource(R.string.install_storage_volume_default)
+            } else {
+                option.label
+            },
+        )
     }
 }

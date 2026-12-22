@@ -1476,6 +1476,11 @@
     <string name="settings_interface_no_external_storage">Не виявлено зовнішнього сховища</string>
     <string name="settings_interface_external_storage_subtitle">Зберігати ігри на зовнішнє сховище</string>
     <string name="settings_interface_storage_volume_title">Обсяг сховища</string>
+    <string name="settings_interface_default_install_volume_title">Типовий том для встановлення</string>
+    <string name="install_storage_volume">Місце встановлення</string>
+    <string name="install_storage_volume_internal">Вбудована памʼять</string>
+    <string name="install_storage_volume_default">(типовий)</string>
+    <string name="install_storage_volume_not_connected">Не підключено (встановлюється на вбудовану памʼять)</string>
     <string name="settings_interface_download_server_title">Сервер завантаження Steam</string>
     <string name="settings_interface_restart_required_title">Потрібен перезапуск</string>
 

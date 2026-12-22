@@ -20,7 +20,7 @@ import app.gamenative.service.gog.GOGService
 import app.gamenative.service.gog.GogDlcKind
 import app.gamenative.service.gog.GogDlcOption
 import app.gamenative.ui.data.GameDisplayInfo
-import app.gamenative.utils.InstallVolumes
+import app.gamenative.utils.InstallTarget
 import app.gamenative.utils.StorageUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +33,7 @@ fun GOGGameManagerDialog(
     isInstalled: Boolean,
     onGetDisplayInfo: @Composable (Context) -> GameDisplayInfo,
     onGetLanguage: () -> String,
-    onInstall: (String?, Set<String>) -> Unit,
+    onInstall: (InstallTarget?, Set<String>) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -43,7 +43,7 @@ fun GOGGameManagerDialog(
     val gameId = displayInfo.gameId.toString()
 
     // null = internal drive; otherwise the external install root picked by the user
-    var installVolume by remember(gameId) { mutableStateOf(InstallVolumes.defaultVolume(context)) }
+    var installVolume by remember(gameId) { mutableStateOf<InstallTarget>(InstallTarget.Default) }
 
     var loading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }

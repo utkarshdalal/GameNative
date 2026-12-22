@@ -15,7 +15,7 @@ import app.gamenative.R
 import app.gamenative.service.amazon.AmazonConstants
 import app.gamenative.service.amazon.AmazonService
 import app.gamenative.ui.data.GameDisplayInfo
-import app.gamenative.utils.InstallVolumes
+import app.gamenative.utils.InstallTarget
 import app.gamenative.utils.StorageUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +28,7 @@ fun AmazonGameManagerDialog(
     visible: Boolean,
     productId: String,
     onGetDisplayInfo: @Composable (Context) -> GameDisplayInfo,
-    onInstall: (String?) -> Unit,
+    onInstall: (InstallTarget?) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -42,7 +42,7 @@ fun AmazonGameManagerDialog(
     val displayInfo = onGetDisplayInfo(context)
 
     // null = internal drive; otherwise the external install root picked by the user
-    var installVolume by remember(productId) { mutableStateOf(InstallVolumes.defaultVolume(context)) }
+    var installVolume by remember(productId) { mutableStateOf<InstallTarget>(InstallTarget.Default) }
 
     LaunchedEffect(visible, productId) {
         launch { scrollState.scrollTo(0) }

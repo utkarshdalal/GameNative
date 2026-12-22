@@ -312,6 +312,19 @@ object StorageUtils {
         return state == Environment.MEDIA_MOUNTED
     }
 
+    /** True when [root] sits on a currently mounted external (non-primary) volume. */
+    fun isMountedExternalRoot(storageManager: StorageManager?, root: String): Boolean {
+        if (root.isBlank()) return false
+        val file = File(root)
+        return isOnMountedVolume(storageManager, file) && isExternalInstallTarget(storageManager, file)
+    }
+
+    /** True when [root] sits on a currently mounted external (non-primary) volume. */
+    fun isMountedExternalRoot(context: Context, root: String): Boolean {
+        val sm = context.getSystemService(Context.STORAGE_SERVICE) as? StorageManager
+        return isMountedExternalRoot(sm, root)
+    }
+
     /** App files dirs on mounted volumes that can be offered as an external install location. */
     fun getExternalInstallTargets(context: Context): List<File> {
         val sm = context.getSystemService(Context.STORAGE_SERVICE) as? StorageManager

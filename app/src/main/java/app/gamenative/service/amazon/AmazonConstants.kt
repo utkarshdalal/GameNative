@@ -3,6 +3,11 @@ package app.gamenative.service.amazon
 import android.content.Context
 import android.net.Uri
 import app.gamenative.PrefManager
+import app.gamenative.data.AmazonGame
+import app.gamenative.data.DownloadInfo
+import app.gamenative.utils.InstallTarget
+import app.gamenative.utils.InstallVolumes
+import app.gamenative.utils.StorageUtils
 import java.io.File
 import java.nio.file.Paths
 import timber.log.Timber
@@ -64,8 +69,9 @@ object AmazonConstants {
     }
 
     fun defaultAmazonGamesPath(context: Context): String {
-        return if (PrefManager.useExternalStorage && File(PrefManager.externalStoragePath).exists()) {
-            val path = externalAmazonGamesPath()
+        val defaultRoot = InstallVolumes.defaultVolumeMounted(context)
+        return if (defaultRoot != null) {
+            val path = Paths.get(defaultRoot, "Amazon", "games").toString()
             Timber.i("Amazon using external storage: $path")
             path
         } else {
@@ -77,17 +83,74 @@ object AmazonConstants {
 
     /** Return the install directory for a specific Amazon game title. */
     fun getGameInstallPath(context: Context, gameTitle: String): String {
-        return getGameInstallPath(context, null, gameTitle)
+        return getGameInstallPath(context, InstallTarget.Default, gameTitle)
     }
 
     /**
-     * Return the install directory for a specific Amazon game title on a given volume.
-     * @param volume optional install root (external volume from the install-location picker); null = default
+     * Return the install directory for a specific Amazon game title.
+     * @param target where to install; [InstallTarget.Default] = the configured default volume
      */
-    fun getGameInstallPath(context: Context, volume: String?, gameTitle: String): String {
+    fun getGameInstallPath(context: Context, target: InstallTarget, gameTitle: String): String {
+        return Paths.get(resolveAmazonGamesRoot(context, target), gameDirName(gameTitle)).toString()
+    }
+
+    /** The directory name a game title installs into (must stay in sync with the downloader). */
+    private fun gameDirName(gameTitle: String): String {
         val sanitized = gameTitle.replace(Regex("[^a-zA-Z0-9 \\-_]"), "").trim()
-        val dirName = sanitized.ifEmpty { "game_${gameTitle.hashCode().toUInt()}" }
-        return Paths.get(volume?.takeIf { it.isNotBlank() } ?: defaultAmazonGamesPath(context), dirName).toString()
+        return sanitized.ifEmpty { "game_${gameTitle.hashCode().toUInt()}" }
+    }
+
+    /**
+     * Resolve where a download/update of [game] should land.
+     *
+     * An explicit [target] always wins. Without one, an already-installed game
+     * stays where it is (its persisted installPath — so an update lands back on
+     * the original volume even if the default volume has since changed), then a
+     * partial download is located by its progress snapshot, and only otherwise
+     * does the configured default volume decide.
+     */
+    fun resolveEffectiveInstallPath(context: Context, target: InstallTarget?, game: AmazonGame): String {
+        target?.let { return getGameInstallPath(context, it, game.title) }
+        game.installPath.takeIf { it.isNotEmpty() }?.let { return it }
+        findPartialDownloadPath(context, game.title)?.let { return it }
+        return getGameInstallPath(context, InstallTarget.Default, game.title)
+    }
+
+    /**
+     * Locate a partial Amazon download of [gameTitle] by its progress snapshot
+     * ([DownloadInfo.PERSISTENCE_DIR]/[DownloadInfo.PERSISTENCE_FILE]) under each
+     * writable install root. Returns the install dir that holds the partial, or
+     * null when no partial exists on any mounted root.
+     */
+    fun findPartialDownloadPath(context: Context, gameTitle: String): String? {
+        val dirName = gameDirName(gameTitle)
+        val roots = (listOfNotNull(InstallVolumes.defaultVolumeMounted(context)) +
+            InstallVolumes.options(context).mapNotNull { it.path })
+            .distinct()
+        for (root in roots) {
+            val installDir = File(Paths.get(root, "Amazon", "games").toString(), dirName)
+            val marker = File(installDir, "${DownloadInfo.PERSISTENCE_DIR}/${DownloadInfo.PERSISTENCE_FILE}")
+            if (marker.isFile) {
+                Timber.i("Amazon resume: partial download found at $installDir")
+                return installDir.path
+            }
+        }
+        return null
+    }
+
+    /**
+     * The Amazon games root ({root}/Amazon/games) for [target] — where NEW Amazon games install.
+     *
+     * [InstallTarget.External] falls back to the default volume when the volume is not
+     * currently mounted, so this never returns a root that doesn't exist on disk.
+     */
+    fun resolveAmazonGamesRoot(context: Context, target: InstallTarget): String = when (target) {
+        InstallTarget.Default -> defaultAmazonGamesPath(context)
+        InstallTarget.Internal -> internalAmazonGamesPath(context)
+        is InstallTarget.External ->
+            if (StorageUtils.isMountedExternalRoot(context, target.root))
+                Paths.get(target.root, "Amazon", "games").toString()
+            else resolveAmazonGamesRoot(context, InstallTarget.Default)
     }
 
     /** Build the Amazon OAuth login URL for a PKCE challenge and dynamic clientId. */

@@ -1,7 +1,12 @@
 package app.gamenative.service.epic
 
+import android.content.Context
 import android.net.Uri
+import android.os.storage.StorageManager
 import app.gamenative.PrefManager
+import app.gamenative.utils.InstallTarget
+import app.gamenative.utils.InstallVolumes
+import app.gamenative.utils.StorageUtils
 import java.io.File
 import java.nio.file.Paths
 import java.security.SecureRandom
@@ -175,11 +180,14 @@ object EpicConstants {
     }
 
     /**
-     * Default Epic games installation path - uses external storage if available
+     * Default Epic games installation path - the configured default volume (Settings →
+     * Storage), falling back to internal storage when none is configured or it is not
+     * currently mounted.
      */
     fun defaultEpicGamesPath(context: android.content.Context): String {
-        return if (PrefManager.useExternalStorage && File(PrefManager.externalStoragePath).exists()) {
-            val path = externalEpicGamesPath()
+        val defaultRoot = InstallVolumes.defaultVolumeMounted(context)
+        return if (defaultRoot != null) {
+            val path = Paths.get(defaultRoot, "Epic", "games").toString()
             Timber.i("Epic using external storage: $path")
             path
         } else {
@@ -194,15 +202,31 @@ object EpicConstants {
     /**
      * Get the installation path for a specific Epic game
      * Sanitizes the game title to be filesystem-safe
-     * @param volume optional install root (external volume from the install-location picker); null = default
+     * @param target where to install; [InstallTarget.Default] = the configured default volume
      */
-    fun getGameInstallPath(context: android.content.Context, gameTitle: String): String =
-        getGameInstallPath(context, null, gameTitle)
-
-    fun getGameInstallPath(context: android.content.Context, volume: String?, gameTitle: String): String {
+    fun getGameInstallPath(context: android.content.Context, target: InstallTarget, gameTitle: String): String {
         // Sanitize game title for filesystem
         val sanitizedTitle = gameTitle.replace(Regex("[^a-zA-Z0-9 \\-_]"), "").trim()
-        return Paths.get(volume?.takeIf { it.isNotBlank() } ?: defaultEpicGamesPath(context), sanitizedTitle).toString()
+        return Paths.get(resolveEpicGamesRoot(context, target), sanitizedTitle).toString()
+    }
+
+    /** Backward-compat: null target = configured default. */
+    fun getGameInstallPath(context: android.content.Context, gameTitle: String): String =
+        getGameInstallPath(context, InstallTarget.Default, gameTitle)
+
+    /**
+     * The Epic games root ({root}/Epic/games) for [target] — where NEW Epic games install.
+     *
+     * [InstallTarget.External] falls back to the default volume when the volume is not
+     * currently mounted, so this never returns a root that doesn't exist on disk.
+     */
+    fun resolveEpicGamesRoot(context: android.content.Context, target: InstallTarget): String = when (target) {
+        InstallTarget.Default -> defaultEpicGamesPath(context)
+        InstallTarget.Internal -> internalEpicGamesPath(context)
+        is InstallTarget.External ->
+            if (StorageUtils.isMountedExternalRoot(context, target.root))
+                Paths.get(target.root, "Epic", "games").toString()
+            else resolveEpicGamesRoot(context, InstallTarget.Default)
     }
 
     /**

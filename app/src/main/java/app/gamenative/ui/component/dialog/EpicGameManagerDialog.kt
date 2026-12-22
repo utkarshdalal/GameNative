@@ -19,7 +19,7 @@ import app.gamenative.service.epic.EpicConstants
 import app.gamenative.service.epic.EpicService
 import app.gamenative.ui.component.dialog.InstallSizeInfo
 import app.gamenative.ui.data.GameDisplayInfo
-import app.gamenative.utils.InstallVolumes
+import app.gamenative.utils.InstallTarget
 import app.gamenative.utils.StorageUtils
 import kotlinx.coroutines.launch
 
@@ -28,7 +28,7 @@ fun EpicGameManagerDialog(
     visible: Boolean,
     isInstalled: Boolean = false,
     onGetDisplayInfo: @Composable (Context) -> GameDisplayInfo,
-    onInstall: (String?, List<Int>) -> Unit,
+    onInstall: (InstallTarget?, List<Int>) -> Unit,
     onDismissRequest: () -> Unit
 ) {
     val context = LocalContext.current
@@ -44,7 +44,7 @@ fun EpicGameManagerDialog(
     val gameId = displayInfo.gameId
 
     // null = internal drive; otherwise the external install root picked by the user
-    var installVolume by remember(gameId) { mutableStateOf(InstallVolumes.defaultVolume(context)) }
+    var installVolume by remember(gameId) { mutableStateOf<InstallTarget>(InstallTarget.Default) }
 
     LaunchedEffect(visible, isInstalled) {
         launch { scrollState.animateScrollTo(0) }
@@ -96,7 +96,7 @@ fun EpicGameManagerDialog(
     val spaceCheckPath = remember(gameId, isInstalled, installVolume) {
         if (isInstalled) {
             EpicService.getEpicGameOf(gameId)?.let { game ->
-                game.installPath.takeIf { it.isNotEmpty() } ?: EpicConstants.getGameInstallPath(context, null, game.appName)
+                game.installPath.takeIf { it.isNotEmpty() } ?: EpicConstants.getGameInstallPath(context, InstallTarget.Default, game.appName)
             } ?: EpicConstants.defaultEpicGamesPath(context)
         } else {
             // Fresh install: capacity of the picked volume (empty title resolves to the volume root)

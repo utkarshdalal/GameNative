@@ -24,7 +24,7 @@ import app.gamenative.ui.data.GameDisplayInfo
 import app.gamenative.ui.internal.fakeAppInfo
 import app.gamenative.ui.theme.PluviaTheme
 import app.gamenative.utils.FirstLaunchSpace
-import app.gamenative.utils.InstallVolumes
+import app.gamenative.utils.InstallTarget
 import app.gamenative.utils.SteamUtils
 import app.gamenative.utils.StorageUtils
 import kotlin.collections.orEmpty
@@ -45,7 +45,7 @@ fun GameManagerDialog(
     visible: Boolean,
     onGetDisplayInfo: @Composable (Context) -> GameDisplayInfo,
     branch: String? = null,
-    onInstall: (String?, List<Int>) -> Unit,
+    onInstall: (InstallTarget?, List<Int>) -> Unit,
     onDismissRequest: () -> Unit
 ) {
     val context = LocalContext.current
@@ -63,7 +63,7 @@ fun GameManagerDialog(
     val gameId = displayInfo.gameId
 
     // null = internal drive; otherwise the external install root picked by the user
-    var installVolume by remember(gameId) { mutableStateOf(InstallVolumes.defaultVolume(context)) }
+    var installVolume by remember(gameId) { mutableStateOf<InstallTarget>(InstallTarget.Default) }
 
     val isBaseGameInstalled = remember(gameId) {
         SteamService.isAppInstalled(gameId)

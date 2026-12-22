@@ -1463,6 +1463,11 @@
     <string name="settings_interface_no_external_storage">Nessuna memoria esterna rilevata</string>
     <string name="settings_interface_external_storage_subtitle">Salva giochi su memoria esterna</string>
     <string name="settings_interface_storage_volume_title">Volume archiviazione</string>
+    <string name="settings_interface_default_install_volume_title">Volume di installazione predefinito</string>
+    <string name="install_storage_volume">Posizione di installazione</string>
+    <string name="install_storage_volume_internal">Archiviazione interna</string>
+    <string name="install_storage_volume_default">(predefinito)</string>
+    <string name="install_storage_volume_not_connected">Non collegato (installa sull\'archiviazione interna)</string>
     <string name="settings_interface_download_server_title">Server Download Steam</string>
     <string name="settings_interface_restart_required_title">Riavvio Richiesto</string>
 

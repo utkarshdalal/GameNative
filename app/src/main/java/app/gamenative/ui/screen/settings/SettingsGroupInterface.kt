@@ -715,12 +715,16 @@ fun SettingsGroupInterface(
             mutableStateOf(InstallVolumes.defaultVolume(ctx).orEmpty())
         }
         // Match the stored path against the discovered dirs (a legacy value may be
-        // the per-app files dir rather than the public root); fall back to internal.
+        // the per-app files dir rather than the public root); index 0 is internal.
+        // A stored default that is not mounted right now is shown via
+        // fallbackDisplay instead of pretending another volume is selected — the
+        // app falls back to internal (InstallVolumes.defaultResolvesTo) and the
+        // install dialogs make that concrete with their "(default)" markers.
         val installVolumeIndex = remember(dirs, selectedInstallVolume) {
             if (selectedInstallVolume.isEmpty()) 0 else dirs.indexOfFirst { dir ->
                     dir.absolutePath == selectedInstallVolume ||
                         StorageUtils.preferredInstallRoot(dir) == selectedInstallVolume
-                }.takeIf { it >= 0 } ?: 0
+                }.let { if (it >= 0) it + 1 else -1 }
         }
         SettingsListDropdown(
             title = { Text(text = stringResource(R.string.settings_interface_default_install_volume_title)) },
@@ -728,8 +732,9 @@ fun SettingsGroupInterface(
                 stringResource(R.string.install_storage_volume_internal)
             ) + labels,
             value = installVolumeIndex,
+            fallbackDisplay = stringResource(R.string.install_storage_volume_not_connected),
             onItemSelected = { idx ->
-                val path = if (idx == 0) "" else StorageUtils.preferredInstallRoot(dirs[idx])
+                val path = if (idx == 0) "" else StorageUtils.preferredInstallRoot(dirs[idx - 1])
                 selectedInstallVolume = path
                 InstallVolumes.persist(ctx, path.takeIf { it.isNotBlank() })
             },

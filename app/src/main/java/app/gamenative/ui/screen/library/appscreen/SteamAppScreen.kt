@@ -78,6 +78,7 @@ import app.gamenative.ui.theme.ThemedDropdownMenuItem
 import app.gamenative.ui.theme.ThemedExposedDropdownMenu
 import app.gamenative.utils.CloudSaveBackupManager
 import app.gamenative.utils.ContainerUtils
+import app.gamenative.utils.InstallTarget
 import app.gamenative.utils.MarkerUtils
 import app.gamenative.utils.SteamUtils
 import app.gamenative.utils.StorageUtils
@@ -1690,7 +1691,7 @@ class SteamAppScreen : BaseAppScreen() {
                             dlcAppIds,
                             branch = branch,
                             mode = SteamDownloadMode.INSTALL,
-                            installVolume = installVolume,
+                            target = installVolume ?: InstallTarget.Default,
                         )
                     }
                 },

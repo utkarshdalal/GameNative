@@ -44,6 +44,7 @@ import app.gamenative.ui.enums.AppOptionMenuType
 import app.gamenative.ui.enums.DialogType
 import app.gamenative.utils.ContainerUtils
 import app.gamenative.utils.DateTimeUtils
+import app.gamenative.utils.InstallTarget
 import app.gamenative.utils.MarkerUtils
 import app.gamenative.utils.StorageUtils
 import com.winlator.container.ContainerData
@@ -245,7 +246,7 @@ override fun isInstalled(context: Context, libraryItem: LibraryItem): Boolean =
         }
     }
 
-    private fun performDownload(context: Context, libraryItem: LibraryItem, installVolume: String? = null) {
+    private fun performDownload(context: Context, libraryItem: LibraryItem, installVolume: InstallTarget? = null) {
         val productId = productIdOf(libraryItem)
         CoroutineScope(Dispatchers.IO).launch {
             val game = AmazonService.getAmazonGameOf(productId) ?: run {
@@ -253,7 +254,9 @@ override fun isInstalled(context: Context, libraryItem: LibraryItem): Boolean =
                 SnackbarManager.show(context.getString(R.string.library_game_not_found))
                 return@launch
             }
-            val installPath = AmazonConstants.getGameInstallPath(context, installVolume, game.title)
+            // Explicit dialog selection wins; otherwise resume where the game
+            // already is (persisted installPath / partial-download snapshot).
+            val installPath = AmazonConstants.resolveEffectiveInstallPath(context, installVolume, game)
             Timber.tag(TAG).i("Downloading '${game.title}' → $installPath")
 
             val result = AmazonService.downloadGame(context, productId, installPath)

@@ -9,6 +9,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.IBinder
+import android.os.storage.StorageManager
 import android.util.Base64
 import app.gamenative.ui.data.Achievement
 import app.gamenative.ui.util.GameInviteNotificationManager
@@ -67,9 +68,12 @@ import app.gamenative.utils.DepotManifestFiles
 import app.gamenative.utils.FileUtils
 import app.gamenative.utils.LicenseSerializer
 import app.gamenative.utils.LocaleHelper
+import app.gamenative.utils.InstallTarget
+import app.gamenative.utils.InstallVolumes
 import app.gamenative.utils.LsfgVkManager
 import app.gamenative.utils.MarkerUtils
 import app.gamenative.utils.Net
+import app.gamenative.utils.StorageUtils
 import app.gamenative.utils.SteamUtils
 import app.gamenative.utils.asyncIsolated
 import app.gamenative.utils.CURRENT_UFS_PARSE_VERSION
@@ -1902,25 +1906,38 @@ class SteamService : Service(), IChallengeUrlChanged {
          * Resolve best matching directory: completed install > partial > null.
          * Extracted for testability — called by [getAppDirPath].
          */
-        fun resolveExistingAppDir(installPaths: List<String>, names: List<String>): String? {
-            var firstExisting: String? = null
+        fun resolveCompletedAppDir(installPaths: List<String>, names: List<String>): String? {
             for (basePath in installPaths) {
                 for (name in names) {
                     if (!isSafeAppDirName(name)) continue
                     val path = Paths.get(basePath, name)
-                    if (Files.isDirectory(path)) {
-                        if (MarkerUtils.hasMarker(path.pathString, Marker.DOWNLOAD_COMPLETE_MARKER)) {
-                            return path.pathString
-                        }
-                        if (firstExisting == null) firstExisting = path.pathString
+                    if (Files.isDirectory(path) &&
+                        MarkerUtils.hasMarker(path.pathString, Marker.DOWNLOAD_COMPLETE_MARKER)
+                    ) {
+                        return path.pathString
                     }
                 }
             }
-            return firstExisting
+            return null
         }
 
-        @JvmOverloads
-        fun getAppDirPath(gameId: Int, volume: String? = null): String {
+        /**
+         * Where [gameId] currently lives — or where it should go for a fresh install.
+         *
+         * A COMPLETED install (download-complete marker) takes precedence over
+         * [target]: resuming, updating or verifying a game never relocates it,
+         * even when [target] is a different drive. Incomplete (partial) directories
+         * do not win — the user's selection decides where the (re)install goes.
+         *
+         * Pass [respectExisting] = false to resolve purely from [target] — used
+         * for new-install capacity checks and destination display, before anything
+         * is written to disk.
+         */
+        fun getAppDirPath(
+            gameId: Int,
+            target: InstallTarget = InstallTarget.Default,
+            respectExisting: Boolean = true,
+        ): String {
             val info = getAppInfoOf(gameId)
 
             // For installed game, check whether it has customInstallPath and return it
@@ -1933,14 +1950,42 @@ class SteamService : Service(), IChallengeUrlChanged {
             val oldName = info?.name.orEmpty()
             val names = if (oldName.isNotEmpty() && oldName != appName) listOf(appName, oldName) else listOf(appName)
 
-            // prefer completed installs over partial/stale directories
-            val resolved = resolveExistingAppDir(allInstallPaths, names)
-            if (resolved != null) return resolved
+            // completed installs win over the selected target
+            if (respectExisting) {
+                resolveCompletedAppDir(allInstallPaths, names)?.let { return it }
+            }
 
-            // nothing on disk yet — use the requested volume, else the preferred install location
-            val root = volume?.takeIf { it.isNotBlank() }?.let { Paths.get(it, "Steam", "steamapps", "common").pathString }
-                ?: if (PrefManager.useExternalStorage) externalAppInstallPath else internalAppInstallPath
-            return Paths.get(root, appName).pathString
+            // nothing completed on disk — install into the resolved target
+            return Paths.get(resolveSteamAppsCommon(target), appName).pathString
+        }
+
+        /**
+         * The `.../steamapps/common` root for [target] — where NEW Steam games install.
+         *
+         * [InstallTarget.External] falls back to the default volume when the volume is
+         * not currently mounted, so this never returns a root that doesn't exist on disk.
+         */
+        fun resolveSteamAppsCommon(target: InstallTarget): String = when (target) {
+            InstallTarget.Default -> {
+                val defaultRoot = instance?.applicationContext
+                    ?.let { InstallVolumes.defaultVolumeMounted(it) }
+                if (defaultRoot != null) {
+                    Paths.get(defaultRoot, "Steam", "steamapps", "common").pathString
+                } else {
+                    internalAppInstallPath
+                }
+            }
+            InstallTarget.Internal -> internalAppInstallPath
+            is InstallTarget.External ->
+                if (StorageUtils.isMountedExternalRoot(
+                        instance?.getSystemService(Context.STORAGE_SERVICE) as? StorageManager,
+                        target.root
+                    )
+                ) {
+                    Paths.get(target.root, "Steam", "steamapps", "common").pathString
+                } else {
+                    resolveSteamAppsCommon(InstallTarget.Default)
+                }
         }
 
         private fun isExecutable(flags: Any): Boolean = when (flags) {
@@ -2354,7 +2399,7 @@ class SteamService : Service(), IChallengeUrlChanged {
             dlcAppIds: List<Int>,
             branch: String = "public",
             mode: SteamDownloadMode,
-            installVolume: String? = null,
+            target: InstallTarget = InstallTarget.Default,
         ): DownloadInfo? {
             if (!checkWifiOrNotify()) return null
             // A queued (auto-paused) entry being resumed keeps showing "Queued" until the
@@ -2386,7 +2431,7 @@ class SteamService : Service(), IChallengeUrlChanged {
                     branch = branch,
                     containerLanguage = containerLanguage,
                     mode = mode,
-                    installVolume = installVolume,
+                    target = target,
                     // The app's own record of what is installed per depot: VERIFY pins to it,
                     // UPDATE uses it to skip depots that are already current. Empty for INSTALL.
                     installedGids = if (mode == SteamDownloadMode.INSTALL) {
@@ -2740,9 +2785,9 @@ class SteamService : Service(), IChallengeUrlChanged {
             containerLanguage: String,
             mode: SteamDownloadMode,
             installedGids: Map<Int, ULong>,
-            installVolume: String? = null,
+            target: InstallTarget = InstallTarget.Default,
         ): DownloadInfo? {
-            val appDirPath = getAppDirPath(appId, installVolume)
+            val appDirPath = getAppDirPath(appId, target)
 
             if (!checkWifiOrNotify()) return null
             if (downloadJobs.containsKey(appId)) return getAppDownloadInfo(appId)
