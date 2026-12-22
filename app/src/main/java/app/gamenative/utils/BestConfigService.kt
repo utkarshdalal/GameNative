@@ -351,7 +351,12 @@ object BestConfigService {
      * Validates component versions in the filtered JSON.
      * Returns list of human-readable descriptions of missing/unavailable components.
      */
-    private suspend fun validateComponentVersions(context: Context, filteredJson: JSONObject): List<String> {
+    private fun validateComponentVersions(
+        context: Context,
+        filteredJson: JSONObject,
+        installed: ManifestComponentHelper.InstalledContentListsAndDrivers,
+        manifest: ManifestData,
+    ): List<String> {
         val missing = mutableListOf<String>()
         // Get resource arrays (same as ContainerConfigDialog)
         val dxvkVersions = context.resources.getStringArray(R.array.dxvk_version_entries).toList()
@@ -362,8 +367,6 @@ object BestConfigService {
         val fexcoreVersions = context.resources.getStringArray(R.array.fexcore_version_entries).toList()
         val bionicWineEntries = context.resources.getStringArray(R.array.bionic_wine_entries).toList()
         val glibcWineEntries = context.resources.getStringArray(R.array.glibc_wine_entries).toList()
-        val installed = ManifestComponentHelper.loadInstalledContentLists(context)
-        val manifest = ManifestRepository.loadManifest(context)
 
         // Get values from JSON (only if present)
         val dxwrapper = filteredJson.optString("dxwrapper", "")
@@ -571,6 +574,15 @@ object BestConfigService {
         return missing
     }
 
+    /** The manifest, fetched again when a build [filteredJson] names is neither installed nor listed in the kept copy. */
+    private suspend fun manifestListing(
+        context: Context,
+        filteredJson: JSONObject,
+        installed: ManifestComponentHelper.InstalledContentListsAndDrivers,
+    ): ManifestData = ManifestRepository.loadManifestListing(context) { manifest ->
+        validateComponentVersions(context, JSONObject(filteredJson.toString()), installed, manifest).all { " preset " in it }
+    }
+
     suspend fun resolveMissingManifestInstallRequests(
         context: Context,
         configJson: JsonObject,
@@ -587,7 +599,7 @@ object BestConfigService {
             preserveConfigValues = preserveConfigValues,
         )
         val installed = ManifestComponentHelper.loadInstalledContentLists(context)
-        val manifest = ManifestRepository.loadManifest(context)
+        val manifest = manifestListing(context, filteredJson, installed)
         val installedContent = installed.installed
 
         val containerVariant = filteredJson.optString("containerVariant", "")
@@ -962,7 +974,9 @@ object BestConfigService {
                 )
 
                 // Step 2: check for unavailable component versions
-                val missingComponents = validateComponentVersions(context, filteredJson)
+                val installed = ManifestComponentHelper.loadInstalledContentLists(context)
+                val manifest = manifestListing(context, filteredJson, installed)
+                val missingComponents = validateComponentVersions(context, filteredJson, installed, manifest)
                 if (missingComponents.isNotEmpty()) {
                     if (!forceApply) {
                         Timber.tag("BestConfigService").w("Config rejected: missing components: ${missingComponents.joinToString(", ")}")

@@ -235,23 +235,21 @@ object ComponentUpdates {
     }
 
     /**
-     * The updates offered for [container]. Launch downloads a build the container names only when it is installed or
-     * listed in the manifest copy the app keeps, so an update to any other build is not offered.
+     * The updates offered for [container]: only builds that are installed or listed in the manifest, which is fetched
+     * again when a target is missing from the kept copy, since launch downloads only listed builds.
      */
     suspend fun pendingFor(context: Context, container: Container): List<PendingUpdate> = withContext(Dispatchers.IO) {
         val latest = latest(context) ?: return@withContext emptyList()
         val updates = byRules(container, latest)
         if (updates.isEmpty()) return@withContext emptyList()
         val lists = ManifestComponentHelper.loadInstalledContentLists(context)
-        val manifest = ManifestRepository.loadManifest(context)
-        reachable(
-            updates,
-            installed = { c -> context.resources.getStringArray(c.baseArray).toList() + c.installed(lists) },
-            listed = { c, v ->
-                val entries = ManifestComponentHelper.filterManifestByVariant(manifest.items[c.manifestType].orEmpty(), Container.BIONIC)
-                ManifestComponentHelper.findManifestEntryForVersion(v, entries) != null
-            },
-        )
+        val installed = { c: Component -> context.resources.getStringArray(c.baseArray).toList() + c.installed(lists) }
+        fun listedIn(manifest: ManifestData) = { c: Component, v: String ->
+            val entries = ManifestComponentHelper.filterManifestByVariant(manifest.items[c.manifestType].orEmpty(), Container.BIONIC)
+            ManifestComponentHelper.findManifestEntryForVersion(v, entries) != null
+        }
+        val manifest = ManifestRepository.loadManifestListing(context) { reachable(updates, installed, listedIn(it)).size == updates.size }
+        reachable(updates, installed, listedIn(manifest))
     }
 
     internal fun reachable(
