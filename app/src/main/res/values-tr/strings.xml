@@ -1521,6 +1521,8 @@
     <string name="settings_interface_steam_controller_denied_forever">Android bir daha sormayacak — uygulama izinlerinde GameNative için “Yakındaki cihazlar”ı açın.</string>
     <string name="settings_interface_warn_before_exit_title">Çıkmadan önce uyar</string>
     <string name="settings_interface_warn_before_exit_subtitle">Çıkmak için geri tuşuna iki kez basılsın — ilk basış uyarı gösterir</string>
+    <string name="settings_interface_game_feedback_title">Oyunun nasıl oynandığını sorun</string>
+    <string name="settings_interface_game_feedback_subtitle">Bir oyun kapatıldığında geri bildirim isteği göster</string>
     <string name="settings_interface_show_gamepad_hints_title">Kontrolcü ipuçlarını göster</string>
     <string name="settings_interface_show_gamepad_hints_subtitle">Ekranın altında kontrolcü düğme ipuçları çubuğunu gösterir</string>
     <string name="settings_interface_icon_style">Simge biçemi</string>

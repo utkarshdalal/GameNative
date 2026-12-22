@@ -1626,6 +1626,8 @@
     <string name="settings_interface_steam_controller_denied_forever">Android は再度確認しません。アプリの権限で GameNative の「付近のデバイス」をオンにしてください。</string>
     <string name="settings_interface_warn_before_exit_title">終了前に確認する</string>
     <string name="settings_interface_warn_before_exit_subtitle">終了するには戻るボタンを2回押す必要があります（1回目で警告を表示）</string>
+    <string name="settings_interface_game_feedback_title">ゲームの動作を聞いています</string>
+    <string name="settings_interface_game_feedback_subtitle">ゲーム終了後にフィードバックのダイアログを表示します</string>
     <string name="settings_interface_show_gamepad_hints_title">ゲームパッドのヒントを表示</string>
     <string name="settings_interface_show_gamepad_hints_subtitle">画面下部にゲームパッド操作ヒントバーを表示します</string>
     <string name="settings_interface_icon_style">アイコンのスタイル</string>
