@@ -3444,7 +3444,7 @@
     <string name="html5_optin_install_path_unresolvable">A adesão ao HTML5 não conseguiu resolver o caminho de instalação.</string>
     <string name="html5_engine_changed">Motor de %1$s atualizado: %2$s → %3$s. Configuração do contêiner atualizada.</string>
     <string name="html5_switch_hint">Usar HTML5 para melhor desempenho (beta)</string>
-    <string name="component_update_title">Atualizar componentes</string>
+    <string name="component_update_title">Novos componentes disponíveis</string>
     <string name="html5_runtime_graphics_alloc_failure">Não foi possível alocar recursos gráficos para este título no modo HTML5. Tente alternar para o Wine nas configurações do contêiner.</string>
     <string name="library_runtime_label">Runtime</string>
     <string name="library_runtime_value_webview">WebView</string>
