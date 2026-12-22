@@ -3433,6 +3433,13 @@
     <string name="html5_optin_install_path_unresolvable">HTML5 etkinleştirme, kurulum yolunu çözümleyemedi.</string>
     <string name="html5_engine_changed">%1$s motoru güncellendi: %2$s → %3$s. Konteyner yapılandırması yenilendi.</string>
     <string name="html5_switch_hint">Daha iyi performans için HTML5 kullan (beta)</string>
+    <string name="component_update_title">Derlemeleri güncelle</string>
+    <string name="component_update_proton_fex">Daha yeni Proton ve FEX derlemeleri</string>
+    <string name="component_update_proton_box64">Daha yeni Proton ve Box64 derlemeleri</string>
+    <string name="component_update_proton">Daha yeni Proton derlemesi</string>
+    <string name="component_update_fex">Daha yeni FEX derlemesi</string>
+    <string name="component_update_box64">Daha yeni Box64 derlemesi</string>
+    <string name="component_update_done">Güncellendi. Yeni derlemeler Oyna tuşuna bastığınızda indirilir.</string>
     <string name="html5_runtime_graphics_alloc_failure">HTML5 modunda bu oyun için grafik kaynakları ayrılamıyor. Lütfen konteyner ayarlarından Wine\'a geçmeyi deneyin.</string>
     <string name="library_runtime_label">Çalışma ortamı</string>
     <string name="library_runtime_value_webview">WebView</string>

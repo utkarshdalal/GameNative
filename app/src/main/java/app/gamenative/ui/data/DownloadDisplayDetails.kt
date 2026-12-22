@@ -2,6 +2,7 @@ package app.gamenative.ui.data
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 
 /**
  * Bundles the download/install flags passed to AppScreenContent. Grouping them keeps the composable's
@@ -15,5 +16,6 @@ data class DownloadDisplayDetails(
     val hasPartialDownload: Boolean,
     val isUpdatePending: Boolean,
     val hasLeftoverInstall: Boolean = false,
-    val html5SwitchHint: (@Composable (Modifier) -> Unit)? = null,
+    /** The chip beside Play; gets the Play button's focus requester. */
+    val html5SwitchHint: (@Composable (Modifier, FocusRequester) -> Unit)? = null,
 )
