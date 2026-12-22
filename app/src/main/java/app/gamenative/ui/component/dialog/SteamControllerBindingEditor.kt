@@ -1212,8 +1212,8 @@ private fun EditActivator.timingLabel(): String? = when (this) {
 
 /** Default ms for an activator's timing (used when the binding's activatorMs is 0). */
 private fun EditActivator.defaultMs(): Int = when (this) {
-    EditActivator.DOUBLE_PRESS -> 300
-    EditActivator.LONG_PRESS -> 500
+    EditActivator.DOUBLE_PRESS -> 190 // Steam defaults: Double Tap Time 190 ms, Long Press Time 450 ms
+    EditActivator.LONG_PRESS -> 450
     EditActivator.TURBO -> 80
     else -> 0
 }

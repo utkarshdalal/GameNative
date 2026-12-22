@@ -83,6 +83,7 @@ class TritonBle(private val context: Context) {
     private var readyFired = false
     @Volatile private var mtuTooSmall = false
     private var rawNotifyCount = 0
+    private val padClick = PadClick()  // Steam-style pad click from pressure (see PadClick)
 
     private var onState: ((TritonState) -> Unit)? = null
     private var onError: ((String) -> Unit)? = null
@@ -340,7 +341,7 @@ class TritonBle(private val context: Context) {
         onRaw?.invoke(value)
         // The Triton input characteristic delivers the prefix-less 45-byte report (seq at offset 0).
         val state = TritonProtocol.decodeBleState(value, value.size)
-        if (state != null) onState?.invoke(state)
+        if (state != null) { padClick.apply(state); onState?.invoke(state) }
     }
 
     private fun propStr(p: Int): String = buildList {

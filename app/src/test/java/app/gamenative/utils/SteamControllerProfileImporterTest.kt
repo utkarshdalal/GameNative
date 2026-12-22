@@ -108,6 +108,18 @@ class SteamControllerProfileImporterTest {
     }
 
     @Test
+    fun `Rotate Output reads rotation_2 as current Steam exports it`() {
+        // trimmed from a real export (DOOM + DOOM II, right pad As Mouse, Rotate Output 17), 2026-12-21
+        val vdf = """
+            "controller_mappings" { "version" "3" "controller_type" "controller_triton"
+              "group" { "id" "18" "mode" "absolute_mouse" "inputs" {} "settings" { "rotation_2" "17" } }
+              "preset" { "id" "0" "name" "Default" "group_source_bindings" { "18" "right_trackpad active" } } }
+        """.trimIndent()
+        val m = SteamControllerProfileImporter.importConfig(vdf).defaultProfile().rightPad as PadMode.Mouse
+        assertEquals(17f, m.rotation, 1e-4f)
+    }
+
+    @Test
     fun `stick response curve decodes from curve_exponent`() {
         fun stickWith(settings: String): StickMode {
             val vdf = """
@@ -199,7 +211,7 @@ class SteamControllerProfileImporterTest {
     fun `gyro + mouse-joystick test config decodes the intended modes`() {
         val p = SteamControllerProfileImporter.importConfig(load("sc_gyro_mousejoy_test.vdf")).defaultProfile()
         assertTrue("gyro = mouse aim", p.gyro is GyroMode.Mouse)
-        assertTrue("right pad = mouse joystick", p.rightPad is PadMode.MouseJoystick)
+        assertTrue("right pad = As Joystick (drives a stick)", p.rightPad is PadMode.AsJoystick)
         assertTrue("left stick = joystick", p.leftStick is StickMode.JoystickMove)
     }
 
@@ -268,7 +280,9 @@ class SteamControllerProfileImporterTest {
             """.trimIndent()
             return SteamControllerProfileImporter.importConfig(vdf).defaultProfile().gyro
         }
-        assertEquals(Stick.LEFT, (gyroWith("1") as GyroMode.Joystick).stick)
+        // 0 = Left, 1 = Right (Valve's templates write 1 for the right-pad camera stick); 2 = mouse -> default.
+        assertEquals(Stick.LEFT, (gyroWith("0") as GyroMode.Joystick).stick)
+        assertEquals(Stick.RIGHT, (gyroWith("1") as GyroMode.Joystick).stick)
         assertEquals(Stick.RIGHT, (gyroWith("2") as GyroMode.Joystick).stick)
     }
 
@@ -313,6 +327,59 @@ class SteamControllerProfileImporterTest {
         assertEquals(4f, (SteamControllerProfileImporter.importConfig(vdf).defaultProfile().gyro as GyroMode.Joystick).powerCurve, 1e-4f)
     }
 
+    @Test
+    fun `press activators read Steam's keys and defaults`() {
+        fun act(type: String, settings: String): Activator {
+            val vdf = """
+                "controller_mappings" { "version" "3" "controller_type" "controller_triton"
+                  "group" { "id" "0" "mode" "four_buttons" "inputs" { "button_a" { "activators" {
+                    "$type" { "bindings" { "binding" "key_press SPACE" } "settings" { $settings } } } } } }
+                  "preset" { "id" "0" "name" "Default" "group_source_bindings" { "0" "button_diamond active" } } }
+            """.trimIndent()
+            return SteamControllerProfileImporter.importConfig(vdf).defaultProfile().buttons[TritonProtocol.BTN_A]!!.activator
+        }
+        assertEquals(Activator.DoublePress(442), act("Double_Press", "\"double_tap_time\" \"442\""))
+        assertEquals(Activator.DoublePress(190), act("Double_Press", ""))
+        assertEquals(Activator.LongPress(450), act("Long_Press", ""))
+        assertEquals(Activator.LongPress(700), act("Long_Press", "\"long_press_time\" \"700\""))
+    }
+
+    @Test
+    fun `face buttons in Directional Pad style keep their bindings`() {
+        val vdf = """
+            "controller_mappings" { "version" "3" "controller_type" "controller_triton"
+              "group" { "id" "0" "mode" "dpad" "inputs" {
+                "dpad_north" { "activators" { "Full_Press" { "bindings" { "binding" "key_press W" } } } }
+                "dpad_south" { "activators" { "Full_Press" { "bindings" { "binding" "key_press S" } } } }
+                "dpad_east" { "activators" { "Full_Press" { "bindings" { "binding" "key_press D" } } } }
+                "dpad_west" { "activators" { "Full_Press" { "bindings" { "binding" "key_press A" } } } } } }
+              "preset" { "id" "0" "name" "Default" "group_source_bindings" { "0" "button_diamond active" } } }
+        """.trimIndent()
+        val b = SteamControllerProfileImporter.importConfig(vdf).defaultProfile().buttons
+        assertEquals(key(XKeycode.KEY_W), b[TritonProtocol.BTN_Y]?.output)
+        assertEquals(key(XKeycode.KEY_S), b[TritonProtocol.BTN_A]?.output)
+        assertEquals(key(XKeycode.KEY_D), b[TritonProtocol.BTN_B]?.output)
+        assertEquals(key(XKeycode.KEY_A), b[TritonProtocol.BTN_X]?.output)
+    }
+
+    @Test
+    fun `trackpad four_buttons imports as a Button Pad`() {
+        val vdf = """
+            "controller_mappings" { "version" "3" "controller_type" "controller_triton"
+              "group" { "id" "0" "mode" "four_buttons" "inputs" {
+                "button_y" { "activators" { "Full_Press" { "bindings" { "binding" "key_press W" } } } }
+                "button_a" { "activators" { "Full_Press" { "bindings" { "binding" "key_press S" } } } }
+                "button_x" { "activators" { "Full_Press" { "bindings" { "binding" "key_press A" } } } }
+                "button_b" { "activators" { "Full_Press" { "bindings" { "binding" "key_press D" } } } } }
+                "settings" { "button_size" "12000" "requires_click" "0" } }
+              "preset" { "id" "0" "name" "Default" "group_source_bindings" { "0" "right_trackpad active" } } }
+        """.trimIndent()
+        val p = SteamControllerProfileImporter.importConfig(vdf).defaultProfile()
+        assertEquals(PadMode.ButtonPad(key(XKeycode.KEY_W), key(XKeycode.KEY_S), key(XKeycode.KEY_A), key(XKeycode.KEY_D),
+            radius = 12000, distance = 20000, requiresClick = false), p.rightPad)
+        assertEquals("defaults: requires click", true, (padWithMode("four_buttons") as PadMode.ButtonPad).requiresClick)
+    }
+
     private fun padWithMode(mode: String): PadMode {
         val vdf = """
             "controller_mappings" { "version" "3" "controller_type" "controller_triton"
@@ -338,7 +405,8 @@ class SteamControllerProfileImporterTest {
         assertTrue("absolute_mouse = RELATIVE (legacy name, not a region)", padWithMode("absolute_mouse") is PadMode.Mouse)
         assertTrue("mouse = relative", padWithMode("mouse") is PadMode.Mouse)
         assertTrue("relative_mouse = relative", padWithMode("relative_mouse") is PadMode.Mouse)
-        assertTrue("mouse_joystick pad = self-centering mouse joystick", padWithMode("mouse_joystick") is PadMode.MouseJoystick)
+        assertEquals("mouse_joystick pad = As Joystick to the right stick", PadMode.AsJoystick(Stick.RIGHT), padWithMode("mouse_joystick"))
+        assertTrue("joystick_mouse pad = self-centering mouse joystick", padWithMode("joystick_mouse") is PadMode.MouseJoystick)
         assertTrue("joystick_move pad = pad-as-joystick", padWithMode("joystick_move") is PadMode.Joystick)
         assertTrue("joystick_mouse stick = stick→mouse", stickWithMode("joystick_mouse") is StickMode.Mouse)
         assertTrue("mouse_joystick stick (name variant) = stick→mouse, not dropped", stickWithMode("mouse_joystick") is StickMode.Mouse)
