@@ -77,9 +77,17 @@ object AmazonConstants {
 
     /** Return the install directory for a specific Amazon game title. */
     fun getGameInstallPath(context: Context, gameTitle: String): String {
+        return getGameInstallPath(context, null, gameTitle)
+    }
+
+    /**
+     * Return the install directory for a specific Amazon game title on a given volume.
+     * @param volume optional install root (external volume from the install-location picker); null = default
+     */
+    fun getGameInstallPath(context: Context, volume: String?, gameTitle: String): String {
         val sanitized = gameTitle.replace(Regex("[^a-zA-Z0-9 \\-_]"), "").trim()
         val dirName = sanitized.ifEmpty { "game_${gameTitle.hashCode().toUInt()}" }
-        return Paths.get(defaultAmazonGamesPath(context), dirName).toString()
+        return Paths.get(volume?.takeIf { it.isNotBlank() } ?: defaultAmazonGamesPath(context), dirName).toString()
     }
 
     /** Build the Amazon OAuth login URL for a PKCE challenge and dynamic clientId. */

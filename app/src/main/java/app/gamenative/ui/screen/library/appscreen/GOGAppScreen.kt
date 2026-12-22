@@ -310,6 +310,7 @@ class GOGAppScreen : BaseAppScreen() {
     private fun performDownload(
         context: Context,
         libraryItem: LibraryItem,
+        installVolume: String? = null,
         dlcIds: Set<String>? = null,
         onClickPlay: (Boolean) -> Unit,
     ) {
@@ -317,8 +318,13 @@ class GOGAppScreen : BaseAppScreen() {
         Timber.i("Starting GOG game download: ${libraryItem.appId}")
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val installPath = GOGService.getInstallPath(gameId)
-                    ?: GOGConstants.getGameInstallPath(libraryItem.name)
+                val installPath = if (installVolume != null) {
+                    // Explicit volume chosen in the install dialog (external or internal drive)
+                    GOGConstants.getGameInstallPath(installVolume, libraryItem.name)
+                } else {
+                    GOGService.getInstallPath(gameId)
+                        ?: GOGConstants.getGameInstallPath(libraryItem.name)
+                }
                 val containerData = loadContainerData(context, libraryItem)
 
                 Timber.d("Downloading GOG game to: $installPath")
@@ -786,9 +792,9 @@ class GOGAppScreen : BaseAppScreen() {
                     getGameDisplayInfo(displayContext, libraryItem)
                 },
                 onGetLanguage = { loadContainerData(context, libraryItem).language },
-                onInstall = { dlcIds ->
+                onInstall = { installVolume, dlcIds ->
                     hideGameManagerDialog(appId)
-                    performDownload(context, libraryItem, dlcIds = dlcIds) {}
+                    performDownload(context, libraryItem, installVolume = installVolume, dlcIds = dlcIds) {}
                 },
                 onDismissRequest = {
                     hideGameManagerDialog(appId)
