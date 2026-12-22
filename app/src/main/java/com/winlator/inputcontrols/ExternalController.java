@@ -599,7 +599,7 @@ public class ExternalController {
             return 0.0f;
         }
         InputDevice device = event.getDevice();
-        InputDevice.MotionRange range = device.getMotionRange(axis, event.getSource());
+        InputDevice.MotionRange range = device != null ? device.getMotionRange(axis, event.getSource()) : null;
         if (range != null) {
             float flat = range.getFlat();
             float value2 = historyPos < 0 ? event.getAxisValue(axis) : event.getHistoricalAxisValue(axis, historyPos);

@@ -48,6 +48,7 @@ import app.gamenative.R
 import app.gamenative.data.GameSource
 import app.gamenative.data.LibraryItem
 import app.gamenative.data.PreferredCopyOption
+import app.gamenative.data.SteamApp
 import app.gamenative.enums.LoginResult
 import app.gamenative.data.StoreGameDetails
 import app.gamenative.enums.Marker
@@ -98,6 +99,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import app.gamenative.ui.component.dialog.GameManagerDialog
@@ -755,7 +757,13 @@ class SteamAppScreen : BaseAppScreen() {
             optionType = AppOptionMenuType.EditContainer,
             onClick = {
                 scope.launch {
-                    val container = withContext(Dispatchers.IO) { ContainerUtils.getOrCreateContainer(context, appId) }
+                    val container = try {
+                        withContext(Dispatchers.IO) { ContainerUtils.getOrCreateContainer(context, appId) }
+                    } catch (e: ContainerUtils.ContainerCreationException) {
+                        Timber.e(e, "Could not create the container for $appId")
+                        SnackbarManager.show(context.getString(R.string.container_create_failed_title))
+                        return@launch
+                    }
                     val variant = container.containerVariant
 
                     if (!SteamService.isImageFsInstalled(context)) {
@@ -926,8 +934,15 @@ class SteamAppScreen : BaseAppScreen() {
     ): List<AppMenuOption> {
         val gameId = libraryItem.gameId
         val appId = libraryItem.appId
-        val appInfo = SteamService.getAppInfoOf(gameId) ?: return emptyList()
-        val isDownloadInProgress = SteamService.getDownloadingAppInfoOf(gameId) != null
+        val loadedAppName by produceState<String?>(null, gameId) {
+            value = withContext(Dispatchers.IO) { SteamService.getAppInfoOf(gameId)?.name }
+        }
+        val downloadingDao = SteamService.instance?.downloadingAppInfoDao
+        val observedDownloading by remember(gameId, downloadingDao) {
+            downloadingDao?.observeIsDownloading(gameId) ?: flowOf(false)
+        }.collectAsState(initial = null)
+        val appName = loadedAppName ?: return emptyList()
+        val isDownloadInProgress = observedDownloading ?: return emptyList()
         val scope = rememberCoroutineScope()
         val familyGroupId by SteamService.familyGroupIdFlow.collectAsState()
         val familyPreferredCopyDataVersion by SteamService.familyPreferredCopyDataVersion.collectAsState()
@@ -1045,7 +1060,7 @@ class SteamAppScreen : BaseAppScreen() {
                     if (PrefManager.usageAnalyticsEnabled) {
                         PostHog.capture(
                             event = "cloud_sync_forced",
-                            properties = mapOf("game_name" to appInfo.name),
+                            properties = mapOf("game_name" to appName),
                         )
                     }
                     CoroutineScope(Dispatchers.IO).launch {
@@ -1057,7 +1072,13 @@ class SteamAppScreen : BaseAppScreen() {
                             return@launch
                         }
 
-                        val container = ContainerUtils.getOrCreateContainer(context, appId)
+                        val container = try {
+                            ContainerUtils.getOrCreateContainer(context, appId)
+                        } catch (e: ContainerUtils.ContainerCreationException) {
+                            Timber.e(e, "Could not create the container for $appId")
+                            SnackbarManager.show(context.getString(R.string.container_create_failed_title))
+                            return@launch
+                        }
 
                         val prefixToPath: (String) -> String = { prefix ->
                             PathType.from(prefix).toAbsPath(container, gameId, steamId.accountID)
@@ -1123,8 +1144,8 @@ class SteamAppScreen : BaseAppScreen() {
     ) {
         val context = LocalContext.current
         val gameId = libraryItem.gameId
-        val appInfo = remember(libraryItem.appId) {
-            SteamService.getAppInfoOf(gameId)
+        val appInfo by produceState<SteamApp?>(null, libraryItem.appId) {
+            value = withContext(Dispatchers.IO) { SteamService.getAppInfoOf(gameId) }
         }
 
         // Track uninstall dialog state
@@ -1398,7 +1419,13 @@ class SteamAppScreen : BaseAppScreen() {
 
                         if (operation != null) {
                             CoroutineScope(Dispatchers.IO).launch {
-                                val container = ContainerUtils.getOrCreateContainer(context, libraryItem.appId)
+                                val container = try {
+                                    ContainerUtils.getOrCreateContainer(context, libraryItem.appId)
+                                } catch (e: ContainerUtils.ContainerCreationException) {
+                                    Timber.e(e, "Could not create the container for ${libraryItem.appId}")
+                                    SnackbarManager.show(context.getString(R.string.container_create_failed_title))
+                                    return@launch
+                                }
                                 // "Verify Files" repairs the installed build (pinned to the
                                 // manifest this app recorded as installed); "Update" fetches the
                                 // current one. Both used to run the same update-all path, so
@@ -1768,7 +1795,7 @@ class SteamAppScreen : BaseAppScreen() {
         }
 
         if (showBranchDialogState) {
-            val publicBranches = remember(gameId) {
+            val publicBranches = remember(gameId, appInfo) {
                 appInfo?.branches
                     ?.filter { (_, info) -> !info.pwdRequired }
                     ?.keys
@@ -1810,7 +1837,13 @@ class SteamAppScreen : BaseAppScreen() {
                         MarkerUtils.removeMarker(getAppDirPath(gameId), Marker.STEAM_DLL_RESTORED)
                         MarkerUtils.removeMarker(getAppDirPath(gameId), Marker.STEAM_COLDCLIENT_USED)
                         CoroutineScope(Dispatchers.IO).launch {
-                            val container = ContainerUtils.getOrCreateContainer(context, libraryItem.appId)
+                            val container = try {
+                                ContainerUtils.getOrCreateContainer(context, libraryItem.appId)
+                            } catch (e: ContainerUtils.ContainerCreationException) {
+                                Timber.e(e, "Could not create the container for ${libraryItem.appId}")
+                                SnackbarManager.show(context.getString(R.string.container_create_failed_title))
+                                return@launch
+                            }
                             val dlcAppIds = SteamService.getInstalledApp(gameId)
                                 ?.dlcDepots.orEmpty()
                             // Switching branch: take that branch's CURRENT manifests (an update

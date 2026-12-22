@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import app.gamenative.data.DownloadingAppInfo
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface DownloadingAppInfoDao {
@@ -16,6 +17,9 @@ interface DownloadingAppInfoDao {
 
     @Query("SELECT * FROM downloading_app_info WHERE appId = :appId")
     suspend fun getDownloadingApp(appId: Int): DownloadingAppInfo?
+
+    @Query("SELECT EXISTS(SELECT 1 FROM downloading_app_info WHERE appId = :appId)")
+    fun observeIsDownloading(appId: Int): Flow<Boolean>
 
     @Query("DELETE from downloading_app_info WHERE appId = :appId")
     suspend fun deleteApp(appId: Int)
