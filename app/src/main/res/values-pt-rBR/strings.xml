@@ -3444,7 +3444,7 @@
     <string name="html5_optin_install_path_unresolvable">A adesão ao HTML5 não conseguiu resolver o caminho de instalação.</string>
     <string name="html5_engine_changed">Motor de %1$s atualizado: %2$s → %3$s. Configuração do contêiner atualizada.</string>
     <string name="html5_switch_hint">Usar HTML5 para melhor desempenho (beta)</string>
-    <string name="component_update_title">Atualizar builds</string>
+    <string name="component_update_title">Atualizar</string>
     <string name="component_update_proton_fex">Builds mais recentes do Proton e do FEX</string>
     <string name="component_update_proton_box64">Builds mais recentes do Proton e do Box64</string>
     <string name="component_update_proton">Build mais recente do Proton</string>

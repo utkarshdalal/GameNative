@@ -3540,7 +3540,7 @@
     <string name="html5_optin_install_path_unresolvable">HTML5 옵트인이 설치 경로를 확인할 수 없습니다.</string>
     <string name="html5_engine_changed">%1$s 엔진 업데이트됨: %2$s → %3$s. 컨테이너 설정이 새로고침되었습니다.</string>
     <string name="html5_switch_hint">더 나은 성능을 위해 HTML5 사용 (베타)</string>
-    <string name="component_update_title">빌드 업데이트</string>
+    <string name="component_update_title">업데이트</string>
     <string name="component_update_proton_fex">새 Proton 및 FEX 빌드</string>
     <string name="component_update_proton_box64">새 Proton 및 Box64 빌드</string>
     <string name="component_update_proton">새 Proton 빌드</string>

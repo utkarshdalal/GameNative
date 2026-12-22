@@ -3565,7 +3565,7 @@
     <string name="html5_optin_install_path_unresolvable">L\'attivazione HTML5 non è riuscita a risolvere il percorso di installazione.</string>
     <string name="html5_engine_changed">Motore di %1$s aggiornato: %2$s → %3$s. Configurazione del contenitore aggiornata.</string>
     <string name="html5_switch_hint">Usa HTML5 per prestazioni migliori (beta)</string>
-    <string name="component_update_title">Aggiorna build</string>
+    <string name="component_update_title">Aggiorna</string>
     <string name="component_update_proton_fex">Build di Proton e FEX più recenti</string>
     <string name="component_update_proton_box64">Build di Proton e Box64 più recenti</string>
     <string name="component_update_proton">Build di Proton più recente</string>

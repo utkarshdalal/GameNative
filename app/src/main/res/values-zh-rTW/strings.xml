@@ -3551,7 +3551,7 @@
     <string name="html5_optin_install_path_unresolvable">HTML5 啟用功能無法解析安裝路徑。</string>
     <string name="html5_engine_changed">%1$s 引擎已更新：%2$s → %3$s。容器設定已重新整理。</string>
     <string name="html5_switch_hint">使用 HTML5 以獲得更好的效能（測試版）</string>
-    <string name="component_update_title">更新元件版本</string>
+    <string name="component_update_title">更新</string>
     <string name="component_update_proton_fex">較新的 Proton 和 FEX 版本</string>
     <string name="component_update_proton_box64">較新的 Proton 和 Box64 版本</string>
     <string name="component_update_proton">較新的 Proton 版本</string>

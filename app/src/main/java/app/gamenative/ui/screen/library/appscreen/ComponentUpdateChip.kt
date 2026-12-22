@@ -1,7 +1,7 @@
 package app.gamenative.ui.screen.library.appscreen
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Upgrade
+import androidx.compose.material.icons.filled.Update
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,7 +65,7 @@ internal fun ComponentUpdateChip(
     }
 
     ActionHintChip(
-        icon = Icons.Default.Upgrade,
+        icon = Icons.Default.Update,
         text = stringResource(R.string.component_update_title),
         subtitle = stringResource(subtitle),
         modifier = modifier,

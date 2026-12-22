@@ -3549,7 +3549,7 @@ https://gamenative.app
     <string name="html5_optin_install_path_unresolvable">Не удалось определить путь установки для подключения HTML5.</string>
     <string name="html5_engine_changed">Движок %1$s обновлён: %2$s → %3$s. Конфигурация контейнера обновлена.</string>
     <string name="html5_switch_hint">Использовать HTML5 для лучшей производительности (бета)</string>
-    <string name="component_update_title">Обновить сборки</string>
+    <string name="component_update_title">Обновить</string>
     <string name="component_update_proton_fex">Новые сборки Proton и FEX</string>
     <string name="component_update_proton_box64">Новые сборки Proton и Box64</string>
     <string name="component_update_proton">Новая сборка Proton</string>

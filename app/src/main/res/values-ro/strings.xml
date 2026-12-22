@@ -3607,7 +3607,7 @@
     <string name="html5_optin_install_path_unresolvable">Activarea HTML5 nu a putut rezolva calea de instalare.</string>
     <string name="html5_engine_changed">Motorul %1$s actualizat: %2$s → %3$s. Configurația containerului a fost reîmprospătată.</string>
     <string name="html5_switch_hint">Folosește HTML5 pentru performanță mai bună (beta)</string>
-    <string name="component_update_title">Actualizează versiunile</string>
+    <string name="component_update_title">Actualizează</string>
     <string name="component_update_proton_fex">Versiuni mai noi de Proton și FEX</string>
     <string name="component_update_proton_box64">Versiuni mai noi de Proton și Box64</string>
     <string name="component_update_proton">Versiune mai nouă de Proton</string>
