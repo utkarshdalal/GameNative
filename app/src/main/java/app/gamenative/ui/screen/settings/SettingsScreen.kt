@@ -6,11 +6,11 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -300,10 +299,18 @@ private fun SettingsTabRail(
         SettingsTab.entries.forEach { tab ->
             val selected = tab == selectedTab
             val tint = tab.tint()
+            val interactionSource = remember { MutableInteractionSource() }
+            val isFocused by interactionSource.collectIsFocusedAsState()
             Row(
                 modifier = Modifier
-                    .pointerInput(tab) { detectTapGestures { onTabSelected(tab) } }
                     .configTabFocus(selected, focus)
+                    .selectable(
+                        selected = isFocused,
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = { onTabSelected(tab) },
+                    )
+                    .focusRing(interactionSource, RoundedCornerShape(14.dp), width = 2.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(if (selected) tint.copy(alpha = 0.16f) else colors.surfaceElevated)
                     .border(
