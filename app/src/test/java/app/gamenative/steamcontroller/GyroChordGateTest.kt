@@ -140,6 +140,11 @@ class GyroChordGateTest {
     fun `a gyro gate on quick access aims instead of opening the keyboard`() {
         val qam = TritonProtocol.BTN_QAM
         assertEquals(listOf(false, true, true, false), aims(chordMouse(qam, all = false), 0, qam, qam, 0))
+        // The default profile binds the button to the keyboard explicitly; the gate still wins.
+        val sink = RecordingSink()
+        val interp = ProfileInterpreter(sink, ScProfile(buttons = ScProfile.default().buttons, gyro = chordMouse(qam, all = false)), haptics = null)
+        interp.apply(TritonState().apply { gyroZ = 500; buttons = qam })
+        assertEquals(1, sink.mouseMoves)
         // Without that gate the unbound button still opens the keyboard, which takes over the controller.
         assertEquals(listOf(true, false), aims(GyroMode.Mouse(sensitivity = 5f, gate = GyroGate.ALWAYS), 0, qam))
     }

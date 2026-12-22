@@ -259,25 +259,42 @@ class GyroConversionTest {
     }
 
     @Test
-    fun `clock and gravity stay current while a menu is up or the gyro is off`() {
+    fun `clock and gravity stay current while a menu or keyboard is up or the gyro is off`() {
         val aim = GyroMode.Mouse(sensitivity = 0f, gate = GyroGate.ALWAYS, space = GyroSpace.PLAYER, dotsPer360 = 6500f, degreeSens = 1f)
-        for (viaMenu in listOf(true, false)) {
+        for (via in listOf("menu", "keyboard", "gyro off")) {
             val sink = RecordingSink()
             var menuUp = false
             val bridge = object : ScUiBridge by NoOpScUiBridge { override fun isMenuCapturing() = menuUp }
             val interp = ProfileInterpreter(sink, ScProfile(gyro = aim), haptics = null, uiBridge = bridge)
             var ts = 0
-            fun frame(ay: Int, az: Int, gy: Int = 0) {
+            fun frame(ay: Int, az: Int, gy: Int = 0, btn: Int = 0) {
                 ts += 4000
-                interp.apply(TritonState().apply { accelY = ay; accelZ = az; gyroY = gy; imuTimestamp = ts })
+                interp.apply(TritonState().apply { accelY = ay; accelZ = az; gyroY = gy; imuTimestamp = ts; buttons = btn })
+            }
+            fun toggle(on: Boolean) = when (via) {
+                "menu" -> menuUp = on
+                "keyboard" -> frame(0, 16384, btn = TritonProtocol.BTN_QAM) // press opens, next press closes
+                else -> interp.profile = if (on) ScProfile() else ScProfile(gyro = aim)
             }
             repeat(50) { frame(0, 16384) } // flat
-            if (viaMenu) menuUp = true else interp.profile = ScProfile()
+            toggle(true)
             repeat(1000) { frame(-16384, 0) } // stood upright meanwhile
-            if (viaMenu) menuUp = false else interp.profile = ScProfile(gyro = aim)
+            toggle(false)
             sink.mouseDx = 0
             frame(-16384, 0, gy = -4096) // 250 deg/s for one 4 ms step = 1 degree = 18 px
-            assertEquals("viaMenu=$viaMenu", -18L, sink.mouseDx)
+            assertEquals(via, -18L, sink.mouseDx)
         }
+    }
+
+    @Test
+    fun `the frame that opens the quick menu still advances the gyro clock`() {
+        val sink = RecordingSink()
+        val aim = GyroMode.Mouse(sensitivity = 0f, gate = GyroGate.ALWAYS, dotsPer360 = 6500f, degreeSens = 1f)
+        // This bridge never reports the menu as up, like the real one until the open is posted to the UI thread.
+        val interp = ProfileInterpreter(sink, ScProfile(gyro = aim), haptics = null)
+        interp.apply(TritonState().apply { imuTimestamp = 4000 })
+        interp.apply(TritonState().apply { imuTimestamp = 8000; buttons = TritonProtocol.BTN_STEAM })
+        interp.apply(TritonState().apply { imuTimestamp = 12000; gyroZ = -4096 }) // 1 degree = 18 px, not 2
+        assertEquals(18L, sink.mouseDx)
     }
 }

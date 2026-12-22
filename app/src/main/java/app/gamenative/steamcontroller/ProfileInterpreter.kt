@@ -309,6 +309,7 @@ class ProfileInterpreter(
         // Open the QuickMenu on the press edge of an [ScOutput.OpenQuickMenu] binding (default: Steam button). Once
         // open, the menu-capture branch above handles navigation; freeze the pad neutral and bail this frame.
         if (handleOpenQuickMenu(s)) {
+            gyroSpace.idle(s)
             neutralizeGamepad()
             prevButtons = s.buttons
             return
@@ -380,10 +381,14 @@ class ProfileInterpreter(
     private fun falling(s: TritonState, bit: Int) = (s.buttons and bit) == 0 && (prevButtons and bit) != 0
 
     /** Toggle the on-screen keyboard on the press edge of any [ScOutput.ShowKeyboard] binding (honored even while
-     *  the keyboard is open, so the same button closes it). On open, the virtual pad is frozen at neutral. */
+     *  the keyboard is open, so the same button closes it). On open, the virtual pad is frozen at neutral.
+     *  A Quick-Access button used as a gyro gate is reserved for it: the default profile binds it to the keyboard and
+     *  the editor can't unbind it, so otherwise the gate could never aim. */
     private fun handleKeyboardToggle(s: TritonState) {
+        val qamIsGate = gyroGateMask(profile.gyro) and TritonProtocol.BTN_QAM != 0
         var hasBinding = false
         for ((bit, b) in profile.buttons) {
+            if (bit == TritonProtocol.BTN_QAM && qamIsGate) continue
             if (b.output is ScOutput.ShowKeyboard) {
                 hasBinding = true
                 if (rising(s, bit)) { toggleKeyboard(); return }
@@ -391,10 +396,8 @@ class ProfileInterpreter(
         }
         // Global fallback: if the active profile binds the keyboard nowhere AND the "..." Quick-Access (3-dots)
         // button is otherwise unbound, let it toggle the keyboard — so per-game .vdf configs that omit
-        // SHOW_KEYBOARD (e.g. ToME4) still get the on-screen keyboard. A gyro gate on it counts as bound.
-        if (!hasBinding && !profile.buttons.containsKey(TritonProtocol.BTN_QAM) &&
-            gyroGateMask(profile.gyro) and TritonProtocol.BTN_QAM == 0 && rising(s, TritonProtocol.BTN_QAM)
-        ) {
+        // SHOW_KEYBOARD (e.g. ToME4) still get the on-screen keyboard.
+        if (!hasBinding && !qamIsGate && !profile.buttons.containsKey(TritonProtocol.BTN_QAM) && rising(s, TritonProtocol.BTN_QAM)) {
             toggleKeyboard()
         }
     }
