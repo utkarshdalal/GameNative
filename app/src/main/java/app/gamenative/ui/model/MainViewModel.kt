@@ -855,6 +855,22 @@ class MainViewModel @Inject constructor(
                     }
                 }
 
+                if (!PrefManager.gameFeedbackPromptEnabled) {
+                    // Runs before the AI-debug early return so no exit path leaves a pending prompt.
+                    Timber.d("Game feedback prompt disabled, not showing feedback")
+                    // Don't leave a stale config-changed prompt pending: it would appear on the
+                    // next exit after re-enabling, without any new config change. The first-run
+                    // flag (discord_support_prompt_shown) is intentionally preserved so re-enabling
+                    // still prompts on a game's first run.
+                    runCatching {
+                        val container = ContainerUtils.getContainer(context, appId)
+                        if (container.getExtra("config_changed", "false") == "true") {
+                            container.putExtra("config_changed", "false")
+                            container.saveData()
+                        }
+                    }.onFailure { Timber.w(it, "Failed to clear config_changed for $appId") }
+                }
+
                 val aiOfferRequested = maybeOfferAiDebugRun(context, appId, sessionLengthMs)
                 if (aiOfferRequested) {
                     return@launch
@@ -892,17 +908,6 @@ class MainViewModel @Inject constructor(
                     } catch (e: Exception) {
                         Timber.w(e, "Failed to check/update feedback dialog state for $appId")
                     }
-                } else {
-                    Timber.d("Game feedback prompt disabled, not showing feedback")
-                    // Don't leave a stale config-changed prompt pending: it would appear on the
-                    // next exit after re-enabling, without any new config change. The first-run
-                    // flag (discord_support_prompt_shown) is intentionally preserved so re-enabling
-                    // still prompts on a game's first run.
-                    runCatching {
-                        if (ContainerUtils.getContainer(context, appId).getExtra("config_changed", "false") == "true") {
-                            ContainerUtils.getContainer(context, appId).putExtra("config_changed", "false")
-                        }
-                    }.onFailure { Timber.w(it, "Failed to clear config_changed for $appId") }
                 }
 
                 if (feedbackRequested) {
