@@ -79,6 +79,7 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
         flatPresentationEnabled = enabled;
         if (!enabled) {
             scenePending.set(false);
+            clearPendingUpdates();
         } else {
             refreshDesktopTransform();
             onPointerMove(xServer.pointer.getX(), xServer.pointer.getY());
@@ -125,6 +126,32 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
         new java.util.WeakHashMap<>();
     private final java.util.concurrent.atomic.AtomicBoolean scenePending =
         new java.util.concurrent.atomic.AtomicBoolean(false);
+    private final android.os.Handler mainHandler =
+        new android.os.Handler(android.os.Looper.getMainLooper());
+    private android.view.Choreographer choreographer;
+    private final Object vsyncLock = new Object();
+    private final java.util.LinkedHashMap<Long, PendingUpdate> pendingUpdates =
+        new java.util.LinkedHashMap<>();
+    private boolean vsyncCallbackScheduled = false;
+    private volatile boolean presentationPaused = false;
+    private static final class PendingUpdate {
+        final long targetId;
+        final Window window;
+        final Drawable src;
+        final short xOff, yOff;
+        PendingUpdate(long targetId, Window window, Drawable src, short xOff, short yOff) {
+            this.targetId = targetId; this.window = window; this.src = src;
+            this.xOff = xOff; this.yOff = yOff;
+        }
+    }
+    private final Runnable postChoreographerRunnable = () -> {
+        synchronized (vsyncLock) {
+            if (!vsyncCallbackScheduled) return;
+        }
+        if (choreographer == null) choreographer = android.view.Choreographer.getInstance();
+        choreographer.postFrameCallback(this.vsyncCallback);
+    };
+    private final android.view.Choreographer.FrameCallback vsyncCallback = frameTimeNs -> flushPendingUpdatesOnVsync();
     private android.view.SurfaceControl scanoutGameSC;
     private android.view.SurfaceControl scanoutCursorSC;
     private android.view.Surface        scanoutGameSurface;
@@ -318,6 +345,7 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
 
     public void onSurfaceDestroyed() {
         initComplete = false;
+        clearPendingUpdates();
         if (initExecutor != null) {
             initExecutor.shutdownNow();
             try { initExecutor.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS); }
@@ -531,12 +559,110 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
         }
     }
 
+    private void clearPendingUpdates() {
+        synchronized (vsyncLock) {
+            pendingUpdates.clear();
+            vsyncCallbackScheduled = false;
+        }
+        mainHandler.removeCallbacks(postChoreographerRunnable);
+        if (choreographer != null) choreographer.removeFrameCallback(vsyncCallback);
+    }
+
+    public void setPresentationPaused(boolean paused) {
+        if (presentationPaused == paused) return;
+        presentationPaused = paused;
+        if (paused) {
+            clearPendingUpdates();
+        } else if (flatPresentationEnabled) {
+            queueSceneUpdate();
+        }
+    }
+
+    private void scheduleVsyncLocked() {
+        if (vsyncCallbackScheduled) return;
+        vsyncCallbackScheduled = true;
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            if (choreographer == null) choreographer = android.view.Choreographer.getInstance();
+            choreographer.postFrameCallback(vsyncCallback);
+        } else {
+            mainHandler.post(postChoreographerRunnable);
+        }
+    }
+
+    private void flushPendingUpdatesOnVsync() {
+        final java.util.ArrayList<PendingUpdate> toFlush;
+        synchronized (vsyncLock) {
+            vsyncCallbackScheduled = false;
+            if (pendingUpdates.isEmpty() || presentationPaused || !flatPresentationEnabled) {
+                pendingUpdates.clear();
+                return;
+            }
+            toFlush = new java.util.ArrayList<>(pendingUpdates.values());
+            pendingUpdates.clear();
+        }
+        xServerView.queueEvent(() -> {
+            for (PendingUpdate u : toFlush) {
+                if (presentationPaused || !flatPresentationEnabled) return;
+                if (!u.window.attributes.isMapped()) continue;
+                final long handle;
+                synchronized (lock) { handle = nativeHandle; }
+                if (handle == 0) return;
+                int rx = u.window.getRootX() + u.xOff;
+                int ry = u.window.getRootY() + u.yOff;
+                submitDrawableContent(handle, u.targetId, u.src, rx, ry);
+            }
+        });
+    }
+
+    // Pace compositor updates to display VSync so >display-FPS games do not saturate BLASTBufferQueue.
+    private void deferCompositorUpdate(long targetId, Window window, Drawable src, short xOff, short yOff) {
+        synchronized (vsyncLock) {
+            pendingUpdates.put(targetId, new PendingUpdate(targetId, window, src, xOff, yOff));
+            scheduleVsyncLocked();
+        }
+    }
+
+    private void submitDrawableContent(long handle, long targetId, Drawable src, int rx, int ry) {
+        synchronized (src.renderLock) {
+            Texture texture = src.getTexture();
+            if (texture instanceof GPUImage) {
+                GPUImage g = (GPUImage) texture;
+                long ahbPtr = g.getHardwareBufferPtr();
+                if (ahbPtr != 0) {
+                    if (frameGenArmed) setSourceFrameCount(sourceFrames.incrementAndGet());
+                    nativeUpdateWindowContentAHB(handle, targetId, ahbPtr, src.width, src.height, rx, ry);
+                    return;
+                }
+                java.nio.ByteBuffer vd = g.getVirtualData();
+                if (vd != null) {
+                    short s = g.getStride() > 0 ? g.getStride() : src.width;
+                    if (frameGenArmed) setSourceFrameCount(sourceFrames.incrementAndGet());
+                    nativeUpdateWindowContent(handle, targetId, vd, src.width, src.height, s, rx, ry);
+                }
+                // GPUImage destroyed or failed to lock: never fall through to stale Drawable.data.
+                return;
+            }
+            java.nio.ByteBuffer buf = src.getBuffer();
+            if (buf == null) return;
+            short stride = (short)(buf.capacity() / (src.height * 4));
+            if (frameGenArmed) setSourceFrameCount(sourceFrames.incrementAndGet());
+            nativeUpdateWindowContent(handle, targetId, buf, src.width, src.height, stride, rx, ry);
+        }
+    }
+
     public void onUpdateWindowContentDirect(Window window, Drawable pixmap, short xOff, short yOff) {
         if (!flatPresentationEnabled) return;
         if (hudRef != null && !nativeMode) hudRef.update();
-        if (nativeHandle == 0 || pixmap == null) return;
+        if (presentationPaused) return;
+        final long handle;
+        synchronized (lock) { handle = nativeHandle; }
+        if (handle == 0 || pixmap == null) return;
         Drawable targetDrawable = window.getContent();
         long targetId = did(targetDrawable);
+        if (!nativeMode && xrFrameBridge == null) {
+            deferCompositorUpdate(targetId, window, pixmap, xOff, yOff);
+            return;
+        }
         int rx = window.getRootX() + xOff;
         int ry = window.getRootY() + yOff;
         synchronized (pixmap.renderLock) {
@@ -545,10 +671,10 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
                 GPUImage g = (GPUImage) texture;
                 long ahbPtr = g.getHardwareBufferPtr();
                 if (ahbPtr != 0) {
-                    if (nativeMode && pixmap.isDirectScanout() && nativeIsScanoutActive(nativeHandle)) {
+                    if (nativeMode && pixmap.isDirectScanout() && nativeIsScanoutActive(handle)) {
                         if (frameGenArmed) setSourceFrameCount(sourceFrames.incrementAndGet());
                         int fenceFd = g.unlock();
-                        nativeScanoutSetBuffer(nativeHandle, ahbPtr,
+                        nativeScanoutSetBuffer(handle, ahbPtr,
                             rx, ry, pixmap.width, pixmap.height, fenceFd);
                         g.lock();
                     } else {
@@ -561,7 +687,7 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
                             return;
                         }
                         if (frameGenArmed) setSourceFrameCount(sourceFrames.incrementAndGet());
-                        nativeUpdateWindowContentAHB(nativeHandle, targetId, ahbPtr,
+                        nativeUpdateWindowContentAHB(handle, targetId, ahbPtr,
                             pixmap.width, pixmap.height, rx, ry);
                     }
                     return;
@@ -570,16 +696,17 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
                 if (vd != null) {
                     short s = g.getStride() > 0 ? g.getStride() : pixmap.width;
                     if (frameGenArmed) setSourceFrameCount(sourceFrames.incrementAndGet());
-                    nativeUpdateWindowContent(nativeHandle, targetId, vd,
+                    nativeUpdateWindowContent(handle, targetId, vd,
                         pixmap.width, pixmap.height, s, rx, ry);
                     return;
                 }
+                return;
             }
             java.nio.ByteBuffer buf = pixmap.getBuffer();
             if (buf == null) return;
             short stride = (short)(buf.capacity() / (pixmap.height * 4));
             if (frameGenArmed) setSourceFrameCount(sourceFrames.incrementAndGet());
-            nativeUpdateWindowContent(nativeHandle, targetId, buf,
+            nativeUpdateWindowContent(handle, targetId, buf,
                 pixmap.width, pixmap.height, stride, rx, ry);
         }
     }
@@ -588,6 +715,7 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
     public void onUpdateWindowContent(Window window) {
         if (!flatPresentationEnabled) return;
         if (hudRef != null) hudRef.update();
+        if (presentationPaused) return;
         final long handle;
         synchronized (lock) { handle = nativeHandle; }
         if (handle == 0) return;
@@ -598,9 +726,13 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
             String wc = window.getClassName();
             for (String cls : unviewableWMClasses) if (wc.contains(cls)) return;
         }
+        long drawableId = did(drawable);
+        if (!nativeMode) {
+            deferCompositorUpdate(drawableId, window, drawable, (short)0, (short)0);
+            return;
+        }
         int rx = window.getRootX();
         int ry = window.getRootY();
-        long drawableId = did(drawable);
 
         synchronized (drawable.renderLock) {
             if (drawable.getTexture() instanceof GPUImage) {
@@ -635,6 +767,7 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
                         drawable.width, drawable.height, s, rx, ry);
                     return;
                 }
+                return;
             }
             java.nio.ByteBuffer buf = drawable.getBuffer();
             if (buf == null) return;

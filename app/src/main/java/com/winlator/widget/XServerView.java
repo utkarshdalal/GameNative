@@ -143,8 +143,17 @@ public class XServerView extends SurfaceView implements SurfaceHolder.Callback, 
         eventExecutor.execute(r);
     }
 
-    public void onPause() {}
-    public void onResume() {}
+    public void onPause() {
+        if (renderer instanceof VulkanRenderer vkRenderer) {
+            vkRenderer.setPresentationPaused(true);
+        }
+    }
+
+    public void onResume() {
+        if (renderer instanceof VulkanRenderer vkRenderer) {
+            vkRenderer.setPresentationPaused(false);
+        }
+    }
 
     public int getFrameRateLimit() {
         return frameRateLimit;
