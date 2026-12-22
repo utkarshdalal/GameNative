@@ -434,6 +434,12 @@ class WindowActivity {
 
     private fun begin(context: Context) {
         stop()
+        // stop() keeps the old listener when unregistering failed. Starting a new session would
+        // overwrite the only reference to that still-registered listener, so don't.
+        if (powerManager != null || thermalListener != null) {
+            Timber.w("WindowActivity: previous thermal listener could not be removed; skipping start")
+            return
+        }
         synchronized(lock) {
             startMs = SystemClock.elapsedRealtime()
             windows.clear()
