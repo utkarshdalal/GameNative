@@ -267,9 +267,9 @@ class GyroConversionTest {
             val bridge = object : ScUiBridge by NoOpScUiBridge { override fun isMenuCapturing() = menuUp }
             val interp = ProfileInterpreter(sink, ScProfile(gyro = aim), haptics = null, uiBridge = bridge)
             var ts = 0
-            fun frame(ay: Int, az: Int, gy: Int = 0, btn: Int = 0) {
+            fun frame(ay: Int, az: Int, gy: Int = 0, gz: Int = 0, btn: Int = 0) {
                 ts += 4000
-                interp.apply(TritonState().apply { accelY = ay; accelZ = az; gyroY = gy; imuTimestamp = ts; buttons = btn })
+                interp.apply(TritonState().apply { accelY = ay; accelZ = az; gyroY = gy; gyroZ = gz; imuTimestamp = ts; buttons = btn })
             }
             fun toggle(on: Boolean) = when (via) {
                 "menu" -> menuUp = on
@@ -278,6 +278,9 @@ class GyroConversionTest {
             }
             repeat(50) { frame(0, 16384) } // flat
             toggle(true)
+            val moves = sink.mouseMoves
+            frame(0, 16384, gz = -4096); frame(0, 16384, gz = 4096) // a flat turn, which would aim
+            assertEquals("$via: aiming is suspended", moves, sink.mouseMoves)
             repeat(1000) { frame(-16384, 0) } // stood upright meanwhile
             toggle(false)
             sink.mouseDx = 0
