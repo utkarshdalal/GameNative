@@ -828,6 +828,22 @@ class MainViewModel @Inject constructor(
                 val sessionLongEnough = sessionLengthMs >= MIN_WARM_PITCH_SESSION_MS
                 gameSessionStartTime = 0L
 
+                if (!PrefManager.gameFeedbackPromptEnabled) {
+                    // Runs before any early return so no exit path leaves a pending prompt.
+                    Timber.d("Game feedback prompt disabled, not showing feedback")
+                    // Don't leave a stale config-changed prompt pending: it would appear on the
+                    // next exit after re-enabling, without any new config change. The first-run
+                    // flag (discord_support_prompt_shown) is intentionally preserved so re-enabling
+                    // still prompts on a game's first run.
+                    runCatching {
+                        val container = ContainerUtils.getContainer(context, appId)
+                        if (container.getExtra("config_changed", "false") == "true") {
+                            container.putExtra("config_changed", "false")
+                            container.saveData()
+                        }
+                    }.onFailure { Timber.w(it, "Failed to clear config_changed for $appId") }
+                }
+
                 if (debugRun) {
                     return@launch
                 }
@@ -853,22 +869,6 @@ class MainViewModel @Inject constructor(
                         _uiEvent.send(MainUiEvent.UbisoftExit(appId, ubisoftOutcome))
                         return@launch
                     }
-                }
-
-                if (!PrefManager.gameFeedbackPromptEnabled) {
-                    // Runs before the AI-debug early return so no exit path leaves a pending prompt.
-                    Timber.d("Game feedback prompt disabled, not showing feedback")
-                    // Don't leave a stale config-changed prompt pending: it would appear on the
-                    // next exit after re-enabling, without any new config change. The first-run
-                    // flag (discord_support_prompt_shown) is intentionally preserved so re-enabling
-                    // still prompts on a game's first run.
-                    runCatching {
-                        val container = ContainerUtils.getContainer(context, appId)
-                        if (container.getExtra("config_changed", "false") == "true") {
-                            container.putExtra("config_changed", "false")
-                            container.saveData()
-                        }
-                    }.onFailure { Timber.w(it, "Failed to clear config_changed for $appId") }
                 }
 
                 val aiOfferRequested = maybeOfferAiDebugRun(context, appId, sessionLengthMs)
