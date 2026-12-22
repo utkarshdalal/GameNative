@@ -56,6 +56,10 @@ add_library(drawable SHARED
 
 target_compile_features(drawable PRIVATE c_std_11)
 
+# libwinlator_11 supplies the other Drawable methods, with different signatures.
+target_link_options(drawable PRIVATE "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/drawable.map")
+set_property(TARGET drawable APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/drawable.map")
+
 target_compile_options(drawable PRIVATE
         -O3
         -Wall

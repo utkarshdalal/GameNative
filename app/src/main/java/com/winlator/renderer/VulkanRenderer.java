@@ -160,7 +160,7 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
     private native void nativeSetPointerPos(long handle, short x, short y);
     private native void nativeSetCursorVisible(long handle, boolean visible);
     private native void nativeUpdateCursorImage(long handle, java.nio.ByteBuffer pixels,
-        short width, short height, short hotX, short hotY);
+        short width, short height, short stride, short hotX, short hotY);
     private native void nativeSetRenderList(long handle, long[] ids, int[] xs, int[] ys, int count);
     private native void nativeRemoveWindow(long handle, long id);
 
@@ -519,13 +519,24 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
             cd = cursor.cursorImage; hotX = (short)cursor.hotSpotX; hotY = (short)cursor.hotSpotY;
         } else { cd = rootCursorDrawable; }
         nativeSetCursorVisible(nativeHandle, effVis);
-        if (effVis && cd != null && cd.getBuffer() != null) {
+        if (effVis && cd != null) {
             synchronized (cd.renderLock) {
-                nativeUpdateCursorImage(nativeHandle, cd.getBuffer(), cd.width, cd.height, hotX, hotY);
-                if (nativeMode) {
+                if (cd.getTexture() instanceof NativeTexture) {
+                    try (NativeTexture.BufferLock lock = ((NativeTexture)cd.getTexture()).lock(NativeTexture.LOCK_READ)) {
+                        if (lock != null && lock.data != null) {
+                            nativeUpdateCursorImage(nativeHandle, lock.data, cd.width, cd.height, lock.stride, hotX, hotY);
+                            if (nativeMode) {
+                                nativeScanoutSetCursorImage(nativeHandle, lock.data, cd.width, cd.height, lock.stride);
+                            }
+                        }
+                    }
+                } else if (cd.getBuffer() != null) {
                     java.nio.ByteBuffer buf = cd.getBuffer();
                     short stride = (short)(buf.capacity() / (cd.height * 4));
-                    nativeScanoutSetCursorImage(nativeHandle, buf, cd.width, cd.height, stride);
+                    nativeUpdateCursorImage(nativeHandle, buf, cd.width, cd.height, stride, hotX, hotY);
+                    if (nativeMode) {
+                        nativeScanoutSetCursorImage(nativeHandle, buf, cd.width, cd.height, stride);
+                    }
                 }
             }
         }
@@ -547,10 +558,8 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
                 if (ahbPtr != 0) {
                     if (nativeMode && pixmap.isDirectScanout() && nativeIsScanoutActive(nativeHandle)) {
                         if (frameGenArmed) setSourceFrameCount(sourceFrames.incrementAndGet());
-                        int fenceFd = g.unlock();
                         nativeScanoutSetBuffer(nativeHandle, ahbPtr,
-                            rx, ry, pixmap.width, pixmap.height, fenceFd);
-                        g.lock();
+                            rx, ry, pixmap.width, pixmap.height, -1);
                     } else {
                         if (xrFrameBridge != null && xrTargetAhbPtr == 0) {
                             // The immersive session samples this AHB directly; skipping the
@@ -564,14 +573,6 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
                         nativeUpdateWindowContentAHB(nativeHandle, targetId, ahbPtr,
                             pixmap.width, pixmap.height, rx, ry);
                     }
-                    return;
-                }
-                java.nio.ByteBuffer vd = g.getVirtualData();
-                if (vd != null) {
-                    short s = g.getStride() > 0 ? g.getStride() : pixmap.width;
-                    if (frameGenArmed) setSourceFrameCount(sourceFrames.incrementAndGet());
-                    nativeUpdateWindowContent(nativeHandle, targetId, vd,
-                        pixmap.width, pixmap.height, s, rx, ry);
                     return;
                 }
             }
@@ -611,10 +612,8 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
                     if (nativeMode && drawable.isDirectScanout() && scanoutNow) {
                         if (frameGenArmed) setSourceFrameCount(sourceFrames.incrementAndGet());
                         boolean wasDelivered = nativeIsGameFrameDelivered(handle);
-                        int fenceFd = g.unlock();
                         nativeScanoutSetBuffer(handle, ahbPtr,
-                            rx, ry, drawable.width, drawable.height, fenceFd);
-                        g.lock();
+                            rx, ry, drawable.width, drawable.height, -1);
                         boolean delivered = nativeIsGameFrameDelivered(handle);
                         if (!xRenderingPausedForScanout && !wasDelivered && delivered) {
                             xServer.setRenderingEnabled(false);
@@ -625,14 +624,6 @@ public class VulkanRenderer implements WindowManager.OnWindowModificationListene
                         nativeUpdateWindowContentAHB(handle, drawableId, ahbPtr,
                             drawable.width, drawable.height, rx, ry);
                     }
-                    return;
-                }
-                java.nio.ByteBuffer vd = g.getVirtualData();
-                if (vd != null) {
-                    short s = g.getStride() > 0 ? g.getStride() : drawable.width;
-                    if (frameGenArmed) setSourceFrameCount(sourceFrames.incrementAndGet());
-                    nativeUpdateWindowContent(handle, drawableId, vd,
-                        drawable.width, drawable.height, s, rx, ry);
                     return;
                 }
             }

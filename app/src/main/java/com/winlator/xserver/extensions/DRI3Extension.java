@@ -153,7 +153,14 @@ public class DRI3Extension implements Extension {
     private void pixmapFromHardwareBuffer(XClient client, int pixmapId, short width, short height, byte depth, int fd) throws IOException, XRequestError {
         try {
             NativeTexture image = Drawable.IS_ASR() ? new AHBImage(fd) : new GPUImage(fd);
-            Drawable drawable = client.xServer.drawableManager.createDrawable(pixmapId, image.getStride(), height, depth);
+            long ptr = image instanceof AHBImage ahb ? ahb.getHardwareBufferPtr() : ((GPUImage)image).getHardwareBufferPtr();
+            if (!image.isValid() || width <= 0 || height <= 0 ||
+                    width > AHBImage.nativeGetWidth(ptr) || height > AHBImage.nativeGetHeight(ptr)) {
+                image.destroy();
+                throw new BadAlloc();
+            }
+            // Padding belongs to the mapping, not to the logical pixmap.
+            Drawable drawable = client.xServer.drawableManager.createDrawable(pixmapId, width, height, depth);
             drawable.setTexture(image);
 
             // freed when the connection closes, like a CreatePixmap pixmap

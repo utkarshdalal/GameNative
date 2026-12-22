@@ -72,10 +72,8 @@ void ASurfaceRendererContext::oneShot(std::function<void(void*)> fill) {
 CallbackTarget::~CallbackTarget() {
     if (globalRef && vm) {
         JNIEnv* env = nullptr;
-        bool attached = false;
         if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) == JNI_EDETACHED) {
             vm->AttachCurrentThreadAsDaemon(reinterpret_cast<JNIEnv**>(&env), nullptr);
-            attached = true;
         }
         if (env) env->DeleteGlobalRef(globalRef);
     }
@@ -208,31 +206,38 @@ void ASurfaceRendererContext::scanoutSetDst(int x, int y, int w, int h) {
     scanoutDstWH.store((int64_t)(uint32_t)w << 32 | (uint32_t)h, std::memory_order_release);
 }
 
-void ASurfaceRendererContext::scanoutSetCursorImage(void* pixels, short w, short h, short stride) {
-    if (!scanoutActive.load() || !scanoutCursorSC || !pixels || w <= 0 || h <= 0) return;
+bool ASurfaceRendererContext::scanoutSetCursorImage(void* pixels, short w, short h, short stride) {
+    if (!scanoutActive.load() || !scanoutCursorSC || !pixels || w <= 0 || h <= 0) return false;
 
     if (stride <= 0)
         stride = w;
 
-    uint32_t srcStride = (uint32_t)w;
+    if (stride < w) return false;
+    uint32_t srcStride = (uint32_t)stride;
     if (scanoutCursorBuf && (scanoutCursorBufW != w || scanoutCursorBufH != h)) {
         if (scanoutCursorFence >= 0) { close(scanoutCursorFence); scanoutCursorFence = -1; }
         AHardwareBuffer_release(scanoutCursorBuf);
         scanoutCursorBuf = nullptr;
+        scanoutCursorBufW = 0;
+        scanoutCursorBufH = 0;
     }
     if (!scanoutCursorBuf) {
         AHardwareBuffer_Desc d{};
         d.width  = (uint32_t)w; d.height = (uint32_t)h; d.layers = 1;
         d.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
         d.usage  = AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY;
-        if (AHardwareBuffer_allocate(&d, &scanoutCursorBuf) != 0) return;
+        if (AHardwareBuffer_allocate(&d, &scanoutCursorBuf) != 0 || !scanoutCursorBuf) return false;
         scanoutCursorBufW = w; scanoutCursorBufH = h;
     }
     AHardwareBuffer_Desc dstDesc{};
     AHardwareBuffer_describe(scanoutCursorBuf, &dstDesc);
     uint32_t dstStride = dstDesc.stride;
     void* dst = nullptr;
-    if (AHardwareBuffer_lock(scanoutCursorBuf, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, nullptr, &dst) != 0) return;
+    if (AHardwareBuffer_lock(scanoutCursorBuf, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, nullptr, &dst) != 0) return false;
+    if (!dst) {
+        AHardwareBuffer_unlock(scanoutCursorBuf, nullptr);
+        return false;
+    }
     const uint32_t* src = reinterpret_cast<const uint32_t*>(pixels);
     auto* dstPx = reinterpret_cast<uint32_t*>(dst);
     if (dstStride == (uint32_t)w && srcStride == (uint32_t)w) {
@@ -244,6 +249,7 @@ void ASurfaceRendererContext::scanoutSetCursorImage(void* pixels, short w, short
     if (scanoutCursorFence >= 0) { close(scanoutCursorFence); scanoutCursorFence = -1; }
     AHardwareBuffer_unlock(scanoutCursorBuf, &scanoutCursorFence);
     void* tx = ST_CREATE();
+    if (!tx) return false;
     int fence = scanoutCursorFence;
     scanoutCursorFence = -1;
     ST_SETBUF(tx, scanoutCursorSC, scanoutCursorBuf, fence);
@@ -252,6 +258,7 @@ void ASurfaceRendererContext::scanoutSetCursorImage(void* pixels, short w, short
     ST_DELETE(tx);
 
     applyCursorGeometry(lastRawCursorX, lastRawCursorY, lastRawHotX, lastRawHotY, true);
+    return true;
 }
 
 void ASurfaceRendererContext::applyCursorGeometry(short x, short y, short hotX, short hotY, bool cursorVisible) {
@@ -319,6 +326,20 @@ void ASurfaceRendererContext::returnSourceFence(JNIEnv* env, jobject ahbImage, i
         if (fenceFd >= 0) close(fenceFd);
     }
     // On success Java owns fenceFd.
+}
+
+void ASurfaceRendererContext::releaseDirectSlot(JNIEnv* env, const DirectSlotRef& direct, int fenceFd) {
+    if (!direct.ahbImage) {
+        if (fenceFd >= 0) close(fenceFd);
+        return;
+    }
+    if (!env) {
+        if (fenceFd >= 0) close(fenceFd);
+        LOGE("Cannot release direct scanout slot %d: missing JNIEnv", direct.slot);
+        return;
+    }
+    returnSourceFence(env, direct.ahbImage, direct.slot, fenceFd);
+    env->DeleteGlobalRef(direct.ahbImage);
 }
 
 void ASurfaceRendererContext::setWindowBuffer(JNIEnv* env, int64_t contentId, AHardwareBuffer* sourceAhb, int sourceAcquireFenceFd,
@@ -397,29 +418,38 @@ void ASurfaceRendererContext::setWindowBuffer(JNIEnv* env, int64_t contentId, AH
             returnSourceFence(env, ahbImage, sourceSlot, -1);
         }
 
+        // Create the transaction before mutating slot maps so allocation
+        // failure needs no rollback.
+        void *transaction = ST_CREATE();
+        if (!transaction) {
+            recycleConvertedBuffer(convertedPoolState, destinationSlot,
+                                   conversionFenceFd);
+            return;
+        }
+
         // Swap the current slot under lock, verifying the SC is still valid.
         ConvertedBufferSlot *previousSlot = nullptr;
+        DirectSlotRef previousDirect;
+        bool scValid = false;
         {
             std::lock_guard<std::mutex> lock(windowScMutex);
             const auto it = windowScMap.find(contentId);
-            if (it == windowScMap.end() ||
-                it->second != surfaceControl ||
-                !acceptingConvertedFrames.load(std::memory_order_relaxed)) {
-                recycleConvertedBuffer(convertedPoolState, destinationSlot,
-                                       conversionFenceFd);
-                return;
+            if (it != windowScMap.end() &&
+                it->second == surfaceControl &&
+                acceptingConvertedFrames.load(std::memory_order_relaxed)) {
+                scValid = true;
+                const auto cur = currentConvertedSlotMap.find(contentId);
+                if (cur != currentConvertedSlotMap.end()) previousSlot = cur->second;
+                currentConvertedSlotMap[contentId] = destinationSlot;
+                const auto directIt = currentDirectSlotMap.find(contentId);
+                if (directIt != currentDirectSlotMap.end()) {
+                    previousDirect = directIt->second;
+                    currentDirectSlotMap.erase(directIt);
+                }
             }
-            const auto cur = currentConvertedSlotMap.find(contentId);
-            if (cur != currentConvertedSlotMap.end()) previousSlot = cur->second;
-            currentConvertedSlotMap[contentId] = destinationSlot;
         }
-
-        void *transaction = ST_CREATE();
-        if (!transaction) {
-            {
-                std::lock_guard<std::mutex> lock(windowScMutex);
-                currentConvertedSlotMap[contentId] = previousSlot;
-            }
+        if (!scValid) {
+            ST_DELETE(transaction);
             recycleConvertedBuffer(convertedPoolState, destinationSlot,
                                    conversionFenceFd);
             return;
@@ -429,30 +459,126 @@ void ASurfaceRendererContext::setWindowBuffer(JNIEnv* env, int64_t contentId, AH
         ST_SET_TRANSPARENCY(transaction, surfaceControl, 2);
 
         std::vector<PendingSurfaceRelease> releases;
-        if (previousSlot) {
-            releases.push_back(PendingSurfaceRelease{surfaceControl, previousSlot, false});
+        if (previousSlot || previousDirect.ahbImage) {
+            releases.push_back(PendingSurfaceRelease{surfaceControl, previousSlot, previousDirect, false});
         }
 
-        if (!attachTransactionCompleteCallback(transaction, std::move(releases), windowId, serial)) {
+        if (!attachTransactionCompleteCallback(transaction, releases, windowId, serial)) {
             LOGE("Could not attach SurfaceControl OnComplete callback");
+            for (const PendingSurfaceRelease& release : releases) {
+                if (release.slot) recycleConvertedBuffer(convertedPoolState, release.slot, -1);
+                if (release.direct.ahbImage) releaseDirectSlot(env, release.direct, -1);
+            }
         }
 
         ST_APPLY(transaction);
         ST_DELETE(transaction);
     } else {
-        // Return the source fence back to the source
-        returnSourceFence(env, ahbImage, sourceSlot, sourceAcquireFenceFd);
-
-        // Use the source buffer directly on the SurfaceControl
         void* transaction = ST_CREATE();
         if (!transaction) {
+            returnSourceFence(env, ahbImage, sourceSlot, sourceAcquireFenceFd);
             return;
         }
 
+        const bool canAttach = fnSTSetOnComplete && convertedPoolState;
+        DirectSlotRef newDirect;
+        if (canAttach && ahbImage && sourceSlot >= 0) {
+            newDirect.ahbImage = env->NewGlobalRef(ahbImage);
+            if (!newDirect.ahbImage) {
+                if (env->ExceptionCheck()) env->ExceptionClear();
+                ST_DELETE(transaction);
+                returnSourceFence(env, ahbImage, sourceSlot, sourceAcquireFenceFd);
+                return;
+            }
+            newDirect.slot = sourceSlot;
+        }
+
+        ConvertedBufferSlot* previousSlot = nullptr;
+        DirectSlotRef previousDirect;
+        bool scValid = false;
+        {
+            std::lock_guard<std::mutex> lock(windowScMutex);
+            const auto it = windowScMap.find(contentId);
+            if (it != windowScMap.end() &&
+                it->second == surfaceControl &&
+                acceptingConvertedFrames.load(std::memory_order_relaxed)) {
+                scValid = true;
+                const auto cur = currentConvertedSlotMap.find(contentId);
+                if (cur != currentConvertedSlotMap.end()) {
+                    previousSlot = cur->second;
+                    currentConvertedSlotMap.erase(cur);
+                }
+                const auto directIt = currentDirectSlotMap.find(contentId);
+                if (directIt != currentDirectSlotMap.end()) {
+                    previousDirect = directIt->second;
+                    currentDirectSlotMap.erase(directIt);
+                }
+                if (newDirect.ahbImage) {
+                    currentDirectSlotMap[contentId] = newDirect;
+                }
+            }
+        }
+        if (!scValid) {
+            if (newDirect.ahbImage) env->DeleteGlobalRef(newDirect.ahbImage);
+            ST_DELETE(transaction);
+            returnSourceFence(env, ahbImage, sourceSlot, sourceAcquireFenceFd);
+            return;
+        }
+
+        std::vector<PendingSurfaceRelease> releases;
+        if (previousSlot || previousDirect.ahbImage) {
+            releases.push_back(PendingSurfaceRelease{surfaceControl, previousSlot, previousDirect, false});
+        }
+
+        if (!canAttach) {
+            LOGE("Could not attach direct scanout OnComplete callback; waiting on acquire fence");
+            if (sourceAcquireFenceFd >= 0) {
+                pollfd descriptor{};
+                descriptor.fd = sourceAcquireFenceFd;
+                descriptor.events = POLLIN;
+                int result;
+                do { result = poll(&descriptor, 1, -1); } while (result < 0 && errno == EINTR);
+                if (result < 0) LOGE("poll(direct acquire fence) failed: %s", strerror(errno));
+                close(sourceAcquireFenceFd);
+                sourceAcquireFenceFd = -1;
+            }
+            ST_SETBUF(transaction, surfaceControl, sourceAhb, -1);
+            ST_SET_TRANSPARENCY(transaction, surfaceControl, 2);
+            ST_APPLY(transaction);
+            ST_DELETE(transaction);
+            if (previousSlot) recycleConvertedBuffer(convertedPoolState, previousSlot, -1);
+            if (previousDirect.ahbImage) releaseDirectSlot(env, previousDirect, -1);
+            returnSourceFence(env, ahbImage, sourceSlot, -1);
+            return;
+        }
+
+        // ST_SETBUF takes ownership of sourceAcquireFenceFd directly.
         ST_SETBUF(transaction, surfaceControl, sourceAhb, sourceAcquireFenceFd);
         ST_SET_TRANSPARENCY(transaction, surfaceControl, 2);
 
-        // No callback needed since we're not tracking converted buffers
+        if ((!releases.empty() || windowId != 0 || serial != 0) &&
+            !attachTransactionCompleteCallback(transaction, releases, windowId, serial)) {
+            LOGE("Could not attach direct scanout OnComplete callback");
+            for (const PendingSurfaceRelease& release : releases) {
+                if (release.slot) recycleConvertedBuffer(convertedPoolState, release.slot, -1);
+                if (release.direct.ahbImage) releaseDirectSlot(env, release.direct, -1);
+            }
+            if (newDirect.ahbImage) {
+                {
+                    std::lock_guard<std::mutex> lock(windowScMutex);
+                    const auto directIt = currentDirectSlotMap.find(contentId);
+                    if (directIt != currentDirectSlotMap.end() &&
+                        directIt->second.ahbImage == newDirect.ahbImage) {
+                        currentDirectSlotMap.erase(directIt);
+                    }
+                }
+                ST_APPLY(transaction);
+                ST_DELETE(transaction);
+                releaseDirectSlot(env, newDirect, -1);
+                return;
+            }
+        }
+
         ST_APPLY(transaction);
         ST_DELETE(transaction);
     }
@@ -500,14 +626,39 @@ void ASurfaceRendererContext::transactionCompleteCallback(void* context, void* s
     auto releaseSurfaceControl =
             reinterpret_cast<pfn_SCRelease>(callback->fnSurfaceControlRelease);
 
+    JNIEnv* env = nullptr;
+    auto getEnv = [&]() -> JNIEnv* {
+        if (env) return env;
+        JavaVM* vm = callback->vm;
+        if (!vm && callback->callbackTarget) vm = callback->callbackTarget->vm;
+        if (!vm) return nullptr;
+        if (vm->GetEnv(reinterpret_cast<void**>(&env),
+                       JNI_VERSION_1_6) == JNI_EDETACHED) {
+            vm->AttachCurrentThreadAsDaemon(
+                    reinterpret_cast<JNIEnv**>(&env), nullptr);
+        }
+        return env;
+    };
+
     for (const PendingSurfaceRelease& release : callback->releases) {
         int releaseFenceFd = -1;
-        if (release.slot && stats && getPreviousReleaseFence &&
+        const bool hasDirect = release.direct.ahbImage != nullptr;
+        if ((release.slot || hasDirect) && stats && getPreviousReleaseFence &&
             release.surfaceControl) {
             releaseFenceFd = getPreviousReleaseFence(stats, release.surfaceControl);
         }
-        if (release.slot) {
+        if (release.slot && hasDirect) {
+            // Unreachable while currentConvertedSlotMap and currentDirectSlotMap
+            // remain mutually exclusive; never block or poll() on SurfaceFlinger's
+            // OnComplete thread.
+            LOGE("Unexpected dual buffer release on SurfaceControl %p; releasing direct slot without fence",
+                 release.surfaceControl);
             recycleConvertedBuffer(callback->pool, release.slot, releaseFenceFd);
+            releaseDirectSlot(getEnv(), release.direct, -1);
+        } else if (release.slot) {
+            recycleConvertedBuffer(callback->pool, release.slot, releaseFenceFd);
+        } else if (hasDirect) {
+            releaseDirectSlot(getEnv(), release.direct, releaseFenceFd);
         } else if (releaseFenceFd >= 0) {
             close(releaseFenceFd);
         }
@@ -519,19 +670,14 @@ void ASurfaceRendererContext::transactionCompleteCallback(void* context, void* s
 
     const auto target = callback->callbackTarget;
     if (target && target->globalRef && target->methodId) {
-        JNIEnv* env = nullptr;
-        if (target->vm->GetEnv(reinterpret_cast<void**>(&env),
-                               JNI_VERSION_1_6) == JNI_EDETACHED) {
-            target->vm->AttachCurrentThreadAsDaemon(
-                    reinterpret_cast<JNIEnv**>(&env), nullptr);
-        }
-        if (env) {
+        JNIEnv* targetEnv = getEnv();
+        if (targetEnv) {
             const int64_t packed =
                     (static_cast<int64_t>(static_cast<uint32_t>(callback->windowId)) << 32) |
                     static_cast<uint32_t>(callback->serial);
-            env->CallVoidMethod(target->globalRef, target->methodId,
-                                static_cast<jlong>(packed));
-            if (env->ExceptionCheck()) env->ExceptionClear();
+            targetEnv->CallVoidMethod(target->globalRef, target->methodId,
+                                      static_cast<jlong>(packed));
+            if (targetEnv->ExceptionCheck()) targetEnv->ExceptionClear();
         }
     }
 
@@ -545,7 +691,7 @@ void ASurfaceRendererContext::transactionCompleteCallback(void* context, void* s
     }
 }
 
-bool ASurfaceRendererContext::attachTransactionCompleteCallback(void* transaction, std::vector<PendingSurfaceRelease> releases, int64_t windowId, int64_t serial) {
+bool ASurfaceRendererContext::attachTransactionCompleteCallback(void* transaction, std::vector<PendingSurfaceRelease>& releases, int64_t windowId, int64_t serial) {
     if (!transaction || !fnSTSetOnComplete) return false;
     auto state = convertedPoolState;
     if (!state) return false;
@@ -554,6 +700,7 @@ bool ASurfaceRendererContext::attachTransactionCompleteCallback(void* transactio
     ctx->pool            = state;
     ctx->releases        = std::move(releases);
     ctx->callbackTarget  = (windowId != 0 || serial != 0) ? callbackTarget : nullptr;
+    ctx->vm              = javaVm;
     ctx->windowId        = windowId;
     ctx->serial          = serial;
     ctx->fnGetPreviousReleaseFenceFd = fnSTStatsGetPreviousReleaseFenceFd;
@@ -609,24 +756,36 @@ void ASurfaceRendererContext::updateWindow(int64_t contentId, bool visible, int 
     }
 }
 
-void ASurfaceRendererContext::retireSurfaceControl(void* surfaceControl, ConvertedBufferSlot* currentSlot) {
+void ASurfaceRendererContext::retireSurfaceControl(void* surfaceControl, ConvertedBufferSlot* currentSlot, DirectSlotRef currentDirect) {
     if (!surfaceControl) return;
+    auto releaseNow = [&]() {
+        if (currentSlot) recycleConvertedBuffer(convertedPoolState, currentSlot, -1);
+        if (currentDirect.ahbImage) {
+            JNIEnv* env = nullptr;
+            if (javaVm && javaVm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) == JNI_EDETACHED) {
+                javaVm->AttachCurrentThreadAsDaemon(reinterpret_cast<JNIEnv**>(&env), nullptr);
+            }
+            releaseDirectSlot(env, currentDirect, -1);
+        }
+    };
     void* transaction = ST_CREATE();
     if (!transaction) {
         SC_RELEASE(surfaceControl);
+        releaseNow();
         return;
     }
     ST_SETVIS(transaction, surfaceControl, 0);
     ST_REPARENT(transaction, surfaceControl, nullptr);
 
     std::vector<PendingSurfaceRelease> releases;
-    releases.push_back(PendingSurfaceRelease{surfaceControl, currentSlot, true});
+    releases.push_back(PendingSurfaceRelease{surfaceControl, currentSlot, currentDirect, true});
 
-    if (!attachTransactionCompleteCallback(transaction, std::move(releases), 0, 0)) {
+    if (!attachTransactionCompleteCallback(transaction, releases, 0, 0)) {
         LOGE("Could not attach retirement OnComplete callback");
         ST_APPLY(transaction);
         ST_DELETE(transaction);
         SC_RELEASE(surfaceControl);
+        releaseNow();
         return;
     }
     ST_APPLY(transaction);
@@ -640,6 +799,7 @@ void ASurfaceRendererContext::registerWindowSC(int64_t contentId, const char* de
 
     void*                oldSurfaceControl = nullptr;
     ConvertedBufferSlot* oldCurrentSlot    = nullptr;
+    DirectSlotRef        oldDirectSlot;
     {
         std::lock_guard<std::mutex> lock(windowScMutex);
         const auto oldIt = windowScMap.find(contentId);
@@ -649,14 +809,20 @@ void ASurfaceRendererContext::registerWindowSC(int64_t contentId, const char* de
             oldCurrentSlot = slotIt->second;
             currentConvertedSlotMap.erase(slotIt);
         }
+        const auto directIt = currentDirectSlotMap.find(contentId);
+        if (directIt != currentDirectSlotMap.end()) {
+            oldDirectSlot = directIt->second;
+            currentDirectSlotMap.erase(directIt);
+        }
         windowScMap[contentId] = surfaceControl;
     }
-    if (oldSurfaceControl) retireSurfaceControl(oldSurfaceControl, oldCurrentSlot);
+    if (oldSurfaceControl) retireSurfaceControl(oldSurfaceControl, oldCurrentSlot, oldDirectSlot);
 }
 
 void ASurfaceRendererContext::unregisterWindowSC(int64_t contentId) {
     void*                surfaceControl = nullptr;
     ConvertedBufferSlot* currentSlot    = nullptr;
+    DirectSlotRef        currentDirect;
     {
         std::lock_guard<std::mutex> lock(windowScMutex);
         const auto it = windowScMap.find(contentId);
@@ -669,8 +835,13 @@ void ASurfaceRendererContext::unregisterWindowSC(int64_t contentId) {
             currentSlot = slotIt->second;
             currentConvertedSlotMap.erase(slotIt);
         }
+        const auto directIt = currentDirectSlotMap.find(contentId);
+        if (directIt != currentDirectSlotMap.end()) {
+            currentDirect = directIt->second;
+            currentDirectSlotMap.erase(directIt);
+        }
     }
-    if (surfaceControl) retireSurfaceControl(surfaceControl, currentSlot);
+    if (surfaceControl) retireSurfaceControl(surfaceControl, currentSlot, currentDirect);
 }
 
 bool ASurfaceRendererContext::ensureCpuSourceBufferRegistered(

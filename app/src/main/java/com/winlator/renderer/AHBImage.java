@@ -2,27 +2,30 @@ package com.winlator.renderer;
 
 import androidx.annotation.Keep;
 
+import java.lang.ref.WeakReference;
 import java.nio.ByteBuffer;
 
 public class AHBImage extends NativeTexture {
     private long hardwareBufferPtr;
-    private ByteBuffer virtualData;
-    private short stride;
+    private volatile short stride;
     private int width = -1;
     private int height = -1;
-    private final Object fenceLock = new Object();
-    private int[] swapchainFences = new int[]{-1, -1, -1};
-    private int lastUsedSlot = 0;
-    private int lastAcquireFence = -1;
-    private long[] swapchainAhbs = new long[3];
+    private final int[] swapchainFences = {-1, -1, -1};
+    private final boolean[] swapchainInFlight = new boolean[3];
+    private final int[] acquireFence = new int[1];
+    private final long[] swapchainAhbs = new long[3];
     private int swapchainIndex = 0;
+    private boolean destroyed = false;
+    private boolean pendingRetry = false;
+    private WeakReference<ASurfaceRenderer> pendingRetryRenderer = null;
+    private int pendingRetryWindowId = -1;
     private long preparedRendererGeneration = -1;
     private static boolean supported = false;
     /**
      * Scan-out layout of the CPU swapchain slots handed to SurfaceFlinger, the same rule the gndrm daemon
      * applies to its pool: RGBA_8888 where the render engine cannot wrap a BGRA_8888 buffer (Android 16 on
      * Skia GLES aborts surfaceflinger on one), BGRA_8888 elsewhere. The X server keeps writing B,G,R,A bytes
-     * into the locked front buffer; an RGBA slot gets them swapped on the copy.
+     * into the front buffer; an RGBA slot gets them swapped on the copy.
      */
     private static volatile boolean cpuScanoutRgba = false;
     private final boolean scanoutRgba;
@@ -54,12 +57,11 @@ public class AHBImage extends NativeTexture {
             return;
         }
 
-        virtualData = lockHardwareBuffer(hardwareBufferPtr);
         this.width = nativeGetWidth(hardwareBufferPtr);
         this.height = nativeGetHeight(hardwareBufferPtr);
-
-        if (virtualData == null) {
-            System.err.println("Error: Failed to lock hardware buffer");
+        this.stride = getStride(hardwareBufferPtr);
+        if (this.width <= 0 || this.height <= 0 || this.stride <= 0) {
+            System.err.println("Error: Invalid hardware buffer dimensions/stride");
             destroyHardwareBuffer(hardwareBufferPtr);
             hardwareBufferPtr = 0;
             return;
@@ -93,6 +95,38 @@ public class AHBImage extends NativeTexture {
         }
     }
 
+    @Override
+    protected long acquireBufferRef() {
+        synchronized (stateLock) {
+            if (hardwareBufferPtr == 0) return 0;
+            acquireHardwareBuffer(hardwareBufferPtr);
+            return hardwareBufferPtr;
+        }
+    }
+
+    @Override
+    protected void nativeReleaseHardwareBuffer(long ptr) {
+        destroyHardwareBuffer(ptr);
+    }
+
+    @Override
+    protected ByteBuffer nativeLockHardwareBuffer(long ptr, int accessMode) {
+        return lockHardwareBuffer(ptr, accessMode);
+    }
+
+    @Override
+    protected void nativeUnlockHardwareBuffer(long ptr) {
+        unlockHardwareBuffer(ptr);
+    }
+
+    @Override
+    public boolean isValid() {
+        synchronized (stateLock) {
+            return hardwareBufferPtr != 0 && stride > 0;
+        }
+    }
+
+    @Override
     public short getStride() {
         return stride;
     }
@@ -104,7 +138,7 @@ public class AHBImage extends NativeTexture {
         return true;
     }
 
-    void prepareScanoutSources() {
+    synchronized void prepareScanoutSources() {
         if (!hasCompleteScanoutSwapchain()) return;
 
         final long generation = ASurfaceRenderer.getNativeContextGeneration();
@@ -132,50 +166,78 @@ public class AHBImage extends NativeTexture {
         }
     }
 
-    public long getScanoutHardwareBufferPtr() {
-        if (!hasCompleteScanoutSwapchain() || virtualData == null) return 0;
-
-        long targetAhb = swapchainAhbs[swapchainIndex];
-
-        int waitFence;
-        synchronized (fenceLock) {
-            waitFence = swapchainFences[swapchainIndex];
-            swapchainFences[swapchainIndex] = -1;
-        }
-
-        if (lastAcquireFence >= 0) {
-            nativeCloseFd(lastAcquireFence);
-        }
-
-        lastAcquireFence = copyHardwareBuffer(virtualData, targetAhb, (short)width, (short)height, stride, waitFence, scanoutRgba);
-
-        lastUsedSlot = swapchainIndex;
-        swapchainIndex = (swapchainIndex + 1) % swapchainAhbs.length;
-        return targetAhb;
+    private void clearPendingRetry() {
+        pendingRetry = false;
+        pendingRetryRenderer = null;
+        pendingRetryWindowId = -1;
     }
 
-    public int getLastUsedSlot() {
-        return lastUsedSlot;
-    }
-
-    public int consumeAcquireFence() {
-        int fence = lastAcquireFence;
-        lastAcquireFence = -1;
-        return fence;
+    // Serialize with destroy() so the slot stays owned through native submission.
+    // On the direct scanout path, SurfaceFlinger's OnComplete returns the release fence
+    // and clears swapchainInFlight asynchronously.
+    synchronized boolean submitScanout(ASurfaceRenderer renderer, int windowId, boolean convert) {
+        if (destroyed || !hasCompleteScanoutSwapchain() || hardwareBufferPtr == 0) return false;
+        int slot = -1;
+        for (int i = 0; i < swapchainAhbs.length; i++) {
+            int candidate = (swapchainIndex + i) % swapchainAhbs.length;
+            if (!swapchainInFlight[candidate]) {
+                slot = candidate;
+                break;
+            }
+        }
+        if (slot < 0) {
+            if (renderer != null && windowId >= 0) {
+                pendingRetry = true;
+                pendingRetryRenderer = new WeakReference<>(renderer);
+                pendingRetryWindowId = windowId;
+            }
+            return false;
+        }
+        prepareScanoutSources();
+        long dst = swapchainAhbs[slot];
+        cpuLock.lock();
+        try {
+            if (!copyHardwareBuffer(hardwareBufferPtr, dst, (short)width, (short)height,
+                    swapchainFences[slot], scanoutRgba, acquireFence)) return false;
+        } finally {
+            cpuLock.unlock();
+        }
+        clearPendingRetry();
+        if (swapchainFences[slot] >= 0) {
+            nativeCloseFd(swapchainFences[slot]);
+            swapchainFences[slot] = -1;
+        }
+        swapchainInFlight[slot] = true;
+        swapchainIndex = (slot + 1) % swapchainAhbs.length;
+        int fence = acquireFence[0];
+        acquireFence[0] = -1;
+        renderer.nativeSetWindowBuffer(windowId, dst, fence, 0, 0, this, slot, convert);
+        return true;
     }
 
     @Keep
     public void setSwapchainFence(int slot, int fence) {
-        if (slot < 0 || slot >= swapchainFences.length) {
-            if (fence >= 0) nativeCloseFd(fence);
-            return;
-        }
-
-        synchronized (fenceLock) {
-            if (swapchainFences[slot] >= 0) {
-                nativeCloseFd(swapchainFences[slot]);
+        ASurfaceRenderer retryRenderer = null;
+        int retryWindowId = -1;
+        synchronized (this) {
+            if (destroyed || slot < 0 || slot >= swapchainFences.length) {
+                if (fence >= 0) nativeCloseFd(fence);
+                return;
             }
+
+            if (swapchainFences[slot] >= 0) nativeCloseFd(swapchainFences[slot]);
             swapchainFences[slot] = fence;
+            swapchainInFlight[slot] = false;
+            if (pendingRetry) {
+                retryRenderer = pendingRetryRenderer != null ? pendingRetryRenderer.get() : null;
+                retryWindowId = pendingRetryWindowId;
+                clearPendingRetry();
+            }
+        }
+        // Schedule asynchronously outside this monitor (and without holding
+        // Drawable.renderLock) so SurfaceFlinger's OnComplete binder thread never deadlocks.
+        if (retryRenderer != null && retryWindowId >= 0) {
+            retryRenderer.scheduleScanoutRetry(retryWindowId);
         }
     }
 
@@ -188,34 +250,33 @@ public class AHBImage extends NativeTexture {
         this.stride = stride;
     }
 
-    public ByteBuffer getVirtualData() {
-        return virtualData;
-    }
-
     @Override
-    public void destroy() {
-        releaseScanoutSources();
-        if (lastAcquireFence >= 0) {
-            nativeCloseFd(lastAcquireFence);
-            lastAcquireFence = -1;
-        }
-        synchronized (fenceLock) {
-            for (int i = 0; i < swapchainFences.length; i++) {
-                if (swapchainFences[i] >= 0) {
-                    nativeCloseFd(swapchainFences[i]);
-                    swapchainFences[i] = -1;
-                }
+    public synchronized void destroy() {
+        destroyed = true;
+        clearPendingRetry();
+        for (int i = 0; i < swapchainFences.length; i++) {
+            if (swapchainFences[i] >= 0) {
+                nativeCloseFd(swapchainFences[i]);
+                swapchainFences[i] = -1;
             }
+            swapchainInFlight[i] = false;
         }
-        for (int i = 0; i < swapchainAhbs.length; i++) {
-            if (swapchainAhbs[i] != 0) {
-                destroyHardwareBuffer(swapchainAhbs[i]);
+        releaseScanoutSources();
+        long[] toReleaseSwapchain = new long[swapchainAhbs.length];
+        long toReleaseFront;
+        synchronized (stateLock) {
+            for (int i = 0; i < swapchainAhbs.length; i++) {
+                toReleaseSwapchain[i] = swapchainAhbs[i];
                 swapchainAhbs[i] = 0;
             }
-        }
-        if (hardwareBufferPtr != 0) {
-            destroyHardwareBuffer(hardwareBufferPtr);
+            toReleaseFront = hardwareBufferPtr;
             hardwareBufferPtr = 0;
+        }
+        for (long ahb : toReleaseSwapchain) {
+            if (ahb != 0) destroyHardwareBuffer(ahb);
+        }
+        if (toReleaseFront != 0) {
+            destroyHardwareBuffer(toReleaseFront);
         }
         super.destroy();
     }
@@ -225,20 +286,27 @@ public class AHBImage extends NativeTexture {
     }
 
     public long getHardwareBufferPtr() {
-        return this.hardwareBufferPtr;
+        synchronized (stateLock) {
+            return this.hardwareBufferPtr;
+        }
     }
 
     private native long hardwareBufferFromSocket(int fd);
 
     private native long createHardwareBuffer(short width, short height, boolean rgba);
 
-    private native void destroyHardwareBuffer(long hardwareBufferPtr);
+    private static native void acquireHardwareBuffer(long hardwareBufferPtr);
 
-    private native ByteBuffer lockHardwareBuffer(long hardwareBufferPtr);
+    private static native void destroyHardwareBuffer(long hardwareBufferPtr);
 
-    private native int unlockHardwareBuffer(long hardwareBufferPtr);
+    private native ByteBuffer lockHardwareBuffer(long hardwareBufferPtr, int accessMode);
 
-    private native int copyHardwareBuffer(ByteBuffer srcBuffer, long dstPtr, short width, short height, short srcStride, int waitFence, boolean swapRB);
+    private static native int unlockHardwareBuffer(long hardwareBufferPtr);
+
+    private native boolean copyHardwareBuffer(long srcPtr, long dstPtr, short width, short height,
+                                              int waitFence, boolean swapRB, int[] fenceOut);
+
+    private native short getStride(long ptr);
 
     public static native short nativeGetWidth(long ptr);
 

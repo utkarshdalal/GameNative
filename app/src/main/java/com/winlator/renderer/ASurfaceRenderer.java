@@ -27,6 +27,8 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -54,7 +56,8 @@ public class ASurfaceRenderer implements WindowManager.OnWindowModificationListe
     private boolean gameCursorVisible = true;
     private final Drawable rootCursorDrawable;
     private Cursor lastCursor = null;
-    private boolean surfaceInitialized = false;
+    private boolean cursorUploadPending;
+    private volatile boolean surfaceInitialized = false;
     private int renderListSize = 0;
     private Rect cachedDesktopDst = null;
     private int cachedDesktopSrcW = 0, cachedDesktopSrcH = 0;
@@ -106,7 +109,8 @@ public class ASurfaceRenderer implements WindowManager.OnWindowModificationListe
         void onFrameLatched(int windowId, int serial, long presentTimeNs);
     }
 
-    private final java.util.HashMap<Integer, WindowSurface> windowSurfaces = new java.util.HashMap<>();
+    private final ConcurrentHashMap<Integer, WindowSurface> windowSurfaces = new ConcurrentHashMap<>();
+    private final Set<Integer> pendingScanoutRetryWindowIds = ConcurrentHashMap.newKeySet();
 
     private static class WindowGeometry {
         final Rect src = new Rect();
@@ -149,13 +153,13 @@ public class ASurfaceRenderer implements WindowManager.OnWindowModificationListe
     private native void nativeInitScanout();
     private native boolean nativeReattachSurface(Surface surface);
     private native void nativeDestroyScanout();
-    private native void nativeSetWindowBuffer(long contentId, long ahbPtr, int fenceFd, long windowId, long serial, AHBImage ahbImage, int slot, boolean sfCompatMode);
+    native void nativeSetWindowBuffer(long contentId, long ahbPtr, int fenceFd, long windowId, long serial, AHBImage ahbImage, int slot, boolean sfCompatMode);
     static native boolean nativePrepareCpuSourceBuffers(long ahb0, long ahb1, long ahb2);
     static native void nativeReleaseCpuSourceBuffers(long ahb0, long ahb1, long ahb2);
     private native void nativeScanoutSetCursorVisibility(boolean visible);
     private native void nativeRegisterWindowSC(long contentId, String debugName);
     private native void nativeUnregisterWindowSC(long contentId);
-    private native void nativeScanoutSetCursorImage(java.nio.ByteBuffer pixels, short w, short h, short stride);
+    private native boolean nativeScanoutSetCursorImage(java.nio.ByteBuffer pixels, short w, short h, short stride);
     private native void nativeScanoutSetCursorPos(short x, short y, short hotX, short hotY, boolean cursorVisible);
     private native void nativeScanoutSetDst(int x, int y, int w, int h);
     private native void nativeSetSfCallbackTarget(Object rendererRef);
@@ -317,6 +321,7 @@ public class ASurfaceRenderer implements WindowManager.OnWindowModificationListe
             surfaceInitialized = false;
         }
         skipFPSCount.set(0);
+        pendingScanoutRetryWindowIds.clear();
         windowSurfaces.clear();
         cachedDesktopDst = null;
     }
@@ -451,14 +456,51 @@ public class ASurfaceRenderer implements WindowManager.OnWindowModificationListe
     }
 
     private void sendCursorToNative(Cursor cursor) {
-        if (!containerCursorVisible) return;
+        cursorUploadPending = !uploadCursor(cursor);
+    }
+
+    private boolean uploadCursor(Cursor cursor) {
+        if (!containerCursorVisible || (cursor != null && !cursor.isVisible())) return false;
         Drawable cd = cursor != null ? cursor.cursorImage : rootCursorDrawable;
-        if (cursor != null && !cursor.isVisible()) return;
-        if (cd == null || cd.getBuffer() == null) return;
+        if (cd == null) return false;
         synchronized (cd.renderLock) {
+            if (cd.getTexture() instanceof NativeTexture nt) {
+                try (NativeTexture.BufferLock lock = nt.lock(NativeTexture.LOCK_READ)) {
+                    if (lock == null) return false;
+                    return nativeScanoutSetCursorImage(lock.data, cd.width, cd.height, lock.stride);
+                }
+            }
             ByteBuffer buf = cd.getBuffer();
-            nativeScanoutSetCursorImage(buf, cd.width, cd.height,
+            if (buf == null) return false;
+            return nativeScanoutSetCursorImage(buf, cd.width, cd.height,
                     (short)(buf.capacity() / (cd.height * 4)));
+        }
+    }
+
+    void scheduleScanoutRetry(int windowId) {
+        if (!surfaceInitialized) return;
+        if (pendingScanoutRetryWindowIds.add(windowId)) {
+            xServerView.queueEvent(() -> flushScanoutRetry(windowId));
+        }
+    }
+
+    private void flushScanoutRetry(int windowId) {
+        pendingScanoutRetryWindowIds.remove(windowId);
+        if (!surfaceInitialized || !windowSurfaces.containsKey(windowId)) return;
+        try (XLock xl = xServer.lock(
+                XServer.Lockable.WINDOW_MANAGER,
+                XServer.Lockable.DRAWABLE_MANAGER)) {
+            Window window = xServer.windowManager.getWindow(windowId);
+            if (window == null || window == xServer.windowManager.rootWindow || !window.attributes.isMapped()) return;
+            Drawable drawable = window.getContent();
+            if (drawable == null || !windowSurfaces.containsKey(windowId)) return;
+            if (unviewableWMClasses != null) {
+                String wc = window.getClassName();
+                for (String cls : unviewableWMClasses) {
+                    if (wc != null && wc.contains(cls)) return;
+                }
+            }
+            pushCpuImageToNative(windowId, drawable);
         }
     }
 
@@ -472,15 +514,8 @@ public class ASurfaceRenderer implements WindowManager.OnWindowModificationListe
         }
         synchronized (drawable.renderLock) {
             if (drawable.getTexture() instanceof AHBImage g) {
-                g.prepareScanoutSources();
-                long ahbPtr = g.getScanoutHardwareBufferPtr();
-                if (ahbPtr != 0) {
-                    int acquireFence = g.consumeAcquireFence();
-                    // Disable swap R/B in cpu path as it is handled with drawable.
-                    // An RGBA_8888 slot already holds R,G,B,A bytes: SurfaceFlinger takes it as is, and the
-                    // BGRA-to-RGBA blit (which swaps an RGBA-declared source) must not touch it.
-                    boolean convert = sfCompatMode && !g.isScanoutRgba();
-                    nativeSetWindowBuffer(windowId, ahbPtr, acquireFence, 0, 0, g, g.getLastUsedSlot(), convert);
+                // RGBA slots already have their channels swapped by the CPU copy.
+                if (g.submitScanout(this, windowId, sfCompatMode && !g.isScanoutRgba())) {
                     if (hudRef != null && skipFPSCount.get() >= 1) {
                         hudRef.update();
                         skipFPSCount.set(0);
@@ -564,7 +599,7 @@ public class ASurfaceRenderer implements WindowManager.OnWindowModificationListe
         Cursor cursor = pw != null ? pw.attributes.getCursor() : null;
 
         if (cursor != null) {
-            if (cursor != lastCursor) {
+            if (cursor != lastCursor || cursorUploadPending) {
                 lastCursor = cursor;
                 sendCursorToNative(cursor);
             }
@@ -613,6 +648,7 @@ public class ASurfaceRenderer implements WindowManager.OnWindowModificationListe
         if (xServer.isDesktopWindow(window)) refreshDesktopTransform();
         Drawable content = window.getContent();
         if (content != null) content.setOnDrawListener(null);
+        pendingScanoutRetryWindowIds.remove(window.id);
         windowSurfaces.remove(window.id);
         nativeUnregisterWindowSC(window.id);
         updateScene();
@@ -624,6 +660,7 @@ public class ASurfaceRenderer implements WindowManager.OnWindowModificationListe
         if (window == desktopWindow) desktopWindow = null;
         Drawable content = window.getContent();
         if (content != null) content.setOnDrawListener(null);
+        pendingScanoutRetryWindowIds.remove(window.id);
         windowSurfaces.remove(window.id);
         nativeUnregisterWindowSC(window.id);
         updateScene();
@@ -643,6 +680,7 @@ public class ASurfaceRenderer implements WindowManager.OnWindowModificationListe
             for (String cls : unviewableWMClasses) if (wc.contains(cls)) return;
         }
         if (resized) {
+            pendingScanoutRetryWindowIds.remove(window.id);
             windowSurfaces.remove(window.id);
             nativeUnregisterWindowSC(window.id);
             Drawable newContent = window.getContent();

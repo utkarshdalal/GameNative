@@ -4,16 +4,20 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <inttypes.h>
+#include <limits.h>
 #include <string.h>
+#include <errno.h>
+#include <poll.h>
+#include "../ahb_pixels.h"
+
+#define AHB_IMAGE_LOCK_READ 1
+#define AHB_IMAGE_LOCK_WRITE 2
 
 #define LOG_TAG "AHBImage"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR,  LOG_TAG, __VA_ARGS__)
 #define LOGD(...) __android_log_print(ANDROID_LOG_DEBUG,  LOG_TAG, __VA_ARGS__)
 
-#define AHARDWAREBUFFER_FORMAT_B8G8R8A8_UNORM 5
-/* HAL_PIXEL_FORMAT_RGBA_8888: the only 32-bit layout every SurfaceFlinger render engine can
- * wrap; AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM in the NDK header. */
-#define AHB_FORMAT_RGBA_8888 1
+#define UNUSED_JNI_ARGS JNIEnv *env __attribute__((unused)), jclass clazz __attribute__((unused))
 
 static void dump_ahb_usage(uint64_t usage)
 {
@@ -150,7 +154,7 @@ Java_com_winlator_renderer_AHBImage_hardwareBufferFromSocket(
         return 0;
     }
     AHardwareBuffer *ahb = NULL;
-    if (AHardwareBuffer_recvHandleFromUnixSocket((int)fd, &ahb) != 0) {
+    if (AHardwareBuffer_recvHandleFromUnixSocket((int)fd, &ahb) != 0 || !ahb) {
         LOGE("nativeHardwareBufferFromSocket: recvHandle failed");
         return 0;
     }
@@ -166,8 +170,18 @@ Java_com_winlator_renderer_AHBImage_hardwareBufferFromSocket(
 
     dump_ahb_usage(desc.usage);
 
+    if (!valid_pixel_buffer(&desc)) {
+        LOGE("RemoteAHB: invalid format=%u %ux%u stride=%u", desc.format, desc.width, desc.height, desc.stride);
+        AHardwareBuffer_release(ahb);
+        return 0;
+    }
+
     // Set Stride to AHBImage
     (*env)->CallVoidMethod(env, obj, setStride, (jshort)desc.stride);
+    if ((*env)->ExceptionCheck(env)) {
+        AHardwareBuffer_release(ahb);
+        return 0;
+    }
 
     LOGD("RemoteAHB: (value=%u)", desc.format);
     return (jlong)(uintptr_t)ahb;
@@ -182,78 +196,108 @@ static void copy_row_swap_rb(uint32_t *dst, const uint32_t *src, size_t count)
     }
 }
 
-JNIEXPORT jint JNICALL
+JNIEXPORT jboolean JNICALL
 Java_com_winlator_renderer_AHBImage_copyHardwareBuffer(
-        JNIEnv *env, jobject obj, jobject srcBuffer, jlong dstPtr,
-        jshort width, jshort height, jshort srcStride, jint waitFence, jboolean swapRB)
+        JNIEnv *env, jobject obj, jlong srcPtr, jlong dstPtr,
+        jshort width, jshort height, jint waitFence, jboolean swapRB, jintArray fenceOut)
 {
-    uint32_t* srcAddr = (uint32_t*)(*env)->GetDirectBufferAddress(env, srcBuffer);
-    jlong srcCapacity = (*env)->GetDirectBufferCapacity(env, srcBuffer);
+    (void)obj;
+    AHardwareBuffer *srcAhb = (AHardwareBuffer *)(uintptr_t)srcPtr;
     AHardwareBuffer *dstAhb = (AHardwareBuffer *)(uintptr_t)dstPtr;
-    if (!srcAddr || !dstAhb || width <= 0 || height <= 0 ||
-        srcStride < width ||
-        srcCapacity < (jlong)srcStride * (jlong)height * 4) {
-        if (waitFence >= 0) close(waitFence);
-        return -1;
+    if (!srcAhb || !dstAhb || srcAhb == dstAhb || width <= 0 || height <= 0 ||
+        !fenceOut || (*env)->GetArrayLength(env, fenceOut) < 1) return JNI_FALSE;
+
+    // Borrow the slot fence. Java retains it on failure, including a failed source lock.
+    if (waitFence >= 0) {
+        struct pollfd pfd = {.fd = waitFence, .events = POLLIN};
+        int ready;
+        do { ready = poll(&pfd, 1, -1); } while (ready < 0 && errno == EINTR);
+        if (ready <= 0 || !(pfd.revents & POLLIN)) return JNI_FALSE;
+    }
+
+    void *srcAddrVoid = NULL;
+    int srcLockResult = AHardwareBuffer_lock(srcAhb, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, NULL, &srcAddrVoid);
+    if (srcLockResult != 0 || srcAddrVoid == NULL) {
+        LOGE("nativeCopyHardwareBuffer: src lock failed: %d", srcLockResult);
+        if (srcLockResult == 0) AHardwareBuffer_unlock(srcAhb, NULL);
+        return JNI_FALSE;
     }
 
     int32_t unlockFence = -1;
     void *dstAddrVoid = NULL;
-
-    int lockResult = AHardwareBuffer_lock(dstAhb, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, waitFence, NULL, &dstAddrVoid);
-    if (lockResult != 0) {
-        LOGE("nativeCopyHardwareBuffer: lock failed: %d", lockResult);
-        return -1;
+    int lockResult = AHardwareBuffer_lock(dstAhb, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, NULL, &dstAddrVoid);
+    if (lockResult != 0 || dstAddrVoid == NULL) {
+        LOGE("nativeCopyHardwareBuffer: dst lock failed: %d", lockResult);
+        if (lockResult == 0) AHardwareBuffer_unlock(dstAhb, NULL);
+        AHardwareBuffer_unlock(srcAhb, NULL);
+        return JNI_FALSE;
     }
 
-    uint32_t* dstAddr = (uint32_t*)dstAddrVoid;
-    AHardwareBuffer_Desc desc;
-    AHardwareBuffer_describe(dstAhb, &desc);
-    const uint32_t dstStride = desc.stride;
+    AHardwareBuffer_Desc srcDesc;
+    AHardwareBuffer_Desc dstDesc;
+    memset(&srcDesc, 0, sizeof(srcDesc));
+    memset(&dstDesc, 0, sizeof(dstDesc));
+    AHardwareBuffer_describe(srcAhb, &srcDesc);
+    AHardwareBuffer_describe(dstAhb, &dstDesc);
 
-    if ((uint32_t)width > desc.width || (uint32_t)height > desc.height ||
-        dstStride < (uint32_t)width) {
+    const uint32_t srcStride = srcDesc.stride;
+    const uint32_t dstStride = dstDesc.stride;
+    if (!valid_pixel_buffer(&srcDesc) || !valid_pixel_buffer(&dstDesc) ||
+        (uint32_t)width > srcDesc.width || (uint32_t)height > srcDesc.height ||
+        (uint32_t)width > dstDesc.width || (uint32_t)height > dstDesc.height) {
         LOGE("nativeCopyHardwareBuffer: invalid dimensions/stride");
         AHardwareBuffer_unlock(dstAhb, NULL);
-        return -1;
+        AHardwareBuffer_unlock(srcAhb, NULL);
+        return JNI_FALSE;
     }
 
+    const uint32_t* srcAddr = (const uint32_t*)srcAddrVoid;
+    uint32_t* dstAddr = (uint32_t*)dstAddrVoid;
     if (swapRB) {
-        if ((uint32_t)width == (uint32_t)srcStride &&
-            (uint32_t)width == dstStride) {
+        if ((uint32_t)width == srcStride && (uint32_t)width == dstStride) {
             copy_row_swap_rb(dstAddr, srcAddr, (size_t)width * (size_t)height);
         } else {
             for (int y = 0; y < height; y++) {
                 copy_row_swap_rb(dstAddr + (size_t)y * dstStride,
-                                 srcAddr + (size_t)y * (uint32_t)srcStride,
+                                 srcAddr + (size_t)y * srcStride,
                                  (size_t)width);
             }
         }
-    } else if ((uint32_t)width == (uint32_t)srcStride &&
-               (uint32_t)width == dstStride) {
+    } else if ((uint32_t)width == srcStride && (uint32_t)width == dstStride) {
         memcpy(dstAddr, srcAddr, (size_t)width * (size_t)height * 4);
     } else {
         for (int y = 0; y < height; y++) {
             memcpy(dstAddr + (size_t)y * dstStride,
-                   srcAddr + (size_t)y * (uint32_t)srcStride,
+                   srcAddr + (size_t)y * srcStride,
                    (size_t)width * 4);
         }
     }
 
+    if (AHardwareBuffer_unlock(srcAhb, NULL) != 0) {
+        AHardwareBuffer_unlock(dstAhb, NULL);
+        return JNI_FALSE;
+    }
     const int unlockResult = AHardwareBuffer_unlock(dstAhb, &unlockFence);
     if (unlockResult != 0) {
         LOGE("nativeCopyHardwareBuffer: unlock failed: %d", unlockResult);
         if (unlockFence >= 0) close(unlockFence);
-        return -1;
+        return JNI_FALSE;
     }
 
-    return unlockFence;
+    (*env)->SetIntArrayRegion(env, fenceOut, 0, 1, &unlockFence);
+    if ((*env)->ExceptionCheck(env)) {
+        if (unlockFence >= 0) close(unlockFence);
+        return JNI_FALSE;
+    }
+    return JNI_TRUE;
 }
 
 JNIEXPORT jlong JNICALL
 Java_com_winlator_renderer_AHBImage_createHardwareBuffer(
         JNIEnv *env, jobject obj, jshort width, jshort height, jboolean rgba)
 {
+    (void)env;
+    (void)obj;
     if (width <= 0 || height <= 0) {
         LOGE("nativeCreateHardwareBuffer: invalid dimensions %d x %d", width, height);
         return 0;
@@ -264,7 +308,7 @@ Java_com_winlator_renderer_AHBImage_createHardwareBuffer(
     desc.width  = (uint32_t)width;
     desc.height = (uint32_t)height;
     desc.layers = 1;
-    desc.format = rgba ? AHB_FORMAT_RGBA_8888 : AHARDWAREBUFFER_FORMAT_B8G8R8A8_UNORM;
+    desc.format = rgba ? AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM : HAL_PIXEL_FORMAT_BGRA_8888;
     desc.usage  = AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE
                   | AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN
                   | AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT
@@ -281,6 +325,13 @@ Java_com_winlator_renderer_AHBImage_createHardwareBuffer(
     AHardwareBuffer_Desc rdesc;
     AHardwareBuffer_describe(ahb, &rdesc);
 
+    if (!valid_pixel_buffer(&rdesc)) {
+        LOGE("nativeCreateHardwareBuffer: invalid stride/dimensions %ux%u stride=%u",
+             rdesc.width, rdesc.height, rdesc.stride);
+        AHardwareBuffer_release(ahb);
+        return 0;
+    }
+
     LOGD("LocalAHB: format=%u width=%u height=%u layers=%u\n",
          rdesc.format,
          rdesc.width,
@@ -292,8 +343,16 @@ Java_com_winlator_renderer_AHBImage_createHardwareBuffer(
 }
 
 JNIEXPORT void JNICALL
-Java_com_winlator_renderer_AHBImage_destroyHardwareBuffer(
-        JNIEnv *env, jobject obj, jlong ptr)
+Java_com_winlator_renderer_AHBImage_acquireHardwareBuffer(UNUSED_JNI_ARGS, jlong ptr)
+{
+    AHardwareBuffer *ahb = (AHardwareBuffer *)(uintptr_t)ptr;
+    if (ahb) {
+        AHardwareBuffer_acquire(ahb);
+    }
+}
+
+JNIEXPORT void JNICALL
+Java_com_winlator_renderer_AHBImage_destroyHardwareBuffer(UNUSED_JNI_ARGS, jlong ptr)
 {
     AHardwareBuffer *ahb = (AHardwareBuffer *)(uintptr_t)ptr;
     if (ahb) {
@@ -303,39 +362,53 @@ Java_com_winlator_renderer_AHBImage_destroyHardwareBuffer(
 }
 
 JNIEXPORT jint JNICALL
-Java_com_winlator_renderer_AHBImage_unlockHardwareBuffer(
-        JNIEnv *env, jobject obj, jlong ptr)
+Java_com_winlator_renderer_AHBImage_unlockHardwareBuffer(UNUSED_JNI_ARGS, jlong ptr)
 {
     AHardwareBuffer *ahb = (AHardwareBuffer *)(uintptr_t)ptr;
     if (!ahb) return -1;
 
-    int fence_fd = -1;
-    int result = AHardwareBuffer_unlock(ahb, &fence_fd);
+    int result = AHardwareBuffer_unlock(ahb, NULL);
     if (result != 0) {
         LOGE("nativeUnlockHardwareBuffer: unlock failed: %d", result);
-        return -1;
     }
-    return (jint)fence_fd;
+    return -1;
 }
 
 JNIEXPORT jobject JNICALL
 Java_com_winlator_renderer_AHBImage_lockHardwareBuffer(
-        JNIEnv *env, jobject obj, jlong ptr)
+        JNIEnv *env, jobject obj, jlong ptr, jint accessMode)
 {
-    AHardwareBuffer* hardwareBuffer = (AHardwareBuffer*)ptr;
+    AHardwareBuffer* hardwareBuffer = (AHardwareBuffer*)(uintptr_t)ptr;
     if (!hardwareBuffer) {
         LOGE("Invalid AHardwareBuffer pointer\n");
         return NULL;
     }
 
-    void *virtualAddr;
-    if (AHardwareBuffer_lock(hardwareBuffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, NULL, &virtualAddr) != 0) {
-        LOGE("Failed to lock AHardwareBuffer\n");
+    if ((accessMode & ~(AHB_IMAGE_LOCK_READ | AHB_IMAGE_LOCK_WRITE)) != 0 || accessMode == 0) {
+        LOGE("Invalid AHardwareBuffer access mode: %d\n", accessMode);
+        return NULL;
+    }
+
+    uint64_t usage = 0;
+    if (accessMode & AHB_IMAGE_LOCK_READ) usage |= AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN;
+    if (accessMode & AHB_IMAGE_LOCK_WRITE) usage |= AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN;
+
+    void *virtualAddr = NULL;
+    int result = AHardwareBuffer_lock(hardwareBuffer, usage, -1, NULL, &virtualAddr);
+    if (result != 0 || !virtualAddr) {
+        if (result == 0) AHardwareBuffer_unlock(hardwareBuffer, NULL);
+        LOGE("Failed to lock AHardwareBuffer (usage=0x%" PRIx64 ")\n", usage);
         return NULL;
     }
 
     AHardwareBuffer_Desc buffDesc;
+    memset(&buffDesc, 0, sizeof(buffDesc));
     AHardwareBuffer_describe(hardwareBuffer, &buffDesc);
+    if (!valid_pixel_buffer(&buffDesc)) {
+        LOGE("Invalid AHardwareBuffer format/dimensions/stride\n");
+        AHardwareBuffer_unlock(hardwareBuffer, NULL);
+        return NULL;
+    }
 
     jclass cls = (*env)->GetObjectClass(env, obj);
     if (cls == NULL) {
@@ -345,18 +418,25 @@ Java_com_winlator_renderer_AHBImage_lockHardwareBuffer(
     }
 
     jmethodID setStride = (*env)->GetMethodID(env, cls, "setStride", "(S)V");
+    (*env)->DeleteLocalRef(env, cls);
     if (setStride == NULL) {
         LOGE("Failed to get setStride method ID\n");
         AHardwareBuffer_unlock(hardwareBuffer, NULL);
         return NULL;
     }
     (*env)->CallVoidMethod(env, obj, setStride, (jshort)buffDesc.stride);
+    if ((*env)->ExceptionCheck(env)) {
+        LOGE("Exception raised while calling setStride\n");
+        AHardwareBuffer_unlock(hardwareBuffer, NULL);
+        return NULL;
+    }
 
-    jlong size = buffDesc.stride * buffDesc.height * 4;
+    jlong size = (jlong)buffDesc.stride * (jlong)buffDesc.height * 4;
     jobject buffer = (*env)->NewDirectByteBuffer(env, virtualAddr, size);
-    if (buffer == NULL) {
+    if (buffer == NULL || (*env)->ExceptionCheck(env)) {
         LOGE("Failed to create Java ByteBuffer\n");
         AHardwareBuffer_unlock(hardwareBuffer, NULL);
+        return NULL;
     }
 
     return buffer;
@@ -366,6 +446,8 @@ JNIEXPORT jshort JNICALL
 Java_com_winlator_renderer_AHBImage_getStride(
         JNIEnv *env, jobject obj, jlong ptr)
 {
+    (void)env;
+    (void)obj;
     AHardwareBuffer *ahb = (AHardwareBuffer *)(uintptr_t)ptr;
     if (!ahb) return -1;
 
@@ -375,8 +457,7 @@ Java_com_winlator_renderer_AHBImage_getStride(
 }
 
 JNIEXPORT jshort JNICALL
-Java_com_winlator_renderer_AHBImage_nativeGetWidth(
-        JNIEnv *env, jobject obj, jlong ptr)
+Java_com_winlator_renderer_AHBImage_nativeGetWidth(UNUSED_JNI_ARGS, jlong ptr)
 {
     AHardwareBuffer *ahb = (AHardwareBuffer *)(uintptr_t)ptr;
     if (!ahb) return -1;
@@ -387,8 +468,7 @@ Java_com_winlator_renderer_AHBImage_nativeGetWidth(
 }
 
 JNIEXPORT jshort JNICALL
-Java_com_winlator_renderer_AHBImage_nativeGetHeight(
-        JNIEnv *env, jobject obj, jlong ptr)
+Java_com_winlator_renderer_AHBImage_nativeGetHeight(UNUSED_JNI_ARGS, jlong ptr)
 {
     AHardwareBuffer *ahb = (AHardwareBuffer *)(uintptr_t)ptr;
     if (!ahb) return -1;
@@ -399,6 +479,6 @@ Java_com_winlator_renderer_AHBImage_nativeGetHeight(
 }
 
 JNIEXPORT void JNICALL
-Java_com_winlator_renderer_AHBImage_nativeCloseFd(JNIEnv *env, jclass clazz, jint fd) {
+Java_com_winlator_renderer_AHBImage_nativeCloseFd(UNUSED_JNI_ARGS, jint fd) {
     if (fd >= 0) close(fd);
 }

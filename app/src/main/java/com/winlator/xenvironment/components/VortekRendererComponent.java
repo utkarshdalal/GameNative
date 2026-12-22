@@ -128,9 +128,11 @@ public class VortekRendererComponent extends EnvironmentComponent implements Con
             Drawable drawable = window.getContent();
             Texture texture = drawable.getTexture();
             if (!(texture instanceof GPUImage)) {
+                GPUImage image = new GPUImage(drawable.width, drawable.height);
+                if (!image.isValid()) return 0L;
                 Objects.requireNonNull(texture);
+                drawable.setTexture(image);
                 this.xServer.getRenderer().getRendererView().queueEvent(() -> VortekRendererComponent.destroyTexture(texture));
-                drawable.setTexture(new GPUImage(drawable.width, drawable.height));
             }
             return ((GPUImage) drawable.getTexture()).getHardwareBufferPtr();
         }

@@ -41,7 +41,7 @@ public:
     void destroyScanout();
 
     void scanoutSetDst(int x, int y, int w, int h);
-    void scanoutSetCursorImage(void* pixels, short w, short h, short stride);
+    bool scanoutSetCursorImage(void* pixels, short w, short h, short stride);
     void scanoutSetCursorPos(short x, short y, short hotX, short hotY,
                              bool cursorVisible);
     void scanoutSetCursorVisibility(bool visible);
@@ -82,6 +82,9 @@ public:
 
     void beginShutdown();
 
+    static void returnSourceFence(JNIEnv* env, jobject ahbImage,
+                                  int sourceSlot, int fenceFd);
+
     std::atomic<bool> scanoutActive{false};
     JavaVM* javaVm = nullptr;
 
@@ -106,9 +109,15 @@ private:
     };
 
     // ---- SurfaceFlinger callbacks -------------------------------------------
+    struct DirectSlotRef {
+        jobject ahbImage = nullptr;
+        int     slot     = -1;
+    };
+
     struct PendingSurfaceRelease {
         void*                surfaceControl        = nullptr;
         ConvertedBufferSlot* slot                  = nullptr;
+        DirectSlotRef        direct;
         bool                 releaseSurfaceControl = false;
     };
 
@@ -116,6 +125,7 @@ private:
         std::shared_ptr<ConvertedPoolState> pool;
         std::vector<PendingSurfaceRelease>  releases;
         std::shared_ptr<CallbackTarget>     callbackTarget;
+        JavaVM* vm                          = nullptr;
         int64_t windowId                    = 0;
         int64_t serial                      = 0;
         void*   fnGetPreviousReleaseFenceFd = nullptr;
@@ -129,6 +139,7 @@ private:
     std::mutex windowScMutex;
     std::unordered_map<int64_t, void*>                windowScMap;
     std::unordered_map<int64_t, ConvertedBufferSlot*> currentConvertedSlotMap;
+    std::unordered_map<int64_t, DirectSlotRef>        currentDirectSlotMap;
 
     void* currentTx = nullptr;
 
@@ -179,7 +190,7 @@ private:
     static void transactionCompleteCallback(void* context, void* stats);
     bool attachTransactionCompleteCallback(
             void* transaction,
-            std::vector<PendingSurfaceRelease> releases,
+            std::vector<PendingSurfaceRelease>& releases,
             int64_t windowId,
             int64_t serial);
 
@@ -207,9 +218,10 @@ private:
     bool waitForConvertedCallbacks(std::chrono::milliseconds timeout);
 
     void retireSurfaceControl(void* surfaceControl,
-                              ConvertedBufferSlot* currentSlot);
-    void returnSourceFence(JNIEnv* env, jobject ahbImage,
-                           int sourceSlot, int fenceFd);
+                              ConvertedBufferSlot* currentSlot,
+                              DirectSlotRef currentDirect);
+    static void releaseDirectSlot(JNIEnv* env, const DirectSlotRef& direct,
+                                  int fenceFd);
 
     bool ensureCpuSourceBufferRegistered(AHardwareBuffer* buffer);
 
