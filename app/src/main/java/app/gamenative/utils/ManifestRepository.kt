@@ -15,7 +15,7 @@ object ManifestRepository {
     private const val MANIFEST_URL = "https://raw.githubusercontent.com/utkarshdalal/GameNative/refs/heads/master/manifest.json"
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun loadManifest(context: Context, forceRefresh: Boolean = false): ManifestData {
+    suspend fun loadManifest(context: Context): ManifestData {
         if (BuildConfig.DEBUG) {
             readLocalManifest(context)?.let {
                 Timber.i("ManifestRepository: using local debug manifest")
@@ -28,7 +28,7 @@ object ManifestRepository {
         val lastFetchedAt = PrefManager.componentManifestFetchedAt
         val isStale = System.currentTimeMillis() - lastFetchedAt >= ONE_DAY_MS
 
-        if (cachedJson.isNotEmpty() && !isStale && !forceRefresh) {
+        if (cachedJson.isNotEmpty() && !isStale) {
             return cachedManifest
         }
         if (!NetworkMonitor.hasInternet.value) {

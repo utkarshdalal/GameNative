@@ -7,8 +7,6 @@ import app.gamenative.PluviaApp
 import app.gamenative.PrefManager
 import app.gamenative.R
 import com.winlator.container.Container
-import com.winlator.container.ContainerManager
-import com.winlator.contents.ContentProfile
 import com.winlator.core.GPUInformation
 import com.winlator.xenvironment.components.BionicProgramLauncherComponent
 import com.winlator.xenvironment.components.GuestProgramLauncherComponent
@@ -67,23 +65,21 @@ object ComponentUpdates {
     enum class Component(
         val id: String,
         internal val manifestType: String,
-        /** Null for a graphics driver. */
-        internal val contentType: ContentProfile.ContentType?,
         internal val baseArray: Int,
     ) {
-        PROTON("proton", ManifestContentTypes.PROTON, ContentProfile.ContentType.CONTENT_TYPE_PROTON, R.array.bionic_wine_entries) {
+        PROTON("proton", ManifestContentTypes.PROTON, R.array.bionic_wine_entries) {
             override fun target(state: ContainerState, latest: LatestComponents) = ComponentUpdates.protonTarget(state, latest)
             override fun read(container: Container): String = container.getWineVersion().orEmpty()
             override fun write(container: Container, value: String) = container.setWineVersion(value)
             override fun installed(lists: ManifestComponentHelper.InstalledContentListsAndDrivers) = lists.installed.proton + lists.installed.wine
         },
-        FEXCORE("fexcore", ManifestContentTypes.FEXCORE, ContentProfile.ContentType.CONTENT_TYPE_FEXCORE, R.array.fexcore_version_entries) {
+        FEXCORE("fexcore", ManifestContentTypes.FEXCORE, R.array.fexcore_version_entries) {
             override fun target(state: ContainerState, latest: LatestComponents) = ComponentUpdates.fexTarget(state, latest)
             override fun read(container: Container): String = container.getFEXCoreVersion().orEmpty()
             override fun write(container: Container, value: String) = container.setFEXCoreVersion(value)
             override fun installed(lists: ManifestComponentHelper.InstalledContentListsAndDrivers) = lists.installed.fexcore
         },
-        BOX64("box64", ManifestContentTypes.BOX64, ContentProfile.ContentType.CONTENT_TYPE_BOX64, R.array.box64_bionic_version_entries) {
+        BOX64("box64", ManifestContentTypes.BOX64, R.array.box64_bionic_version_entries) {
             override fun target(state: ContainerState, latest: LatestComponents) = ComponentUpdates.box64Target(state, latest)
             override fun read(container: Container): String = container.getBox64Version().orEmpty()
             override fun write(container: Container, value: String) = container.setBox64Version(value)
@@ -100,24 +96,7 @@ object ComponentUpdates {
 
     data class PendingUpdate(val component: Component, val from: String, val to: String)
 
-    data class ContainerUpdates(val containerId: String, val updates: List<PendingUpdate>)
-
-    enum class SkipReason { OFFLINE, NOT_IN_MANIFEST, INSTALL_FAILED }
-
-    /** A build an update still has to download; [entryName] is null when the cached manifest does not list it. */
-    data class Download(val component: Component, val version: String, val entryName: String?)
-
-    data class SkippedBuild(val component: Component, val version: String, val reason: SkipReason)
-
-    data class ApplyResult(
-        val updated: List<ContainerUpdates>,
-        val skippedBuilds: List<SkippedBuild>,
-        /** Containers left alone because a game is running in them. */
-        val skippedRunning: List<String>,
-    )
-
     const val EXTRA_PREFIX = "componentUpdate"
-    private const val PREV = "${EXTRA_PREFIX}Prev."
     private const val APPLIED = "${EXTRA_PREFIX}To."
     private const val URL = "https://api.gamenative.app/api/latest-components"
     private const val ONE_DAY_MS = 24 * 60 * 60 * 1000L
@@ -249,185 +228,65 @@ object ComponentUpdates {
         return target.takeIf { isOlder(current, parsed) }
     }
 
-    fun pendingFor(container: Container, latest: LatestComponents? = cached()): List<PendingUpdate> {
-        latest ?: return emptyList()
+    /** What the rules alone offer [container]; see [pendingFor] for what is shown. */
+    internal fun byRules(container: Container, latest: LatestComponents): List<PendingUpdate> {
         val state = ContainerState.of(container)
         return Component.entries.mapNotNull { c -> c.target(state, latest)?.let { PendingUpdate(c, c.read(container), it) } }
     }
 
-    /** Every container that is behind, from the daily cache. */
-    suspend fun pendingUpdates(context: Context): List<ContainerUpdates> = withContext(Dispatchers.IO) {
+    /**
+     * The updates offered for [container]. Launch downloads a build the container names only when it is installed or
+     * listed in the manifest copy the app keeps, so an update to any other build is not offered.
+     */
+    suspend fun pendingFor(context: Context, container: Container): List<PendingUpdate> = withContext(Dispatchers.IO) {
         val latest = latest(context) ?: return@withContext emptyList()
-        ContainerManager(context).getContainers()
-            .map { ContainerUpdates(it.id, pendingFor(it, latest)) }
-            .filter { it.updates.isNotEmpty() }
-    }
-
-    /** Installs every needed build, then moves each container that is behind to it. */
-    suspend fun applyAll(context: Context, onProgress: (String, Float) -> Unit = { _, _ -> }): ApplyResult =
-        withContext(Dispatchers.IO) { applyTo(context, ContainerManager(context).getContainers(), onProgress) }
-
-    /** Installs the builds [container] needs, then moves only that container to them. */
-    suspend fun applyFor(context: Context, container: Container, onProgress: (String, Float) -> Unit = { _, _ -> }): ApplyResult =
-        withContext(Dispatchers.IO) { applyTo(context, listOf(container), onProgress) }
-
-    private suspend fun applyTo(context: Context, containers: List<Container>, onProgress: (String, Float) -> Unit): ApplyResult {
-        val latest = latest(context) ?: return ApplyResult(emptyList(), emptyList(), emptyList())
-        val running = runningContainerIds()
-        return applyPlan(containers, latest, { running == null || it.id in running }) { ensureInstalled(context, it, onProgress) }
-    }
-
-    internal suspend fun applyPlan(
-        containers: List<Container>,
-        latest: LatestComponents,
-        isRunning: (Container) -> Boolean,
-        install: suspend (List<Pair<Component, String>>) -> List<SkippedBuild>,
-    ): ApplyResult {
-        val plan = containers.associateWith { pendingFor(it, latest) }.filterValues { it.isNotEmpty() }
-        val running = plan.keys.filter(isRunning)
-        val todo = plan - running.toSet()
-        val skipped = install(todo.values.flatten().map { it.component to it.to }.distinct())
-        val unavailable = skipped.map { it.component to it.version }.toSet()
-        val updated = ArrayList<ContainerUpdates>()
-        for ((container, updates) in todo) {
-            val doable = updates.filter { (it.component to it.to) !in unavailable }
-            if (doable.isEmpty()) continue
-            doable.forEach { apply(container, it) }
-            container.saveData()
-            updated.add(ContainerUpdates(container.id, doable))
-        }
-        return ApplyResult(updated, skipped, running.map { it.id })
-    }
-
-    /** The builds [container]'s update still has to download; empty = no download needed. Never refreshes the manifest. */
-    suspend fun downloadsFor(context: Context, container: Container): List<Download> = withContext(Dispatchers.IO) {
-        val needed = pendingFor(container).map { it.component to it.to }
-        if (needed.isEmpty()) return@withContext emptyList()
+        val updates = byRules(container, latest)
+        if (updates.isEmpty()) return@withContext emptyList()
         val lists = ManifestComponentHelper.loadInstalledContentLists(context)
         val manifest = ManifestRepository.loadManifest(context)
-        downloadsNeeded(needed, { available(context, lists, it) }) { c, v -> entryFor(manifest, c, v)?.name }
+        reachable(
+            updates,
+            installed = { c -> context.resources.getStringArray(c.baseArray).toList() + c.installed(lists) },
+            listed = { c, v ->
+                val entries = ManifestComponentHelper.filterManifestByVariant(manifest.items[c.manifestType].orEmpty(), Container.BIONIC)
+                ManifestComponentHelper.findManifestEntryForVersion(v, entries) != null
+            },
+        )
     }
 
-    internal fun downloadsNeeded(
-        needed: List<Pair<Component, String>>,
-        available: (Component) -> List<String>,
-        entryName: (Component, String) -> String?,
-    ): List<Download> = needed
-        .filterNot { (c, v) -> ManifestComponentHelper.versionExists(v, available(c)) }
-        .map { (c, v) -> Download(c, v, entryName(c, v)) }
-
-    private fun available(context: Context, lists: ManifestComponentHelper.InstalledContentListsAndDrivers, c: Component) =
-        context.resources.getStringArray(c.baseArray).toList() + c.installed(lists)
-
-    private fun entryFor(manifest: ManifestData, c: Component, v: String) = ManifestComponentHelper.findManifestEntryForVersion(
-        v,
-        ManifestComponentHelper.filterManifestByVariant(manifest.items[c.manifestType].orEmpty(), Container.BIONIC),
-    )
-
-    private fun apply(container: Container, update: PendingUpdate) {
-        val c = update.component
-        val keepOriginal = container.getExtra(PREV + c.id).isNotEmpty() && container.getExtra(APPLIED + c.id) == update.from
-        if (!keepOriginal) container.putExtra(PREV + c.id, update.from)
-        container.putExtra(APPLIED + c.id, update.to)
-        c.write(container, update.to)
+    internal fun reachable(
+        updates: List<PendingUpdate>,
+        installed: (Component) -> List<String>,
+        listed: (Component, String) -> Boolean,
+    ): List<PendingUpdate> = updates.filter {
+        ManifestComponentHelper.versionExists(it.to, installed(it.component)) || listed(it.component, it.to)
     }
 
-    /** Components this way moved on [container] that still hold the build it moved them to. */
+    /** Writes the offered updates into [container]; does nothing while a game runs in it. Returns what was written. */
+    suspend fun update(context: Context, container: Container): List<PendingUpdate> =
+        write(container, pendingFor(context, container), isRunning(container))
+
+    internal fun write(container: Container, updates: List<PendingUpdate>, running: Boolean): List<PendingUpdate> {
+        if (running || updates.isEmpty()) return emptyList()
+        for (u in updates) {
+            u.component.write(container, u.to)
+            container.putExtra(APPLIED + u.component.id, u.to)
+        }
+        container.saveData()
+        return updates
+    }
+
+    /** Components updated this way on [container] that still hold the build they were moved to. */
     fun appliedOn(container: Container): List<Component> = Component.entries.filter { c ->
         val applied = container.getExtra(APPLIED + c.id)
         applied.isNotEmpty() && c.read(container) == applied
     }
 
-    private fun restorable(container: Container, c: Component): Boolean {
-        val applied = container.getExtra(APPLIED + c.id)
-        return container.getExtra(PREV + c.id).isNotEmpty() && applied.isNotEmpty() && c.read(container) == applied
-    }
-
-    /** Whether [revert] would put back at least one component. */
-    fun canRevert(container: Container): Boolean = Component.entries.any { restorable(container, it) }
-
-    /**
-     * Puts back what each update replaced. A key changed by hand since is left as it is.
-     * Returns the components put back.
-     */
-    fun revert(container: Container): List<Component> {
-        val reverted = ArrayList<Component>()
-        var changed = false
-        for (c in Component.entries) {
-            val prev = container.getExtra(PREV + c.id)
-            val applied = container.getExtra(APPLIED + c.id)
-            if (prev.isEmpty() && applied.isEmpty()) continue
-            if (restorable(container, c)) {
-                c.write(container, prev)
-                reverted.add(c)
-            }
-            container.putExtra(PREV + c.id, null)
-            container.putExtra(APPLIED + c.id, null)
-            changed = true
-        }
-        if (changed) container.saveData()
-        return reverted
-    }
-
-    /** Reverts every container not running a game; returns the components put back per container id. */
-    suspend fun revertAll(context: Context): Map<String, List<Component>> = withContext(Dispatchers.IO) {
-        val running = runningContainerIds()
-        ContainerManager(context).getContainers()
-            .filterNot { running == null || it.id in running }
-            .associate { it.id to revert(it) }
-            .filterValues { it.isNotEmpty() }
-    }
-
-    /** Ids of containers a game is running in; null when a game runs in a container that cannot be told. */
-    private fun runningContainerIds(): Set<String>? {
-        val env = PluviaApp.xEnvironment ?: return emptySet()
-        val container = env.getComponent(BionicProgramLauncherComponent::class.java)?.getContainer()
+    /** Whether a game runs in [container]; true too when a game runs and its container cannot be told. */
+    private fun isRunning(container: Container): Boolean {
+        val env = PluviaApp.xEnvironment ?: return false
+        val running = env.getComponent(BionicProgramLauncherComponent::class.java)?.getContainer()
             ?: env.getComponent(GuestProgramLauncherComponent::class.java)?.getContainer()
-        return container?.let { setOf(it.id) }
-    }
-
-    private suspend fun ensureInstalled(
-        context: Context,
-        needed: List<Pair<Component, String>>,
-        onProgress: (String, Float) -> Unit,
-    ): List<SkippedBuild> {
-        if (needed.isEmpty()) return emptyList()
-        val before = ManifestComponentHelper.loadInstalledContentLists(context)
-        val missing = downloadsNeeded(needed, { available(context, before, it) }) { _, _ -> null }.map { it.component to it.version }
-        if (missing.isEmpty()) return emptyList()
-
-        var manifest = ManifestRepository.loadManifest(context)
-        if (missing.any { (c, v) -> entryFor(manifest, c, v) == null }) {
-            manifest = ManifestRepository.loadManifest(context, forceRefresh = true)
-        }
-
-        val skipped = ArrayList<SkippedBuild>()
-        for ((c, v) in missing) {
-            val entry = entryFor(manifest, c, v)
-            val reason = when {
-                entry == null -> SkipReason.NOT_IN_MANIFEST
-                !NetworkMonitor.hasInternet.value -> SkipReason.OFFLINE
-                else -> {
-                    val result = try {
-                        ManifestInstaller.installManifestEntry(context, entry, c.contentType == null, c.contentType) { onProgress(entry.name, it) }
-                    } catch (e: Exception) {
-                        Timber.w(e, "ComponentUpdates: install of ${entry.name} failed")
-                        null
-                    }
-                    if (result?.success == true) null else SkipReason.INSTALL_FAILED
-                }
-            }
-            if (reason != null) skipped.add(SkippedBuild(c, v, reason))
-        }
-
-        val after = ManifestComponentHelper.loadInstalledContentLists(context)
-        for ((c, v) in missing) {
-            if (skipped.none { it.component == c && it.version == v } &&
-                !ManifestComponentHelper.versionExists(v, available(context, after, c))
-            ) {
-                skipped.add(SkippedBuild(c, v, SkipReason.INSTALL_FAILED))
-            }
-        }
-        return skipped
+        return running == null || running.id == container.id
     }
 }
