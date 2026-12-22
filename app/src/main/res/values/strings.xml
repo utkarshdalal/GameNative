@@ -3315,7 +3315,7 @@
          before. %1$s = game name, %2$s = old engine, %3$s = new engine. -->
     <string name="html5_engine_changed">%1$s engine updated: %2$s → %3$s. Container config refreshed.</string>
     <string name="html5_switch_hint">Use HTML5 for better performance (beta)</string>
-    <string name="component_update_title">New components available</string>
+    <string name="component_update_title">Update</string>
 
     <!-- prophylactic shader-compile failure surface. fired when the WebView reports 3+ GLSL
          uniform/varying overflow errors within 15s of launch (typically heavy WebGL2 titles
