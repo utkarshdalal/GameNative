@@ -861,35 +861,39 @@ class MainViewModel @Inject constructor(
                 }
 
                 var feedbackRequested = false
-                try {
-                    // Show feedback for all stores except custom games.
-                    val feedbackGameSource = ContainerUtils.extractGameSourceFromContainerId(appId)
-                    if (feedbackGameSource != GameSource.CUSTOM_GAME) {
-                        val container = ContainerUtils.getContainer(context, appId)
+                if (PrefManager.gameFeedbackPromptEnabled) {
+                    try {
+                        // Show feedback for all stores except custom games.
+                        val feedbackGameSource = ContainerUtils.extractGameSourceFromContainerId(appId)
+                        if (feedbackGameSource != GameSource.CUSTOM_GAME) {
+                            val container = ContainerUtils.getContainer(context, appId)
 
-                        val shown = container.getExtra("discord_support_prompt_shown", "false") == "true"
-                        val configChanged = container.getExtra("config_changed", "false") == "true"
-                        if (!shown) {
-                            container.putExtra("discord_support_prompt_shown", "true")
-                            container.saveData()
-                            feedbackRequested = true
-                            _uiEvent.send(MainUiEvent.ShowGameFeedbackDialog(appId))
-                        }
+                            val shown = container.getExtra("discord_support_prompt_shown", "false") == "true"
+                            val configChanged = container.getExtra("config_changed", "false") == "true"
+                            if (!shown) {
+                                container.putExtra("discord_support_prompt_shown", "true")
+                                container.saveData()
+                                feedbackRequested = true
+                                _uiEvent.send(MainUiEvent.ShowGameFeedbackDialog(appId))
+                            }
 
-                        // Only show feedback if container config was changed before this game run
-                        if (configChanged) {
-                            // Clear the flag
-                            container.putExtra("config_changed", "false")
-                            container.saveData()
-                            // Show the feedback dialog
-                            feedbackRequested = true
-                            _uiEvent.send(MainUiEvent.ShowGameFeedbackDialog(appId))
+                            // Only show feedback if container config was changed before this game run
+                            if (configChanged) {
+                                // Clear the flag
+                                container.putExtra("config_changed", "false")
+                                container.saveData()
+                                // Show the feedback dialog
+                                feedbackRequested = true
+                                _uiEvent.send(MainUiEvent.ShowGameFeedbackDialog(appId))
+                            }
+                        } else {
+                            Timber.d("Custom game detected, not showing feedback")
                         }
-                    } else {
-                        Timber.d("Custom game detected, not showing feedback")
+                    } catch (e: Exception) {
+                        Timber.w(e, "Failed to check/update feedback dialog state for $appId")
                     }
-                } catch (e: Exception) {
-                    Timber.w(e, "Failed to check/update feedback dialog state for $appId")
+                } else {
+                    Timber.d("Game feedback prompt disabled, not showing feedback")
                 }
 
                 if (feedbackRequested) {
