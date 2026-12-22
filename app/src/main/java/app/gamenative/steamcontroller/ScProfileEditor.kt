@@ -472,12 +472,15 @@ data class EditHaptics(
     val enabled: Boolean = true,
     val leftPadEnabled: Boolean = true,
     val rightPadEnabled: Boolean = true,
-    val detentStep: Int = 7600,
+    val detentStep: Int = 3000,
 ) {
     fun toRuntime(base: HapticSettings): HapticSettings =
-        base.copy(enabled = enabled, leftPadEnabled = leftPadEnabled, rightPadEnabled = rightPadEnabled, detentStep = detentStep)
+        base.copy(enabled = enabled, leftPadEnabled = leftPadEnabled, rightPadEnabled = rightPadEnabled,
+            // 7600 was the old saved default (configs store defaults); it and nonsense values take Steam's spacing
+            detentStep = if (detentStep <= 0 || detentStep == LEGACY_DETENT_STEP) base.detentStep else detentStep)
 
     companion object {
+        private const val LEGACY_DETENT_STEP = 7600
         fun from(h: HapticSettings) = EditHaptics(h.enabled, h.leftPadEnabled, h.rightPadEnabled, h.detentStep)
     }
 }

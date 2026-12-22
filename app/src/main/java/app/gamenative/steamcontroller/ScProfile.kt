@@ -467,19 +467,34 @@ enum class GyroActivation { ENABLE, SUPPRESS, TOGGLE }
  *  ACCEL_REF being a raw-speed reference tuned on-device. */
 enum class GyroAccel(val gain: Float) { OFF(0f), LINEAR(1f), RELAXED(0.5f), AGGRESSIVE(2f) }
 
-/**
- * Trackpad/haptic feel parameters — profile-driven so the binding-editor UI can expose full haptics control
- * (docs/STEAM-INPUT-FEATURES.md §8). Defaults are the values tuned-by-feel from the USBPcap capture and
- * confirmed over USB on-phone 2026-06-17.
- */
+/** Trackpad/trigger haptics, profile-driven so the editor can expose them. Defaults = what Steam sends, captured
+ *  from Steam 11347972 via a fake Triton and the real controller: mouse pad tick every 3000 units of travel at
+ *  -9 dB, scroll-wheel pad tick every 20° at -1 dB, pad click pulse on press and release, trigger pulse at 40%
+ *  travel and on release below 25%, no touch tick. */
 data class HapticSettings(
     val enabled: Boolean = true,
     val leftPadEnabled: Boolean = true,
     val rightPadEnabled: Boolean = true,
+    /** Our old press-down click (`82 side 02`). Off: Steam never sends it; its pad click feel is [padClickPulse]. */
+    val synthClick: Boolean = false,
+    /** Steam's pad click feel: `81 <side> 90 01 00 00 01 00` on click press and on release (real controller under
+     *  Steam, 2026-12-21, bench/haptics/raw/padclick_real). Without it the click has no feel over BLE. */
+    val padClickPulse: Boolean = true,
     val clickGain: Int = 0xFE,    // press-down click loudness (int8 dB; less-negative = louder)
-    val tickGain: Int = 0xF7,     // slide detent loudness
-    val detentStep: Int = 7600,   // pad-units of travel between detent ticks
-    val moveNoise: Int = 220,     // per-report delta below this is jitter (ignored)
+    /** Tick on pad touch-down and lift. Off: Steam never sends one for a touch. The `82 <side> 01 00` seen at touch in
+     *  the first desktop capture was the desktop click's Soft_Press haptic, set off by that script's pressure 6000;
+     *  real light touches (~800) get none (2026-12-21 recapture + real controller). */
+    val touchTick: Boolean = false,
+    val touchGain: Int = 0x00,    // touch-down / lift tick
+    val tickGain: Int = 0xF7,     // slide detent loudness (mouse-style pads)
+    val detentStep: Int = 3000,   // pad-units of travel between detent ticks (Steam: 2999-3001 at any speed)
+    val rotaryStepDeg: Float = 20f, // scroll-wheel pads: degrees of rotation per tick
+    val rotaryGain: Int = 0xFF,
+    val rotaryMinRadius: Int = 3000, // ignore rotation this close to the pad centre (angle is noise there)
+    val moveNoise: Int = 40,      // per-report |dx|+|dy| below this is jitter (ignored)
+    val triggerPulse: Boolean = true,
+    val triggerOn: Int = 13100,   // ~40%: Steam fired at 13106 (40.0%), not at 12287 (37.5%)
+    val triggerOff: Int = 8191,   // ~25%: release when below; Steam held at 8191 (25.0%), released at 7372 (22.5%)
 )
 
 /**

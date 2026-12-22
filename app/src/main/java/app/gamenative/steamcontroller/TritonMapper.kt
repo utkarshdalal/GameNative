@@ -36,9 +36,6 @@ class TritonMapper(
         private const val TAG = "TritonMapper"
         private const val MAX_BLE_RETRIES = 4
         private const val BLE_RETRY_MS = 1500L
-        // The controller stops rumbling ~50ms after the last report (firmware safety), so refresh a held
-        // rumble faster than that — matches SDL's TRITON_RUMBLE_RESEND_INTERVAL_MS.
-        private const val RUMBLE_RESEND_MS = 40L
         /** Slot used when every player slot is already taken — matches the pre-reservation behaviour. */
         private const val FALLBACK_GAMEPAD_SLOT = 0
     }
@@ -65,36 +62,31 @@ class TritonMapper(
     @Volatile private var bleRetries = 0
 
     // Game rumble forwarded from WinHandler's poller (another thread) → the controller's motors. Held on the
-    // main looper alongside every other BLE write. The resend loop refreshes a non-zero rumble before the
-    // firmware's ~50ms cutoff; it stops itself once rumble returns to zero.
-    @Volatile private var rumbleLow = 0
-    @Volatile private var rumbleHigh = 0
+    // main looper alongside every other BLE write. TritonHaptics does the Steam-style resend; this just ticks it.
     private val rumbleResend = object : Runnable {
         override fun run() {
-            if (!running || (rumbleLow == 0 && rumbleHigh == 0)) return
-            haptics?.rumble(rumbleLow, rumbleHigh)
-            bleHandler.postDelayed(this, RUMBLE_RESEND_MS)
+            if (running && haptics?.rumbleTick() == true) bleHandler.postDelayed(this, TritonHaptics.RUMBLE_RESEND_MS)
         }
     }
 
     /** Claim/release the game's rumble output for [gamepadSlot] — the slot [XServerOutputSink] feeds. */
     private fun setRumbleForwarder(claim: Boolean) {
+        val gen = ++rumbleGen // a message queued by an older forwarder must not restart rumble after this point
         if (claim) {
             // Forward game rumble (poller thread) onto the main looper so motor writes serialize with the rest.
             WinHandler.setScRumbleForwarder(gamepadSlot) { low, high ->
-                bleHandler.post { onGameRumble(low.toInt() and 0xFFFF, high.toInt() and 0xFFFF) }
+                bleHandler.post { if (rumbleGen == gen) onGameRumble(low.toInt() and 0xFFFF, high.toInt() and 0xFFFF) }
             }
         } else {
             WinHandler.setScRumbleForwarder(gamepadSlot, null)
-            rumbleLow = 0; rumbleHigh = 0
+            // BLE errors arrive off the main looper; the rumble state belongs to it.
+            bleHandler.post { bleHandler.removeCallbacks(rumbleResend); haptics?.resetRumble() }
         }
     }
+    @Volatile private var rumbleGen = 0
 
     private fun onGameRumble(low: Int, high: Int) {
-        val wasActive = rumbleLow != 0 || rumbleHigh != 0
-        rumbleLow = low; rumbleHigh = high
-        haptics?.rumble(low, high)
-        if ((low != 0 || high != 0) && !wasActive) bleHandler.postDelayed(rumbleResend, RUMBLE_RESEND_MS)
+        if (haptics?.setRumble(low, high) == true) bleHandler.postDelayed(rumbleResend, TritonHaptics.RUMBLE_RESEND_MS)
     }
 
     /** True once the BLE transport is live (onReady). The in-game UI gates the rich Steam-Controller editing
@@ -230,6 +222,7 @@ class TritonMapper(
     fun stop() {
         transportReady = false
         running = false
+        haptics?.stopRumble() // the link is still up here: stop the motors instead of leaving the last level
         setRumbleForwarder(false)
         releaseSlot()
         bleHandler.removeCallbacksAndMessages(null)
