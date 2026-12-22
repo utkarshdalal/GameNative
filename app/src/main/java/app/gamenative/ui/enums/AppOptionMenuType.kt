@@ -27,6 +27,7 @@ enum class AppOptionMenuType(@StringRes val title: Int) {
     Update(R.string.option_update),
     MoveToExternalStorage(R.string.option_move_to_external_storage),
     MoveToInternalStorage(R.string.option_move_to_internal_storage),
+    MoveGame(R.string.option_move_game),
     ForceCloudSync(R.string.option_force_cloud_sync),
     BrowseOnlineSaves(R.string.option_browse_online_saves),
     ForceDownloadRemote(R.string.option_force_download_remote),

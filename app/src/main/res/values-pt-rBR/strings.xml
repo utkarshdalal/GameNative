@@ -3540,4 +3540,16 @@
     <string name="first_game_more_body">Outros jogos da sua biblioteca que também rodam bem neste dispositivo: %1$d</string>
     <string name="first_game_more_show">Mostrar</string>
     <string name="first_game_more_dismiss">Agora não</string>
+    <string name="move_game_dialog_title">Mover %1$s</string>
+    <string name="move_game_dialog_subtitle">Escolha o drive para onde mover o contêiner.</string>
+    <string name="move_game_current">atual</string>
+    <string name="move_game_free_space">%1$s livres</string>
+    <string name="move_game_loading">Carregando…</string>
+    <string name="move_game_size">Tamanho: %1$s</string>
+    <string name="move_game_not_enough_space">Espaço insuficiente (%1$s livres)</string>
+    <string name="move_game_unknown_volume">Drive</string>
+    <string name="move_game_confirm">Mover</string>
+    <string name="move_game_success">%1$s movido para %2$s</string>
+    <string name="move_game_failed">Falha ao mover: %1$s</string>
+    <string name="move_game_not_installed">Nenhuma instalação encontrada para este jogo</string>
 </resources>

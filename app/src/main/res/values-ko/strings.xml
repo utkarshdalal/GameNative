@@ -3636,4 +3636,16 @@
     <string name="first_game_more_body">라이브러리에서 이 기기에서도 잘 돌아가는 다른 게임: %1$d개</string>
     <string name="first_game_more_show">보기</string>
     <string name="first_game_more_dismiss">나중에</string>
+    <string name="move_game_dialog_title">%1$s 이동</string>
+    <string name="move_game_dialog_subtitle">컨테이너를 이동할 드라이브를 선택하세요.</string>
+    <string name="move_game_current">현재</string>
+    <string name="move_game_free_space">%1$s 여유</string>
+    <string name="move_game_loading">불러오는 중…</string>
+    <string name="move_game_size">크기: %1$s</string>
+    <string name="move_game_not_enough_space">용량 부족(%1$s 여유)</string>
+    <string name="move_game_unknown_volume">드라이브</string>
+    <string name="move_game_confirm">이동</string>
+    <string name="move_game_success">%1$s을(를) %2$s(으)로 이동했습니다</string>
+    <string name="move_game_failed">이동 실패: %1$s</string>
+    <string name="move_game_not_installed">이 게임의 설치 파일을 찾을 수 없습니다</string>
 </resources>

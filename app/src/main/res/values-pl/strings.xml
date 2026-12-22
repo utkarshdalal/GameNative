@@ -3732,4 +3732,16 @@
     <string name="first_game_more_body">Inne gry z Twojej biblioteki, które też dobrze działają na tym urządzeniu: %1$d</string>
     <string name="first_game_more_show">Pokaż je</string>
     <string name="first_game_more_dismiss">Nie teraz</string>
+    <string name="move_game_dialog_title">Przenieś %1$s</string>
+    <string name="move_game_dialog_subtitle">Wybierz dysk, na który ma zostać przeniesiony kontener.</string>
+    <string name="move_game_current">obecny</string>
+    <string name="move_game_free_space">wolne: %1$s</string>
+    <string name="move_game_loading">Ładowanie…</string>
+    <string name="move_game_size">Rozmiar: %1$s</string>
+    <string name="move_game_not_enough_space">Za mało miejsca (wolne %1$s)</string>
+    <string name="move_game_unknown_volume">Dysk</string>
+    <string name="move_game_confirm">Przenieś</string>
+    <string name="move_game_success">Przeniesiono %1$s do %2$s</string>
+    <string name="move_game_failed">Przenoszenie nie powiodło się: %1$s</string>
+    <string name="move_game_not_installed">Nie znaleziono instalacji tej gry</string>
 </resources>

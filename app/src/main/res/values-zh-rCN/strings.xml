@@ -3656,4 +3656,16 @@
     <string name="first_game_more_body">你库中其他在这台设备上也运行流畅的游戏：%1$d 款</string>
     <string name="first_game_more_show">查看</string>
     <string name="first_game_more_dismiss">以后再说</string>
+    <string name="move_game_dialog_title">移动 %1$s</string>
+    <string name="move_game_dialog_subtitle">选择要移动容器到的磁盘。</string>
+    <string name="move_game_current">当前</string>
+    <string name="move_game_free_space">可用 %1$s</string>
+    <string name="move_game_loading">加载中…</string>
+    <string name="move_game_size">大小：%1$s</string>
+    <string name="move_game_not_enough_space">空间不足（可用 %1$s）</string>
+    <string name="move_game_unknown_volume">磁盘</string>
+    <string name="move_game_confirm">移动</string>
+    <string name="move_game_success">%1$s 已移动到 %2$s</string>
+    <string name="move_game_failed">移动失败：%1$s</string>
+    <string name="move_game_not_installed">未找到该游戏的安装</string>
 </resources>

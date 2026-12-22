@@ -38,6 +38,7 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
+import kotlin.io.path.pathString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -202,6 +203,46 @@ object ContainerStorageManager {
         entries
     }
 
+    /**
+     * Fast single-game lookup for the per-game "Move Game" dialog: resolves just this game's
+     * container entry without the full-storage inventory and without a recursive size walk,
+     * so the dialog can open instantly.
+     *
+     * @return the entry, or null when the game has no container and no installed record.
+     */
+    suspend fun findEntryForGame(context: Context, appId: String): Entry? =
+        withContext(Dispatchers.IO) {
+            if (appId.isBlank()) return@withContext null
+            val normalizedAppId = normalizeContainerId(appId)
+            val prefix = "${ImageFs.USER}-"
+            val homeDir = File(ImageFs.find(context).rootDir, "home")
+            // Home dirs are listed once (no per-entry size walk); duplicate containers
+            // like `STEAM_123(1)` resolve to the same normalized id as the primary dir.
+            val containerDir = homeDir.listFiles()
+                ?.filter { it.isDirectory && it.name.startsWith(prefix) }
+                ?.firstOrNull { normalizeContainerId(it.name.removePrefix(prefix)) == normalizedAppId }
+            val entryPoint = EntryPointAccessors.fromApplication(
+                context.applicationContext,
+                StorageManagerDaoEntryPoint::class.java,
+            )
+            val installedGames = loadInstalledGames(context, entryPoint)
+            if (containerDir != null) {
+                val claimedInstallPaths = installedGames.values
+                    .mapNotNull { it.installPath?.let(::normalizePath) }
+                    .toSet()
+                buildContainerEntry(
+                    context = context,
+                    dir = containerDir,
+                    prefix = prefix,
+                    installedGames = installedGames,
+                    claimedInstallPaths = claimedInstallPaths,
+                    measureSize = false,
+                )
+            } else {
+                installedGames[normalizedAppId]?.let { buildInstalledOnlyEntry(it) }
+            }
+        }
+
     fun isExternalStorageConfigured(): Boolean {
         return PrefManager.useExternalStorage &&
             PrefManager.externalStoragePath.isNotBlank() &&
@@ -225,11 +266,19 @@ object ContainerStorageManager {
             getStorageLocation(context, entry) == StorageLocation.EXTERNAL
     }
 
-    suspend fun moveGame(
+    /**
+     * Move a game's install folder to another storage location.
+     *
+     * NOT a transaction: on failure the game may be left partially moved
+     * (files on the target, source removed or incomplete). Callers must
+     * treat [Result.failure] as "state unknown — verify before retrying".
+     */
+    suspend fun moveGameAtomic(
         context: Context,
         entry: Entry,
         target: MoveTarget,
         onProgressUpdate: (currentFile: String, fileProgress: Float, movedFiles: Int, totalFiles: Int) -> Unit,
+        targetRootOverride: String? = null,
     ): Result<Unit> = withContext(Dispatchers.IO) {
         val normalizedContainerId = normalizeContainerId(entry.containerId)
         val gameSource = entry.gameSource ?: detectGameSource(normalizedContainerId)
@@ -238,7 +287,7 @@ object ContainerStorageManager {
         if (!canMoveGame(entry)) {
             return@withContext Result.failure(IllegalArgumentException("This game cannot be moved"))
         }
-        if (target == MoveTarget.EXTERNAL && !isExternalStorageConfigured()) {
+        if (target == MoveTarget.EXTERNAL && targetRootOverride.isNullOrBlank() && !isExternalStorageConfigured()) {
             return@withContext Result.failure(IllegalStateException("External storage is not enabled"))
         }
 
@@ -247,18 +296,32 @@ object ContainerStorageManager {
             return@withContext Result.failure(IllegalArgumentException("Game install folder does not exist"))
         }
 
+        val hasTargetOverride = !targetRootOverride.isNullOrBlank()
         val currentLocation = getStorageLocation(context, gameSource, sourceDir.absolutePath)
         when (target) {
-            MoveTarget.EXTERNAL -> if (currentLocation != StorageLocation.INTERNAL) {
+            // P1 #14: with an explicit target drive the game may already be on external storage
+            // (volume → volume moves). The legacy single-external check only applies without
+            // an override; picking the game's current drive is a no-op (samePath below).
+            MoveTarget.EXTERNAL -> if (!hasTargetOverride && currentLocation != StorageLocation.INTERNAL) {
                 return@withContext Result.failure(IllegalStateException("Game is not stored internally"))
             }
 
-            MoveTarget.INTERNAL -> if (currentLocation != StorageLocation.EXTERNAL) {
+            MoveTarget.INTERNAL -> if (!hasTargetOverride && currentLocation != StorageLocation.EXTERNAL) {
                 return@withContext Result.failure(IllegalStateException("Game is not stored externally"))
             }
         }
 
-        val targetRoot = resolveTargetInstallRoot(context, gameSource, target)
+        val targetRoot = targetRootOverride?.trim()?.takeIf { it.isNotBlank() }
+            ?.let { path ->
+                val root = File(path)
+                if (!root.exists()) {
+                    return@withContext Result.failure(IllegalStateException("Selected drive is not available: $path"))
+                }
+                // P1 #13: an override is a raw volume root — apply the provider layout so
+                // moved games stay discoverable (e.g. <volume>/Steam/steamapps/common/<game>).
+                storeLayoutRoot(gameSource, path) ?: path
+            }
+            ?: resolveTargetInstallRoot(context, gameSource, target)
             ?: return@withContext Result.failure(IllegalArgumentException("Unsupported game source"))
         val targetDir = File(targetRoot, sourceDir.name)
 
@@ -804,12 +867,15 @@ object ContainerStorageManager {
         prefix: String,
         installedGames: Map<String, InstalledGame>,
         claimedInstallPaths: Set<String>,
+        measureSize: Boolean = true,
     ): Entry {
         val containerId = dir.name.removePrefix(prefix)
         val normalizedContainerId = normalizeContainerId(containerId)
         val installedGame = installedGames[normalizedContainerId]
         val gameSource = installedGame?.gameSource ?: detectGameSource(normalizedContainerId)
-        val containerSizeBytes = getContainerDirectorySize(dir.toPath())
+        // Recursive size walks over big installs take seconds; callers that only need
+        // identity/paths (e.g. the per-game Move dialog) skip the measurement.
+        val containerSizeBytes = if (measureSize) getContainerDirectorySize(dir.toPath()) else 0L
         val configFile = File(dir, ".container")
 
         val config = readConfig(configFile)
@@ -965,11 +1031,26 @@ object ContainerStorageManager {
         )
     }
 
-    private fun canMoveGame(entry: Entry): Boolean {
+    fun canMoveGame(entry: Entry): Boolean {
         return (entry.status == Status.READY || entry.status == Status.NO_CONTAINER) &&
             entry.gameSource != null &&
             entry.gameSource != GameSource.CUSTOM_GAME &&
             !entry.installPath.isNullOrBlank()
+    }
+
+    /**
+     * Provider folder layout under a raw volume root, so a game moved onto [volumeRoot]
+     * lands where its store looks for games and stays discoverable/reversible.
+     * Null when [gameSource] has no known layout (callers fall back to the raw root).
+     */
+    private fun storeLayoutRoot(gameSource: GameSource, volumeRoot: String): String? {
+        return when (gameSource) {
+            GameSource.STEAM -> Paths.get(volumeRoot, "Steam", "steamapps", "common").pathString
+            GameSource.GOG -> Paths.get(volumeRoot, "GOG", "games", "common").pathString
+            GameSource.EPIC -> Paths.get(volumeRoot, "Epic", "games").pathString
+            GameSource.AMAZON -> Paths.get(volumeRoot, "Amazon", "games").pathString
+            else -> null
+        }
     }
 
     private fun resolveTargetInstallRoot(context: Context, gameSource: GameSource, target: MoveTarget): String? {

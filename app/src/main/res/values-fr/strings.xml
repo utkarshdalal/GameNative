@@ -3670,4 +3670,16 @@
     <string name="first_game_more_body">Autres jeux de votre bibliothèque qui tournent bien sur cet appareil : %1$d</string>
     <string name="first_game_more_show">Les afficher</string>
     <string name="first_game_more_dismiss">Pas maintenant</string>
+    <string name="move_game_dialog_title">Déplacer %1$s</string>
+    <string name="move_game_dialog_subtitle">Choisissez le lecteur vers lequel déplacer le conteneur.</string>
+    <string name="move_game_current">actuel</string>
+    <string name="move_game_free_space">%1$s libres</string>
+    <string name="move_game_loading">Chargement…</string>
+    <string name="move_game_size">Taille : %1$s</string>
+    <string name="move_game_not_enough_space">Espace insuffisant (%1$s libres)</string>
+    <string name="move_game_unknown_volume">Lecteur</string>
+    <string name="move_game_confirm">Déplacer</string>
+    <string name="move_game_success">%1$s déplacé vers %2$s</string>
+    <string name="move_game_failed">Échec du déplacement : %1$s</string>
+    <string name="move_game_not_installed">Aucune installation trouvée pour ce jeu</string>
 </resources>

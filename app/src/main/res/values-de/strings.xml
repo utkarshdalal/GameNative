@@ -3610,4 +3610,16 @@
     <string name="first_game_more_body">Weitere Spiele in deiner Bibliothek, die auf diesem Gerät gut laufen: %1$d</string>
     <string name="first_game_more_show">Anzeigen</string>
     <string name="first_game_more_dismiss">Nicht jetzt</string>
+    <string name="move_game_dialog_title">%1$s verschieben</string>
+    <string name="move_game_dialog_subtitle">Wähle das Laufwerk, auf das der Container verschoben werden soll.</string>
+    <string name="move_game_current">aktuell</string>
+    <string name="move_game_free_space">%1$s frei</string>
+    <string name="move_game_loading">Wird geladen…</string>
+    <string name="move_game_size">Größe: %1$s</string>
+    <string name="move_game_not_enough_space">Nicht genug Speicher (%1$s frei)</string>
+    <string name="move_game_unknown_volume">Laufwerk</string>
+    <string name="move_game_confirm">Verschieben</string>
+    <string name="move_game_success">%1$s wurde nach %2$s verschoben</string>
+    <string name="move_game_failed">Verschieben fehlgeschlagen: %1$s</string>
+    <string name="move_game_not_installed">Keine Installation für dieses Spiel gefunden</string>
 </resources>

@@ -3661,4 +3661,16 @@
     <string name="first_game_more_body">Altri giochi della tua libreria che funzionano bene su questo dispositivo: %1$d</string>
     <string name="first_game_more_show">Mostrali</string>
     <string name="first_game_more_dismiss">Non ora</string>
+    <string name="move_game_dialog_title">Sposta %1$s</string>
+    <string name="move_game_dialog_subtitle">Scegli l\'unità su cui spostare il contenitore.</string>
+    <string name="move_game_current">attuale</string>
+    <string name="move_game_free_space">%1$s liberi</string>
+    <string name="move_game_loading">Caricamento…</string>
+    <string name="move_game_size">Dimensione: %1$s</string>
+    <string name="move_game_not_enough_space">Spazio insufficiente (%1$s liberi)</string>
+    <string name="move_game_unknown_volume">Unità</string>
+    <string name="move_game_confirm">Sposta</string>
+    <string name="move_game_success">%1$s spostato in %2$s</string>
+    <string name="move_game_failed">Spostamento non riuscito: %1$s</string>
+    <string name="move_game_not_installed">Nessuna installazione trovata per questo gioco</string>
 </resources>

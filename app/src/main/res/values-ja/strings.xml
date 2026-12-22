@@ -3707,4 +3707,16 @@
     <string name="first_game_more_body">ライブラリ内でこの端末でも快適に動くほかのゲーム：%1$d</string>
     <string name="first_game_more_show">表示する</string>
     <string name="first_game_more_dismiss">今はしない</string>
+    <string name="move_game_dialog_title">%1$s を移動</string>
+    <string name="move_game_dialog_subtitle">コンテナを移動するドライブを選択してください。</string>
+    <string name="move_game_current">現在</string>
+    <string name="move_game_free_space">空き %1$s</string>
+    <string name="move_game_loading">読み込み中…</string>
+    <string name="move_game_size">サイズ: %1$s</string>
+    <string name="move_game_not_enough_space">空き容量が不足しています（%1$s 空き）</string>
+    <string name="move_game_unknown_volume">ドライブ</string>
+    <string name="move_game_confirm">移動</string>
+    <string name="move_game_success">%1$s を %2$s へ移動しました</string>
+    <string name="move_game_failed">移動に失敗しました: %1$s</string>
+    <string name="move_game_not_installed">このゲームのインストールが見つかりません</string>
 </resources>

@@ -3668,4 +3668,16 @@
     <string name="first_game_more_body">Otros juegos de tu biblioteca que también funcionan bien en este dispositivo: %1$d</string>
     <string name="first_game_more_show">Mostrarlos</string>
     <string name="first_game_more_dismiss">Ahora no</string>
+    <string name="move_game_dialog_title">Mover %1$s</string>
+    <string name="move_game_dialog_subtitle">Elige el disco al que mover el contenedor.</string>
+    <string name="move_game_current">actual</string>
+    <string name="move_game_free_space">%1$s libres</string>
+    <string name="move_game_loading">Cargando…</string>
+    <string name="move_game_size">Tamaño: %1$s</string>
+    <string name="move_game_not_enough_space">Espacio insuficiente (%1$s libres)</string>
+    <string name="move_game_unknown_volume">Disco</string>
+    <string name="move_game_confirm">Mover</string>
+    <string name="move_game_success">%1$s movido a %2$s</string>
+    <string name="move_game_failed">Error al mover: %1$s</string>
+    <string name="move_game_not_installed">No se encontró ninguna instalación de este juego</string>
 </resources>

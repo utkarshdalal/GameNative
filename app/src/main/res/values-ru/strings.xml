@@ -3645,4 +3645,16 @@ https://gamenative.app
     <string name="first_game_more_body">Другие игры из вашей библиотеки, которые тоже хорошо работают на этом устройстве: %1$d</string>
     <string name="first_game_more_show">Показать</string>
     <string name="first_game_more_dismiss">Не сейчас</string>
+    <string name="move_game_dialog_title">Переместить %1$s</string>
+    <string name="move_game_dialog_subtitle">Выберите диск, на который нужно переместить контейнер.</string>
+    <string name="move_game_current">текущий</string>
+    <string name="move_game_free_space">свободно: %1$s</string>
+    <string name="move_game_loading">Загрузка…</string>
+    <string name="move_game_size">Размер: %1$s</string>
+    <string name="move_game_not_enough_space">Недостаточно места (свободно %1$s)</string>
+    <string name="move_game_unknown_volume">Диск</string>
+    <string name="move_game_confirm">Переместить</string>
+    <string name="move_game_success">%1$s перемещён в %2$s</string>
+    <string name="move_game_failed">Ошибка перемещения: %1$s</string>
+    <string name="move_game_not_installed">Установка этой игры не найдена</string>
 </resources>
