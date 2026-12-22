@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import app.gamenative.R
 import app.gamenative.ui.component.ActionHintChip
+import app.gamenative.ui.util.SnackbarManager
 import app.gamenative.utils.ComponentUpdates
 import app.gamenative.utils.ContainerUtils
 import kotlinx.coroutines.Dispatchers
@@ -62,13 +63,14 @@ internal fun ComponentUpdateChip(
             updating = true
             scope.launch {
                 try {
-                    withContext(Dispatchers.IO) {
+                    val updated = withContext(Dispatchers.IO) {
                         runCatching {
                             ComponentUpdates.update(context, ContainerUtils.getContainer(context, appId))
-                        }.onFailure { Timber.w(it, "Component update failed for $appId") }
+                        }.onFailure { Timber.w(it, "Component update failed for $appId") }.getOrDefault(emptyList())
                     }
                     runCatching { playFocusRequester.requestFocus() }
                     pending = emptyList()
+                    if (updated.isNotEmpty()) SnackbarManager.show(context.getString(R.string.component_update_done))
                 } finally {
                     updating = false
                 }
