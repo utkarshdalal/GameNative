@@ -179,6 +179,21 @@ object PrefManager {
             setPref(COMPONENT_MANIFEST_FETCHED_AT, value)
         }
 
+    /* Latest component builds */
+    private val LATEST_COMPONENTS_JSON = stringPreferencesKey("latest_components_json")
+    var latestComponentsJson: String
+        get() = getPref(LATEST_COMPONENTS_JSON, "")
+        set(value) {
+            setPref(LATEST_COMPONENTS_JSON, value)
+        }
+
+    private val LATEST_COMPONENTS_FETCHED_AT = longPreferencesKey("latest_components_fetched_at")
+    var latestComponentsFetchedAt: Long
+        get() = getPref(LATEST_COMPONENTS_FETCHED_AT, 0L)
+        set(value) {
+            setPref(LATEST_COMPONENTS_FETCHED_AT, value)
+        }
+
     private val OPTIMIZE_DEVICE_ID = stringPreferencesKey("optimize_device_id")
 
     @Volatile
