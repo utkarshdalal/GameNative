@@ -2207,6 +2207,7 @@
     <!-- Settings Screen -->
     <string name="settings_title">Settings</string>
     <string name="settings_subtitle">Customize your experience</string>
+    <string name="settings_sections_hint">←/→ or LB/RB</string>
 
     <!-- Contents Install Finish -->
     <string name="contents_install_success">Content installed successfully</string>
