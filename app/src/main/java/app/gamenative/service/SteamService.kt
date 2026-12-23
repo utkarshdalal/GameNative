@@ -2987,14 +2987,14 @@ class SteamService : Service(), IChallengeUrlChanged {
                             .mapIndexed { index, depotId -> depotId to index }
                             .toMap()
 
-                        Timber.i("Downloading game to " + defaultAppInstallPath)
+                        Timber.i("Downloading game to " + appDirPath)
 
                         val outcome = GameDownloadService.downloadSteamApp(
                             appId = appId,
                             selectedDepots = selectedDepots,
                             branch = branch,
                             branchPassword = branchPassword,
-                            installDir = getAppDirPath(appId),
+                            installDir = appDirPath,
                             mode = mode,
                             installedGids = installedGids,
                             depotIdToIndex = depotIdToIndex,
