@@ -2078,19 +2078,23 @@ fun XServerScreen(
     }
 
     val isPortrait = container.isPortraitMode
-    val imeShift = landscapeImeShift(
-        isPortrait,
-        androidx.compose.foundation.layout.WindowInsets.ime.getBottom(LocalDensity.current),
-        ui.lastTouchY,
-        view.height,
-    )
+    val density = LocalDensity.current
+    val imeInsets = androidx.compose.foundation.layout.WindowInsets.ime
     // var launchedView by rememberSaveable { mutableStateOf(false) }
     Box(modifier = Modifier.fillMaxSize()) {
         key(isPortrait) {
         AndroidView(
         modifier = Modifier
             .fillMaxSize()
-            .offset { IntOffset(0, -imeShift) }
+            .offset {
+                val imeShift = landscapeImeShift(
+                    isPortrait,
+                    imeInsets.getBottom(density),
+                    ui.lastTouchY,
+                    view.height,
+                )
+                IntOffset(0, -imeShift)
+            }
             .pointerHoverIcon(PointerIcon.Default)
             .pointerInteropFilter { event ->
                 val hud = ui.performanceHudView
