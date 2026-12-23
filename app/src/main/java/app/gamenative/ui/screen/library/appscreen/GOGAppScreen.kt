@@ -323,7 +323,14 @@ class GOGAppScreen : BaseAppScreen() {
                     // Explicit volume chosen in the install dialog (external or internal drive)
                     GOGConstants.getGameInstallPath(installVolume, libraryItem.name)
                 } else {
-                    GOGService.getInstallPath(gameId)
+                    // A paused download resumes on the drive it was started on: locate the
+                    // partial's volume first, then fall back to the installed path / default.
+                    // Without this a partial left on an external drive would be resumed on
+                    // the default install drive, orphaning the files already downloaded.
+                    GOGService.findPartialDownloadTarget(libraryItem.name)?.let { partialTarget ->
+                        GOGConstants.getGameInstallPath(partialTarget, libraryItem.name)
+                    }
+                        ?: GOGService.getInstallPath(gameId)
                         ?: GOGConstants.getGameInstallPath(libraryItem.name)
                 }
                 val containerData = loadContainerData(context, libraryItem)

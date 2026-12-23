@@ -43,8 +43,11 @@ fun EpicGameManagerDialog(
     val displayInfo = onGetDisplayInfo(context)
     val gameId = displayInfo.gameId
 
-    // null = internal drive; otherwise the external install root picked by the user
+    // null = internal drive; otherwise the external install root picked by the user.
+    // A partial download is restored to the volume it already occupies so a resume
+    // doesn't silently switch drives (only on first open, not every recomposition).
     var installVolume by remember(gameId) { mutableStateOf<InstallTarget>(InstallTarget.Default) }
+    var hasRestoredPartialTarget by remember { mutableStateOf(false) }
 
     LaunchedEffect(visible, isInstalled) {
         launch { scrollState.animateScrollTo(0) }
@@ -53,6 +56,11 @@ fun EpicGameManagerDialog(
         allDownloadableGames.clear()
         selectedGameIds.clear()
         partialBytes = 0L
+
+        if (visible && !isInstalled && !hasRestoredPartialTarget) {
+            hasRestoredPartialTarget = true
+            installVolume = EpicService.findPartialDownloadTarget(context, gameId) ?: installVolume
+        }
 
         // Get base game
         val baseGame = EpicService.getEpicGameOf(gameId)
@@ -65,9 +73,6 @@ fun EpicGameManagerDialog(
                     downloadSize = sizes.downloadSize,
                     installSize = sizes.installSize
                 )
-            }
-            if (!isInstalled && EpicService.hasPartialDownload(context, gameId)) {
-                partialBytes = StorageUtils.getFolderSize(EpicConstants.getGameInstallPath(context, installVolume, baseGame.appName))
             }
             allDownloadableGames.add(updatedGame)
             // Base game is always selected and can't be deselected
@@ -91,6 +96,25 @@ fun EpicGameManagerDialog(
             }
         }
         loading = false
+    }
+
+    // Bytes a resumed download already has on the *selected* volume; recomputed
+    // when the target changes so the space math reflects the right drive.
+    LaunchedEffect(visible, isInstalled, installVolume) {
+        if (visible && !isInstalled) {
+            val baseGame = EpicService.getEpicGameOf(gameId)
+            partialBytes = if (baseGame != null &&
+                EpicService.hasPartialDownload(context, gameId, installVolume)
+            ) {
+                StorageUtils.getFolderSize(
+                    EpicConstants.getGameInstallPath(context, installVolume, baseGame.appName)
+                )
+            } else {
+                0L
+            }
+        } else {
+            partialBytes = 0L
+        }
     }
 
     val spaceCheckPath = remember(gameId, isInstalled, installVolume) {
@@ -136,7 +160,7 @@ fun EpicGameManagerDialog(
         )
     }
 
-    val installSizeInfo by remember(selectedGameIds.toMap(), partialBytes) {
+    val installSizeInfo by remember(spaceCheckPath, selectedGameIds.toMap(), partialBytes) {
         derivedStateOf { getInstallSizeInfo() }
     }
 

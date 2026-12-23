@@ -12,6 +12,8 @@ import app.gamenative.data.LaunchInfo
 import app.gamenative.data.LibraryItem
 import app.gamenative.data.EpicGameToken
 import app.gamenative.utils.MarkerUtils
+import app.gamenative.utils.InstallTarget
+import app.gamenative.utils.StorageUtils
 import app.gamenative.enums.Marker
 import app.gamenative.events.AndroidEvent
 import app.gamenative.PluviaApp
@@ -201,12 +203,43 @@ class EpicService : Service() {
         fun getActiveDownloads(): Map<Int, DownloadInfo> =
             getInstance()?.activeDownloads?.let { HashMap(it) } ?: emptyMap()
 
-        fun hasPartialDownload(context: Context, appId: Int): Boolean {
-            val game = getEpicGameOf(appId) ?: return false
-            if (game.isInstalled) return false
-            val appName = game.appName.ifBlank { return false }
-            val installPath = EpicConstants.getGameInstallPath(context, appName)
-            return MarkerUtils.hasPartialInstall(installPath)
+        /**
+         * Whether [appId] has a partial install. With [target] null the check covers
+         * the internal drive plus every external target (used by the library to offer
+         * a resume); with a specific [target] only that drive is inspected (used by the
+         * manager dialog to attribute downloaded bytes to the selected volume).
+         */
+        fun hasPartialDownload(
+            context: Context,
+            appId: Int,
+            target: InstallTarget? = null,
+        ): Boolean =
+            partialInstallTargets(context, appId).any { it == target || target == null }
+
+        /**
+         * The [InstallTarget] a partial download already occupies, or null when none
+         * exists. Lets the manager dialog restore the volume a resume already lives
+         * on instead of silently switching drives.
+         */
+        fun findPartialDownloadTarget(context: Context, appId: Int): InstallTarget? =
+            partialInstallTargets(context, appId).firstOrNull()
+
+        private fun partialInstallTargets(context: Context, appId: Int): List<InstallTarget> {
+            val game = getEpicGameOf(appId) ?: return emptyList()
+            if (game.isInstalled) return emptyList()
+            val appName = game.appName.ifBlank { return emptyList() }
+
+            val candidates = buildList {
+                add(InstallTarget.Internal)
+                add(InstallTarget.Default)
+                addAll(StorageUtils.getExternalInstallTargets(context)
+                    .map { InstallTarget.External(StorageUtils.preferredInstallRoot(it)) })
+            }.distinct()
+
+            return candidates.filter { target ->
+                val root = EpicConstants.resolveEpicGamesRoot(context, target)
+                MarkerUtils.hasPartialInstall(File(root, appName).absolutePath)
+            }
         }
 
         private fun getPartialInstallPaths(context: Context): Set<String> {

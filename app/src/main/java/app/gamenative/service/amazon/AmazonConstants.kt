@@ -103,16 +103,21 @@ object AmazonConstants {
     /**
      * Resolve where a download/update of [game] should land.
      *
-     * An explicit [target] always wins. Without one, an already-installed game
-     * stays where it is (its persisted installPath — so an update lands back on
-     * the original volume even if the default volume has since changed), then a
-     * partial download is located by its progress snapshot, and only otherwise
-     * does the configured default volume decide.
+     * An explicit [target] always wins. Without one, a paused download is located
+     * by its progress snapshot first — the snapshot pins the real (possibly
+     * secondary-drive) location and beats a stale persisted installPath. Only when
+     * there is no partial does the persisted installPath decide (so an update to a
+     * completed game lands back on its original volume even if the default volume
+     * has since changed), and otherwise the configured default volume decides.
      */
     fun resolveEffectiveInstallPath(context: Context, target: InstallTarget?, game: AmazonGame): String {
         target?.let { return getGameInstallPath(context, it, game.title) }
-        game.installPath.takeIf { it.isNotEmpty() }?.let { return it }
+        // A paused download's real location is pinned by its progress snapshot, which
+        // wins over a stale installPath recorded before the game was started or moved
+        // onto a secondary drive (5634). A completed install has no snapshot, so this
+        // falls through to installPath exactly as before.
         findPartialDownloadPath(context, game.title)?.let { return it }
+        game.installPath.takeIf { it.isNotEmpty() }?.let { return it }
         return getGameInstallPath(context, InstallTarget.Default, game.title)
     }
 
@@ -124,14 +129,19 @@ object AmazonConstants {
      */
     fun findPartialDownloadPath(context: Context, gameTitle: String): String? {
         val dirName = gameDirName(gameTitle)
-        val roots = (listOfNotNull(InstallVolumes.defaultVolumeMounted(context)) +
-            InstallVolumes.options(context).mapNotNull { it.path })
-            .distinct()
-        for (root in roots) {
-            val installDir = File(Paths.get(root, "Amazon", "games").toString(), dirName)
+        // Internal root is dataDir/Amazon/<dirName>; external roots are {root}/Amazon/games/<dirName>
+        // (the internal option has a null volume path, so it can't be derived from the root list).
+        val candidates = buildList {
+            add(File(Paths.get(context.dataDir.path, "Amazon").toString(), dirName))
+            (listOfNotNull(InstallVolumes.defaultVolumeMounted(context)) +
+                InstallVolumes.options(context).mapNotNull { it.path }).distinct().forEach { root ->
+                add(File(Paths.get(root, "Amazon", "games").toString(), dirName))
+            }
+        }
+        for (installDir in candidates) {
             val marker = File(installDir, "${DownloadInfo.PERSISTENCE_DIR}/${DownloadInfo.PERSISTENCE_FILE}")
             if (marker.isFile) {
-                Timber.i("Amazon resume: partial download found at $installDir")
+                Timber.i("Amazon resume: partial download found at ${installDir.path}")
                 return installDir.path
             }
         }

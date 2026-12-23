@@ -1911,7 +1911,17 @@ object PrefManager {
     var installVolumePath: String
         get() = getPref(INSTALL_VOLUME_PATH, "")
         set(value) {
-            setPref(INSTALL_VOLUME_PATH, value)
+            // Write the volume + the legacy "use external storage" / "storage volume"
+            // pair in a SINGLE atomic DataStore edit so the legacy default-path helpers
+            // never observe a partially-synced state. (Writing the keys directly here
+            // also avoids the useExternalStorage setter's "clear the path" side effect.)
+            scope.launch {
+                editPrefs { pref ->
+                    pref[INSTALL_VOLUME_PATH] = value
+                    pref[USE_EXTERNAL_STORAGE] = value.isNotEmpty()
+                    pref[EXTERNAL_STORAGE_PATH] = value
+                }
+            }
         }
 
     private val FRONTEND_SYNC_DIR_STEAM = stringPreferencesKey("frontend_sync_dir_steam")

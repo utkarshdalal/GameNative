@@ -28,6 +28,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import java.io.File
+import java.nio.file.Paths
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.inject.Inject
@@ -40,6 +41,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import app.gamenative.ui.util.SnackbarManager
+import app.gamenative.utils.InstallVolumes
 import app.gamenative.utils.LocaleHelper
 import timber.log.Timber
 
@@ -260,6 +262,16 @@ class AmazonService : Service() {
             if (isGameInstalledByAppId(context, appId)) {
                 Timber.tag("Amazon").d("[PARTIAL] appId=$appId partial=false reason=installed")
                 return false
+            }
+
+            // A paused download is pinned by its progress snapshot, which may live on a
+            // SECONDARY drive, not the configured default. Probe every writable root
+            // (findPartialDownloadPath scans internal + all mounted volumes) before
+            // falling back to the default-path heuristic below (60821).
+            val game = getAmazonGameByAppId(appId)
+            if (!game?.title.isNullOrBlank() && AmazonConstants.findPartialDownloadPath(context, game.title) != null) {
+                Timber.tag("Amazon").d("[PARTIAL] appId=$appId partial=true reason=progress_snapshot_any_volume")
+                return true
             }
 
             val expectedPath = getExpectedInstallPathByAppId(context, appId) ?: return false
@@ -650,16 +662,27 @@ class AmazonService : Service() {
                         }
 
                         if (installDir.exists()) {
-                            val amazonRoot = File(AmazonConstants.defaultAmazonGamesPath(context)).canonicalFile
+                            // Accept every Amazon root (internal + all mounted external volumes), not
+                            // just the default, so an uninstall on a non-default external volume cleans up.
+                            val amazonRoots = buildList {
+                                add(File(AmazonConstants.internalAmazonGamesPath(context)).canonicalFile)
+                                (listOfNotNull(InstallVolumes.defaultVolumeMounted(context)) +
+                                    InstallVolumes.options(context).mapNotNull { it.path }).distinct()
+                                    .forEach { root ->
+                                        add(File(Paths.get(root, "Amazon", "games").toString()).canonicalFile)
+                                    }
+                            }
                             val installCanonical = installDir.canonicalFile
-                            val isUnderAmazonRoot = installCanonical.path == amazonRoot.path ||
-                                installCanonical.path.startsWith("${amazonRoot.path}${File.separator}")
+                            val isUnderAmazonRoot = amazonRoots.any { root ->
+                                installCanonical.path == root.path ||
+                                    installCanonical.path.startsWith("${root.path}${File.separator}")
+                            }
 
                             if (isUnderAmazonRoot) {
                                 NativeTreeDelete.deleteTreeFast(installCanonical)
                             } else {
                                 Timber.tag("Amazon").w(
-                                    "Skipping final recursive uninstall cleanup outside Amazon root: ${installCanonical.path}"
+                                    "Skipping final recursive uninstall cleanup outside Amazon roots: ${installCanonical.path}"
                                 )
                             }
 

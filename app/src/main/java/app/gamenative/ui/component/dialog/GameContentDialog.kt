@@ -115,7 +115,7 @@ fun <K> GameContentDialog(
 
                     if (topContent != null) topContent()
 
-                if (loading) {
+                    if (loading) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()

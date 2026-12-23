@@ -44,6 +44,9 @@ fun GOGGameManagerDialog(
 
     // Where to install: Default (the configured default), Internal, or the picked external volume
     var installVolume by remember(gameId) { mutableStateOf<InstallTarget>(InstallTarget.Default) }
+    // A paused download is restored to the volume it already occupies so a manual resume
+    // confirms in place instead of defaulting to the configured install drive.
+    var hasRestoredPartialTarget by remember { mutableStateOf(false) }
 
     var loading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
@@ -72,6 +75,16 @@ fun GOGGameManagerDialog(
         }
 
         baseGame = game
+        // Restore a paused download to the volume it already occupies (56850); done once
+        // on first open, off the main thread, so a resume confirms in place.
+        if (!isInstalled && !hasRestoredPartialTarget) {
+            hasRestoredPartialTarget = true
+            withContext(Dispatchers.IO) {
+                val title = game?.title?.takeIf { it.isNotBlank() }
+                val partialTarget = title?.let { GOGService.findPartialDownloadTarget(it) }
+                if (partialTarget != null) installVolume = partialTarget
+            }
+        }
         options = result.getOrNull()?.dlcs.orEmpty()
         baseSizes = result.getOrNull()?.let { it.baseDownloadSize to it.baseInstallSize } ?: (0L to 0L)
         loadError = result.exceptionOrNull()?.let { it.message.orEmpty() }
@@ -83,18 +96,23 @@ fun GOGGameManagerDialog(
     // Free space on the target volume; re-checked whenever the picked volume changes.
     LaunchedEffect(visible, isInstalled, installVolume) {
         if (!visible) return@LaunchedEffect
-        withContext(Dispatchers.IO) {
+        // Fail closed while the selected volume's capacity check is in flight: the
+        // previous volume's value must not keep Install enabled for a different drive.
+        availableBytes = 0L
+        val bytes = withContext(Dispatchers.IO) {
             val path = if (isInstalled) {
                 GOGService.getInstallPath(gameId) ?: GOGConstants.defaultGOGGamesPath
             } else {
                 GOGConstants.getGameInstallPath(installVolume, gameId)
             }
-            availableBytes = try {
+            try {
                 StorageUtils.getAvailableSpaceForUncreatedPath(path)
             } catch (e: Exception) {
                 0L
             }
         }
+        // Assign the Compose state after the IO block completes, not inside it.
+        availableBytes = bytes
     }
 
     val selectableIds = options.filter { it.isSelectable() && !it.installed }.map { it.productId }

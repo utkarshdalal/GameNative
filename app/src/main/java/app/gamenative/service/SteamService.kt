@@ -1922,6 +1922,26 @@ class SteamService : Service(), IChallengeUrlChanged {
         }
 
         /**
+         * Find a RESUMABLE partial install across [installPaths] for any of [names].
+         *
+         * Used only for TARGETLESS lookups so a resume keeps the volume where its partial
+         * already lives. A completed install still wins over this (it is checked first), and an
+         * explicit [InstallTarget] never consults it — the user's selection decides a fresh install.
+         */
+        fun findPartialSteamAppDir(installPaths: List<String>, names: List<String>): String? {
+            for (basePath in installPaths) {
+                for (name in names) {
+                    if (!isSafeAppDirName(name)) continue
+                    val path = Paths.get(basePath, name)
+                    if (MarkerUtils.hasResumablePartialInstall(path.pathString)) {
+                        return path.pathString
+                    }
+                }
+            }
+            return null
+        }
+
+        /**
          * Where [gameId] currently lives — or where it should go for a fresh install.
          *
          * A COMPLETED install (download-complete marker) takes precedence over
@@ -1932,7 +1952,12 @@ class SteamService : Service(), IChallengeUrlChanged {
          * Pass [respectExisting] = false to resolve purely from [target] — used
          * for new-install capacity checks and destination display, before anything
          * is written to disk.
+         *
+         * A TARGETLESS resume (target = [InstallTarget.Default]) with no completed
+         * install keeps the volume where a resumable partial already lives, rather than
+         * falling back to the default root; an explicit target never consults the partial.
          */
+        @JvmOverloads
         fun getAppDirPath(
             gameId: Int,
             target: InstallTarget = InstallTarget.Default,
@@ -1953,6 +1978,12 @@ class SteamService : Service(), IChallengeUrlChanged {
             // completed installs win over the selected target
             if (respectExisting) {
                 resolveCompletedAppDir(allInstallPaths, names)?.let { return it }
+                // Targetless resume: with no completed install, keep the volume that already holds
+                // a resumable partial instead of falling back to the (possibly now internal)
+                // default root. An explicit target never consults the partial — the user's choice wins.
+                if (target == InstallTarget.Default) {
+                    findPartialSteamAppDir(allInstallPaths, names)?.let { return it }
+                }
             }
 
             // nothing completed on disk — install into the resolved target
@@ -3015,7 +3046,9 @@ class SteamService : Service(), IChallengeUrlChanged {
                                 .let { selectSteamControllerConfig(it) }
 
                             if (controllerConfig != null) {
-                                val appDirPath = getAppDirPath(appId)
+                                // Reuse the target-resolved [appDirPath] captured at the top of
+                                // downloadApp — re-resolving without the target would write the
+                                // controller config to the default volume for a non-default install.
                                 val publishedFileId = controllerConfig.publishedFileId
 
                                 runCatching {

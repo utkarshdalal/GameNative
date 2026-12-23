@@ -23,6 +23,16 @@ object GOGConstants {
     fun init(context: Context) {
         appContext = context.applicationContext
     }
+
+    /**
+     * Application context, or null before [init] runs. Exposed internally so the
+     * same-module GOG service can enumerate install roots without threading a
+     * Context through every call site (mirrors how [getGameInstallPath] resolves
+     * it implicitly).
+     */
+    internal val applicationContext: Context?
+        get() = appContext
+
     // GOG API URLs
     const val GOG_BASE_API_URL = "https://api.gog.com"
     const val GOG_AUTH_URL = "https://auth.gog.com"
