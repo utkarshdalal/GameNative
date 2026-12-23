@@ -3680,4 +3680,6 @@
     <string name="move_game_success">%1$s movido a %2$s</string>
     <string name="move_game_failed">Error al mover: %1$s</string>
     <string name="move_game_not_installed">No se encontró ninguna instalación de este juego</string>
+    <string name="container_storage_move_button">Mover</string>
+    <string name="option_move_game">Mover juego</string>
 </resources>

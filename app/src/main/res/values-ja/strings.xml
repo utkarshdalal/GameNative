@@ -3719,4 +3719,6 @@
     <string name="move_game_success">%1$s を %2$s へ移動しました</string>
     <string name="move_game_failed">移動に失敗しました: %1$s</string>
     <string name="move_game_not_installed">このゲームのインストールが見つかりません</string>
+    <string name="container_storage_move_button">移動</string>
+    <string name="option_move_game">ゲームを移動</string>
 </resources>

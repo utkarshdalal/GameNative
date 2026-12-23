@@ -3540,4 +3540,18 @@
     <string name="first_game_more_body">Andre spil i dit bibliotek, der også kører godt på denne enhed: %1$d</string>
     <string name="first_game_more_show">Vis dem</string>
     <string name="first_game_more_dismiss">Ikke nu</string>
+    <string name="container_storage_move_button">Flyt</string>
+    <string name="move_game_dialog_title">Flyt %1$s</string>
+    <string name="move_game_dialog_subtitle">Vælg det drev, som kontaineren skal flyttes til.</string>
+    <string name="move_game_current">nuværende</string>
+    <string name="move_game_free_space">%1$s ledig</string>
+    <string name="move_game_loading">Indlæser…</string>
+    <string name="move_game_size">Størrelse: %1$s</string>
+    <string name="move_game_not_enough_space">Ikke nok plads (%1$s ledig)</string>
+    <string name="move_game_unknown_volume">Drev</string>
+    <string name="move_game_confirm">Flyt</string>
+    <string name="move_game_success">%1$s flyttet til %2$s</string>
+    <string name="move_game_failed">Flytning mislykkedes: %1$s</string>
+    <string name="move_game_not_installed">Ingen installation fundet til dette spil</string>
+    <string name="option_move_game">Flyt spil</string>
 </resources>

@@ -3659,4 +3659,6 @@
     <string name="move_game_success">%1$s 已移動到 %2$s</string>
     <string name="move_game_failed">移動失敗：%1$s</string>
     <string name="move_game_not_installed">找不到此遊戲的安裝</string>
+    <string name="container_storage_move_button">移動</string>
+    <string name="option_move_game">移動遊戲</string>
 </resources>

@@ -3682,4 +3682,6 @@
     <string name="move_game_success">%1$s déplacé vers %2$s</string>
     <string name="move_game_failed">Échec du déplacement : %1$s</string>
     <string name="move_game_not_installed">Aucune installation trouvée pour ce jeu</string>
+    <string name="container_storage_move_button">Déplacer</string>
+    <string name="option_move_game">Déplacer le jeu</string>
 </resources>

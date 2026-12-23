@@ -3648,4 +3648,6 @@
     <string name="move_game_success">%1$s을(를) %2$s(으)로 이동했습니다</string>
     <string name="move_game_failed">이동 실패: %1$s</string>
     <string name="move_game_not_installed">이 게임의 설치 파일을 찾을 수 없습니다</string>
+    <string name="container_storage_move_button">이동</string>
+    <string name="option_move_game">게임 이동</string>
 </resources>

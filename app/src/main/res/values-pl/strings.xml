@@ -3744,4 +3744,6 @@
     <string name="move_game_success">Przeniesiono %1$s do %2$s</string>
     <string name="move_game_failed">Przenoszenie nie powiodło się: %1$s</string>
     <string name="move_game_not_installed">Nie znaleziono instalacji tej gry</string>
+    <string name="container_storage_move_button">Przenieś</string>
+    <string name="option_move_game">Przenieś grę</string>
 </resources>

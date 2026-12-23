@@ -3742,4 +3742,6 @@
     <string name="move_game_success">%1$s переміщено до %2$s</string>
     <string name="move_game_failed">Помилка переміщення: %1$s</string>
     <string name="move_game_not_installed">Встановлення цієї гри не знайдено</string>
+    <string name="container_storage_move_button">Перемістити</string>
+    <string name="option_move_game">Перемістити гру</string>
 </resources>

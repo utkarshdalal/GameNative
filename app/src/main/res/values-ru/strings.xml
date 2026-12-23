@@ -3657,4 +3657,6 @@ https://gamenative.app
     <string name="move_game_success">%1$s перемещён в %2$s</string>
     <string name="move_game_failed">Ошибка перемещения: %1$s</string>
     <string name="move_game_not_installed">Установка этой игры не найдена</string>
+    <string name="container_storage_move_button">Переместить</string>
+    <string name="option_move_game">Переместить игру</string>
 </resources>

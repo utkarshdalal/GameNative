@@ -3541,4 +3541,6 @@
     <string name="move_game_success">%1$s, %2$s konumuna taşındı</string>
     <string name="move_game_failed">Taşınma başarısız: %1$s</string>
     <string name="move_game_not_installed">Bu oyun için bir kurulum bulunamadı</string>
+    <string name="container_storage_move_button">Taşı</string>
+    <string name="option_move_game">Oyunu taşı</string>
 </resources>

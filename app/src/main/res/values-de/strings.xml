@@ -3622,4 +3622,6 @@
     <string name="move_game_success">%1$s wurde nach %2$s verschoben</string>
     <string name="move_game_failed">Verschieben fehlgeschlagen: %1$s</string>
     <string name="move_game_not_installed">Keine Installation für dieses Spiel gefunden</string>
+    <string name="container_storage_move_button">Verschieben</string>
+    <string name="option_move_game">Spiel verschieben</string>
 </resources>
