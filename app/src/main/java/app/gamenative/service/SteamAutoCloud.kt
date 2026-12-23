@@ -149,6 +149,7 @@ object SteamAutoCloud {
         remoteKeys: Collection<String>,
         cachedFiles: Collection<UserFileInfo>,
         localFiles: Collection<UserFileInfo>,
+        uploadRootsInUse: Set<PathType> = emptySet(),
     ): List<String> {
         val knownKeys = linkedMapOf<String, String>()
         remoteKeys.forEach { knownKeys.putIfAbsent(normalizeCloudKey(it), it) }
@@ -160,6 +161,10 @@ object SteamAutoCloud {
         return uploadedKeys
             .mapNotNull { key -> legacyCloudKey(key)?.let { normalizeCloudKey(it) } }
             .filter { it !in localKeys }
+            .filterNot {
+                PathType.WinMyDocuments in uploadRootsInUse &&
+                    it.startsWith("%${PathType.WinMyDocuments.name}%", ignoreCase = true)
+            }
             .distinct()
             .mapNotNull { knownKeys[it] }
     }
@@ -175,12 +180,14 @@ object SteamAutoCloud {
         return response.result == EResult.OK
     }
 
-    private fun cloudRootTokens(root: PathType): List<String> =
-        if (root == PathType.WindowsHome || root == PathType.Root) {
-            listOf("%${PathType.WindowsHome.name}%", "%${PathType.Root.name}%")
-        } else {
-            listOf("%${root.cloudName}%")
-        }
+    private fun cloudRootTokens(root: PathType, uploadRootsInUse: Set<PathType>): List<String> = when (root) {
+        PathType.WindowsHome, PathType.Root -> listOf("%${PathType.WindowsHome.name}%", "%${PathType.Root.name}%")
+        PathType.SteamCloudDocuments -> listOfNotNull(
+            "%${PathType.SteamCloudDocuments.name}%",
+            "%${PathType.WinMyDocuments.name}%".takeIf { PathType.WinMyDocuments !in uploadRootsInUse },
+        )
+        else -> listOf("%${root.cloudName}%")
+    }
 
     internal data class HashLookupResult(
         val sha: ByteArray,
@@ -305,9 +312,11 @@ object SteamAutoCloud {
         // When a rootoverride remaps a root (e.g. GameInstall → WinAppDataRoaming), the cloud
         // still stores files under the original root placeholder (uploadRoot). Map those
         // placeholders to the local root so downloads land in the right directory.
+        val uploadRootsInUse = appInfo.ufs.saveFilePatterns.map { it.uploadRoot }.toSet()
+
         val uploadRootRemap: Map<String, String> = appInfo.ufs.saveFilePatterns
             .filter { it.uploadRoot != it.root }
-            .flatMap { p -> cloudRootTokens(p.uploadRoot).map { it to p.root.name } }
+            .flatMap { p -> cloudRootTokens(p.uploadRoot, uploadRootsInUse).map { it to p.root.name } }
             .toMap()
 
         // Full-prefix remap for patterns where addPath shifts the local subfolder relative to
@@ -318,7 +327,7 @@ object SteamAutoCloud {
             .flatMap { p ->
                 val localPath = Paths.get(prefixToPath(p.root.name), p.substitutedPath).pathString
                 val cloudPath = SteamUtils.substituteSteamIdPlaceholders(p.uploadPath.replace("\\", "/")).trim('/')
-                val cloudPrefixes = cloudRootTokens(p.uploadRoot).flatMap { cloudRoot ->
+                val cloudPrefixes = cloudRootTokens(p.uploadRoot, uploadRootsInUse).flatMap { cloudRoot ->
                     if (cloudPath.isBlank()) {
                         listOf(cloudRoot)
                     } else {
@@ -668,8 +677,12 @@ object SteamAutoCloud {
             "$scheme${urlHost}$urlPath"
         }
 
-        val downloadFiles: (List<AppFileInfo>, AppFileChangeList, CoroutineScope) -> Deferred<UserFilesDownloadResult> = { filesToDownload, fileList, parentScope ->
+        val downloadFiles: (List<AppFileInfo>, AppFileChangeList, CoroutineScope) -> Deferred<UserFilesDownloadResult> = { requestedFiles, fileList, parentScope ->
             parentScope.asyncIsolated {
+                val filesToDownload = requestedFiles
+                    .groupBy { getFullFilePath(it, fileList) }
+                    .values
+                    .map { sameTarget -> sameTarget.maxBy { it.timestamp } }
                 val filesDownloaded = AtomicInteger(0)
                 val bytesDownloaded = AtomicLong(0L)
                 val totalFiles = filesToDownload.size
@@ -1194,6 +1207,7 @@ object SteamAutoCloud {
                             remoteKeys = appFileListChange.files.map { getRemoteFileName(it, appFileListChange) },
                             cachedFiles = cachedFileList?.userFileInfo.orEmpty(),
                             localFiles = allLocalUserFiles,
+                            uploadRootsInUse = uploadRootsInUse,
                         ).forEach { remoteName ->
                             try {
                                 val forgotten = forgetCloudFile(steamInstance.steamClient, appInfo.id, remoteName)

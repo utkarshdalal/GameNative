@@ -4216,4 +4216,81 @@ class SteamAutoCloudTest {
         assertEquals(content.contentToString(), File(localLow, "$savePath/GameSave001.json").readBytes().contentToString())
         assertFalse(File(docs, savePath).exists())
     }
+
+    private fun syncOverrideDownload(files: List<AppFileInfo>, pathPrefixes: List<String>, content: ByteArray): Triple<PostSyncInfo?, File, File> = runBlocking {
+        db.appChangeNumbersDao().deleteByAppId(steamAppId)
+        db.appFileChangeListsDao().deleteByAppId(steamAppId)
+
+        val localLow = File(tempDir, "locallow")
+        val docs = File(tempDir, "cloud-docs")
+        val roots = mapOf("WinAppDataLocalLow" to localLow, "SteamCloudDocuments" to docs, "WinMyDocuments" to docs)
+
+        val appUnderTest = db.steamAppDao().findApp(steamAppId)!!.copy(
+            ufs = UFS(
+                saveFilePatterns = listOf(
+                    SaveFilePattern(
+                        root = PathType.WinAppDataLocalLow,
+                        path = "Studio/Saves",
+                        pattern = "*.json",
+                        uploadRoot = PathType.SteamCloudDocuments,
+                        uploadPath = "Studio/Saves",
+                    ),
+                ),
+            ),
+        )
+
+        every { mockSteamCloud.getAppFileListChange(any(), any(), any()) } returns
+            CompletableFuture.completedFuture(makeCloudFileChangeList(5L, files, pathPrefixes))
+        stubSingleFileDownload(content)
+
+        val result = SteamAutoCloud.syncUserFiles(
+            appInfo = appUnderTest,
+            clientId = clientId,
+            steamInstance = mockSteamService,
+            steamCloud = mockSteamCloud,
+            preferredSave = SaveLocation.None,
+            prefixToPath = { prefix ->
+                (roots[prefix.removePrefix("%").removeSuffix("%")] ?: File(tempDir, "unmapped")).absolutePath
+            },
+        ).await()
+
+        Triple(result, localLow, docs)
+    }
+
+    @Test
+    fun oldWinMyDocumentsKeyWithWindowsOverrideDownloadsToTheOverrideRoot() {
+        val content = "save from an older build".toByteArray()
+
+        val (result, localLow, docs) = syncOverrideDownload(
+            listOf(cloudFile("GameSave001.json", content)),
+            listOf("%WinMyDocuments%Studio/Saves/"),
+            content,
+        )
+
+        assertEquals(SyncResult.Success, result!!.syncResult)
+        assertEquals(content.contentToString(), File(localLow, "Studio/Saves/GameSave001.json").readBytes().contentToString())
+        assertFalse(File(docs, "Studio/Saves").exists())
+    }
+
+    @Test
+    fun twoCloudKeysForOneLocalFileDownloadOnlyTheNewest() {
+        val content = "newest save".toByteArray()
+        val newest = cloudFile("GameSave001.json", content)
+        val oldest = cloudFile("GameSave001.json", "older save".toByteArray())
+        whenever(oldest.pathPrefixIndex).thenReturn(1)
+        whenever(oldest.timestamp).thenReturn(Date(1000L))
+
+        val (result, localLow, _) = syncOverrideDownload(
+            listOf(oldest, newest),
+            listOf("%SteamCloudDocuments%Studio/Saves/", "%WinMyDocuments%Studio/Saves/"),
+            content,
+        )
+
+        assertEquals(1, result!!.filesDownloaded)
+        verify(exactly = 0) { mockSteamCloud.clientFileDownload(any(), match { it.startsWith("%WinMyDocuments%") }) }
+        verify(exactly = 0) {
+            mockSteamCloud.clientFileDownload(any(), match { it.startsWith("%WinMyDocuments%") }, any(), any(), any())
+        }
+        assertEquals(content.contentToString(), File(localLow, "Studio/Saves/GameSave001.json").readBytes().contentToString())
+    }
 }
