@@ -114,7 +114,7 @@ fun EpicGameManagerDialog(
 
     fun getInstallSizeInfo(): InstallSizeInfo {
         val availableBytes = try {
-            StorageUtils.getAvailableSpace(spaceCheckPath) + partialBytes
+            StorageUtils.getAvailableSpaceForUncreatedPath(spaceCheckPath) + partialBytes
         } catch (e: Exception) {
             0L
         }

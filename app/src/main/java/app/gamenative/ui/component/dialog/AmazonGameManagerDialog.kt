@@ -41,7 +41,7 @@ fun AmazonGameManagerDialog(
 
     val displayInfo = onGetDisplayInfo(context)
 
-    // null = internal drive; otherwise the external install root picked by the user
+    // Where to install: Default (the configured default), Internal, or the picked external volume
     var installVolume by remember(productId) { mutableStateOf<InstallTarget>(InstallTarget.Default) }
 
     LaunchedEffect(visible, productId) {

@@ -1488,11 +1488,11 @@
     <string name="settings_interface_no_external_storage">Nie wykryto pamięci zewnętrznej</string>
     <string name="settings_interface_external_storage_subtitle">Zapisuj gry na pamięci zewnętrznej</string>
     <string name="settings_interface_storage_volume_title">Wolumin pamięci</string>
-    <string name="settings_interface_default_install_volume_title">Domyślny wolumen instalacji</string>
+    <string name="settings_interface_default_install_volume_title">Domyślny wolumin instalacji</string>
     <string name="install_storage_volume">Lokalizacja instalacji</string>
     <string name="install_storage_volume_internal">Pamięć wewnętrzna</string>
     <string name="install_storage_volume_default">(domyślny)</string>
-    <string name="install_storage_volume_not_connected">Nienawiązane (instaluje na pamięć wewnętrzną)</string>
+    <string name="install_storage_volume_not_connected">Niepodłączony (instalacja w pamięci wewnętrznej)</string>
     <string name="settings_interface_download_server_title">Serwer pobierania Steam</string>
     <string name="settings_interface_restart_required_title">Wymagane ponowne uruchomienie</string>
 

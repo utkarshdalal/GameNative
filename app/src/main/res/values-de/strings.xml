@@ -1434,7 +1434,7 @@
     <string name="install_storage_volume">Installationsort</string>
     <string name="install_storage_volume_internal">Interner Speicher</string>
     <string name="install_storage_volume_default">(Standard)</string>
-    <string name="install_storage_volume_not_connected">Nicht angeschlossen (installiert auf internem Speicher)</string>
+    <string name="install_storage_volume_not_connected">Nicht angeschlossen (wird im internen Speicher installiert)</string>
     <string name="settings_interface_download_server_title">Steam-Downloadserver</string>
     <string name="settings_interface_restart_required_title">Neustart erforderlich</string>
     <!-- Settings: Downloads Group -->

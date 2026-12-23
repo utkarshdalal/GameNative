@@ -1,8 +1,6 @@
 package app.gamenative.service.epic
 
-import android.content.Context
 import android.net.Uri
-import android.os.storage.StorageManager
 import app.gamenative.PrefManager
 import app.gamenative.utils.InstallTarget
 import app.gamenative.utils.InstallVolumes

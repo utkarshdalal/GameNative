@@ -81,7 +81,10 @@ fun InstallVolumeSelector(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(end = 4.dp),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             options.forEach { option ->
                 val target: InstallTarget =
                     if (option.path == null) InstallTarget.Internal

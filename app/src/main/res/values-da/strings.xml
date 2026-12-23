@@ -1284,7 +1284,7 @@
     <string name="settings_interface_no_external_storage">Ingen ekstern lager fundet</string>
     <string name="settings_interface_external_storage_subtitle">Gem spil på ekstern lager</string>
     <string name="settings_interface_storage_volume_title">Lagerenhed</string>
-    <string name="settings_interface_default_install_volume_title">Standardinstallationsvolumen</string>
+    <string name="settings_interface_default_install_volume_title">Standardinstallationsenhed</string>
     <string name="install_storage_volume">Installationsplads</string>
     <string name="install_storage_volume_internal">Intern lagerplads</string>
     <string name="install_storage_volume_default">(standard)</string>

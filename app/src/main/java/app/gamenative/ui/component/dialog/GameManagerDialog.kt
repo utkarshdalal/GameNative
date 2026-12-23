@@ -62,7 +62,7 @@ fun GameManagerDialog(
     val displayInfo = onGetDisplayInfo(context)
     val gameId = displayInfo.gameId
 
-    // null = internal drive; otherwise the external install root picked by the user
+    // Where to install: Default (the configured default), Internal, or the picked external volume
     var installVolume by remember(gameId) { mutableStateOf<InstallTarget>(InstallTarget.Default) }
 
     val isBaseGameInstalled = remember(gameId) {

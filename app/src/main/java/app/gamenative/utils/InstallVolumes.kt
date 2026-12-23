@@ -1,7 +1,6 @@
 package app.gamenative.utils
 
 import android.content.Context
-import android.os.Environment
 import android.os.storage.StorageManager
 import app.gamenative.PrefManager
 import app.gamenative.R
@@ -69,14 +68,6 @@ object InstallVolumes {
                     VolumeOption(root, desc?.takeIf { it.isNotBlank() } ?: root)
                 }
             )
-    }
-
-    /** Free space on a volume (null = internal). 0 on failure. */
-    fun availableBytes(context: Context, volume: String?): Long = try {
-        if (volume.isNullOrEmpty()) StorageUtils.getAvailableSpace(context.filesDir.path)
-        else StorageUtils.getAvailableSpaceForUncreatedPath(volume)
-    } catch (e: Exception) {
-        0L
     }
 
     /**

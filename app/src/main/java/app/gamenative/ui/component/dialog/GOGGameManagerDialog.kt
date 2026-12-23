@@ -42,7 +42,7 @@ fun GOGGameManagerDialog(
     val displayInfo = onGetDisplayInfo(context)
     val gameId = displayInfo.gameId.toString()
 
-    // null = internal drive; otherwise the external install root picked by the user
+    // Where to install: Default (the configured default), Internal, or the picked external volume
     var installVolume by remember(gameId) { mutableStateOf<InstallTarget>(InstallTarget.Default) }
 
     var loading by remember { mutableStateOf(true) }
@@ -83,15 +83,17 @@ fun GOGGameManagerDialog(
     // Free space on the target volume; re-checked whenever the picked volume changes.
     LaunchedEffect(visible, isInstalled, installVolume) {
         if (!visible) return@LaunchedEffect
-        val path = if (isInstalled) {
-            GOGService.getInstallPath(gameId) ?: GOGConstants.defaultGOGGamesPath
-        } else {
-            GOGConstants.getGameInstallPath(installVolume, gameId)
-        }
-        availableBytes = try {
-            StorageUtils.getAvailableSpaceForUncreatedPath(path)
-        } catch (e: Exception) {
-            0L
+        withContext(Dispatchers.IO) {
+            val path = if (isInstalled) {
+                GOGService.getInstallPath(gameId) ?: GOGConstants.defaultGOGGamesPath
+            } else {
+                GOGConstants.getGameInstallPath(installVolume, gameId)
+            }
+            availableBytes = try {
+                StorageUtils.getAvailableSpaceForUncreatedPath(path)
+            } catch (e: Exception) {
+                0L
+            }
         }
     }
 

@@ -113,7 +113,9 @@ fun <K> GameContentDialog(
                         )
                     }
 
-                    if (loading) {
+                    if (topContent != null) topContent()
+
+                if (loading) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -123,8 +125,6 @@ fun <K> GameContentDialog(
                             CircularProgressIndicator(color = PluviaTheme.progressColor)
                         }
                     } else {
-                        if (topContent != null) topContent()
-
                         if (errorMessage != null) {
                             Row(
                                 modifier = Modifier
