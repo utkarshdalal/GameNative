@@ -11,6 +11,7 @@ import android.os.PowerManager
 import android.os.StatFs
 import android.os.SystemClock
 import android.view.Display
+import androidx.annotation.RequiresApi
 import app.gamenative.BuildConfig
 import app.gamenative.PrefManager
 import app.gamenative.filedetect.GameFileDetection
@@ -399,7 +400,15 @@ class WindowActivity {
     private var chargingStart: Boolean? = null
     private val thermalTransitions = ArrayList<Pair<Long, Int>>()
     private var powerManager: PowerManager? = null
-    private val thermalListener = PowerManager.OnThermalStatusChangedListener { status -> noteThermalStatus(status) }
+    // Stored as Any: constructing WindowActivity on API < 29 must not load a class that implements
+    // PowerManager.OnThermalStatusChangedListener (added in API 29).
+    private var thermalListener: Any? = null
+    // True only between a successful addThermalStatusListener and a successful removal.
+    private var thermalListenerRegistered = false
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun createThermalListener(): PowerManager.OnThermalStatusChangedListener =
+        PowerManager.OnThermalStatusChangedListener { status -> noteThermalStatus(status) }
 
     /**
      * Statuses derived from the kernel's cooling devices, for devices whose platform thermal service
@@ -448,24 +457,59 @@ class WindowActivity {
             }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            powerManager = (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.also {
-                synchronized(lock) { thermalTransitions.add(0L to it.currentThermalStatus) }
-                runCatching { it.addThermalStatusListener(thermalListener) }
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            if (pm != null) {
+                if (thermalListenerRegistered) {
+                    // Removing the previous session's listener failed. It is still registered,
+                    // so keep using it for this session rather than losing the only reference.
+                    val manager = powerManager ?: pm
+                    runCatching { synchronized(lock) { thermalTransitions.add(0L to manager.currentThermalStatus) } }
+                } else {
+                    val listener = createThermalListener()
+                    try {
+                        synchronized(lock) { thermalTransitions.add(0L to pm.currentThermalStatus) }
+                        pm.addThermalStatusListener(listener)
+                        powerManager = pm
+                        thermalListener = listener
+                        thermalListenerRegistered = true
+                    } catch (e: Exception) {
+                        // Registration did not complete, so there is nothing to unregister. Do not
+                        // keep references that would make stop() try to remove an absent listener.
+                        Timber.w(e, "WindowActivity: thermal listener registration failed")
+                    }
+                }
             }
         }
         ThermalHeadroom.addKernelStatusListener(kernelThermalListener)
     }
 
     fun stop() {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                powerManager?.let { it.removeThermalStatusListener(thermalListener) }
+        if (thermalListenerRegistered) {
+            try {
+                val pm = powerManager
+                val listener = thermalListener as? PowerManager.OnThermalStatusChangedListener
+                if (pm != null && listener != null) {
+                    pm.removeThermalStatusListener(listener)
+                }
+                thermalListener = null
+                powerManager = null
+                thermalListenerRegistered = false
+            } catch (e: IllegalArgumentException) {
+                // PowerManager throws this when the listener is not registered. There is nothing
+                // left to remove, so allow a later session to register a fresh listener.
+                Timber.w(e, "WindowActivity: thermal listener was not registered")
+                thermalListener = null
+                powerManager = null
+                thermalListenerRegistered = false
+            } catch (e: Exception) {
+                // Keep both references so a later stop() can retry the removal.
+                Timber.w(e, "WindowActivity: stop failed")
             }
-        } catch (e: Exception) {
-            Timber.w(e, "WindowActivity: stop failed")
+        } else {
+            thermalListener = null
+            powerManager = null
         }
         ThermalHeadroom.removeKernelStatusListener(kernelThermalListener)
-        powerManager = null
     }
 
     private fun readChargeCounter(context: Context): Long? =
