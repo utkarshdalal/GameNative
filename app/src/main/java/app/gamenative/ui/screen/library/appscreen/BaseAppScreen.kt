@@ -1506,6 +1506,13 @@ abstract class BaseAppScreen {
         if (libraryItem.gameSource == GameSource.CUSTOM_GAME) {
             return null
         }
+        // Moving a game while a download is in flight relocates files the downloader
+        // is actively writing (GOG especially: the native client streams into the
+        // install dir). moveGameAtomic also refuses the move at execution time (P1 #62),
+        // but surfacing the option would only lead to a guaranteed failure — hide it.
+        if (isDownloading(context, libraryItem)) {
+            return null
+        }
         val appId = libraryItem.appId
         return AppMenuOption(
             optionType = AppOptionMenuType.MoveGame,
@@ -2409,26 +2416,32 @@ abstract class BaseAppScreen {
                     clearMoveGameDialog(appId)
                     uiScope.launch {
                         setMoveGameProgress(appId, 0f, moveEntry.displayName, 0, 1)
-                        val result = try {
-                            ContainerStorageManager.moveGameAtomic(
-                                context = context,
-                                entry = moveEntry,
-                                target = if (volume == null) {
-                                    ContainerStorageManager.MoveTarget.INTERNAL
-                                } else {
-                                    ContainerStorageManager.MoveTarget.EXTERNAL
-                                },
-                                onProgressUpdate = { currentFile, fileProgress, movedFiles, totalFiles ->
-                                    setMoveGameProgress(appId, fileProgress, currentFile, movedFiles, totalFiles)
-                                },
-                                targetRootOverride = volume,
-                            )
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            Result.failure(e)
-                        } finally {
-                            clearMoveGameProgress(appId)
+                        // A drive move is a long, non-idempotent file copy. Run it
+                        // to completion regardless of UI cancellation (e.g. the user
+                        // backs out of this screen) so a half-move can't strand the
+                        // container on the wrong drive.
+                        val result = withContext(NonCancellable) {
+                            try {
+                                ContainerStorageManager.moveGameAtomic(
+                                    context = context,
+                                    entry = moveEntry,
+                                    target = if (volume == null) {
+                                        ContainerStorageManager.MoveTarget.INTERNAL
+                                    } else {
+                                        ContainerStorageManager.MoveTarget.EXTERNAL
+                                    },
+                                    onProgressUpdate = { currentFile, fileProgress, movedFiles, totalFiles ->
+                                        setMoveGameProgress(appId, fileProgress, currentFile, movedFiles, totalFiles)
+                                    },
+                                    targetRootOverride = volume,
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Result.failure(e)
+                            } finally {
+                                clearMoveGameProgress(appId)
+                            }
                         }
                         SnackbarManager.show(
                             context.getString(

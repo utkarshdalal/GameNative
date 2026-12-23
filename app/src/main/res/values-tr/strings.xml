@@ -3530,7 +3530,7 @@
     <string name="first_game_more_show">Göster</string>
     <string name="first_game_more_dismiss">Şimdi değil</string>
     <string name="move_game_dialog_title">%1$s\'i taşı</string>
-    <string name="move_game_dialog_subtitle">Konteynerin taşınacağı sürücüyü seçin.</string>
+    <string name="move_game_dialog_subtitle">Oyun yüklemesinin taşınacağı sürücüyü seçin.</string>
     <string name="move_game_current">mevcut</string>
     <string name="move_game_free_space">%1$s boş</string>
     <string name="move_game_loading">Yükleniyor…</string>

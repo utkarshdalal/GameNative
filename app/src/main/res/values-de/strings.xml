@@ -3611,7 +3611,7 @@
     <string name="first_game_more_show">Anzeigen</string>
     <string name="first_game_more_dismiss">Nicht jetzt</string>
     <string name="move_game_dialog_title">%1$s verschieben</string>
-    <string name="move_game_dialog_subtitle">Wähle das Laufwerk, auf das der Container verschoben werden soll.</string>
+    <string name="move_game_dialog_subtitle">Wähle das Laufwerk, auf das die Spielinstallation verschoben werden soll.</string>
     <string name="move_game_current">aktuell</string>
     <string name="move_game_free_space">%1$s frei</string>
     <string name="move_game_loading">Wird geladen…</string>

@@ -3657,7 +3657,7 @@
     <string name="first_game_more_show">查看</string>
     <string name="first_game_more_dismiss">以后再说</string>
     <string name="move_game_dialog_title">移动 %1$s</string>
-    <string name="move_game_dialog_subtitle">选择要移动容器到的磁盘。</string>
+    <string name="move_game_dialog_subtitle">选择要移动游戏安装到的磁盘。</string>
     <string name="move_game_current">当前</string>
     <string name="move_game_free_space">可用 %1$s</string>
     <string name="move_game_loading">加载中…</string>

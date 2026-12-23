@@ -3731,7 +3731,7 @@
     <string name="first_game_more_show">Показати</string>
     <string name="first_game_more_dismiss">Не зараз</string>
     <string name="move_game_dialog_title">Перемістити %1$s</string>
-    <string name="move_game_dialog_subtitle">Оберіть диск, на який потрібно перемістити контейнер.</string>
+    <string name="move_game_dialog_subtitle">Оберіть диск, на який потрібно перемістити встановлення гри.</string>
     <string name="move_game_current">поточний</string>
     <string name="move_game_free_space">вільно: %1$s</string>
     <string name="move_game_loading">Завантаження…</string>

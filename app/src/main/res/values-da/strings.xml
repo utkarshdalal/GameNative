@@ -3542,7 +3542,7 @@
     <string name="first_game_more_dismiss">Ikke nu</string>
     <string name="container_storage_move_button">Flyt</string>
     <string name="move_game_dialog_title">Flyt %1$s</string>
-    <string name="move_game_dialog_subtitle">Vælg det drev, som kontaineren skal flyttes til.</string>
+    <string name="move_game_dialog_subtitle">Vælg det drev, som spil-installationen skal flyttes til.</string>
     <string name="move_game_current">nuværende</string>
     <string name="move_game_free_space">%1$s ledig</string>
     <string name="move_game_loading">Indlæser…</string>

@@ -3671,7 +3671,7 @@
     <string name="first_game_more_show">Les afficher</string>
     <string name="first_game_more_dismiss">Pas maintenant</string>
     <string name="move_game_dialog_title">Déplacer %1$s</string>
-    <string name="move_game_dialog_subtitle">Choisissez le lecteur vers lequel déplacer le conteneur.</string>
+    <string name="move_game_dialog_subtitle">Choisissez le lecteur vers lequel déplacer l\'installation du jeu.</string>
     <string name="move_game_current">actuel</string>
     <string name="move_game_free_space">%1$s libres</string>
     <string name="move_game_loading">Chargement…</string>

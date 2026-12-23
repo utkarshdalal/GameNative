@@ -3733,7 +3733,7 @@
     <string name="first_game_more_show">Pokaż je</string>
     <string name="first_game_more_dismiss">Nie teraz</string>
     <string name="move_game_dialog_title">Przenieś %1$s</string>
-    <string name="move_game_dialog_subtitle">Wybierz dysk, na który ma zostać przeniesiony kontener.</string>
+    <string name="move_game_dialog_subtitle">Wybierz dysk, na który ma zostać przeniesiona instalacja gry.</string>
     <string name="move_game_current">obecny</string>
     <string name="move_game_free_space">wolne: %1$s</string>
     <string name="move_game_loading">Ładowanie…</string>

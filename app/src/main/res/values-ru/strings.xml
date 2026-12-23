@@ -3646,7 +3646,7 @@ https://gamenative.app
     <string name="first_game_more_show">Показать</string>
     <string name="first_game_more_dismiss">Не сейчас</string>
     <string name="move_game_dialog_title">Переместить %1$s</string>
-    <string name="move_game_dialog_subtitle">Выберите диск, на который нужно переместить контейнер.</string>
+    <string name="move_game_dialog_subtitle">Выберите диск, на который нужно переместить установку игры.</string>
     <string name="move_game_current">текущий</string>
     <string name="move_game_free_space">свободно: %1$s</string>
     <string name="move_game_loading">Загрузка…</string>

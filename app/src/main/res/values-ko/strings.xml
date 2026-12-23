@@ -3637,7 +3637,7 @@
     <string name="first_game_more_show">보기</string>
     <string name="first_game_more_dismiss">나중에</string>
     <string name="move_game_dialog_title">%1$s 이동</string>
-    <string name="move_game_dialog_subtitle">컨테이너를 이동할 드라이브를 선택하세요.</string>
+    <string name="move_game_dialog_subtitle">게임 설치 파일을 이동할 드라이브를 선택하세요.</string>
     <string name="move_game_current">현재</string>
     <string name="move_game_free_space">%1$s 여유</string>
     <string name="move_game_loading">불러오는 중…</string>

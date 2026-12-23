@@ -5,6 +5,7 @@ import android.os.storage.StorageManager
 import app.gamenative.PrefManager
 import app.gamenative.R
 import java.io.File
+import timber.log.Timber
 
 /**
  * A selectable install volume. [path] is null for the internal drive,
@@ -62,7 +63,14 @@ object InstallVolumes {
      */
     fun availableBytes(context: Context, path: String?): Long {
         val probe = if (path == null) context.filesDir.absolutePath else path
-        return StorageUtils.getAvailableSpaceForUncreatedPath(probe)
+        return try {
+            StorageUtils.getAvailableSpaceForUncreatedPath(probe)
+        } catch (e: Exception) {
+            // A volume that just unmounted (or a path StatFs can't stat) must not
+            // crash the UI — report 0 bytes so the caller surfaces "no free space".
+            Timber.w(e, "availableBytes: failed to stat $probe, reporting 0")
+            0L
+        }
     }
 
     /**
@@ -72,11 +80,34 @@ object InstallVolumes {
      * nest, the most specific (longest) one wins. Returns null for the internal
      * drive or any path outside the given roots.
      */
-    fun rootContainingPath(roots: List<String?>, installPath: String): String? =
-        roots
+    fun rootContainingPath(roots: List<String?>, installPath: String): String? {
+        // Identify the volume by its top-level key (first two segments, e.g.
+        // /storage/UUID or /storage/emulated) rather than by the specific install
+        // root. A volume's option path is its *default* install root (e.g.
+        // /storage/UUID/GameNative), but an existing install may live in a
+        // different subtree of the same volume (e.g.
+        // /storage/UUID/Android/data/.../files/GOG/games/common/...). A prefix
+        // match on the root misses that; the volume key matches it. This is what
+        // lets the dialog recognise a game on an external drive and offer moving
+        // it to the internal drive.
+        val installKey = volumeKey(installPath)
+        return roots
             .mapNotNull { it }
-            .filter { root -> installPath == root || installPath.startsWith(root + File.separator) }
-            .maxByOrNull { it.length }
+            .firstOrNull { volumeKey(it) == installKey }
+    }
+
+    /**
+     * Top-level identity of a volume path: the first two segments
+     * (e.g. `/storage/UUID`, `/storage/emulated`). Paths on the same physical
+     * volume share this regardless of which install subtree they live in.
+     */
+    private fun volumeKey(path: String): String {
+        val parts = path.trimStart('/').split('/')
+        return if (parts.size >= 2 && parts[0].isNotEmpty())
+            "${parts[0]}/${parts[1]}"
+        else
+            path
+    }
 
     /** All selectable volumes: internal drive first, then every external install target. */
     fun options(context: Context): List<VolumeOption> {
@@ -95,11 +126,10 @@ object InstallVolumes {
 
     /**
      * Persist the selected volume as the new default, keeping the legacy
-     * "write to external storage" / "storage volume" pair in sync.
+     * "write to external storage" / "storage volume" pair in sync. The install-volume
+     * setter writes all three keys in one atomic DataStore edit.
      */
     fun persist(context: Context, volume: String?) {
         PrefManager.installVolumePath = volume.orEmpty()
-        PrefManager.useExternalStorage = !volume.isNullOrEmpty()
-        if (!volume.isNullOrEmpty()) PrefManager.externalStoragePath = volume
     }
 }

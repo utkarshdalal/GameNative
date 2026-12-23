@@ -370,6 +370,25 @@ object ContainerStorageManager {
             null
         }
 
+        // P1 #62: hide-UI-only is not enough — a move started from an already-open dialog still
+        // races the GOG downloader, which streams into the install dir and writes its original
+        // installPath back to the DB on finalize (GOGDownloadManager). If finalize lands after the
+        // move commits the target path, the DB points at a removed source folder. Reject at
+        // execution time so the guard holds regardless of how the move was initiated.
+        if (gameSource == GameSource.GOG) {
+            val gogDownloadInfo = extractGameId(normalizedContainerId)?.toString()
+                ?.let { GOGService.getDownloadInfo(it) }
+            if (gogDownloadInfo != null &&
+                (gogDownloadInfo.isActive() || gogDownloadInfo.isPostInstallSyncing())
+            ) {
+                return@withContext Result.failure(
+                    IllegalStateException(
+                        "This game is being downloaded or updated; wait for it to finish before moving",
+                    ),
+                )
+            }
+        }
+
         Timber.tag("ContainerStorageManager").i(
             "Moving game %s from %s to %s",
             entry.containerId,

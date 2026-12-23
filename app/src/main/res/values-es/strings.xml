@@ -3669,7 +3669,7 @@
     <string name="first_game_more_show">Mostrarlos</string>
     <string name="first_game_more_dismiss">Ahora no</string>
     <string name="move_game_dialog_title">Mover %1$s</string>
-    <string name="move_game_dialog_subtitle">Elige el disco al que mover el contenedor.</string>
+    <string name="move_game_dialog_subtitle">Elige el disco al que mover la instalación del juego.</string>
     <string name="move_game_current">actual</string>
     <string name="move_game_free_space">%1$s libres</string>
     <string name="move_game_loading">Cargando…</string>

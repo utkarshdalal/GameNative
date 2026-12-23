@@ -1826,7 +1826,7 @@
     <string name="container_storage_move_button">Move</string>
     <string name="container_storage_move_success">Moved %1$s to %2$s storage</string>
     <string name="move_game_dialog_title">Move %1$s</string>
-    <string name="move_game_dialog_subtitle">Choose the drive to move the container to.</string>
+    <string name="move_game_dialog_subtitle">Choose the drive to move the game installation to.</string>
     <string name="move_game_current">current</string>
     <string name="move_game_free_space">%1$s free</string>
     <string name="move_game_loading">Loading…</string>
