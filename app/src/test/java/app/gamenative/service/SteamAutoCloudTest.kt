@@ -2251,10 +2251,11 @@ class SteamAutoCloudTest {
         cloudChangeNumber: Long,
         files: List<AppFileInfo> = emptyList(),
         pathPrefixes: List<String> = emptyList(),
+        isOnlyDelta: Boolean = false,
     ): AppFileChangeList {
         val mock = mock<AppFileChangeList>()
         whenever(mock.currentChangeNumber).thenReturn(cloudChangeNumber)
-        whenever(mock.isOnlyDelta).thenReturn(false)
+        whenever(mock.isOnlyDelta).thenReturn(isOnlyDelta)
         whenever(mock.appBuildIDHwm).thenReturn(0)
         whenever(mock.pathPrefixes).thenReturn(pathPrefixes)
         whenever(mock.machineNames).thenReturn(emptyList())
@@ -3329,15 +3330,15 @@ class SteamAutoCloudTest {
         every { Net.httpForParallelDownloads(any()) } returns mockHttpClient
         val mockCall = mock<Call>()
         whenever(mockHttpClient.newCall(any())).thenReturn(mockCall)
-        whenever(mockCall.execute()).thenReturn(
+        whenever(mockCall.execute()).thenAnswer {
             Response.Builder()
                 .request(okhttp3.Request.Builder().url("https://test.example.com/download/file1").build())
                 .protocol(Protocol.HTTP_1_1)
                 .code(200)
                 .message("OK")
                 .body(content.toResponseBody())
-                .build(),
-        )
+                .build()
+        }
 
         val mockSteamClient = mockSteamService.steamClient!!
         val mockConfig = mock<SteamConfiguration>()
@@ -3399,6 +3400,88 @@ class SteamAutoCloudTest {
             cache.any { it.filename.endsWith("OrphanSaveData.sav") },
         )
         assertEquals("cache should now hold the 5 original files plus the downloaded one", 6, cache.size)
+    }
+
+    @Test
+    fun cloudAhead_deltaList_keepsFilesTheDeltaDoesNotList() = runBlocking {
+        val localCn = 5L
+        cacheCurrentLocalFiles(localCn)
+        val localNames = saveFilesDir.listFiles()!!.map { it.name }.sorted()
+
+        val changedContent = "changed on another device".toByteArray()
+        val delta = makeCloudFileChangeList(
+            cloudChangeNumber = localCn + 1,
+            files = listOf(cloudFile("SaveData_0.sav", changedContent)),
+            pathPrefixes = listOf(saveGamesPrefix),
+            isOnlyDelta = true,
+        )
+        every { mockSteamCloud.getAppFileListChange(any(), any(), any()) } returns
+            CompletableFuture.completedFuture(delta)
+        stubSingleFileDownload(changedContent)
+
+        val testApp = db.steamAppDao().findApp(steamAppId)!!
+        val result = SteamAutoCloud.syncUserFiles(
+            appInfo = testApp,
+            clientId = clientId,
+            steamInstance = mockSteamService,
+            steamCloud = mockSteamCloud,
+            preferredSave = SaveLocation.None,
+            prefixToPath = makePrefixToPath(),
+        ).await()
+
+        assertEquals(SyncResult.Success, result!!.syncResult)
+        assertEquals(1, result.filesDownloaded)
+        assertEquals(0, result.filesDeleted)
+        assertEquals(localNames, saveFilesDir.listFiles()!!.map { it.name }.sorted())
+        assertEquals(changedContent.contentToString(), File(saveFilesDir, "SaveData_0.sav").readBytes().contentToString())
+        assertEquals("systemdata content", File(saveFilesDir, "SystemData_0.sav").readText())
+        assertEquals(localCn + 1, db.appChangeNumbersDao().getByAppId(steamAppId)!!.changeNumber)
+        assertEquals(localNames.size, db.appFileChangeListsDao().getByAppId(steamAppId)!!.userFileInfo.size)
+    }
+
+    @Test
+    fun cloudAhead_deltaList_keepRemote_restoresFromTheFullList() = runBlocking {
+        val localCn = 5L
+        cacheCurrentLocalFiles(localCn)
+        val syncedNames = saveFilesDir.listFiles()!!.map { it.name }.sorted()
+        File(saveFilesDir, "SaveData_1.sav").delete()
+        File(saveFilesDir, "AutoSaveData.sav").writeBytes("played offline".toByteArray())
+
+        val cloudContent = "cloud save".toByteArray()
+        val delta = makeCloudFileChangeList(
+            cloudChangeNumber = localCn + 1,
+            files = listOf(cloudFile("SaveData_0.sav", cloudContent)),
+            pathPrefixes = listOf(saveGamesPrefix),
+            isOnlyDelta = true,
+        )
+        val full = makeCloudFileChangeList(
+            cloudChangeNumber = localCn + 1,
+            files = syncedNames.map { cloudFile(it, cloudContent) },
+            pathPrefixes = listOf(saveGamesPrefix),
+        )
+        every { mockSteamCloud.getAppFileListChange(any(), any(), any()) } returns
+            CompletableFuture.completedFuture(delta)
+        every { mockSteamCloud.getAppFileListChange(any(), 0L, any()) } returns
+            CompletableFuture.completedFuture(full)
+        stubSingleFileDownload(cloudContent)
+
+        val testApp = db.steamAppDao().findApp(steamAppId)!!
+        val result = SteamAutoCloud.syncUserFiles(
+            appInfo = testApp,
+            clientId = clientId,
+            steamInstance = mockSteamService,
+            steamCloud = mockSteamCloud,
+            preferredSave = SaveLocation.Remote,
+            prefixToPath = makePrefixToPath(),
+        ).await()
+
+        assertEquals(SyncResult.Success, result!!.syncResult)
+        assertEquals(syncedNames.size, result.filesDownloaded)
+        assertEquals(syncedNames, saveFilesDir.listFiles()!!.map { it.name }.sorted())
+        syncedNames.forEach {
+            assertEquals(cloudContent.contentToString(), File(saveFilesDir, it).readBytes().contentToString())
+        }
+        assertEquals(localCn + 1, db.appChangeNumbersDao().getByAppId(steamAppId)!!.changeNumber)
     }
 
     // ── Equal CN, cache-known file deleted from disk → stays a delete, not resurrected ──
@@ -3937,6 +4020,23 @@ class SteamAutoCloudTest {
 
         assertEquals(listOf("%WinMyDocuments%My Games/TestGame/save.sav"), uploaded)
         assertEquals(1, result!!.filesUploaded)
+    }
+
+    @Test
+    fun emptyFilesAreLeftOutOfTheUpload() {
+        val localLow = File(tempDir, "locallow")
+        File(localLow, "Studio/Config").mkdirs()
+        File(localLow, "Studio/Config/save.dat").writeBytes("data".toByteArray())
+        File(localLow, "Studio/Config/writer.lock").writeBytes(ByteArray(0))
+
+        val (result, uploaded) = runPatternUploadSync(
+            UFS(saveFilePatterns = listOf(SaveFilePattern(PathType.WinAppDataLocalLow, "Studio/Config", "*"))),
+            mapOf("WinAppDataLocalLow" to localLow),
+        )
+
+        assertEquals(listOf("%WinAppDataLocalLow%Studio/Config/save.dat"), uploaded)
+        assertEquals(1, result!!.filesUploaded)
+        assertEquals(SyncResult.Success, result.syncResult)
     }
 
     @Test
