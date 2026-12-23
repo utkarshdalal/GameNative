@@ -320,10 +320,10 @@ object SaveDirectoryResolver {
             PathType.WinAppDataLocal -> File(userHome, "AppData/Local")
             PathType.WinAppDataLocalLow -> File(userHome, "AppData/LocalLow")
             PathType.WinAppDataRoaming -> File(userHome, "AppData/Roaming")
-            PathType.WinMyDocuments -> File(userHome, "Documents")
+            PathType.WinMyDocuments, PathType.SteamCloudDocuments -> File(userHome, "Documents")
             PathType.WinSavedGames -> File(userHome, "Saved Games")
             PathType.WinProgramData -> File(driveC, "ProgramData")
-            PathType.Root -> userHome
+            PathType.Root, PathType.WindowsHome -> userHome
             PathType.GameInstall -> resolveGameInstallPath(appId, container, containerRoot)
             // SteamUserData / non-windows roots don't occur for html5 titles
             else -> userHome
