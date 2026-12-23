@@ -29,7 +29,7 @@ data class UserFileInfo(
                 cloudPath.isBlank() || cloudPath == "." -> ""
                 else -> cloudPath.replace("\\", "/").removeSuffix("/.")
             }
-            return SteamUtils.substituteSteamIdPlaceholders(Paths.get("%${cloudRoot.name}%$pathForPrefix").pathString)
+            return SteamUtils.substituteSteamIdPlaceholders(Paths.get("%${cloudRoot.cloudName}%$pathForPrefix").pathString)
         }
 
     // Bare placeholder (%GameInstall%) expects no slash before filename; path with folder uses Paths.get.
