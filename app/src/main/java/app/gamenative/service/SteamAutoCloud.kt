@@ -817,6 +817,7 @@ object SteamAutoCloud {
                     if (uploadInfo.blockRequests.isEmpty()) {
                         Timber.i("File ${file.prefixPath} already in cloud (SHA dedup) — skipping commit")
                         filesUploaded++
+                        uploadedCloudKeys.add(file.prefixPath)
                         return@forEachIndexed
                     }
 
