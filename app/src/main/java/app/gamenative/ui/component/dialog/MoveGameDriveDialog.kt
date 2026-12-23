@@ -111,7 +111,7 @@ fun MoveGameDriveDialog(
     }
 
     val currentVolume = entry?.installPath?.let { installPath ->
-        options.firstOrNull { it.path != null && installPath.startsWith(it.path) }?.path
+        InstallVolumes.rootContainingPath(options.map { it.path }, installPath)
     }
     val gameSizeBytes = entry?.gameInstallSizeBytes
 
@@ -212,7 +212,10 @@ fun MoveGameDriveDialog(
                                 free != null &&
                                 gameSizeBytes != null &&
                                 free < gameSizeBytes
-                            val rowEnabled = !isCurrent && !insufficient
+                            // Disable rows until the free-space check has completed, so a
+                            // destination can't be picked before we know it has room
+                            // (StorageUtils.moveDirectory is not transactional).
+                            val rowEnabled = freeSpaceReady && !isCurrent && !insufficient
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -278,12 +281,18 @@ fun MoveGameDriveDialog(
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         val selectedPath = selectedOption?.path
+                        // null path == internal destination (valid); require the option to
+                        // exist, the capacity check to be complete, and enough free space.
+                        val selectedFree = freeSpace[selectedPath]
+                        val selectedMovable = selectedFree != null &&
+                            (gameSizeBytes == null || selectedFree >= gameSizeBytes)
                         RingFilledTonalButton(
                             onClick = {
                                 entry?.let { onMove(it, selectedPath) }
                             },
-                            enabled = selectionInitialized && selectedPath != null &&
-                                selectedPath != currentVolume,
+                            enabled = selectionInitialized && freeSpaceReady &&
+                                selectedOption != null && selectedPath != currentVolume &&
+                                selectedMovable,
                         ) {
                             Text(stringResource(R.string.move_game_confirm))
                         }

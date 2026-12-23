@@ -319,7 +319,7 @@ object ContainerStorageManager {
                 }
                 // P1 #13: an override is a raw volume root — apply the provider layout so
                 // moved games stay discoverable (e.g. <volume>/Steam/steamapps/common/<game>).
-                storeLayoutRoot(gameSource, path) ?: path
+                storeLayoutRoot(gameSource, path)
             }
             ?: resolveTargetInstallRoot(context, gameSource, target)
             ?: return@withContext Result.failure(IllegalArgumentException("Unsupported game source"))
@@ -1041,15 +1041,20 @@ object ContainerStorageManager {
     /**
      * Provider folder layout under a raw volume root, so a game moved onto [volumeRoot]
      * lands where its store looks for games and stays discoverable/reversible.
-     * Null when [gameSource] has no known layout (callers fall back to the raw root).
+     *
+     * Every supported source has a layout: the explicit branches mirror the per-store
+     * install dirs, and the fallback `<root>/<SOURCE_NAME>/games` matches both
+     * [StoreGames.externalRoot] and [inferExternalInstallRoot], so EA/Ubisoft (and any
+     * future store source) moved onto a drive are recognised as external installs again
+     * instead of landing in the raw volume root and reading back as UNKNOWN.
      */
-    private fun storeLayoutRoot(gameSource: GameSource, volumeRoot: String): String? {
+    private fun storeLayoutRoot(gameSource: GameSource, volumeRoot: String): String {
         return when (gameSource) {
             GameSource.STEAM -> Paths.get(volumeRoot, "Steam", "steamapps", "common").pathString
             GameSource.GOG -> Paths.get(volumeRoot, "GOG", "games", "common").pathString
             GameSource.EPIC -> Paths.get(volumeRoot, "Epic", "games").pathString
             GameSource.AMAZON -> Paths.get(volumeRoot, "Amazon", "games").pathString
-            else -> null
+            else -> Paths.get(volumeRoot, gameSource.name, "games").pathString
         }
     }
 

@@ -55,6 +55,29 @@ object InstallVolumes {
     fun defaultResolvesTo(context: Context): InstallTarget =
         InstallVolumes.defaultVolumeMounted(context)?.let { InstallTarget.External(it) } ?: InstallTarget.Internal
 
+    /**
+     * Free/usable bytes on the volume that [path] resolves to (`null` = internal
+     * storage). Resolves not-yet-created install roots to their nearest existing
+     * ancestor so the value reflects the real volume backing the destination.
+     */
+    fun availableBytes(context: Context, path: String?): Long {
+        val probe = if (path == null) context.filesDir.absolutePath else path
+        return StorageUtils.getAvailableSpaceForUncreatedPath(probe)
+    }
+
+    /**
+     * Which configured volume root contains [installPath]. Matches on a path
+     * boundary so a root never claims an install that merely shares a string
+     * prefix (e.g. `/storage/12` must not claim `/storage/123/...`); when roots
+     * nest, the most specific (longest) one wins. Returns null for the internal
+     * drive or any path outside the given roots.
+     */
+    fun rootContainingPath(roots: List<String?>, installPath: String): String? =
+        roots
+            .mapNotNull { it }
+            .filter { root -> installPath == root || installPath.startsWith(root + File.separator) }
+            .maxByOrNull { it.length }
+
     /** All selectable volumes: internal drive first, then every external install target. */
     fun options(context: Context): List<VolumeOption> {
         val sm = context.getSystemService(StorageManager::class.java)

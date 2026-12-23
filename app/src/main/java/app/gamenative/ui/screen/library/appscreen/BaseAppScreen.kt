@@ -1447,7 +1447,7 @@ abstract class BaseAppScreen {
             getCreateShortcutOption(context, libraryItem)?.let { menuOptions.add(it) }
             getExportContainerOption(context, libraryItem, exportFrontendLauncher)?.let { menuOptions.add(it) }
             getCopyLaunchLinkOption(context, libraryItem)?.let { menuOptions.add(it) }
-            menuOptions.add(getMoveGameOption(context, libraryItem))
+            getMoveGameOption(context, libraryItem)?.let { menuOptions.add(it) }
         }
 
         onOpenStorePage?.let { onClick ->
@@ -1499,7 +1499,13 @@ abstract class BaseAppScreen {
      * game's container. Only offered for installed games.
      */
     @Composable
-    protected open fun getMoveGameOption(context: Context, libraryItem: LibraryItem): AppMenuOption {
+    protected open fun getMoveGameOption(context: Context, libraryItem: LibraryItem): AppMenuOption? {
+        // Custom games have no store-managed install directory to relocate
+        // (canMoveGame rejects CUSTOM_GAME), so offering Move would only lead to a
+        // "cannot be moved" error. Hide the action for them.
+        if (libraryItem.gameSource == GameSource.CUSTOM_GAME) {
+            return null
+        }
         val appId = libraryItem.appId
         return AppMenuOption(
             optionType = AppOptionMenuType.MoveGame,
