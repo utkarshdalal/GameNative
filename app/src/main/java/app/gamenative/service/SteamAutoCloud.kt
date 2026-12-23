@@ -766,6 +766,7 @@ object SteamAutoCloud {
                     .map { it.prefixPath to it }
                     // Filter out entries whose files no longer exist at upload time
                     .filter { Files.exists(it.second.getAbsPath(prefixToPath)) }
+                    .filter { runCatching { Files.size(it.second.getAbsPath(prefixToPath)) > 0L }.getOrDefault(true) }
 
                 val totalFiles = filesToUpload.size
 
@@ -1059,12 +1060,12 @@ object SteamAutoCloud {
                 localAppChangeNumber
             }
 
-            val backupBeforeOverwrite: suspend (Boolean) -> Unit = { deleting ->
+            val backupBeforeOverwrite: suspend (AppFileChangeList, Boolean) -> Unit = { fileList, deleting ->
                 try {
                     val context: Context? = steamInstance.applicationContext
                     val scanned = allLocalUserFiles.map { it.getAbsPath(prefixToPath).normalize() }.toSet()
-                    val overwritten = appFileListChange.files
-                        .map { getFullFilePath(it, appFileListChange).normalize() }
+                    val overwritten = fileList.files
+                        .map { getFullFilePath(it, fileList).normalize() }
                         .filter { Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS) }
                     if (context != null && (overwritten.isNotEmpty() || (deleting && scanned.isNotEmpty()))) {
                         val rootDirs = PathType.entries.mapNotNull { type ->
@@ -1091,23 +1092,32 @@ object SteamAutoCloud {
                 }
             }
 
-            val downloadUserFiles: (CoroutineScope) -> Deferred<PostSyncInfo?> = { parentScope ->
+            val downloadUserFiles: (CoroutineScope, Boolean) -> Deferred<PostSyncInfo?> = { parentScope, localMatchesLastSync ->
                 parentScope.asyncIsolated {
                     Timber.i("Downloading cloud user files")
+
+                    val fileList = if (appFileListChange.isOnlyDelta && !chromiumProfileSync && !localMatchesLastSync) {
+                        Timber.i("Local files differ from the last sync, fetching the full cloud file list")
+                        steamCloud.getAppFileListChange(appInfo.id, 0L).await()
+                    } else {
+                        appFileListChange
+                    }
 
                     // delta responses list only CHANGED files, so diff-based "absence = deletion" would wipe unchanged
                     // files locally and never re-download them -- leveldb's CURRENT would vanish every round-trip.
                     // html5 deletes only the tombstoned files instead.
-                    if (appFileListChange.isOnlyDelta && chromiumProfileSync) {
+                    if (fileList.isOnlyDelta && chromiumProfileSync) {
                         microsecDeleteFiles = measureTime {
-                            filesDeleted = appFileListChange.files
+                            filesDeleted = fileList.files
                                 .filter { it.persistState.number != 0 }
-                                .count { Files.deleteIfExists(getFullFilePath(it, appFileListChange)) }
+                                .count { Files.deleteIfExists(getFullFilePath(it, fileList)) }
                         }.inWholeMicroseconds
+                    } else if (fileList.isOnlyDelta) {
+                        backupBeforeOverwrite(fileList, false)
                     } else {
-                    val remoteUserFiles = fileChangeListToUserFiles(appFileListChange)
+                    val remoteUserFiles = fileChangeListToUserFiles(fileList)
                     val filesDiff = getFilesDiff(remoteUserFiles, allLocalUserFiles).second
-                    backupBeforeOverwrite(filesDiff.filesDeleted.isNotEmpty())
+                    backupBeforeOverwrite(fileList, filesDiff.filesDeleted.isNotEmpty())
                     microsecDeleteFiles = measureTime {
                         var totalFilesDeleted = 0
 
@@ -1121,7 +1131,7 @@ object SteamAutoCloud {
                     }
 
                     microsecDownloadFiles = measureTime {
-                        val downloadInfo = downloadFiles(appFileListChange.files, appFileListChange, parentScope).await()
+                        val downloadInfo = downloadFiles(fileList.files, fileList, parentScope).await()
                         filesDownloaded = downloadInfo.filesDownloaded
                         bytesDownloaded = downloadInfo.bytesDownloaded
                     }.inWholeMicroseconds
@@ -1130,7 +1140,7 @@ object SteamAutoCloud {
                     val hasLocalChanges: Boolean
                     microsecValidateState = measureTime {
                         updatedLocalFiles = getLocalUserFilesAsPrefixMap()
-                        hasLocalChanges = hasHashConflicts(updatedLocalFiles, appFileListChange)
+                        hasLocalChanges = hasHashConflicts(updatedLocalFiles, fileList)
                         filesManaged = updatedLocalFiles.size
                     }.inWholeMicroseconds
 
@@ -1155,9 +1165,10 @@ object SteamAutoCloud {
                     with(steamInstance) {
                         db.withTransaction {
                             fileChangeListsDao.insert(appInfo.id, updatedLocalFiles.map { it.value }.flatten())
-                            changeNumbersDao.insert(appInfo.id, cloudAppChangeNumber)
+                            changeNumbersDao.insert(appInfo.id, fileList.currentChangeNumber)
                         }
                     }
+                    lastCloudAppChangeNumber = fileList.currentChangeNumber
 
                     return@asyncIsolated null
                 }
@@ -1382,7 +1393,7 @@ object SteamAutoCloud {
 
                         Timber.i("No local changes but new cloud user files")
 
-                        downloadUserFiles(parentScope).await()?.let {
+                        downloadUserFiles(parentScope, true).await()?.let {
                             return@asyncIsolated it
                         }
                     } else {
@@ -1399,7 +1410,7 @@ object SteamAutoCloud {
 
                             SaveLocation.Remote -> {
                                 // overwrite local save with the remote one
-                                downloadUserFiles(parentScope).await()?.let {
+                                downloadUserFiles(parentScope, false).await()?.let {
                                     return@asyncIsolated it
                                 }
                             }
@@ -1482,7 +1493,7 @@ object SteamAutoCloud {
                         }
 
                         SaveLocation.Remote -> {
-                            downloadUserFiles(parentScope).await()?.let {
+                            downloadUserFiles(parentScope, false).await()?.let {
                                 return@asyncIsolated it
                             }
                         }
