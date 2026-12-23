@@ -4286,10 +4286,34 @@ class SteamAutoCloudTest {
             content,
         )
 
-        assertEquals(1, result!!.filesDownloaded)
+        assertEquals(SyncResult.Success, result!!.syncResult)
+        assertEquals(1, result.filesDownloaded)
         verify(exactly = 0) { mockSteamCloud.clientFileDownload(any(), match { it.startsWith("%WinMyDocuments%") }) }
         verify(exactly = 0) {
             mockSteamCloud.clientFileDownload(any(), match { it.startsWith("%WinMyDocuments%") }, any(), any(), any())
+        }
+        assertEquals(content.contentToString(), File(localLow, "Studio/Saves/GameSave001.json").readBytes().contentToString())
+    }
+
+    @Test
+    fun newerOldKeyWinsOverOlderNewKeyWithoutADownloadFailure() {
+        val content = "newest save".toByteArray()
+        val newest = cloudFile("GameSave001.json", content)
+        whenever(newest.pathPrefixIndex).thenReturn(1)
+        val oldest = cloudFile("GameSave001.json", "older save".toByteArray())
+        whenever(oldest.timestamp).thenReturn(Date(1000L))
+
+        val (result, localLow, _) = syncOverrideDownload(
+            listOf(oldest, newest),
+            listOf("%SteamCloudDocuments%Studio/Saves/", "%WinMyDocuments%Studio/Saves/"),
+            content,
+        )
+
+        assertEquals(SyncResult.Success, result!!.syncResult)
+        assertEquals(1, result.filesDownloaded)
+        verify(exactly = 0) { mockSteamCloud.clientFileDownload(any(), match { it.startsWith("%SteamCloudDocuments%") }) }
+        verify(exactly = 0) {
+            mockSteamCloud.clientFileDownload(any(), match { it.startsWith("%SteamCloudDocuments%") }, any(), any(), any())
         }
         assertEquals(content.contentToString(), File(localLow, "Studio/Saves/GameSave001.json").readBytes().contentToString())
     }

@@ -484,9 +484,13 @@ object SteamAutoCloud {
             changesExist to FileChanges(deletedFiles, modifiedFiles, newFiles)
         }
 
+        val newestPerLocalFile: (List<AppFileInfo>, AppFileChangeList) -> List<AppFileInfo> = { files, fileList ->
+            files.groupBy { getFullFilePath(it, fileList) }.values.map { sameTarget -> sameTarget.maxBy { it.timestamp } }
+        }
+
         val hasHashConflicts: (Map<String, List<UserFileInfo>>, AppFileChangeList) -> Boolean =
             { localUserFiles, fileList ->
-                fileList.files.any { file ->
+                newestPerLocalFile(fileList.files, fileList).any { file ->
                     Timber.i("Checking for " + "${getFilePrefix(file, fileList)} in ${localUserFiles.keys}")
 
                     localUserFiles[getFilePrefix(file, fileList)]?.let { localUserFile ->
@@ -679,10 +683,7 @@ object SteamAutoCloud {
 
         val downloadFiles: (List<AppFileInfo>, AppFileChangeList, CoroutineScope) -> Deferred<UserFilesDownloadResult> = { requestedFiles, fileList, parentScope ->
             parentScope.asyncIsolated {
-                val filesToDownload = requestedFiles
-                    .groupBy { getFullFilePath(it, fileList) }
-                    .values
-                    .map { sameTarget -> sameTarget.maxBy { it.timestamp } }
+                val filesToDownload = newestPerLocalFile(requestedFiles, fileList)
                 val filesDownloaded = AtomicInteger(0)
                 val bytesDownloaded = AtomicLong(0L)
                 val totalFiles = filesToDownload.size
