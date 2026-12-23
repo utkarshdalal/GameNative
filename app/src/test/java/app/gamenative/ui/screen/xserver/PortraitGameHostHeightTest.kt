@@ -59,6 +59,24 @@ class PortraitGameHostHeightTest {
     }
 
     @Test
+    fun landscapeImeShift_liftsTheGameJustEnoughForTheLastTouchedPoint() {
+        // 1000 px tall view, 400 px keyboard: a touch 900 px down is covered by 300 px, so the view lifts 300.
+        assertEquals(300, landscapeImeShift(isPortrait = false, imeBottom = 400, touchY = 900, viewHeight = 1000))
+        // A touch above the keyboard needs no lift.
+        assertEquals(0, landscapeImeShift(isPortrait = false, imeBottom = 400, touchY = 300, viewHeight = 1000))
+        // On the keyboard's edge it lifts by exactly the overlap.
+        assertEquals(50, landscapeImeShift(isPortrait = false, imeBottom = 400, touchY = 650, viewHeight = 1000))
+        // Never more than the keyboard's own height.
+        assertEquals(400, landscapeImeShift(isPortrait = false, imeBottom = 400, touchY = 1200, viewHeight = 1000))
+    }
+
+    @Test
+    fun landscapeImeShift_isZeroWithoutAKeyboardOrInPortrait() {
+        assertEquals(0, landscapeImeShift(isPortrait = false, imeBottom = 0, touchY = 900, viewHeight = 1000))
+        assertEquals(0, landscapeImeShift(isPortrait = true, imeBottom = 400, touchY = 900, viewHeight = 1000))
+    }
+
+    @Test
     fun portraitCutoutTopInset_isZeroWhenOptionIsOff() {
         assertEquals(0, portraitCutoutTopInset(belowCutout = false, cutoutTop = 120, hostTopInWindow = 0))
     }

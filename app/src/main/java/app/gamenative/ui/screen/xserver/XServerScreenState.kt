@@ -63,6 +63,8 @@ internal class XServerScreenState(container: Container, context: Context) {
     var debugGestureName by mutableStateOf("")
     var debugGestureKey by mutableIntStateOf(0)
     var keyboardRequestedFromOverlay by mutableStateOf(false)
+    /** Y, in the game view's own coordinates, of the last touch: how far the landscape view lifts for the keyboard. */
+    var lastTouchY by mutableIntStateOf(0)
     var shouldForceResumeOnMenuClose by mutableStateOf(false)
     var showQuickMenu by mutableStateOf(false)
     var quickMenuToolsVisible by mutableStateOf(false)

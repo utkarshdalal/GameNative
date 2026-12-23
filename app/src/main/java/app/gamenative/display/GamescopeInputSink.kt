@@ -49,6 +49,11 @@ class GamescopeInputSink(private val screenInfo: ScreenInfo) : XServer.InputEven
         sendKey(evdevCode(xKeycode), false)
     }
 
+    /** A character no key carries: gamescope's input method types it with a keymap of its own. */
+    override fun text(text: String) {
+        GameNativeDrm.nativeText(text)
+    }
+
     /** Synchronized so a press and a release from different threads reach the seat in the order the state changed. */
     @Synchronized
     private fun sendKey(code: Int, pressed: Boolean) {

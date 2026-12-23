@@ -55,6 +55,21 @@ class IMEInputReceiverTest {
     }
 
     @Test
+    fun `the keyboard gets a plain text field, not a password field`() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val receiver = IMEInputReceiver(activity, x.server)
+        activity.setContentView(receiver)
+        receiver.showKeyboard()
+        shadowOf(Looper.getMainLooper()).idle()
+        val attrs = EditorInfo()
+
+        receiver.onCreateInputConnection(attrs)
+
+        assertEquals(EditorInfo.TYPE_CLASS_TEXT and attrs.inputType, EditorInfo.TYPE_CLASS_TEXT)
+        assertEquals(0, attrs.inputType and EditorInfo.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
+    }
+
+    @Test
     fun `a committed word is typed in order`() {
         val connection = connect()
 
