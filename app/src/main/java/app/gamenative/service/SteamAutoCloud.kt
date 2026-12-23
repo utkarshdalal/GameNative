@@ -1168,6 +1168,7 @@ object SteamAutoCloud {
                             changeNumbersDao.insert(appInfo.id, fileList.currentChangeNumber)
                         }
                     }
+                    lastCloudAppChangeNumber = fileList.currentChangeNumber
 
                     return@asyncIsolated null
                 }
