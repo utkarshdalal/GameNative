@@ -252,7 +252,14 @@ class SteamControllerProfileImporterTest {
         }
         // 211106234105856 = bits {19,20,46,47} = the 4 touch surfaces (real 2026-07-06 export) -> touch-to-aim
         assertEquals(GyroGate.ANY_TOUCH, (gyroWithMask(""" "gyro_ratchet_button_mask" "211106234105856" """) as GyroMode.Mouse).gate)
-        assertEquals(GyroGate.EITHER_GRIP, (gyroWithMask("") as GyroMode.Mouse).gate) // no mask -> grip default
+        // no mask -> Steam's default gate: right pad touch or right stick touch (probed vs Steam 2026-12-21)
+        val def = gyroWithMask("") as GyroMode.Mouse
+        assertEquals(GyroGate.CHORD, def.gate)
+        assertEquals(TritonProtocol.BTN_RPAD_TOUCH or TritonProtocol.BTN_RSTICK_TOUCH, def.gateChord)
+        assertFalse(def.gateAll)
+        assertEquals(GyroGate.ALWAYS, (gyroWithMask(""" "gyro_ratchet_button_mask" "0" """) as GyroMode.Mouse).gate) // explicit 0 = always on
+        // a mask with only bits we can't map (bit 62) keeps the grip fallback
+        assertEquals(GyroGate.EITHER_GRIP, (gyroWithMask(""" "gyro_ratchet_button_mask" "4611686018427387904" """) as GyroMode.Mouse).gate)
     }
 
     @Test

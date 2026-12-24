@@ -7,6 +7,8 @@ import app.gamenative.steamcontroller.GyroAccel
 import app.gamenative.steamcontroller.GyroActivation
 import app.gamenative.steamcontroller.GyroGate
 import app.gamenative.steamcontroller.GyroMode
+import app.gamenative.steamcontroller.GyroSpace
+import app.gamenative.steamcontroller.GyroSpaceTracker
 import app.gamenative.steamcontroller.LayerOpType
 import app.gamenative.steamcontroller.MacroCommand
 import app.gamenative.steamcontroller.MenuSlot
@@ -756,15 +758,26 @@ object SteamControllerProfileImporter {
     private fun importGyro(group: VdfObject): GyroMode {
         val s = group.getObject("settings")
         // Confirmed vdf modes: gyro_to_mouse, gyro_to_joystick(_camera)/_deflection.
-        val gate = gyroGate(s)
+        val (gate, gateChord, gateAll) = gyroGate(s)
         val activation = readGyroActivation(s)
+        val space = GyroSpace.fromVdf(s?.getString("gyro_to_2d_conversion_style")?.toIntOrNull())
+        val rollScale = readGyroRollScale(s)
+        val sampleAngle = (s?.getString("gyro_mouse_sample_angle_offset")?.toFloatOrNull() ?: 0f).coerceIn(-180f, 180f)
         return when (val mode = group.getString("mode")?.lowercase().orEmpty()) {
             "gyro_to_mouse", "mouse", "absolute_mouse", "mouse_region" ->
                 GyroMode.Mouse(
                     (1.0f / 900f) * readSensScale(s), gate, activation = activation,
-                    speedDeadzone = s?.getString("gyro_speed_deadzone")?.toFloatOrNull() ?: 0f,   // raw units
-                    precisionSpeed = s?.getString("gyro_precision_speed")?.toFloatOrNull() ?: 0f,  // raw units
+                    speedDeadzone = readGyroSpeed(s, "gyro_speed_deadzone"),
+                    precisionSpeed = readGyroSpeed(s, "gyro_precision_speed"),
                     accel = readGyroAccel(s), hvMixer = readGyroMixer(s),
+                    space = space, rollScale = rollScale, sampleAngle = sampleAngle,
+                    gateChord = gateChord, gateAll = gateAll,
+                    // Steam's gyro mouse is always angle-calibrated. Dots per 360° is the setting it shares with Flick
+                    // Stick (`flickstick_rotation_sensitivity`, same key in steamui's GyroAnglesToPixels and
+                    // SensitivityFlickStick); Degree Sensitivity is `gyro_natural_sensitivity` ×100.
+                    dotsPer360 = (s?.getString("flickstick_rotation_sensitivity")?.toFloatOrNull() ?: DEFAULT_DOTS_PER_360)
+                        .coerceIn(1f, 32000f),
+                    degreeSens = ((s?.getString("gyro_natural_sensitivity")?.toFloatOrNull() ?: 250f) / 100f).coerceIn(0f, 30f),
                 )
             "gyro_to_joystick", "gyro_to_joystick_camera", "gyro_to_joystick_deflection" -> {
                 // Deflection integrates gyro angle each frame (held position), so its base scale is ~10× smaller than
@@ -777,6 +790,8 @@ object SteamControllerProfileImporter {
                     stick = readOutputStick(s, if (deflection) Stick.LEFT else Stick.RIGHT), // Steam UI defaults: Deflection = Left, Camera = Right
                     sensitivity = (if (deflection) 1.0f / 60000f else 1.0f / 6000f) * readSensScale(s),
                     gate = gate, deflection = deflection, activation = activation, powerCurve = powerCurve,
+                    space = space, rollScale = rollScale, sampleAngle = sampleAngle,
+                    gateChord = gateChord, gateAll = gateAll,
                 )
             }
             "", "disabled" -> GyroMode.None
@@ -784,16 +799,56 @@ object SteamControllerProfileImporter {
         }
     }
 
-    /** The four thumb-surface touch bits in Steam's `gyro_ratchet_button_mask` (from a real 4-touch export 2026-07-06:
-     *  bits 19,20,46,47 = L/R pad + L/R stick touch, collectively). Which individual bit is which surface isn't yet
-     *  pinned (needs single-surface captures), so a touch-covering mask maps to the "any touch" gate. */
-    private val GYRO_TOUCH_MASK = (1L shl 19) or (1L shl 20) or (1L shl 46) or (1L shl 47) // = 211106234105856
+    /** Steam's button bit → our [TritonProtocol] bit, for `gyro_ratchet_button_mask`. The mask is the Steam Deck
+     *  64-bit button word (`ulButtonsL | ulButtonsH << 32`, `SteamDeckButtons` in vendor/SDL `SDL_hidapi_steamdeck.c`).
+     *  CONFIRMED bit by bit against real Steam 2026-12-21 (bench/oracle/gyro_gate_probe.py: one-bit mask, the input
+     *  held, gyro moved, mouse output or none): every bit below enables only for its input. Steam's 12 is the report
+     *  bit SDL names MENU (0x4000), which is the physical View/Back button, and 14 is VIEW (0x40), the physical Menu/Start
+     *  button (phone-confirmed 2026-12-21). So physically 12 = View and 14 = Menu, as in SDL's Deck names. Not probed: 50 (QAM, opens Steam's menu). Bit 13 (Steam button) is
+     *  left out: it enabled for both View and Menu in the probe, so its meaning is unclear. */
+    private val STEAM_GATE_BITS = mapOf(
+        0 to TritonProtocol.BTN_RTRIG_CLICK, 1 to TritonProtocol.BTN_LTRIG_CLICK,
+        2 to TritonProtocol.BTN_RBUMPER, 3 to TritonProtocol.BTN_LBUMPER,
+        4 to TritonProtocol.BTN_Y, 5 to TritonProtocol.BTN_B, 6 to TritonProtocol.BTN_X, 7 to TritonProtocol.BTN_A,
+        8 to TritonProtocol.BTN_DPAD_UP, 9 to TritonProtocol.BTN_DPAD_RIGHT,
+        10 to TritonProtocol.BTN_DPAD_LEFT, 11 to TritonProtocol.BTN_DPAD_DOWN,
+        12 to TritonProtocol.BTN_MENU, 14 to TritonProtocol.BTN_VIEW,
+        15 to TritonProtocol.BTN_L5, 16 to TritonProtocol.BTN_R5,
+        17 to TritonProtocol.BTN_LPAD_CLICK, 18 to TritonProtocol.BTN_RPAD_CLICK,
+        19 to TritonProtocol.BTN_LPAD_TOUCH, 20 to TritonProtocol.BTN_RPAD_TOUCH,
+        22 to TritonProtocol.BTN_L3, 26 to TritonProtocol.BTN_R3,
+        41 to TritonProtocol.BTN_L4, 42 to TritonProtocol.BTN_R4,
+        44 to TritonProtocol.BTN_LGRIP, 45 to TritonProtocol.BTN_RGRIP,
+        46 to TritonProtocol.BTN_LSTICK_TOUCH, 47 to TritonProtocol.BTN_RSTICK_TOUCH,
+        50 to TritonProtocol.BTN_QAM,
+    )
 
-    /** Resolve a gyro group's activation gate. `gyro_ratchet_button_mask` covering any touch surface → touch-to-aim;
-     *  otherwise Steam's common grip default. (Grip/button bit positions in the mask aren't captured yet.) */
-    private fun gyroGate(s: VdfObject?): GyroGate {
-        val mask = s?.getString("gyro_ratchet_button_mask")?.toLongOrNull() ?: 0L
-        return if (mask != 0L && (mask and GYRO_TOUCH_MASK) != 0L) GyroGate.ANY_TOUCH else GyroGate.EITHER_GRIP
+    /** Steam's gate for a gyro group with no `gyro_ratchet_button_mask`: right pad touch or right stick touch. */
+    private const val DEFAULT_GYRO_GATE = TritonProtocol.BTN_RPAD_TOUCH or TritonProtocol.BTN_RSTICK_TOUCH
+
+    /** Steam `gyro_ratchet_button_mask` → our button mask (unknown bits dropped). */
+    internal fun steamGateMask(steamMask: Long): Int =
+        STEAM_GATE_BITS.entries.fold(0) { acc, (bit, ours) -> if (steamMask and (1L shl bit) != 0L) acc or ours else acc }
+
+    /** Resolve a gyro group's activation gate: `gyro_ratchet_button_mask` (the chord) +
+     *  `gyro_ratchet_button_requireany_or_all` (1 = all, 0/absent = any). A chord matching a preset maps to it, else
+     *  [GyroGate.CHORD]. No mask = Steam's default gate, right pad touch or right stick touch (probed 2026-12-21: with
+     *  no mask Steam moves the mouse only while one of those two is touched). An explicit "0" = always on. A mask with
+     *  only bits we can't map keeps the grip fallback: Steam has *some* gate there. */
+    private fun gyroGate(s: VdfObject?): Triple<GyroGate, Int, Boolean> {
+        val steamMask = s?.getString("gyro_ratchet_button_mask")?.toLongOrNull()
+            ?: return Triple(GyroGate.CHORD, DEFAULT_GYRO_GATE, false)
+        val mask = steamGateMask(steamMask)
+        if (steamMask == 0L) return Triple(GyroGate.ALWAYS, 0, false)
+        val unmapped = STEAM_GATE_BITS.keys.fold(steamMask) { m, bit -> m and (1L shl bit).inv() }
+        if (unmapped != 0L) Timber.tag(TAG).w("gyro gate mask $steamMask: bits we can't map dropped (0x${unmapped.toString(16)})")
+        if (mask == 0) {
+            Timber.tag(TAG).d("gyro gate mask $steamMask has no known buttons -> grip fallback")
+            return Triple(GyroGate.EITHER_GRIP, 0, false)
+        }
+        val all = s?.getString("gyro_ratchet_button_requireany_or_all") == "1"
+        val gate = GyroGate.of(mask, all)
+        return if (gate == GyroGate.CHORD) Triple(gate, mask, all) else Triple(gate, 0, false)
     }
 
     /** Steam Acceleration (`acceleration` 0..3 = Off/Linear/Relaxed/Aggressive; UI order). ponytail: order inferred
@@ -811,6 +866,19 @@ object SteamControllerProfileImporter {
         val ratio = (s?.getString("gyro_vertical_horizontal_ratio")?.toFloatOrNull() ?: 100f) / 100f
         return if (ratio >= 1f) (1f - 1f / ratio) else -(1f - ratio)
     }
+
+    /** Steam's UI default for "Gyro Angles to Mouse Pixels (Dots per 360°)" (docs/STEAM-BEHAVIOR-DEFINITIONS.md). */
+    private const val DEFAULT_DOTS_PER_360 = 6500f
+
+    /** A Steam gyro speed setting (°/s ×100: Speed Deadzone 0–1 °/s, Precision Speed 0–15 °/s, and a capture's
+     *  `gyro_precision_speed "1500"` is that 15 °/s max) → raw gyro units (2000 °/s full scale). */
+    private fun readGyroSpeed(s: VdfObject?, key: String): Float =
+        (s?.getString(key)?.toFloatOrNull() ?: 0f) / 100f / GyroSpaceTracker.RAW_TO_DPS
+
+    /** Steam `gyro_roll_scale` (Roll Axis Contribution / Complementary Axis Contribution, −100..100 % in the UI) as a
+     *  fraction. Absent = 100 %. */
+    private fun readGyroRollScale(s: VdfObject?): Float =
+        ((s?.getString("gyro_roll_scale")?.toFloatOrNull() ?: 100f) / 100f).coerceIn(-1f, 1f)
 
     /** Gyro Enable/Suppress/Toggle mode. CONFIRMED from labeled Steam exports (testGyroEnable/Suppress/Toggle, controlled
      *  same-group diff 2026-07-07): the mode is `gyro_button_invert` — **absent = Enable, "0" = Suppress, "2" = Toggle**

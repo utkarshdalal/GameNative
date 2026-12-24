@@ -84,7 +84,8 @@ object TritonProtocol {
         s.rightStickX = s16(buf, p + 13); s.rightStickY = s16(buf, p + 15)
         s.leftPadX = s16(buf, p + 17); s.leftPadY = s16(buf, p + 19); s.leftPadPressure = u16(buf, p + 21)
         s.rightPadX = s16(buf, p + 23); s.rightPadY = s16(buf, p + 25); s.rightPadPressure = u16(buf, p + 27)
-        // imu: u32 ts at p+29, then s16 accelX/Y/Z, s16 gyroX/Y/Z
+        // imu: u32 ts (µs) at p+29, then s16 accelX/Y/Z, s16 gyroX/Y/Z
+        s.imuTimestamp = u32(buf, p + 29)
         s.accelX = s16(buf, p + 33); s.accelY = s16(buf, p + 35); s.accelZ = s16(buf, p + 37)
         s.gyroX = s16(buf, p + 39); s.gyroY = s16(buf, p + 41); s.gyroZ = s16(buf, p + 43)
         return s
@@ -126,6 +127,8 @@ class TritonState {
     var gyroX = 0
     var gyroY = 0
     var gyroZ = 0
+    /** IMU sample time in µs (u32, wraps); 0 = unknown. Gives the gyro modes a real dt. */
+    var imuTimestamp = 0
 
     fun has(bit: Int) = (buttons and bit) != 0
 }
