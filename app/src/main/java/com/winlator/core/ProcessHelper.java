@@ -323,10 +323,7 @@ public abstract class ProcessHelper {
 
             process = Runtime.getRuntime().exec(splitCommand(command), envp, workingDir);
 
-            Field pidField = process.getClass().getDeclaredField("pid");
-            pidField.setAccessible(true);
-            pid = pidField.getInt(process);
-            pidField.setAccessible(false);
+            pid = pidOf(process);
 
             if (!debugCallbacks.isEmpty()) {
                 createDebugThread(process.getInputStream());
@@ -344,6 +341,17 @@ public abstract class ProcessHelper {
             if (terminationCallback != null) terminationCallback.call(-1);
         }
         return pid;
+    }
+
+    public static int pidOf(java.lang.Process process) throws ReflectiveOperationException {
+        try {
+            Object pid = java.lang.Process.class.getMethod("pid").invoke(process);
+            return Math.toIntExact(((Number) pid).longValue());
+        } catch (NoSuchMethodException e) {
+            Field pidField = process.getClass().getDeclaredField("pid");
+            pidField.setAccessible(true);
+            return pidField.getInt(process);
+        }
     }
 
     public static java.lang.Process startProcess(String command, String[] envp, File workingDir) {

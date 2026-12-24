@@ -239,5 +239,5 @@ object GogGalaxyService {
     }
 
     private fun pidOf(p: Process): Int? =
-        runCatching { p.javaClass.getDeclaredField("pid").apply { isAccessible = true }.getInt(p) }.getOrNull()
+        runCatching { com.winlator.core.ProcessHelper.pidOf(p) }.getOrNull()
 }
