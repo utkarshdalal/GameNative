@@ -6748,7 +6748,13 @@ private suspend fun extractDXWrapperFiles(
                 )!!.dxvk,
             )
             Timber.i("Extracting DXVK/D8VK DLLs for dxwrapper: $dxwrapper")
-            val restored = if (vkd3d == null) arrayOf("d3d12.dll", "d3d12core.dll", "ddraw.dll") else arrayOf("ddraw.dll")
+            // DXVK 2.x ships no d3d10.dll / d3d10_1.dll: put Wine's back so a 1.x copy left from an earlier
+            // version does not import D3D10CoreCreateDevice@20 from the new d3d10core.dll. A 1.x package overwrites them again.
+            val restored = if (vkd3d == null) {
+                arrayOf("d3d10.dll", "d3d10_1.dll", "d3d12.dll", "d3d12core.dll", "ddraw.dll")
+            } else {
+                arrayOf("d3d10.dll", "d3d10_1.dll", "ddraw.dll")
+            }
             restoreOriginalDllFiles(context, container, containerManager, imageFs, *restored)
             val dxvkFallback = ManifestComponentHelper.bundledDxvkFallback(
                 dxvk.substringAfter('-'), vkd3d != null, DefaultVersion.DXVK_BUNDLED,
