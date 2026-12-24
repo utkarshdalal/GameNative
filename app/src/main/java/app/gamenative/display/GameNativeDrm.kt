@@ -224,4 +224,8 @@ object GameNativeDrm {
     /** evdev key code. */
     @JvmStatic
     external fun nativeKey(keyCode: Int, pressed: Boolean)
+
+    /** Committed text (UTF-8) typed through gamescope's input method, for characters no keycode can carry. */
+    @JvmStatic
+    external fun nativeText(text: String)
 }

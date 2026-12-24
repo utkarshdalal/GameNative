@@ -101,18 +101,21 @@ class InjectCharacterTest {
         assertEquals(emptyList<Received>(), x.take())
     }
 
-    /** Gamescope's seat takes evdev key codes: keys on the keymap reach it, keysyms can't. */
+    /** In Gamescope mode a key carries a keysym only by its keycode; anything else is committed as text. */
     @Test
-    fun `in Gamescope mode only characters on the keymap are typed`() {
+    fun `in Gamescope mode a character no key has goes out as text, one on the keymap as its key`() {
         val sink = RecordingSink()
         x.server.setInputEventSink(sink)
 
-        assertFalse(x.server.injectCharacter('п'.code))
-        assertEquals(emptyList<String>(), sink.calls)
+        assertTrue(x.server.injectCharacter('п'.code))
+        assertEquals(listOf("text п"), sink.calls)
 
         assertTrue(x.server.injectCharacter('?'.code))
         assertEquals(
-            listOf("keyPress KEY_SHIFT_L", "keyPress KEY_SLASH", "keyRelease KEY_SLASH", "keyRelease KEY_SHIFT_L"),
+            listOf(
+                "text п",
+                "keyPress KEY_SHIFT_L", "keyPress KEY_SLASH", "keyRelease KEY_SLASH", "keyRelease KEY_SHIFT_L",
+            ),
             sink.calls,
         )
         assertEquals(emptyList<Received>(), x.take())
@@ -130,5 +133,7 @@ class InjectCharacterTest {
         override fun keyPress(xKeycode: XKeycode, keysym: Int) { calls += "keyPress $xKeycode" }
 
         override fun keyRelease(xKeycode: XKeycode) { calls += "keyRelease $xKeycode" }
+
+        override fun text(text: String) { calls += "text $text" }
     }
 }

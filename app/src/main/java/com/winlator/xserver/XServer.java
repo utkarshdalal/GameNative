@@ -217,6 +217,7 @@ public class XServer {
         void pointerButton(Pointer.Button button, boolean pressed);
         void keyPress(XKeycode xKeycode, int keysym);
         void keyRelease(XKeycode xKeycode);
+        void text(String text);
     }
 
     private InputEventSink inputEventSink;
@@ -378,8 +379,8 @@ public class XServer {
     /**
      * Types a character the way a keyboard layout that has it would: with its key on the keymap (and Shift), or else on a
      * spare keycode remapped to its keysym (Keyboard.lendKeycode), which is how soft keyboard text in any script reaches
-     * the game. False for control characters, which no keysym types, and for characters with no key in Gamescope mode,
-     * whose seat takes evdev key codes, which can't carry a keysym.
+     * the game; in Gamescope mode a character no key carries goes out as text through gamescope's input method.
+     * False for control characters, which no keysym types.
      */
     public boolean injectCharacter(int codePoint) {
         int keysym = Keyboard.keysymForCodePoint(codePoint);
@@ -395,7 +396,12 @@ public class XServer {
             return true;
         }
 
-        if (inputEventSink != null) return false;
+        if (inputEventSink != null) {
+            // Gamescope's seat takes evdev key codes, which cannot carry a keysym; its input method
+            // types the character instead (a keymap of spare keycodes, src/ime.cpp in gamescope).
+            inputEventSink.text(new String(Character.toChars(codePoint)));
+            return true;
+        }
         try (XLock lock = lock(Lockable.WINDOW_MANAGER, Lockable.INPUT_DEVICE)) {
             byte keycode = keyboard.lendKeycode(keysym);
             keyboard.setKeyPress(keycode, keysym);
