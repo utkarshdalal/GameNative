@@ -74,7 +74,7 @@ object ContainerUtils {
         // Override default driver and DXVK version based on Turnip capability
         if (GPUInformation.isTurnipCapable(context)) {
             DefaultVersion.VARIANT = Container.BIONIC
-            DefaultVersion.WINE_VERSION = "proton-11.0-3-arm64ec-9"
+            DefaultVersion.WINE_VERSION = "proton-11.0-3-arm64ec-11"
             DefaultVersion.DEFAULT_GRAPHICS_DRIVER = "Wrapper"
             val systemDriver = GPUInformation.isAdreno710_720_732(context)
             DefaultVersion.DXVK_BUNDLED = if (GPUInformation.isAdreno6xx(context)) "1.11.1-sarek" else "2.4.1-gplasync"
@@ -86,7 +86,7 @@ object ContainerUtils {
             DefaultVersion.ASYNC_CACHE = "1"
         } else if (GPUInformation.isAdrenoA12(context)) {
             DefaultVersion.VARIANT = Container.BIONIC
-            DefaultVersion.WINE_VERSION = "proton-11.0-3-arm64ec-9"
+            DefaultVersion.WINE_VERSION = "proton-11.0-3-arm64ec-11"
             DefaultVersion.DEFAULT_GRAPHICS_DRIVER = "Wrapper"
             DefaultVersion.DXVK_BUNDLED = "2.4.1-gplasync"
             DefaultVersion.DXVK = DXVK_DEFAULT
@@ -95,7 +95,7 @@ object ContainerUtils {
             DefaultVersion.ASYNC_CACHE = "1"
         } else if (GPUInformation.isAdreno85x(context)) {
             DefaultVersion.VARIANT = Container.BIONIC
-            DefaultVersion.WINE_VERSION = "proton-11.0-3-arm64ec-9"
+            DefaultVersion.WINE_VERSION = "proton-11.0-3-arm64ec-11"
             DefaultVersion.DEFAULT_GRAPHICS_DRIVER = "Wrapper"
             DefaultVersion.DXVK_BUNDLED = "2.4.1-gplasync"
             DefaultVersion.DXVK = DXVK_DEFAULT
@@ -104,7 +104,7 @@ object ContainerUtils {
             DefaultVersion.ASYNC_CACHE = "1"
         } else if (GPUInformation.isAdreno8EliteGen5(context)) {
             DefaultVersion.VARIANT = Container.BIONIC
-            DefaultVersion.WINE_VERSION = "proton-11.0-3-arm64ec-9"
+            DefaultVersion.WINE_VERSION = "proton-11.0-3-arm64ec-11"
             DefaultVersion.DEFAULT_GRAPHICS_DRIVER = "Wrapper"
             DefaultVersion.DXVK_BUNDLED = "2.4.1-gplasync"
             DefaultVersion.DXVK = DXVK_DEFAULT
@@ -113,7 +113,7 @@ object ContainerUtils {
             DefaultVersion.ASYNC_CACHE = "1"
         } else if (GPUInformation.isAdreno8Elite(context)) {
             DefaultVersion.VARIANT = Container.BIONIC
-            DefaultVersion.WINE_VERSION = "proton-11.0-3-arm64ec-9"
+            DefaultVersion.WINE_VERSION = "proton-11.0-3-arm64ec-11"
             DefaultVersion.DEFAULT_GRAPHICS_DRIVER = "Wrapper"
             DefaultVersion.DXVK_BUNDLED = "2.4.1-gplasync"
             DefaultVersion.DXVK = DXVK_DEFAULT
@@ -122,7 +122,7 @@ object ContainerUtils {
             DefaultVersion.ASYNC_CACHE = "1"
         } else {
             DefaultVersion.VARIANT = Container.BIONIC
-            DefaultVersion.WINE_VERSION = "proton-11.0-3-arm64ec-9"
+            DefaultVersion.WINE_VERSION = "proton-11.0-3-arm64ec-11"
             // An Adreno that reaches here runs the device's system driver, which DXVK 3 does not support.
             val systemDriver = GPUInformation.isAdrenoGPU(context)
             DefaultVersion.DEFAULT_GRAPHICS_DRIVER = if (systemDriver) "Wrapper" else "Wrapper-gamenative"
