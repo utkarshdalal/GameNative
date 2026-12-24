@@ -164,6 +164,7 @@ import com.winlator.core.StringUtils
 import com.winlator.core.envvars.EnvVars
 import com.winlator.core.DefaultVersion
 import com.winlator.core.GPUHelper
+import com.winlator.core.GPUInformation
 import com.winlator.core.WineInfo
 import com.winlator.core.WineInfo.MAIN_WINE_VERSION
 import com.winlator.core.WineThemeManager
@@ -850,8 +851,13 @@ fun ContainerConfigDialog(
         val fexcoreOptions = remember(fexcoreVersionsBase, installedFexcore, manifestFexcore) {
             ManifestComponentHelper.buildVersionOptionList(fexcoreVersionsBase, installedFexcore, manifestFexcore)
         }
-        val wrapperOptions = remember(baseWrapperVersions, installedWrapperDrivers, manifestDrivers) {
-            ManifestComponentHelper.buildVersionOptionList(baseWrapperVersions, installedWrapperDrivers, manifestDrivers)
+        val gpuFamily = remember { ManifestComponentHelper.gpuFamily(GPUInformation.getRenderer(context)) }
+        val savedWrapperVersion = KeyValueSet(config.graphicsDriverConfig).get("version", DefaultVersion.WRAPPER)
+        val wrapperOptions = remember(baseWrapperVersions, installedWrapperDrivers, manifestDrivers, savedWrapperVersion) {
+            val (base, manifest) = ManifestComponentHelper.graphicsDriversForGpu(
+                baseWrapperVersions, manifestDrivers, gpuFamily, savedWrapperVersion,
+            )
+            ManifestComponentHelper.buildVersionOptionList(base, installedWrapperDrivers, manifest)
         }
 
         val bionicWineManifest = remember(manifestWine, manifestProton) {

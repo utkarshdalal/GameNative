@@ -18,6 +18,7 @@ import java.util.Locale
 object ManifestComponentHelper {
     const val VKD3D_MIN_DXVK = "2.6.1-gplasync"
     private const val OLD_VULKAN_BUNDLED_DXVK = "async-1.10.3"
+    private const val GPU_ADRENO = "adreno"
     private val GAMENATIVE_BUILD = Regex("-gn\\d+(-|$)")
 
     fun parseSemVerTriplet(value: String): Triple<Int, Int, Int>? {
@@ -186,6 +187,36 @@ object ManifestComponentHelper {
         } else {
             resourceEntries
         }
+    }
+
+    /** Null when the renderer is unknown: the driver list is then not filtered. */
+    fun gpuFamily(renderer: String?): String? {
+        val r = renderer.orEmpty().lowercase(Locale.ENGLISH)
+        return when {
+            r.isBlank() -> null
+            "adreno" in r -> GPU_ADRENO
+            "xclipse" in r -> "xclipse"
+            "mali" in r || "immortalis" in r -> "mali"
+            "powervr" in r -> "powervr"
+            else -> "other"
+        }
+    }
+
+    /**
+     * The bundled and manifest drivers offered on this GPU. "System" and the container's
+     * [selected] version always stay, so a saved choice never drops out of the list.
+     */
+    fun graphicsDriversForGpu(
+        base: List<String>,
+        manifest: List<ManifestEntry>,
+        gpuFamily: String?,
+        selected: String,
+    ): Pair<List<String>, List<ManifestEntry>> {
+        if (gpuFamily == null) return base to manifest
+        fun keep(id: String, gpu: String?) =
+            (gpu ?: GPU_ADRENO).equals(gpuFamily, ignoreCase = true) || id.equals(selected, ignoreCase = true)
+        return base.filter { it.equals("System", ignoreCase = true) || keep(it, null) } to
+            manifest.filter { keep(it.id, it.gpu) }
     }
 
     fun buildAvailableVersions(base: List<String>, installed: List<String>, manifest: List<ManifestEntry>, ): List<String> {
