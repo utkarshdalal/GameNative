@@ -268,6 +268,7 @@ public class WinHandler {
         System.loadLibrary("evshim");
     }
 
+    private static synchronized native void initializeGamepadShm(String filesDir);
     private static native void notifyStateChanged(int playerIndex);
     public static native int waitForRumble(int idx, int lastSeq);
     public static native void rumbleTeardown(int idx);
@@ -936,8 +937,9 @@ public class WinHandler {
 
         try {
             Context context = activity.getApplicationContext();
+            File filesDir = context.getFilesDir();
             File gamepadShmDir = new File(
-                    context.getFilesDir(),
+                    filesDir,
                     "gamepad_shm"
             );
 
@@ -962,6 +964,7 @@ public class WinHandler {
                 extraGamepadBuffers[i] = extraGamepadRafs[i].getChannel().map(FileChannel.MapMode.READ_WRITE, 0, 64);
                 extraGamepadBuffers[i].order(ByteOrder.LITTLE_ENDIAN);
             }
+            initializeGamepadShm(filesDir.getAbsolutePath());
         } catch (IOException e) {
             Log.e("EVSHIM_HOST", "FATAL: Failed to create memory-mapped file(s).", e);
         }
