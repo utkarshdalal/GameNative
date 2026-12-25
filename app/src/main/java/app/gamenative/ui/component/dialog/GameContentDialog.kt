@@ -82,6 +82,8 @@ fun <K> GameContentDialog(
     showSelectAll: Boolean = false,
     allSelected: Boolean = false,
     onToggleSelectAll: () -> Unit = {},
+    /** Optional content above the loading spinner / rows (e.g. the install-location selector). */
+    topContent: (@Composable () -> Unit)? = null,
 ) {
     Dialog(
         onDismissRequest = onDismissRequest,
@@ -110,6 +112,8 @@ fun <K> GameContentDialog(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         )
                     }
+
+                    if (topContent != null) topContent()
 
                     if (loading) {
                         Box(

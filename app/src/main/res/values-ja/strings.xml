@@ -1661,6 +1661,11 @@
     <string name="settings_interface_no_external_storage">外部ストレージが見つかりません</string>
     <string name="settings_interface_external_storage_subtitle">ゲームを外部ストレージに保存します</string>
     <string name="settings_interface_storage_volume_title">ストレージボリューム</string>
+    <string name="settings_interface_default_install_volume_title">デフォルトのインストール先ボリューム</string>
+    <string name="install_storage_volume">インストール先</string>
+    <string name="install_storage_volume_internal">内蔵ストレージ</string>
+    <string name="install_storage_volume_default">（デフォルト）</string>
+    <string name="install_storage_volume_not_connected">未接続（内蔵ストレージにインストールされます）</string>
     <string name="settings_interface_download_server_title">Steamダウンロードサーバー</string>
     <string name="settings_interface_restart_required_title">再起動が必要です</string>
 
@@ -3702,4 +3707,18 @@
     <string name="first_game_more_body">ライブラリ内でこの端末でも快適に動くほかのゲーム：%1$d</string>
     <string name="first_game_more_show">表示する</string>
     <string name="first_game_more_dismiss">今はしない</string>
+    <string name="move_game_dialog_title">%1$s を移動</string>
+    <string name="move_game_dialog_subtitle">ゲームインストールを移動するドライブを選択してください。</string>
+    <string name="move_game_current">現在</string>
+    <string name="move_game_free_space">空き %1$s</string>
+    <string name="move_game_loading">読み込み中…</string>
+    <string name="move_game_size">サイズ: %1$s</string>
+    <string name="move_game_not_enough_space">空き容量が不足しています（%1$s 空き）</string>
+    <string name="move_game_unknown_volume">ドライブ</string>
+    <string name="move_game_confirm">移動</string>
+    <string name="move_game_success">%1$s を %2$s へ移動しました</string>
+    <string name="move_game_failed">移動に失敗しました: %1$s</string>
+    <string name="move_game_not_installed">このゲームのインストールが見つかりません</string>
+    <string name="container_storage_move_button">移動</string>
+    <string name="option_move_game">ゲームを移動</string>
 </resources>

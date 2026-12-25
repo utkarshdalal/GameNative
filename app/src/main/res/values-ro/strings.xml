@@ -1477,6 +1477,11 @@
 	<string name="settings_interface_no_external_storage">Nu a fost detectată stocare externă</string>
 	<string name="settings_interface_external_storage_subtitle">Salvează jocurile pe stocare externă</string>
 	<string name="settings_interface_storage_volume_title">Volum de stocare</string>
+    <string name="settings_interface_default_install_volume_title">Volum de instalare implicit</string>
+    <string name="install_storage_volume">Locație de instalare</string>
+    <string name="install_storage_volume_internal">Stocare internă</string>
+    <string name="install_storage_volume_default">(implicit)</string>
+    <string name="install_storage_volume_not_connected">Neconectat (se instalează pe stocarea internă)</string>
 	<string name="settings_interface_download_server_title">Server de descărcare Steam</string>
 	<string name="settings_interface_restart_required_title">Este necesară repornirea</string>
 
@@ -3698,4 +3703,18 @@
     <string name="first_game_more_body">Alte jocuri din biblioteca ta care rulează bine pe acest dispozitiv: %1$d</string>
     <string name="first_game_more_show">Arată-le</string>
     <string name="first_game_more_dismiss">Nu acum</string>
+    <string name="container_storage_move_button">Mută</string>
+    <string name="move_game_dialog_title">Mută %1$s</string>
+    <string name="move_game_dialog_subtitle">Alege unitatea pe care să muți instalarea jocului.</string>
+    <string name="move_game_current">curent</string>
+    <string name="move_game_free_space">%1$s liberi</string>
+    <string name="move_game_loading">Se încarcă…</string>
+    <string name="move_game_size">Dimensiune: %1$s</string>
+    <string name="move_game_not_enough_space">Spațiu insuficient (%1$s liberi)</string>
+    <string name="move_game_unknown_volume">Unitate</string>
+    <string name="move_game_confirm">Mută</string>
+    <string name="move_game_success">%1$s mutat pe %2$s</string>
+    <string name="move_game_failed">Mutarea a eșuat: %1$s</string>
+    <string name="move_game_not_installed">Nicio instalare găsită pentru acest joc</string>
+    <string name="option_move_game">Mută jocul</string>
 </resources>

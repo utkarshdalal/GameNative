@@ -1476,6 +1476,11 @@
     <string name="settings_interface_no_external_storage">Не виявлено зовнішнього сховища</string>
     <string name="settings_interface_external_storage_subtitle">Зберігати ігри на зовнішнє сховище</string>
     <string name="settings_interface_storage_volume_title">Обсяг сховища</string>
+    <string name="settings_interface_default_install_volume_title">Типовий том для встановлення</string>
+    <string name="install_storage_volume">Місце встановлення</string>
+    <string name="install_storage_volume_internal">Вбудована памʼять</string>
+    <string name="install_storage_volume_default">(типовий)</string>
+    <string name="install_storage_volume_not_connected">Не підключено (встановлюється на вбудовану памʼять)</string>
     <string name="settings_interface_download_server_title">Сервер завантаження Steam</string>
     <string name="settings_interface_restart_required_title">Потрібен перезапуск</string>
 
@@ -3725,4 +3730,18 @@
     <string name="first_game_more_body">Інші ігри з вашої бібліотеки, які теж добре працюють на цьому пристрої: %1$d</string>
     <string name="first_game_more_show">Показати</string>
     <string name="first_game_more_dismiss">Не зараз</string>
+    <string name="move_game_dialog_title">Перемістити %1$s</string>
+    <string name="move_game_dialog_subtitle">Оберіть диск, на який потрібно перемістити встановлення гри.</string>
+    <string name="move_game_current">поточний</string>
+    <string name="move_game_free_space">вільно: %1$s</string>
+    <string name="move_game_loading">Завантаження…</string>
+    <string name="move_game_size">Розмір: %1$s</string>
+    <string name="move_game_not_enough_space">Недостатньо місця (вільно %1$s)</string>
+    <string name="move_game_unknown_volume">Диск</string>
+    <string name="move_game_confirm">Перемістити</string>
+    <string name="move_game_success">%1$s переміщено до %2$s</string>
+    <string name="move_game_failed">Помилка переміщення: %1$s</string>
+    <string name="move_game_not_installed">Встановлення цієї гри не знайдено</string>
+    <string name="container_storage_move_button">Перемістити</string>
+    <string name="option_move_game">Перемістити гру</string>
 </resources>

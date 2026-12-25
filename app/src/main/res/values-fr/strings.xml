@@ -1489,6 +1489,11 @@
     <string name="settings_interface_no_external_storage">Aucun stockage externe détecté</string>
     <string name="settings_interface_external_storage_subtitle">Enregistrer les jeux sur le stockage externe</string>
     <string name="settings_interface_storage_volume_title">Volume de stockage</string>
+    <string name="settings_interface_default_install_volume_title">Volume d\'installation par défaut</string>
+    <string name="install_storage_volume">Emplacement d\'installation</string>
+    <string name="install_storage_volume_internal">Stockage interne</string>
+    <string name="install_storage_volume_default">(par défaut)</string>
+    <string name="install_storage_volume_not_connected">Non connecté (installation sur le stockage interne)</string>
     <string name="settings_interface_download_server_title">Serveur de téléchargement Steam</string>
     <string name="settings_interface_restart_required_title">Redémarrage requis</string>
 
@@ -3665,4 +3670,18 @@
     <string name="first_game_more_body">Autres jeux de votre bibliothèque qui tournent bien sur cet appareil : %1$d</string>
     <string name="first_game_more_show">Les afficher</string>
     <string name="first_game_more_dismiss">Pas maintenant</string>
+    <string name="move_game_dialog_title">Déplacer %1$s</string>
+    <string name="move_game_dialog_subtitle">Choisissez le lecteur vers lequel déplacer l\'installation du jeu.</string>
+    <string name="move_game_current">actuel</string>
+    <string name="move_game_free_space">%1$s libres</string>
+    <string name="move_game_loading">Chargement…</string>
+    <string name="move_game_size">Taille : %1$s</string>
+    <string name="move_game_not_enough_space">Espace insuffisant (%1$s libres)</string>
+    <string name="move_game_unknown_volume">Lecteur</string>
+    <string name="move_game_confirm">Déplacer</string>
+    <string name="move_game_success">%1$s déplacé vers %2$s</string>
+    <string name="move_game_failed">Échec du déplacement : %1$s</string>
+    <string name="move_game_not_installed">Aucune installation trouvée pour ce jeu</string>
+    <string name="container_storage_move_button">Déplacer</string>
+    <string name="option_move_game">Déplacer le jeu</string>
 </resources>

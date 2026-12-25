@@ -1449,6 +1449,11 @@
     <string name="settings_interface_no_external_storage">未检测到外部存储设备</string>
     <string name="settings_interface_external_storage_subtitle">将游戏存档存储至外部存储设备</string>
     <string name="settings_interface_storage_volume_title">存储容量</string>
+    <string name="settings_interface_default_install_volume_title">默认安装位置</string>
+    <string name="install_storage_volume">安装位置</string>
+    <string name="install_storage_volume_internal">内部存储</string>
+    <string name="install_storage_volume_default">（默认）</string>
+    <string name="install_storage_volume_not_connected">未连接（将安装到内部存储）</string>
     <string name="settings_interface_download_server_title">Steam 下载服务器</string>
     <string name="settings_interface_restart_required_title">需要重新启动</string>
 
@@ -3651,4 +3656,18 @@
     <string name="first_game_more_body">你库中其他在这台设备上也运行流畅的游戏：%1$d 款</string>
     <string name="first_game_more_show">查看</string>
     <string name="first_game_more_dismiss">以后再说</string>
+    <string name="move_game_dialog_title">移动 %1$s</string>
+    <string name="move_game_dialog_subtitle">选择要移动游戏安装到的磁盘。</string>
+    <string name="move_game_current">当前</string>
+    <string name="move_game_free_space">可用 %1$s</string>
+    <string name="move_game_loading">加载中…</string>
+    <string name="move_game_size">大小：%1$s</string>
+    <string name="move_game_not_enough_space">空间不足（可用 %1$s）</string>
+    <string name="move_game_unknown_volume">磁盘</string>
+    <string name="move_game_confirm">移动</string>
+    <string name="move_game_success">%1$s 已移动到 %2$s</string>
+    <string name="move_game_failed">移动失败：%1$s</string>
+    <string name="move_game_not_installed">未找到该游戏的安装</string>
+    <string name="container_storage_move_button">移动</string>
+    <string name="option_move_game">移动游戏</string>
 </resources>

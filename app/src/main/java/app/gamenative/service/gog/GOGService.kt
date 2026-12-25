@@ -22,6 +22,8 @@ import app.gamenative.ui.util.SnackbarManager
 import app.gamenative.service.NotificationHelper
 import app.gamenative.utils.CloudSaveBackupManager
 import app.gamenative.utils.ContainerUtils
+import app.gamenative.utils.InstallTarget
+import app.gamenative.utils.StorageUtils
 import app.gamenative.utils.LocaleHelper
 import app.gamenative.utils.MarkerUtils
 import dagger.hilt.android.AndroidEntryPoint
@@ -225,14 +227,42 @@ class GOGService : Service() {
             if (game.isInstalled) return false
             val title = game.title.ifBlank { return false }
             val installPath = GOGConstants.getGameInstallPath(title)
-            return app.gamenative.utils.MarkerUtils.hasPartialInstall(installPath)
+            if (MarkerUtils.hasPartialInstall(installPath)) return true
+            // A paused partial may sit on a non-default mounted drive (56850): scan every
+            // install root so Resume is offered instead of a fresh-install dialog.
+            return findPartialDownloadTarget(title) != null
         }
 
         fun hasPartialDownload(gameId: String, fallbackTitle: String? = null): Boolean {
             getGOGGameOf(gameId)?.let { return hasPartialDownload(it) }
             val title = fallbackTitle?.ifBlank { null } ?: return false
             val installPath = GOGConstants.getGameInstallPath(title)
-            return app.gamenative.utils.MarkerUtils.hasPartialInstall(installPath)
+            if (MarkerUtils.hasPartialInstall(installPath)) return true
+            return findPartialDownloadTarget(title) != null
+        }
+
+        /**
+         * Locate the volume that currently holds a paused GOG download of [title],
+         * by checking the per-drive install path on the internal drive and every
+         * mounted external volume. Returns null when no partial exists on any drive.
+         * Used so a paused download resumes on the drive it was started on (5645)
+         * instead of always falling back to the default install drive.
+         */
+        fun findPartialDownloadTarget(title: String): InstallTarget? {
+            val context = GOGConstants.applicationContext ?: return null
+            val candidates = buildList {
+                add(InstallTarget.Internal)
+                addAll(StorageUtils.getExternalInstallTargets(context)
+                    .map { InstallTarget.External(StorageUtils.preferredInstallRoot(it)) })
+            }.distinct()
+            for (target in candidates) {
+                val path = GOGConstants.getGameInstallPath(target, title)
+                if (MarkerUtils.hasPartialInstall(path)) {
+                    Timber.i("GOG resume: paused partial for '$title' found on $target ($path)")
+                    return target
+                }
+            }
+            return null
         }
 
         private fun getPartialInstallPaths(): Set<String> {

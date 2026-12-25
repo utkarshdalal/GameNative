@@ -1558,6 +1558,11 @@
     <string name="settings_interface_no_external_storage">Harici depolama algılanmadı</string>
     <string name="settings_interface_external_storage_subtitle">Oyunları harici depolamaya kaydet</string>
     <string name="settings_interface_storage_volume_title">Depolama birimi</string>
+    <string name="settings_interface_default_install_volume_title">Varsayılan yükleme birimi</string>
+    <string name="install_storage_volume">Yükleme konumu</string>
+    <string name="install_storage_volume_internal">Dahili depolama</string>
+    <string name="install_storage_volume_default">(varsayılan)</string>
+    <string name="install_storage_volume_not_connected">Bağlı değil (dahili depolamaya kurulur)</string>
     <string name="settings_interface_download_server_title">Steam indirme sunucusu</string>
     <string name="settings_interface_restart_required_title">Yeniden başlatma gerekli</string>
     <string name="settings_downloads_title">İndirilenler ve Depolama</string>
@@ -3524,4 +3529,18 @@
     <string name="first_game_more_body">Kütüphanende bu cihazda da iyi çalışan diğer oyunlar: %1$d</string>
     <string name="first_game_more_show">Göster</string>
     <string name="first_game_more_dismiss">Şimdi değil</string>
+    <string name="move_game_dialog_title">%1$s\'i taşı</string>
+    <string name="move_game_dialog_subtitle">Oyun yüklemesinin taşınacağı sürücüyü seçin.</string>
+    <string name="move_game_current">mevcut</string>
+    <string name="move_game_free_space">%1$s boş</string>
+    <string name="move_game_loading">Yükleniyor…</string>
+    <string name="move_game_size">Boyut: %1$s</string>
+    <string name="move_game_not_enough_space">Yeterli alan yok (%1$s boş)</string>
+    <string name="move_game_unknown_volume">Sürücü</string>
+    <string name="move_game_confirm">Taşı</string>
+    <string name="move_game_success">%1$s, %2$s konumuna taşındı</string>
+    <string name="move_game_failed">Taşınma başarısız: %1$s</string>
+    <string name="move_game_not_installed">Bu oyun için bir kurulum bulunamadı</string>
+    <string name="container_storage_move_button">Taşı</string>
+    <string name="option_move_game">Oyunu taşı</string>
 </resources>

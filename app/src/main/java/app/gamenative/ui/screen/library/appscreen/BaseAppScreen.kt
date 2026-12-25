@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -61,6 +62,7 @@ import app.gamenative.ui.component.dialog.Html5DialogOptions
 import app.gamenative.ui.component.dialog.ExportFilesDialog
 import app.gamenative.ui.component.dialog.ImportFilesDialog
 import app.gamenative.ui.component.dialog.LoadingDialog
+import app.gamenative.ui.component.dialog.MoveGameDriveDialog
 import app.gamenative.ui.component.dialog.NexusModsDialog
 import app.gamenative.ui.component.dialog.OptimizeDialog
 import app.gamenative.ui.component.dialog.SaveBackupRestoreDialog
@@ -69,6 +71,7 @@ import app.gamenative.ui.data.AppMenuOption
 import app.gamenative.ui.data.Achievement
 import app.gamenative.ui.data.GameDisplayInfo
 import app.gamenative.ui.enums.AppOptionMenuType
+import app.gamenative.ui.screen.library.GameMigrationDialog
 import app.gamenative.ui.screen.library.components.toggleFavorite
 import app.gamenative.ui.theme.DialogDefaultFocus
 import app.gamenative.ui.theme.PluviaTheme
@@ -77,6 +80,7 @@ import app.gamenative.ui.util.ContainerConfigTransfer
 import app.gamenative.ui.util.SnackbarManager
 import app.gamenative.utils.BestConfigService
 import app.gamenative.utils.CloudSaveBackupManager
+import app.gamenative.utils.ContainerStorageManager
 import app.gamenative.utils.ContainerUtils
 import app.gamenative.utils.DeviceGameStatsCache
 import app.gamenative.utils.SessionReport
@@ -211,6 +215,36 @@ abstract class BaseAppScreen {
         private val optimizeRequests = mutableStateMapOf<String, Boolean>()
         private var saveBackupsRevision by mutableIntStateOf(0)
         private val importFilesRequests = mutableStateMapOf<String, Boolean>()
+
+        private data class MoveGameProgressState(
+            val progress: Float,
+            val currentFile: String,
+            val movedFiles: Int,
+            val totalFiles: Int,
+        )
+
+        private val moveGameDialogs = mutableStateSetOf<String>()
+        private val moveGameProgress = mutableStateMapOf<String, MoveGameProgressState>()
+
+        fun showMoveGameDialog(appId: String) {
+            moveGameDialogs.add(appId)
+        }
+
+        fun clearMoveGameDialog(appId: String) {
+            moveGameDialogs.remove(appId)
+        }
+
+        private fun shouldShowMoveGameDialog(appId: String): Boolean = appId in moveGameDialogs
+
+        fun setMoveGameProgress(appId: String, progress: Float, currentFile: String, movedFiles: Int, totalFiles: Int) {
+            moveGameProgress[appId] = MoveGameProgressState(progress, currentFile, movedFiles, totalFiles)
+        }
+
+        fun clearMoveGameProgress(appId: String) {
+            moveGameProgress.remove(appId)
+        }
+
+        private fun getMoveGameProgress(appId: String): MoveGameProgressState? = moveGameProgress[appId]
         private val exportFilesRequests = mutableStateMapOf<String, Boolean>()
         private val manageModsRequests = mutableStateMapOf<String, Boolean>()
         private val communityConfigRequests = mutableStateMapOf<String, CommunityHardwareScope>()
@@ -1413,6 +1447,7 @@ abstract class BaseAppScreen {
             getCreateShortcutOption(context, libraryItem)?.let { menuOptions.add(it) }
             getExportContainerOption(context, libraryItem, exportFrontendLauncher)?.let { menuOptions.add(it) }
             getCopyLaunchLinkOption(context, libraryItem)?.let { menuOptions.add(it) }
+            getMoveGameOption(context, libraryItem)?.let { menuOptions.add(it) }
         }
 
         onOpenStorePage?.let { onClick ->
@@ -1457,6 +1492,34 @@ abstract class BaseAppScreen {
         }
 
         return menuOptions
+    }
+
+    /**
+     * "Move Game" option (Game Management section): pick a target drive for this
+     * game's container. Only offered for installed games.
+     */
+    @Composable
+    protected open fun getMoveGameOption(context: Context, libraryItem: LibraryItem): AppMenuOption? {
+        // Custom games have no store-managed install directory to relocate
+        // (canMoveGame rejects CUSTOM_GAME), so offering Move would only lead to a
+        // "cannot be moved" error. Hide the action for them.
+        if (libraryItem.gameSource == GameSource.CUSTOM_GAME) {
+            return null
+        }
+        // Moving a game while a download is in flight relocates files the downloader
+        // is actively writing (GOG especially: the native client streams into the
+        // install dir). moveGameAtomic also refuses the move at execution time (P1 #62),
+        // but surfacing the option would only lead to a guaranteed failure — hide it.
+        if (isDownloading(context, libraryItem)) {
+            return null
+        }
+        val appId = libraryItem.appId
+        return AppMenuOption(
+            optionType = AppOptionMenuType.MoveGame,
+            // No pre-flight work: the dialog opens instantly and resolves the game's
+            // entry in the background (see MoveGameDriveDialog).
+            onClick = { showMoveGameDialog(appId) },
+        )
     }
 
     /**
@@ -2342,6 +2405,80 @@ abstract class BaseAppScreen {
 
         if (optimizeRequests[appId] == true) {
             OptimizeDialog(appId = appId, gameName = displayInfo.name, onDismiss = { optimizeRequests.remove(appId) })
+        }
+
+        // Per-game "Move Game": drive picker, then container migration with progress.
+        if (shouldShowMoveGameDialog(appId)) {
+            MoveGameDriveDialog(
+                gameName = displayInfo.name,
+                appId = appId,
+                onMove = { moveEntry, volume ->
+                    clearMoveGameDialog(appId)
+                    uiScope.launch {
+                        setMoveGameProgress(appId, 0f, moveEntry.displayName, 0, 1)
+                        // A drive move is a long, non-idempotent file copy. Run it
+                        // to completion regardless of UI cancellation (e.g. the user
+                        // backs out of this screen) so a half-move can't strand the
+                        // container on the wrong drive.
+                        val result = withContext(NonCancellable) {
+                            try {
+                                ContainerStorageManager.moveGameAtomic(
+                                    context = context,
+                                    entry = moveEntry,
+                                    target = if (volume == null) {
+                                        ContainerStorageManager.MoveTarget.INTERNAL
+                                    } else {
+                                        ContainerStorageManager.MoveTarget.EXTERNAL
+                                    },
+                                    onProgressUpdate = { currentFile, fileProgress, movedFiles, totalFiles ->
+                                        setMoveGameProgress(appId, fileProgress, currentFile, movedFiles, totalFiles)
+                                    },
+                                    targetRootOverride = volume,
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Result.failure(e)
+                            } finally {
+                                clearMoveGameProgress(appId)
+                            }
+                        }
+                        SnackbarManager.show(
+                            context.getString(
+                                if (result.isSuccess) {
+                                    R.string.container_storage_move_success
+                                } else {
+                                    R.string.container_storage_move_failed
+                                },
+                                moveEntry.displayName,
+                                if (result.isSuccess) {
+                                    context.getString(
+                                        if (volume == null) {
+                                            R.string.container_storage_location_internal
+                                        } else {
+                                            R.string.container_storage_location_external
+                                        }
+                                    )
+                                } else {
+                                    result.exceptionOrNull()?.message
+                                        ?: context.getString(R.string.container_storage_unknown_error)
+                                },
+                            )
+                        )
+                    }
+                },
+                onDismiss = { clearMoveGameDialog(appId) },
+            )
+        }
+
+        val moveGameProgress = getMoveGameProgress(appId)
+        if (moveGameProgress != null) {
+            GameMigrationDialog(
+                progress = moveGameProgress.progress,
+                currentFile = moveGameProgress.currentFile,
+                movedFiles = moveGameProgress.movedFiles,
+                totalFiles = moveGameProgress.totalFiles,
+            )
         }
 
         if (importFilesRequested) {

@@ -3,6 +3,9 @@ package app.gamenative.service.gog
 import android.content.Context
 import android.net.Uri
 import app.gamenative.PrefManager
+import app.gamenative.utils.InstallTarget
+import app.gamenative.utils.InstallVolumes
+import app.gamenative.utils.StorageUtils
 import java.io.File
 import java.nio.file.Paths
 import java.security.SecureRandom
@@ -20,6 +23,16 @@ object GOGConstants {
     fun init(context: Context) {
         appContext = context.applicationContext
     }
+
+    /**
+     * Application context, or null before [init] runs. Exposed internally so the
+     * same-module GOG service can enumerate install roots without threading a
+     * Context through every call site (mirrors how [getGameInstallPath] resolves
+     * it implicitly).
+     */
+    internal val applicationContext: Context?
+        get() = appContext
+
     // GOG API URLs
     const val GOG_BASE_API_URL = "https://api.gog.com"
     const val GOG_AUTH_URL = "https://auth.gog.com"
@@ -133,9 +146,12 @@ object GOGConstants {
 
     val defaultGOGGamesPath: String
         get() {
-            return if (PrefManager.useExternalStorage && File(PrefManager.externalStoragePath).exists()) {
-                Timber.i("GOG using external storage: $externalGOGGamesPath")
-                externalGOGGamesPath
+            val context = appContext ?: throw IllegalStateException("GOGConstants not initialized. Call init() first.")
+            val defaultRoot = InstallVolumes.defaultVolumeMounted(context)
+            return if (defaultRoot != null) {
+                val path = Paths.get(defaultRoot, "GOG", "games", "common").toString()
+                Timber.i("GOG using external storage: $path")
+                path
             } else {
                 Timber.i("GOG using internal storage: $internalGOGGamesPath")
                 internalGOGGamesPath
@@ -143,8 +159,31 @@ object GOGConstants {
         }
 
     fun getGameInstallPath(gameTitle: String): String {
+        return getGameInstallPath(InstallTarget.Default, gameTitle)
+    }
+
+    /**
+     * Get the installation path for a specific GOG game.
+     * @param target where to install; [InstallTarget.Default] = the configured default volume
+     */
+    fun getGameInstallPath(target: InstallTarget, gameTitle: String): String {
         // Sanitize game title for filesystem
         val sanitizedTitle = gameTitle.replace(Regex("[^a-zA-Z0-9 ]"), "").trim()
-        return Paths.get(defaultGOGGamesPath, sanitizedTitle).toString()
+        return Paths.get(resolveGOGGamesRoot(target), sanitizedTitle).toString()
+    }
+
+    /**
+     * The GOG games root ({root}/GOG/games/common) for [target] — where NEW GOG games install.
+     *
+     * [InstallTarget.External] falls back to the default volume when the volume is not
+     * currently mounted, so this never returns a root that doesn't exist on disk.
+     */
+    fun resolveGOGGamesRoot(target: InstallTarget): String = when (target) {
+        InstallTarget.Default -> defaultGOGGamesPath
+        InstallTarget.Internal -> internalGOGGamesPath
+        is InstallTarget.External ->
+            if (appContext != null && StorageUtils.isMountedExternalRoot(appContext!!, target.root))
+                Paths.get(target.root, "GOG", "games", "common").toString()
+            else resolveGOGGamesRoot(InstallTarget.Default)
     }
 }

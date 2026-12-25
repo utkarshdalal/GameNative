@@ -23,6 +23,13 @@ class SdCardDetectionTest {
         return dir
     }
 
+    private fun createPartialGameDir(base: File, gameName: String): File {
+        val dir = File(base, gameName)
+        dir.mkdirs()
+        File(dir, Marker.DOWNLOAD_IN_PROGRESS_MARKER.fileName).createNewFile()
+        return dir
+    }
+
     @Test
     fun `completed install on second volume preferred over partial on first`() {
         val internal = tmpDir.newFolder("internal", "Steam", "steamapps", "common")
@@ -32,13 +39,13 @@ class SdCardDetectionTest {
         createGameDir(sdcard, "MyGame", complete = true)
 
         val paths = listOf(internal.absolutePath, sdcard.absolutePath)
-        val result = SteamService.resolveExistingAppDir(paths, listOf("MyGame"))
+        val result = SteamService.resolveCompletedAppDir(paths, listOf("MyGame"))
 
         assertEquals(File(sdcard, "MyGame").absolutePath, result)
     }
 
     @Test
-    fun `falls back to first existing when none are complete`() {
+    fun `returns null when only partial dirs exist (a completed install is required)`() {
         val internal = tmpDir.newFolder("internal", "Steam", "steamapps", "common")
         val sdcard = tmpDir.newFolder("sdcard", "Steam", "steamapps", "common")
 
@@ -46,16 +53,53 @@ class SdCardDetectionTest {
         createGameDir(sdcard, "MyGame", complete = false)
 
         val paths = listOf(internal.absolutePath, sdcard.absolutePath)
-        val result = SteamService.resolveExistingAppDir(paths, listOf("MyGame"))
+        val result = SteamService.resolveCompletedAppDir(paths, listOf("MyGame"))
 
-        assertEquals(File(internal, "MyGame").absolutePath, result)
+        // resolveCompletedAppDir only resolves completed installs; partial directories are
+        // handled by the separate partial-download target resolver, not here.
+        assertNull(result)
     }
 
     @Test
     fun `returns null when no directory exists`() {
         val internal = tmpDir.newFolder("internal", "Steam", "steamapps", "common")
         val paths = listOf(internal.absolutePath)
-        val result = SteamService.resolveExistingAppDir(paths, listOf("MyGame"))
+        val result = SteamService.resolveCompletedAppDir(paths, listOf("MyGame"))
+
+        assertNull(result)
+    }
+
+    @Test
+    fun `findPartialSteamAppDir returns the resumable partial across volumes`() {
+        val internal = tmpDir.newFolder("internal", "Steam", "steamapps", "common")
+        val sdcard = tmpDir.newFolder("sdcard", "Steam", "steamapps", "common")
+
+        createGameDir(internal, "MyGame", complete = true)   // completed — not resumable
+        createPartialGameDir(sdcard, "MyGame")               // in-progress partial
+
+        val paths = listOf(internal.absolutePath, sdcard.absolutePath)
+        val result = SteamService.findPartialSteamAppDir(paths, listOf("MyGame"))
+
+        assertEquals(File(sdcard, "MyGame").absolutePath, result)
+    }
+
+    @Test
+    fun `findPartialSteamAppDir ignores completed installs`() {
+        val internal = tmpDir.newFolder("internal", "Steam", "steamapps", "common")
+
+        createGameDir(internal, "MyGame", complete = true)   // completed, no in-progress marker
+
+        val paths = listOf(internal.absolutePath)
+        val result = SteamService.findPartialSteamAppDir(paths, listOf("MyGame"))
+
+        assertNull(result)
+    }
+
+    @Test
+    fun `findPartialSteamAppDir returns null when nothing exists`() {
+        val internal = tmpDir.newFolder("internal", "Steam", "steamapps", "common")
+        val paths = listOf(internal.absolutePath)
+        val result = SteamService.findPartialSteamAppDir(paths, listOf("MyGame"))
 
         assertNull(result)
     }
@@ -64,7 +108,7 @@ class SdCardDetectionTest {
     fun `empty name is skipped — never returns install root`() {
         val internal = tmpDir.newFolder("internal", "Steam", "steamapps", "common")
         val paths = listOf(internal.absolutePath)
-        val result = SteamService.resolveExistingAppDir(paths, listOf(""))
+        val result = SteamService.resolveCompletedAppDir(paths, listOf(""))
 
         assertNull(result)
     }
@@ -75,7 +119,7 @@ class SdCardDetectionTest {
         createGameDir(internal, "OtherGame", complete = true)
         val paths = listOf(internal.absolutePath)
 
-        assertNull(SteamService.resolveExistingAppDir(paths, listOf(".", "..", "./", "OtherGame/..", " . ")))
+        assertNull(SteamService.resolveCompletedAppDir(paths, listOf(".", "..", "./", "OtherGame/..", " . ")))
     }
 
     @Test

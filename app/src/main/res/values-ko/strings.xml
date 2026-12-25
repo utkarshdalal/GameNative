@@ -1459,6 +1459,11 @@
     <string name="settings_interface_no_external_storage">외부 저장소가 감지되지 않음</string>
     <string name="settings_interface_external_storage_subtitle">외부 저장소에 게임 저장</string>
     <string name="settings_interface_storage_volume_title">저장소 볼륨</string>
+    <string name="settings_interface_default_install_volume_title">기본 설치 볼륨</string>
+    <string name="install_storage_volume">설치 위치</string>
+    <string name="install_storage_volume_internal">내장 저장소</string>
+    <string name="install_storage_volume_default">(기본)</string>
+    <string name="install_storage_volume_not_connected">연결되지 않음(내장 저장소에 설치)</string>
     <string name="settings_interface_download_server_title">Steam 다운로드 서버</string>
     <string name="settings_interface_restart_required_title">재시작 필요</string>
 
@@ -3631,4 +3636,18 @@
     <string name="first_game_more_body">라이브러리에서 이 기기에서도 잘 돌아가는 다른 게임: %1$d개</string>
     <string name="first_game_more_show">보기</string>
     <string name="first_game_more_dismiss">나중에</string>
+    <string name="move_game_dialog_title">%1$s 이동</string>
+    <string name="move_game_dialog_subtitle">게임 설치 파일을 이동할 드라이브를 선택하세요.</string>
+    <string name="move_game_current">현재</string>
+    <string name="move_game_free_space">%1$s 여유</string>
+    <string name="move_game_loading">불러오는 중…</string>
+    <string name="move_game_size">크기: %1$s</string>
+    <string name="move_game_not_enough_space">용량 부족(%1$s 여유)</string>
+    <string name="move_game_unknown_volume">드라이브</string>
+    <string name="move_game_confirm">이동</string>
+    <string name="move_game_success">%1$s을(를) %2$s(으)로 이동했습니다</string>
+    <string name="move_game_failed">이동 실패: %1$s</string>
+    <string name="move_game_not_installed">이 게임의 설치 파일을 찾을 수 없습니다</string>
+    <string name="container_storage_move_button">이동</string>
+    <string name="option_move_game">게임 이동</string>
 </resources>

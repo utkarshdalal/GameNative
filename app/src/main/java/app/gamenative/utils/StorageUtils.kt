@@ -68,11 +68,24 @@ object StorageUtils {
      * headroom for the transient chunk cache.
      */
     fun downloadSpaceShortfall(installDir: File, requiredBytes: Long, internalCacheDir: File): String? {
-        val available = getAvailableSpaceForUncreatedPath(installDir.absolutePath)
+        // Fail closed: a stat that throws (a volume that just unmounted, a path no existing
+        // ancestor can resolve) means we cannot prove there is space, so treat it as zero
+        // rather than letting the exception bubble up into the download start path.
+        val available = try {
+            getAvailableSpaceForUncreatedPath(installDir.absolutePath)
+        } catch (e: Exception) {
+            Timber.w(e, "downloadSpaceShortfall: could not stat ${installDir.absolutePath}, failing closed")
+            0L
+        }
         if (available < requiredBytes) {
             return "Not enough free space: need ${formatBinarySize(requiredBytes)}, available ${formatBinarySize(available)}"
         }
-        val internalAvailable = getAvailableSpaceForUncreatedPath(internalCacheDir.absolutePath)
+        val internalAvailable = try {
+            getAvailableSpaceForUncreatedPath(internalCacheDir.absolutePath)
+        } catch (e: Exception) {
+            Timber.w(e, "downloadSpaceShortfall: could not stat ${internalCacheDir.absolutePath}, failing closed")
+            0L
+        }
         if (internalAvailable < MIN_INTERNAL_CACHE_BYTES) {
             return "Not enough internal storage for the download cache: " +
                 "${formatBinarySize(internalAvailable)} free, need at least ${formatBinarySize(MIN_INTERNAL_CACHE_BYTES)}"
@@ -310,6 +323,19 @@ object StorageUtils {
         val state = findStorageVolume(storageManager, dir)?.state
             ?: Environment.getExternalStorageState(dir)
         return state == Environment.MEDIA_MOUNTED
+    }
+
+    /** True when [root] sits on a currently mounted external (non-primary) volume. */
+    fun isMountedExternalRoot(storageManager: StorageManager?, root: String): Boolean {
+        if (root.isBlank()) return false
+        val file = File(root)
+        return isOnMountedVolume(storageManager, file) && isExternalInstallTarget(storageManager, file)
+    }
+
+    /** True when [root] sits on a currently mounted external (non-primary) volume. */
+    fun isMountedExternalRoot(context: Context, root: String): Boolean {
+        val sm = context.getSystemService(Context.STORAGE_SERVICE) as? StorageManager
+        return isMountedExternalRoot(sm, root)
     }
 
     /** App files dirs on mounted volumes that can be offered as an external install location. */
