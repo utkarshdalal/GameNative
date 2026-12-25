@@ -58,6 +58,7 @@ import app.gamenative.optimize.PlanText
 import app.gamenative.ui.component.BenefitRow
 import app.gamenative.ui.component.GradientBorderSurface
 import app.gamenative.ui.component.HeroBadge
+import app.gamenative.ui.component.rememberKeepMembership
 import app.gamenative.ui.component.IconTile
 import app.gamenative.ui.component.PremiumDialogButton
 import app.gamenative.ui.component.focusRing
@@ -331,6 +332,34 @@ fun OptimizeUpsell(line: EntitlementLine?, modifier: Modifier = Modifier, button
                 onClick = { Membership.plansRequested.value = true },
                 subtitle = OptimizeStatus.upsellSubtitle(line)?.let { planText(it) },
                 modifier = buttonModifier,
+            )
+        }
+    }
+}
+
+/** For a member whose Play plan has renewal turned off: the day it ends and the button that keeps it. */
+@Composable
+fun OptimizeKeepMembership(modifier: Modifier = Modifier) {
+    val keep = rememberKeepMembership() ?: return
+    val accent = PluviaTheme.colors.accentPurple
+    GradientBorderSurface(modifier = modifier.fillMaxWidth(), accent = accent) {
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                HeroBadge(icon = Icons.Filled.WorkspacePremium, accent = accent, size = 44.dp, iconSize = 22.dp)
+                Text(
+                    text = stringResource(R.string.membership_ends_on, keep.endsOn),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Text(
+                text = stringResource(R.string.membership_ends_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = PluviaTheme.colors.textMuted,
+            )
+            PremiumDialogButton(
+                text = stringResource(R.string.membership_keep),
+                onClick = keep.keep,
             )
         }
     }

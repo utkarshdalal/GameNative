@@ -5,6 +5,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.Icon
@@ -34,6 +35,7 @@ import app.gamenative.billing.PlayBilling
 import app.gamenative.ui.component.dialog.AccountSignInDialog
 import app.gamenative.ui.component.dialog.DiscordLinkDialog
 import app.gamenative.ui.component.dialog.openAccountUrl
+import app.gamenative.ui.component.rememberKeepMembership
 import app.gamenative.ui.theme.settingsTileColors
 import com.alorma.compose.settings.ui.SettingsGroup
 import app.gamenative.ui.component.settings.SettingsMenuLink
@@ -147,6 +149,16 @@ fun SettingsGroupGameNativeAccount() {
                     if (current == null && loadFailed) loadAttempt++
                 },
             )
+
+            rememberKeepMembership()?.let { keep ->
+                SettingsMenuLink(
+                    colors = settingsTileColors(),
+                    title = { Text(stringResource(R.string.membership_ends_on, keep.endsOn)) },
+                    subtitle = { Text(stringResource(R.string.membership_keep_subtitle)) },
+                    icon = { Icon(Icons.Filled.Autorenew, contentDescription = null) },
+                    onClick = keep.keep,
+                )
+            }
 
             SettingsMenuLink(
                 colors = settingsTileColors(),
