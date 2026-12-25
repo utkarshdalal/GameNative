@@ -437,6 +437,7 @@ object ContainerUtils {
             enableDInput = enableD,
             dinputMapperType = mapperType,
             disableMouseInput = disableMouse,
+            onScreenControlsVisibility = container.onScreenControlsVisibility,
             touchscreenMode = touchscreenMode,
             shooterMode = shooterMode,
             openKeyboardOnGameRequest = openKeyboardOnGameRequest,
@@ -888,6 +889,7 @@ object ContainerUtils {
         container.fexCoreVersion = containerData.fexcoreVersion
         container.setFEXCorePreset(containerData.fexcorePreset)
         container.setDisableMouseInput(containerData.disableMouseInput)
+        container.onScreenControlsVisibility = containerData.onScreenControlsVisibility
         container.setTouchscreenMode(containerData.touchscreenMode)
         container.setShooterMode(containerData.shooterMode)
         container.setOpenKeyboardOnGameRequest(containerData.openKeyboardOnGameRequest)
