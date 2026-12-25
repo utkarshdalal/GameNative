@@ -159,6 +159,12 @@
     <string name="settings_interface_library_tabs_title">Library tabs</string>
     <string name="settings_interface_library_tabs_subtitle">Choose which tabs appear in the library.</string>
     <string name="settings_interface_library_tabs_none">No store tabs</string>
+    <string name="settings_interface_compat_badges_title">Compatibility badges</string>
+    <string name="settings_interface_compat_badges_subtitle">Choose where community compatibility badges appear in the library.</string>
+    <string name="settings_interface_compat_badges_all">All games</string>
+    <string name="settings_interface_compat_badges_installed">Installed games</string>
+    <string name="settings_interface_compat_badges_uninstalled">Uninstalled games</string>
+    <string name="settings_interface_compat_badges_none">No games</string>
     <string name="default_user_name">User</string>
 
     <!-- Custom Games -->

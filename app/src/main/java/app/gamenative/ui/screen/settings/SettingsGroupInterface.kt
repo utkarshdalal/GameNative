@@ -61,6 +61,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import app.gamenative.ui.component.settings.SettingsListDropdown
 import app.gamenative.ui.component.settings.SettingsMultiListDropdown
 import app.gamenative.ui.component.ACHIEVEMENT_NOTIFICATION_POSITION
+import app.gamenative.ui.enums.CompatBadgeScope
 import app.gamenative.ui.enums.LibraryTab
 import androidx.compose.ui.viewinterop.AndroidView
 import android.widget.ImageView
@@ -532,6 +533,19 @@ fun SettingsGroupInterface(
             },
             title = { Text(text = stringResource(R.string.settings_interface_library_tabs_title)) },
             subtitle = { Text(text = stringResource(R.string.settings_interface_library_tabs_subtitle)) },
+        )
+
+        val compatBadgeScope = remember { mutableStateOf(PrefManager.compatBadgeScope) }
+        SettingsListDropdown(
+            colors = settingsTileColorsAlt(),
+            value = CompatBadgeScope.entries.indexOf(compatBadgeScope.value),
+            items = CompatBadgeScope.entries.map { stringResource(it.displayTextRes) },
+            onItemSelected = { index ->
+                compatBadgeScope.value = CompatBadgeScope.entries[index]
+                PrefManager.compatBadgeScope = compatBadgeScope.value
+            },
+            title = { Text(text = stringResource(R.string.settings_interface_compat_badges_title)) },
+            subtitle = { Text(text = stringResource(R.string.settings_interface_compat_badges_subtitle)) },
         )
 
         if (!BuildConfig.MODERN_ANDROID) {
