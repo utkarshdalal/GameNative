@@ -418,6 +418,18 @@ fun SettingsGroupInterface(
             },
         )
 
+        var gameFeedbackPrompt by rememberSaveable { mutableStateOf(PrefManager.gameFeedbackPromptEnabled) }
+        SettingsSwitch(
+            colors = settingsTileColorsAlt(),
+            title = { Text(text = stringResource(R.string.settings_interface_game_feedback_title)) },
+            subtitle = { Text(text = stringResource(R.string.settings_interface_game_feedback_subtitle)) },
+            state = gameFeedbackPrompt,
+            onCheckedChange = {
+                gameFeedbackPrompt = it
+                PrefManager.gameFeedbackPromptEnabled = it
+            },
+        )
+
         SettingsSwitch(
             colors = settingsTileColorsAlt(),
             title = { Text(text = stringResource(R.string.settings_interface_show_gamepad_hints_title)) },

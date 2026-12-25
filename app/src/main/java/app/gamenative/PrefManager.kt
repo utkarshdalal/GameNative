@@ -2168,6 +2168,11 @@ object PrefManager {
         get() = getPref(WARN_BEFORE_EXIT, false)
         set(value) { setPref(WARN_BEFORE_EXIT, value) }
 
+    private val GAME_FEEDBACK_PROMPT_ENABLED = booleanPreferencesKey("game_feedback_prompt_enabled")
+    var gameFeedbackPromptEnabled: Boolean
+        get() = getPref(GAME_FEEDBACK_PROMPT_ENABLED, true)
+        set(value) { setPref(GAME_FEEDBACK_PROMPT_ENABLED, value) }
+
     private val USAGE_ANALYTICS_ENABLED = booleanPreferencesKey("usage_analytics_enabled")
     var usageAnalyticsEnabled: Boolean
         get() = getPref(USAGE_ANALYTICS_ENABLED, true)

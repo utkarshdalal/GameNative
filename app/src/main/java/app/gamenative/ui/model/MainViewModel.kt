@@ -832,6 +832,22 @@ class MainViewModel @Inject constructor(
                 val sessionLongEnough = sessionLengthMs >= MIN_WARM_PITCH_SESSION_MS
                 gameSessionStartTime = 0L
 
+                if (!PrefManager.gameFeedbackPromptEnabled) {
+                    // Runs before any early return so no exit path leaves a pending prompt.
+                    Timber.d("Game feedback prompt disabled, not showing feedback")
+                    // Don't leave a stale config-changed prompt pending: it would appear on the
+                    // next exit after re-enabling, without any new config change. The first-run
+                    // flag (discord_support_prompt_shown) is intentionally preserved so re-enabling
+                    // still prompts on a game's first run.
+                    runCatching {
+                        val container = ContainerUtils.getContainer(context, appId)
+                        if (container.getExtra("config_changed", "false") == "true") {
+                            container.putExtra("config_changed", "false")
+                            container.saveData()
+                        }
+                    }.onFailure { Timber.w(it, "Failed to clear config_changed for $appId") }
+                }
+
                 if (debugRun) {
                     return@launch
                 }
@@ -866,35 +882,37 @@ class MainViewModel @Inject constructor(
                 }
 
                 var feedbackRequested = false
-                try {
-                    // Show feedback for all stores except custom games.
-                    val feedbackGameSource = ContainerUtils.extractGameSourceFromContainerId(appId)
-                    if (feedbackGameSource != GameSource.CUSTOM_GAME) {
-                        val container = ContainerUtils.getContainer(context, appId)
+                if (PrefManager.gameFeedbackPromptEnabled) {
+                    try {
+                        // Show feedback for all stores except custom games.
+                        val feedbackGameSource = ContainerUtils.extractGameSourceFromContainerId(appId)
+                        if (feedbackGameSource != GameSource.CUSTOM_GAME) {
+                            val container = ContainerUtils.getContainer(context, appId)
 
-                        val shown = container.getExtra("discord_support_prompt_shown", "false") == "true"
-                        val configChanged = container.getExtra("config_changed", "false") == "true"
-                        if (!shown) {
-                            container.putExtra("discord_support_prompt_shown", "true")
-                            container.saveData()
-                            feedbackRequested = true
-                            _uiEvent.send(MainUiEvent.ShowGameFeedbackDialog(appId))
-                        }
+                            val shown = container.getExtra("discord_support_prompt_shown", "false") == "true"
+                            val configChanged = container.getExtra("config_changed", "false") == "true"
+                            if (!shown) {
+                                container.putExtra("discord_support_prompt_shown", "true")
+                                container.saveData()
+                                feedbackRequested = true
+                                _uiEvent.send(MainUiEvent.ShowGameFeedbackDialog(appId))
+                            }
 
-                        // Only show feedback if container config was changed before this game run
-                        if (configChanged) {
-                            // Clear the flag
-                            container.putExtra("config_changed", "false")
-                            container.saveData()
-                            // Show the feedback dialog
-                            feedbackRequested = true
-                            _uiEvent.send(MainUiEvent.ShowGameFeedbackDialog(appId))
+                            // Only show feedback if container config was changed before this game run
+                            if (configChanged) {
+                                // Clear the flag
+                                container.putExtra("config_changed", "false")
+                                container.saveData()
+                                // Show the feedback dialog
+                                feedbackRequested = true
+                                _uiEvent.send(MainUiEvent.ShowGameFeedbackDialog(appId))
+                            }
+                        } else {
+                            Timber.d("Custom game detected, not showing feedback")
                         }
-                    } else {
-                        Timber.d("Custom game detected, not showing feedback")
+                    } catch (e: Exception) {
+                        Timber.w(e, "Failed to check/update feedback dialog state for $appId")
                     }
-                } catch (e: Exception) {
-                    Timber.w(e, "Failed to check/update feedback dialog state for $appId")
                 }
 
                 if (!feedbackRequested) FirstGameFollowUp.onSessionEnded(context, appId, good = sessionLongEnough)
