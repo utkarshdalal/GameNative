@@ -2184,13 +2184,18 @@ fun XServerScreen(
                 if (isPortrait) {
                     ui.gameRoot?.dispatchTouchEvent(event)
                 } else {
-                    val controlsHandled = if (ui.areControlsVisible) {
-                        PluviaApp.inputControlsView?.onTouchEvent(event) ?: false
-                    } else {
-                        false
-                    }
-                    if (!controlsHandled) {
-                        PluviaApp.touchpadView?.onTouchEvent(event)
+                    val isHoverEvent = event.actionMasked == MotionEvent.ACTION_HOVER_ENTER ||
+                        event.actionMasked == MotionEvent.ACTION_HOVER_MOVE ||
+                        event.actionMasked == MotionEvent.ACTION_HOVER_EXIT
+                    if (!isHoverEvent) {
+                        val controlsHandled = if (ui.areControlsVisible) {
+                            PluviaApp.inputControlsView?.onTouchEvent(event) ?: false
+                        } else {
+                            false
+                        }
+                        if (!controlsHandled) {
+                            PluviaApp.touchpadView?.onTouchEvent(event)
+                        }
                     }
                 }
                 true
