@@ -1,0 +1,82 @@
+package app.gamenative.utils
+
+import android.content.Context
+import android.os.storage.StorageManager
+import app.gamenative.PrefManager
+import app.gamenative.R
+import java.io.File
+
+/**
+ * A selectable install volume. [path] is null for the internal drive,
+ * otherwise the preferred install root on the external volume.
+ */
+data class VolumeOption(
+    val path: String?,
+    val label: String,
+)
+
+/**
+ * Helpers for the per-install "storage volume" selection (settings + install dialogs).
+ *
+ * [volume] is represented as: null = internal drive, non-null = external install root.
+ */
+object InstallVolumes {
+
+    /**
+     * The currently configured default install volume, resolving the legacy
+     * "write to external storage" + "storage volume" pair into one value.
+     */
+    fun defaultVolume(context: Context): String? {
+        val stored = PrefManager.installVolumePath
+        if (stored.isNotBlank()) return stored
+        return if (PrefManager.useExternalStorage) {
+            PrefManager.externalStoragePath.takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
+    }
+
+    /**
+     * The configured default volume, or null when none is configured **or the
+     * configured volume is not currently mounted** — callers must never resolve
+     * to a root that doesn't exist on disk.
+     */
+    fun defaultVolumeMounted(context: Context): String? {
+        val root = defaultVolume(context) ?: return null
+        val sm = context.getSystemService(StorageManager::class.java)
+        return if (StorageUtils.isOnMountedVolume(sm, File(root))) root else null
+    }
+
+    /**
+     * What the [InstallTarget.Default] chip actually resolves to right now —
+     * used to tag the right chip in selectors. An unconfigured or unmounted
+     * default behaves like internal storage.
+     */
+    fun defaultResolvesTo(context: Context): InstallTarget =
+        InstallVolumes.defaultVolumeMounted(context)?.let { InstallTarget.External(it) } ?: InstallTarget.Internal
+
+    /** All selectable volumes: internal drive first, then every external install target. */
+    fun options(context: Context): List<VolumeOption> {
+        val sm = context.getSystemService(StorageManager::class.java)
+        val externalRoots = StorageUtils.getExternalInstallTargets(context)
+            .map { StorageUtils.preferredInstallRoot(it) }
+            .distinct()
+        return (
+            listOf(VolumeOption(null, context.getString(R.string.install_storage_volume_internal))) +
+                externalRoots.map { root ->
+                    val desc = StorageUtils.findStorageVolume(sm, File(root))?.getDescription(context)
+                    VolumeOption(root, desc?.takeIf { it.isNotBlank() } ?: root)
+                }
+            )
+    }
+
+    /**
+     * Persist the selected volume as the new default, keeping the legacy
+     * "write to external storage" / "storage volume" pair in sync.
+     */
+    fun persist(context: Context, volume: String?) {
+        PrefManager.installVolumePath = volume.orEmpty()
+        PrefManager.useExternalStorage = !volume.isNullOrEmpty()
+        if (!volume.isNullOrEmpty()) PrefManager.externalStoragePath = volume
+    }
+}

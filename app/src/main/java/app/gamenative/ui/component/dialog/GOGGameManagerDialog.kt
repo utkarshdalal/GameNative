@@ -20,6 +20,7 @@ import app.gamenative.service.gog.GOGService
 import app.gamenative.service.gog.GogDlcKind
 import app.gamenative.service.gog.GogDlcOption
 import app.gamenative.ui.data.GameDisplayInfo
+import app.gamenative.utils.InstallTarget
 import app.gamenative.utils.StorageUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -32,7 +33,7 @@ fun GOGGameManagerDialog(
     isInstalled: Boolean,
     onGetDisplayInfo: @Composable (Context) -> GameDisplayInfo,
     onGetLanguage: () -> String,
-    onInstall: (Set<String>) -> Unit,
+    onInstall: (InstallTarget?, Set<String>) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -40,6 +41,12 @@ fun GOGGameManagerDialog(
 
     val displayInfo = onGetDisplayInfo(context)
     val gameId = displayInfo.gameId.toString()
+
+    // Where to install: Default (the configured default), Internal, or the picked external volume
+    var installVolume by remember(gameId) { mutableStateOf<InstallTarget>(InstallTarget.Default) }
+    // A paused download is restored to the volume it already occupies so a manual resume
+    // confirms in place instead of defaulting to the configured install drive.
+    var hasRestoredPartialTarget by remember { mutableStateOf(false) }
 
     var loading by remember { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
@@ -56,13 +63,7 @@ fun GOGGameManagerDialog(
         loadError = null
         launch { scrollState.animateScrollTo(0) }
 
-        val (game, space, result) = withContext(Dispatchers.IO) {
-            val path = GOGService.getInstallPath(gameId) ?: GOGConstants.defaultGOGGamesPath
-            val freeBytes = try {
-                StorageUtils.getAvailableSpaceForUncreatedPath(path)
-            } catch (e: Exception) {
-                0L
-            }
+        val (game, result) = withContext(Dispatchers.IO) {
             val dlcResult = try {
                 GOGService.getDlcOptions(context, gameId, onGetLanguage())
             } catch (e: CancellationException) {
@@ -70,17 +71,48 @@ fun GOGGameManagerDialog(
             } catch (e: Exception) {
                 Result.failure(e)
             }
-            Triple(GOGService.getGOGGameOf(gameId), freeBytes, dlcResult)
+            Pair(GOGService.getGOGGameOf(gameId), dlcResult)
         }
 
         baseGame = game
-        availableBytes = space
+        // Restore a paused download to the volume it already occupies (56850); done once
+        // on first open, off the main thread, so a resume confirms in place.
+        if (!isInstalled && !hasRestoredPartialTarget) {
+            hasRestoredPartialTarget = true
+            withContext(Dispatchers.IO) {
+                val title = game?.title?.takeIf { it.isNotBlank() }
+                val partialTarget = title?.let { GOGService.findPartialDownloadTarget(it) }
+                if (partialTarget != null) installVolume = partialTarget
+            }
+        }
         options = result.getOrNull()?.dlcs.orEmpty()
         baseSizes = result.getOrNull()?.let { it.baseDownloadSize to it.baseInstallSize } ?: (0L to 0L)
         loadError = result.exceptionOrNull()?.let { it.message.orEmpty() }
         selectedIds.clear()
         options.forEach { selectedIds[it.productId] = it.installed || it.isSelectable() }
         loading = false
+    }
+
+    // Free space on the target volume; re-checked whenever the picked volume changes.
+    LaunchedEffect(visible, isInstalled, installVolume) {
+        if (!visible) return@LaunchedEffect
+        // Fail closed while the selected volume's capacity check is in flight: the
+        // previous volume's value must not keep Install enabled for a different drive.
+        availableBytes = 0L
+        val bytes = withContext(Dispatchers.IO) {
+            val path = if (isInstalled) {
+                GOGService.getInstallPath(gameId) ?: GOGConstants.defaultGOGGamesPath
+            } else {
+                GOGConstants.getGameInstallPath(installVolume, gameId)
+            }
+            try {
+                StorageUtils.getAvailableSpaceForUncreatedPath(path)
+            } catch (e: Exception) {
+                0L
+            }
+        }
+        // Assign the Compose state after the IO block completes, not inside it.
+        availableBytes = bytes
     }
 
     val selectableIds = options.filter { it.isSelectable() && !it.installed }.map { it.productId }
@@ -147,9 +179,15 @@ fun GOGGameManagerDialog(
                 .filter { it.installed || (it.isSelectable() && selectedIds[it.productId] == true) }
                 .map { it.productId }
                 .toSet()
-            onInstall(dlcIds)
+            onInstall(if (isInstalled) null else installVolume, dlcIds)
         },
         onDismissRequest = onDismissRequest,
+        topContent = if (isInstalled) {
+            // Managing an installed game keeps it on the volume it was installed to.
+            null
+        } else {
+            { InstallVolumeSelector(selected = installVolume, onSelected = { installVolume = it }) }
+        },
         errorMessage = retryMessage?.let { stringResource(R.string.gog_dlc_load_failed, it) },
         onRetry = { reloadKey++ },
         showSelectAll = selectableIds.isNotEmpty(),

@@ -1761,6 +1761,11 @@
     <string name="settings_interface_no_external_storage">No external storage detected</string>
     <string name="settings_interface_external_storage_subtitle">Save games to external storage</string>
     <string name="settings_interface_storage_volume_title">Storage volume</string>
+    <string name="settings_interface_default_install_volume_title">Default install volume</string>
+    <string name="install_storage_volume">Install location</string>
+    <string name="install_storage_volume_internal">Internal storage</string>
+    <string name="install_storage_volume_default">(default)</string>
+    <string name="install_storage_volume_not_connected">Not connected (installs to internal storage)</string>
     <string name="settings_interface_download_server_title">Steam Download Server</string>
     <string name="settings_interface_restart_required_title">Restart Required</string>
 

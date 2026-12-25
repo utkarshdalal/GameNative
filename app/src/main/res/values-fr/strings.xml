@@ -1489,6 +1489,11 @@
     <string name="settings_interface_no_external_storage">Aucun stockage externe détecté</string>
     <string name="settings_interface_external_storage_subtitle">Enregistrer les jeux sur le stockage externe</string>
     <string name="settings_interface_storage_volume_title">Volume de stockage</string>
+    <string name="settings_interface_default_install_volume_title">Volume d\'installation par défaut</string>
+    <string name="install_storage_volume">Emplacement d\'installation</string>
+    <string name="install_storage_volume_internal">Stockage interne</string>
+    <string name="install_storage_volume_default">(par défaut)</string>
+    <string name="install_storage_volume_not_connected">Non connecté (installation sur le stockage interne)</string>
     <string name="settings_interface_download_server_title">Serveur de téléchargement Steam</string>
     <string name="settings_interface_restart_required_title">Redémarrage requis</string>
 

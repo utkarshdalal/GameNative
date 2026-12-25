@@ -28,6 +28,7 @@ import app.gamenative.ui.theme.PluviaTheme
 import app.gamenative.ui.theme.ThemedAlertDialog
 import app.gamenative.utils.StorageUtils
 import app.gamenative.utils.CloudSaveBackupManager
+import app.gamenative.utils.InstallTarget
 import app.gamenative.utils.MarkerUtils
 import app.gamenative.store.StorePageResolver
 import java.io.File
@@ -310,6 +311,7 @@ class GOGAppScreen : BaseAppScreen() {
     private fun performDownload(
         context: Context,
         libraryItem: LibraryItem,
+        installVolume: InstallTarget? = null,
         dlcIds: Set<String>? = null,
         onClickPlay: (Boolean) -> Unit,
     ) {
@@ -317,8 +319,20 @@ class GOGAppScreen : BaseAppScreen() {
         Timber.i("Starting GOG game download: ${libraryItem.appId}")
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val installPath = GOGService.getInstallPath(gameId)
-                    ?: GOGConstants.getGameInstallPath(libraryItem.name)
+                val installPath = if (installVolume != null) {
+                    // Explicit volume chosen in the install dialog (external or internal drive)
+                    GOGConstants.getGameInstallPath(installVolume, libraryItem.name)
+                } else {
+                    // A paused download resumes on the drive it was started on: locate the
+                    // partial's volume first, then fall back to the installed path / default.
+                    // Without this a partial left on an external drive would be resumed on
+                    // the default install drive, orphaning the files already downloaded.
+                    GOGService.findPartialDownloadTarget(libraryItem.name)?.let { partialTarget ->
+                        GOGConstants.getGameInstallPath(partialTarget, libraryItem.name)
+                    }
+                        ?: GOGService.getInstallPath(gameId)
+                        ?: GOGConstants.getGameInstallPath(libraryItem.name)
+                }
                 val containerData = loadContainerData(context, libraryItem)
 
                 Timber.d("Downloading GOG game to: $installPath")
@@ -786,9 +800,9 @@ class GOGAppScreen : BaseAppScreen() {
                     getGameDisplayInfo(displayContext, libraryItem)
                 },
                 onGetLanguage = { loadContainerData(context, libraryItem).language },
-                onInstall = { dlcIds ->
+                onInstall = { installVolume, dlcIds ->
                     hideGameManagerDialog(appId)
-                    performDownload(context, libraryItem, dlcIds = dlcIds) {}
+                    performDownload(context, libraryItem, installVolume = installVolume, dlcIds = dlcIds) {}
                 },
                 onDismissRequest = {
                     hideGameManagerDialog(appId)

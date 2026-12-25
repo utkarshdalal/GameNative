@@ -1901,6 +1901,29 @@ object PrefManager {
             setPref(EXTERNAL_STORAGE_PATH, value)
         }
 
+    /**
+     * "Default install volume" setting. Empty string = internal drive; otherwise
+     * the root of an external install target (see StorageUtils.preferredInstallRoot).
+     * useExternalStorage / externalStoragePath are kept in sync so the legacy
+     * default-path helpers keep following this selection.
+     */
+    private val INSTALL_VOLUME_PATH = stringPreferencesKey("install_volume_path")
+    var installVolumePath: String
+        get() = getPref(INSTALL_VOLUME_PATH, "")
+        set(value) {
+            // Write the volume + the legacy "use external storage" / "storage volume"
+            // pair in a SINGLE atomic DataStore edit so the legacy default-path helpers
+            // never observe a partially-synced state. (Writing the keys directly here
+            // also avoids the useExternalStorage setter's "clear the path" side effect.)
+            scope.launch {
+                editPrefs { pref ->
+                    pref[INSTALL_VOLUME_PATH] = value
+                    pref[USE_EXTERNAL_STORAGE] = value.isNotEmpty()
+                    pref[EXTERNAL_STORAGE_PATH] = value
+                }
+            }
+        }
+
     private val FRONTEND_SYNC_DIR_STEAM = stringPreferencesKey("frontend_sync_dir_steam")
     private val FRONTEND_SYNC_DIR_EPIC = stringPreferencesKey("frontend_sync_dir_epic")
     private val FRONTEND_SYNC_DIR_GOG = stringPreferencesKey("frontend_sync_dir_gog")

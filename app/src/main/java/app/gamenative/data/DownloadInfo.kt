@@ -289,8 +289,8 @@ class DownloadInfo(
     // --- Persistence helpers ---
 
     companion object {
-        private const val PERSISTENCE_DIR = ".DownloadInfo"
-        private const val PERSISTENCE_FILE = "bytes_downloaded.txt"
+        const val PERSISTENCE_DIR = ".DownloadInfo"
+        const val PERSISTENCE_FILE = "bytes_downloaded.txt"
         private const val PERSIST_DEBOUNCE_MS = 10_000L // 10 seconds
     }
 
