@@ -1,3 +1,11 @@
+> ### 🎮 This fork: Guild Wars 2 bottom-screen pad for the AYN Thor
+> This is the **gw2pad** branch of an unofficial GameNative fork. It turns the Thor's bottom screen into a Guild Wars 2 companion: skills, menus, live map, mounts, boss timers, mouse, keyboard and wiki.
+> **[Read the setup guide →](GW2_PAD_GUIDE.md)**
+>
+> Not affiliated with ArenaNet, AYN or the GameNative project. Everything below is GameNative's original README.
+
+---
+
 <div align="center">
 
 # GameNative
