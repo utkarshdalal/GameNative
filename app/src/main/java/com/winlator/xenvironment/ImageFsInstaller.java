@@ -87,19 +87,23 @@ public abstract class ImageFsInstaller {
         }
     }
 
+    // Version of the flat wx shim asset; an installed shim with a different stamp is replaced.
+    private static final String WX_SHIM_VERSION = "12";
+
     // Modern flavor ships an additional bionic preload shipped as a flat asset
     // (src/modern/assets/) until it's folded into redirect.tzst. Copy it next to
     // the tarball-extracted variant so BionicProgramLauncherComponent can find it.
-    // The stamp replaces an existing wx shim once: #2289's deadlocks on jemalloc libcs,
+    // The version stamp replaces an older wx shim once: #2289's deadlocks on jemalloc libcs,
     // and the exists check alone would keep it on installed images.
     private static void ensureBionicLib(Context context, File imagefs) {
         if (BuildConfig.MODERN_ANDROID) {
             File wxDest = new File(imagefs, "usr/lib/libredirect-bionic-wx.so");
             File wxStamp = new File(imagefs, ".wx_shim_restored");
-            if (!wxDest.exists() || !wxStamp.exists()) {
+            String stamped = wxStamp.exists() ? FileUtils.readString(wxStamp).trim() : "";
+            if (!wxDest.exists() || !WX_SHIM_VERSION.equals(stamped)) {
                 FileUtils.copy(context, "libredirect-bionic-wx.so", wxDest);
                 chmod(wxDest);
-                FileUtils.writeString(wxStamp, "1");
+                FileUtils.writeString(wxStamp, WX_SHIM_VERSION);
             }
             File wxMinimalDest = new File(imagefs, "usr/lib/libredirect-bionic-wx-minimal.so");
             if (!wxMinimalDest.exists()) {
