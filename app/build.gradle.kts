@@ -267,6 +267,7 @@ android {
             }
         }
         getByName("legacyXr") {
+            res.srcDir("src/xr/res")
             java.srcDir("src/nonXr/java")
             // Superset of src/legacy/AndroidManifest.xml plus the immersive VR entries —
             // keep the shared parts in sync with that file.
@@ -285,6 +286,7 @@ android {
             }
         }
         getByName("modernXr") {
+            res.srcDir("src/xr/res")
             assets {
                 srcDirs("src/modern/assets", "src/main/assets")
             }

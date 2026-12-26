@@ -28,10 +28,10 @@ object UpdateChecker {
         .build()
 
     suspend fun checkForUpdate(context: Context): UpdateInfo? = withContext(Dispatchers.IO) {
+        // The server offers GameNative's own APK, whose signature cannot update a Nocavo install.
+        if (BuildConfig.XR_BUILD) return@withContext null
         try {
-            // An XR build says so, and the server answers with the XR APK of the release.
-            val xr = if (BuildConfig.XR_BUILD) "&xr=true" else ""
-            val url = "${Constants.Misc.UPDATE_CHECK_URL}?versionCode=${BuildConfig.VERSION_CODE}&versionName=${BuildConfig.VERSION_NAME}$xr"
+            val url = "${Constants.Misc.UPDATE_CHECK_URL}?versionCode=${BuildConfig.VERSION_CODE}&versionName=${BuildConfig.VERSION_NAME}"
             val request = Request.Builder()
                 .url(url)
                 .build()

@@ -1393,7 +1393,7 @@ object ContainerUtils {
                 launchBionicSteam = false,
                 steamType = Container.STEAM_TYPE_HEADLESS,
             )
-            if (isVrGame(appId, gameSource)) {
+            if (isVrGame(appId, gameSource, containerData.drives)) {
                 containerData = containerData.copy(windowsVrEnabled = true, openCompositeEnabled = true)
             }
         }
@@ -1819,8 +1819,16 @@ object ContainerUtils {
         )
     }
 
-    private fun isVrGame(appId: String, gameSource: GameSource): Boolean {
-        if (gameSource != GameSource.STEAM) return false
+    private fun isVrGame(appId: String, gameSource: GameSource, drives: String): Boolean {
+        // Only Steam publishes a VR category; the other stores are judged by the installed files
+        if (gameSource != GameSource.STEAM) {
+            val gameDirectory = Container.drivesIterator(drives)
+                .firstOrNull { it[0].equals("A", ignoreCase = true) }
+                ?.let { File(it[1]) } ?: return false
+            return runCatching { VrGameDetector.isVrGame(gameDirectory) }
+                .onFailure { Timber.w(it, "VR detection failed for $appId") }
+                .getOrDefault(false)
+        }
         return runCatching { SteamService.getAppInfoOf(extractGameIdFromContainerId(appId))?.isVrGame }.getOrNull() == true
     }
 
