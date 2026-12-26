@@ -24,9 +24,7 @@
         android:name="com.oculus.feature.PASSTHROUGH"
         android:required="false" />
 
-    <application
-        android:label="@string/xr_app_name"
-        tools:replace="android:label">
+    <application>
         <!--
             Meta Quest immersive/VR launch entry point — always boots straight to the game.
             com.oculus.intent.category.VR is what tells Horizon OS this Activity is an
@@ -76,18 +74,6 @@
                 android:name="pvr.app.type"
                 android:value="vr" />
         </activity>
-
-        <activity-alias
-            android:name="app.gamenative.MainActivityAliasDefault"
-            android:label="@string/xr_app_name"
-            android:targetActivity="app.gamenative.MainActivity"
-            tools:replace="android:label" />
-
-        <activity-alias
-            android:name="app.gamenative.MainActivityAliasAlt"
-            android:label="@string/xr_app_name"
-            android:targetActivity="app.gamenative.MainActivity"
-            tools:replace="android:label" />
     </application>
 
 </manifest>

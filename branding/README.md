@@ -13,3 +13,4 @@ The mark is an N bent from one cable and cut in the middle: no cable needed. The
 - `social/`: README banners and GitHub social preview.
 - `store/`: store covers. Check the store's current size rules before submitting.
 - `generate.js`: the source of everything here and of the Android vectors in `app/src/xr/res/`. Edit the geometry there and run `node generate.js <figtree-600.woff2>`. The tagline is set in [Figtree](https://fonts.google.com/specimen/Figtree) (OFL).
+- `generate-strings.py`: rebuilds the in-app name in every language. Run it after merging upstream. Texts about GameNative accounts, support, subscriptions and privacy keep the original name.
