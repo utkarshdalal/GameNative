@@ -122,19 +122,74 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
 
     private boolean fastExternalLoadingActive() {
         if (container == null || !container.isFasterExternalLoading() || isColorOs17()) return false;
-        String ffpGameDir = null;
+        String ffpGameDir = gameDrivePath();
+        return ffpGameDir != null && ffpGameDir.startsWith("/storage/")
+                && !ffpGameDir.startsWith("/storage/emulated/");
+    }
+
+    private String gameDrivePath() {
+        if (container == null) {
+            return null;
+        }
         for (String[] drive : Container.drivesIterator(container.getDrives())) {
             if (drive[0].equals("A")) {
                 try {
-                    ffpGameDir = new File(drive[1]).getCanonicalPath();
+                    return new File(drive[1]).getCanonicalPath();
                 } catch (IOException e) {
-                    ffpGameDir = drive[1];
+                    return drive[1];
                 }
-                break;
             }
         }
-        return ffpGameDir != null && ffpGameDir.startsWith("/storage/")
-                && !ffpGameDir.startsWith("/storage/emulated/");
+        return null;
+    }
+
+    // exFAT/FAT volumes reachable through MediaProvider's FUSE mount fold case;
+    // ext4/f2fs do not. Probe an existing component with its case toggled.
+    static boolean isCaseInsensitivePath(String path) {
+        if (path == null || path.isEmpty()) {
+            return false;
+        }
+        String candidate = path;
+        while (candidate.endsWith("/") && candidate.length() > 1) {
+            candidate = candidate.substring(0, candidate.length() - 1);
+        }
+        while (!candidate.isEmpty()) {
+            int slash = candidate.lastIndexOf('/');
+            String name = slash >= 0 ? candidate.substring(slash + 1) : candidate;
+            String parent = slash >= 0 ? candidate.substring(0, slash) : null;
+            if (!name.isEmpty()) {
+                String toggled = toggleAsciiCase(name);
+                if (!toggled.equals(name)) {
+                    String probe = parent == null ? toggled : parent + "/" + toggled;
+                    if (new File(probe).exists()) {
+                        return true;
+                    }
+                    if (new File(candidate).exists()) {
+                        return false;
+                    }
+                }
+            }
+            if (parent == null || parent.isEmpty()) {
+                break;
+            }
+            candidate = parent;
+        }
+        return false;
+    }
+
+    private static String toggleAsciiCase(String s) {
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= 'a' && c <= 'z') {
+                sb.append((char) (c - 32));
+            } else if (c >= 'A' && c <= 'Z') {
+                sb.append((char) (c + 32));
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
     }
 
     static boolean isColorOs17() {
@@ -471,6 +526,10 @@ public class BionicProgramLauncherComponent extends GuestProgramLauncherComponen
         if (fastExternalLoadingActive()) {
             envVars.put("FFP_ENABLE", "1");
             envVars.put("FFP_MARKERS", "/steamapps/common/;/dosdevices/a:");
+        }
+        String gameDrive = gameDrivePath();
+        if (isCaseInsensitivePath(gameDrive)) {
+            envVars.put("WINE_FS_CASE_INSENSITIVE", gameDrive);
         }
 
         // Check for specific shared memory libraries
