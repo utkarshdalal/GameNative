@@ -78,6 +78,7 @@ object WorkshopManager {
     private const val RAIN_WORLD_ENABLED_MODS_PATH = "RainWorld_Data/StreamingAssets/enabledMods.txt"
     private const val ONI_APP_ID = 457140
     private const val YOMI_HUSTLE_APP_ID = 2212330
+    private const val VAMPIRE_SURVIVORS_APP_ID = 1794680
     private const val MAX_PAGES = 50
     private const val PAGE_SIZE = 100
     private var workshopTypesPatched = false
@@ -93,7 +94,10 @@ object WorkshopManager {
         SlayTheSpireModTheSpireCompatibility.APP_ID,  // Slay the Spire - Workshop items include Java/JAR payloads
         564310,  // Serious Sam Fusion 2017 - .gro files are ZIP payloads read by the game
         YOMI_HUSTLE_APP_ID, // YOMI HUSTLE loads Workshop mod ZIPs without extracting them
+        VAMPIRE_SURVIVORS_APP_ID, // Vampire Survivors opens the single ZIP in the item folder itself
     )
+
+    private val ZIP_RESTORE_APP_IDS = setOf(YOMI_HUSTLE_APP_ID, VAMPIRE_SURVIVORS_APP_ID)
 
     private val YOMI_HUSTLE_FLAT_FILE_EXTENSIONS = setOf("zip")
 
@@ -355,12 +359,23 @@ object WorkshopManager {
         }
     }
 
-    private fun needsYomiWorkshopZipRestore(item: WorkshopItem, itemDir: File): Boolean {
-        return item.appId == YOMI_HUSTLE_APP_ID &&
+    private fun needsWorkshopZipRestore(item: WorkshopItem, itemDir: File): Boolean {
+        return item.appId in ZIP_RESTORE_APP_IDS &&
             zipExtractedMarkerOf(itemDir).isFile &&
             itemDir.listFiles()?.none {
                 it.isFile && it.extension.equals("zip", ignoreCase = true)
             } != false
+    }
+
+    internal fun clearExtractedItemBeforeDownload(item: WorkshopItem, workshopContentDir: File) {
+        if (item.appId != VAMPIRE_SURVIVORS_APP_ID) return
+        val itemDir = File(workshopContentDir, item.publishedFileId.toString())
+        if (!zipExtractedMarkerOf(itemDir).isFile) return
+        invalidateWorkshopItemForRedownload(
+            itemDir,
+            File(workshopContentDir, "${item.publishedFileId}.partial"),
+            "replacing files extracted by an older build with the original ZIP",
+        )
     }
 
     /**
@@ -394,13 +409,13 @@ object WorkshopManager {
             val partialDir = File(workshopContentDir, "${item.publishedFileId}.partial")
             val completeMarker = completeMarkerOf(itemDir)
 
-            // Older builds extracted YOMI's Workshop ZIPs and deleted the archives.
+            // Older builds extracted these games' Workshop ZIPs and deleted the archives.
             // Re-download those items once so the original archive (and therefore
-            // its multiplayer hash) is restored instead of rebuilding a different ZIP.
-            if (needsYomiWorkshopZipRestore(item, itemDir)) {
+            // YOMI's multiplayer hash) is restored instead of rebuilding a different ZIP.
+            if (needsWorkshopZipRestore(item, itemDir)) {
                 Timber.tag(TAG).i(
                     "Item ${item.publishedFileId} '${item.title}' needs sync: " +
-                        "restoring YOMI Workshop ZIP removed by an older build"
+                        "restoring Workshop ZIP removed by an older build"
                 )
                 return@filter true
             }
@@ -959,6 +974,7 @@ object WorkshopManager {
         onBytesProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit,
     ): Int = coroutineScope {
         workshopContentDir.mkdirs()
+        items.forEach { clearExtractedItemBeforeDownload(it, workshopContentDir) }
 
         val totalItems = items.size
         val completedCount = AtomicInteger(0)
@@ -4592,12 +4608,12 @@ object WorkshopManager {
             val marker = completeMarkerOf(itemDir)
             val markerExists = marker.exists()
             val hasContent = itemDir.listFiles()?.any { !it.name.startsWith(".") } == true
-            val needsYomiZipRestore = needsYomiWorkshopZipRestore(item, itemDir)
-            val isMissing = !markerExists || !hasContent || needsYomiZipRestore
+            val needsZipRestore = needsWorkshopZipRestore(item, itemDir)
+            val isMissing = !markerExists || !hasContent || needsZipRestore
             Timber.tag(TAG).d(
                 "[UpdateCheck] Item ${item.publishedFileId} '${item.title}': " +
                     "marker=$markerExists, hasContent=$hasContent, " +
-                    "needsYomiZipRestore=$needsYomiZipRestore, " +
+                    "needsZipRestore=$needsZipRestore, " +
                     "dirExists=${itemDir.exists()}, isMissing=$isMissing"
             )
             isMissing
