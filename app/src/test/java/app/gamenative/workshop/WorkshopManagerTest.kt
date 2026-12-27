@@ -50,9 +50,10 @@ class WorkshopManagerTest {
         fileUrl: String = "https://example.com/file.bin",
         manifestId: Long = 0L,
         title: String = "Item $id",
+        appId: Int = 480,
     ) = WorkshopItem(
         publishedFileId = id,
-        appId = 480,
+        appId = appId,
         title = title,
         fileSizeBytes = 1024,
         manifestId = manifestId,
@@ -704,7 +705,7 @@ class WorkshopManagerTest {
 
     @Test
     fun extractZipMods_skipsZipExtractionForZipPayloadGames() {
-        listOf(646570, 564310).forEachIndexed { index, appId ->
+        listOf(646570, 564310, 1794680).forEachIndexed { index, appId ->
             useSteamWorkshopContentDir(appId)
             val itemDir = File(workshopContentDir, (300 + index).toString()).apply { mkdirs() }
             val zipFile = File(itemDir, "payload.zip")
@@ -716,5 +717,91 @@ class WorkshopManagerTest {
             assertFalse(File(itemDir, "inside.txt").exists())
             assertFalse(File(itemDir, ".zip_extracted").exists())
         }
+    }
+
+    private fun markZipExtracted(itemId: Long) {
+        File(WorkshopManager.itemStateDir(File(workshopContentDir, itemId.toString())), "zip_extracted")
+            .apply { parentFile?.mkdirs() }
+            .createNewFile()
+    }
+
+    @Test
+    fun sync_vampireSurvivorsItemExtractedByOlderBuild_needsSync() {
+        useSteamWorkshopContentDir(1794680)
+        markComplete(111)
+        addContent(111, "MinaTheHollower/character.json")
+        markZipExtracted(111)
+
+        val items = listOf(makeItem(111, appId = 1794680))
+
+        assertEquals(items, WorkshopManager.getItemsNeedingSync(items, workshopContentDir))
+        assertTrue(File(workshopContentDir, "111/MinaTheHollower/character.json").exists())
+    }
+
+    @Test
+    fun sync_vampireSurvivorsItemWithZip_isUpToDate() {
+        useSteamWorkshopContentDir(1794680)
+        markComplete(111)
+        writeZipPayload(File(workshopContentDir, "111/MinaTheHollower.zip"))
+
+        val items = listOf(makeItem(111, appId = 1794680))
+
+        assertTrue(WorkshopManager.getItemsNeedingSync(items, workshopContentDir).isEmpty())
+    }
+
+    @Test
+    fun sync_vampireSurvivorsZipNextToExtractedFiles_needsSync() {
+        useSteamWorkshopContentDir(1794680)
+        markComplete(111)
+        addContent(111, "character.json")
+        writeZipPayload(File(workshopContentDir, "111/JillStingray.zip"))
+        markZipExtracted(111)
+
+        val items = listOf(makeItem(111, appId = 1794680))
+
+        assertEquals(items, WorkshopManager.getItemsNeedingSync(items, workshopContentDir))
+    }
+
+    @Test
+    fun sync_vampireSurvivorsZipOnlyWithOldMarker_isUpToDate() {
+        useSteamWorkshopContentDir(1794680)
+        markComplete(111)
+        writeZipPayload(File(workshopContentDir, "111/MinaTheHollower.zip"))
+        markZipExtracted(111)
+
+        val items = listOf(makeItem(111, appId = 1794680))
+
+        assertTrue(WorkshopManager.getItemsNeedingSync(items, workshopContentDir).isEmpty())
+    }
+
+    @Test
+    fun clearItemBeforeDownload_removesVampireSurvivorsFilesAndState() {
+        useSteamWorkshopContentDir(1794680)
+        markComplete(111)
+        addContent(111, "MinaTheHollower/character.json")
+        markZipExtracted(111)
+        markComplete(222)
+        writeZipPayload(File(workshopContentDir, "222/OldName.zip"))
+
+        WorkshopManager.clearItemBeforeDownload(makeItem(111, appId = 1794680), workshopContentDir)
+        WorkshopManager.clearItemBeforeDownload(makeItem(222, appId = 1794680), workshopContentDir)
+
+        listOf("111", "222").forEach { id ->
+            val itemDir = File(workshopContentDir, id)
+            assertFalse(itemDir.exists())
+            assertFalse(WorkshopManager.itemStateDir(itemDir).exists())
+        }
+    }
+
+    @Test
+    fun clearItemBeforeDownload_leavesOtherGamesAlone() {
+        markComplete(111)
+        addContent(111, "mod/data.bin")
+        markZipExtracted(111)
+
+        WorkshopManager.clearItemBeforeDownload(makeItem(111), workshopContentDir)
+
+        assertTrue(File(workshopContentDir, "111/mod/data.bin").exists())
+        assertTrue(markerFile(111).exists())
     }
 }
