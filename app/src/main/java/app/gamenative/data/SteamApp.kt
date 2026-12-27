@@ -164,6 +164,17 @@ data class SteamApp(
     val isVrGame: Boolean
         get() = isVrOnly || isVrSupported
 
+    fun withWorkshopStateOf(previous: SteamApp?): SteamApp =
+        if (previous == null) {
+            this
+        } else {
+            copy(
+                workshopMods = previous.workshopMods,
+                enabledWorkshopItemIds = previous.enabledWorkshopItemIds,
+                workshopDownloadPending = previous.workshopDownloadPending,
+            )
+        }
+
     val logoUrl: String
         get() = "https://steamcdn-a.akamaihd.net/steamcommunity/public/images/apps/$id/$logoHash.jpg"
     val logoSmallUrl: String

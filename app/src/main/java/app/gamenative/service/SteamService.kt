@@ -5709,7 +5709,7 @@ class SteamService : Service(), IChallengeUrlChanged {
                 receivedPICS = true,
                 lastChangeNumber = app.changeNumber,
                 licenseFlags = packageFromDb?.licenseFlags ?: EnumSet.noneOf(ELicenseFlags::class.java),
-            )
+            ).withWorkshopStateOf(appFromDb)
             val ufsPathLogicOutdated = appFromDb != null && appFromDb.ufsParseVersion < UFS_PATH_LOGIC_PARSE_VERSION
             if (ufsPathLogicOutdated && newApp.ufs.saveFilePatterns.any { it.uploadRoot != it.root || it.uploadPath != it.path }) {
                 // UFS path logic changed and this app has rootoverrides: store 0 to force one
