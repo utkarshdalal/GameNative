@@ -360,21 +360,24 @@ object WorkshopManager {
     }
 
     private fun needsWorkshopZipRestore(item: WorkshopItem, itemDir: File): Boolean {
-        return item.appId in ZIP_RESTORE_APP_IDS &&
-            zipExtractedMarkerOf(itemDir).isFile &&
-            itemDir.listFiles()?.none {
-                it.isFile && it.extension.equals("zip", ignoreCase = true)
-            } != false
+        if (item.appId !in ZIP_RESTORE_APP_IDS || !zipExtractedMarkerOf(itemDir).isFile) return false
+        val entries = itemDir.listFiles().orEmpty()
+        val zipCount = entries.count { it.isFile && it.extension.equals("zip", ignoreCase = true) }
+        return if (item.appId == VAMPIRE_SURVIVORS_APP_ID) {
+            zipCount != 1 || entries.size != 1
+        } else {
+            zipCount == 0
+        }
     }
 
-    internal fun clearExtractedItemBeforeDownload(item: WorkshopItem, workshopContentDir: File) {
+    internal fun clearItemBeforeDownload(item: WorkshopItem, workshopContentDir: File) {
         if (item.appId != VAMPIRE_SURVIVORS_APP_ID) return
         val itemDir = File(workshopContentDir, item.publishedFileId.toString())
-        if (!zipExtractedMarkerOf(itemDir).isFile) return
+        if (!itemDir.exists()) return
         invalidateWorkshopItemForRedownload(
             itemDir,
             File(workshopContentDir, "${item.publishedFileId}.partial"),
-            "replacing files extracted by an older build with the original ZIP",
+            "the game accepts only the files of the current version in the item folder",
         )
     }
 
@@ -974,7 +977,7 @@ object WorkshopManager {
         onBytesProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit,
     ): Int = coroutineScope {
         workshopContentDir.mkdirs()
-        items.forEach { clearExtractedItemBeforeDownload(it, workshopContentDir) }
+        items.forEach { clearItemBeforeDownload(it, workshopContentDir) }
 
         val totalItems = items.size
         val completedCount = AtomicInteger(0)

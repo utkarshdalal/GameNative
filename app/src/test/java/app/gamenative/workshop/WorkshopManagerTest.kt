@@ -750,31 +750,56 @@ class WorkshopManagerTest {
     }
 
     @Test
-    fun clearExtractedItemBeforeDownload_removesExtractedVampireSurvivorsFiles() {
+    fun sync_vampireSurvivorsZipNextToExtractedFiles_needsSync() {
+        useSteamWorkshopContentDir(1794680)
+        markComplete(111)
+        addContent(111, "character.json")
+        writeZipPayload(File(workshopContentDir, "111/JillStingray.zip"))
+        markZipExtracted(111)
+
+        val items = listOf(makeItem(111, appId = 1794680))
+
+        assertEquals(items, WorkshopManager.getItemsNeedingSync(items, workshopContentDir))
+    }
+
+    @Test
+    fun sync_vampireSurvivorsZipOnlyWithOldMarker_isUpToDate() {
+        useSteamWorkshopContentDir(1794680)
+        markComplete(111)
+        writeZipPayload(File(workshopContentDir, "111/MinaTheHollower.zip"))
+        markZipExtracted(111)
+
+        val items = listOf(makeItem(111, appId = 1794680))
+
+        assertTrue(WorkshopManager.getItemsNeedingSync(items, workshopContentDir).isEmpty())
+    }
+
+    @Test
+    fun clearItemBeforeDownload_removesVampireSurvivorsFilesAndState() {
         useSteamWorkshopContentDir(1794680)
         markComplete(111)
         addContent(111, "MinaTheHollower/character.json")
         markZipExtracted(111)
         markComplete(222)
-        writeZipPayload(File(workshopContentDir, "222/JillStingray.zip"))
+        writeZipPayload(File(workshopContentDir, "222/OldName.zip"))
 
-        WorkshopManager.clearExtractedItemBeforeDownload(makeItem(111, appId = 1794680), workshopContentDir)
-        WorkshopManager.clearExtractedItemBeforeDownload(makeItem(222, appId = 1794680), workshopContentDir)
+        WorkshopManager.clearItemBeforeDownload(makeItem(111, appId = 1794680), workshopContentDir)
+        WorkshopManager.clearItemBeforeDownload(makeItem(222, appId = 1794680), workshopContentDir)
 
-        val itemDir = File(workshopContentDir, "111")
-        assertFalse(File(itemDir, "MinaTheHollower").exists())
-        assertFalse(WorkshopManager.itemStateDir(itemDir).exists())
-        assertTrue(File(workshopContentDir, "222/JillStingray.zip").exists())
-        assertTrue(markerFile(222).exists())
+        listOf("111", "222").forEach { id ->
+            val itemDir = File(workshopContentDir, id)
+            assertFalse(itemDir.exists())
+            assertFalse(WorkshopManager.itemStateDir(itemDir).exists())
+        }
     }
 
     @Test
-    fun clearExtractedItemBeforeDownload_leavesOtherGamesAlone() {
+    fun clearItemBeforeDownload_leavesOtherGamesAlone() {
         markComplete(111)
         addContent(111, "mod/data.bin")
         markZipExtracted(111)
 
-        WorkshopManager.clearExtractedItemBeforeDownload(makeItem(111), workshopContentDir)
+        WorkshopManager.clearItemBeforeDownload(makeItem(111), workshopContentDir)
 
         assertTrue(File(workshopContentDir, "111/mod/data.bin").exists())
         assertTrue(markerFile(111).exists())
