@@ -986,6 +986,13 @@
     <string name="show_controller_debug_menu">Kontrolcü hata ayıklama menüsünü göster</string>
     <string name="show_controller_debug_menu_subtitle">Oyun içi hızlı menüde canlı P1-P4 kontrolcü yuvası panelini gösterir</string>
     <string name="disable_mouse_input">Fare girişini kapat</string>
+    <string name="touchpad_rotation_title">Yakalanan dokunmatik yüzey döndürmesi</string>
+    <string name="touchpad_rotation_subtitle">Takılı tablet klavyelerindeki dönmüş izleme dörtgeni eksenlerini düzelt</string>
+    <string name="touchpad_rotation_off">Kapalı</string>
+    <string name="touchpad_rotation_auto">Otomatik</string>
+    <string name="touchpad_rotation_90_ccw">Saat yönünün tersine 90°</string>
+    <string name="touchpad_rotation_180">180°</string>
+    <string name="touchpad_rotation_90_cw">Saat yönünde 90°</string>
     <string name="touchscreen_mode">Dokunmatik ekran modu</string>
     <string name="shooter_mode_toggle">Nişancı modu</string>
     <string name="shooter_mode_toggle_description">Çubuk öğelerini dinamik joysticklerle otomatik değiştirir</string>

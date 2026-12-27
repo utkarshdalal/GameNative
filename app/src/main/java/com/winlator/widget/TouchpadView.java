@@ -1,21 +1,30 @@
 package com.winlator.widget;
 
 import android.content.Context;
+import android.content.res.Configuration;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.hardware.display.DisplayManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
+import android.view.Display;
 import android.view.InputDevice;
 import android.view.MotionEvent;
+import android.view.Surface;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
 import app.gamenative.data.TouchGestureConfig;
+import app.gamenative.data.TouchpadRotationMode;
 import timber.log.Timber;
 
 import com.winlator.core.AppUtils;
 import com.winlator.inputcontrols.Binding;
 import com.winlator.inputcontrols.ControlsProfile;
+import com.winlator.inputcontrols.ExternalController;
 import com.winlator.math.Mathf;
 import com.winlator.math.XForm;
 import com.winlator.renderer.ViewTransformation;
@@ -88,6 +97,14 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
     private boolean pressExecuted;
     private final boolean capturePointerOnExternalMouse;
     private boolean pointerCaptureRequested;
+    private volatile TouchpadRotationMode touchpadRotationMode = TouchpadRotationMode.OFF;
+    private boolean activeCapturedTouchpadStream = false;
+    private TouchpadRotationMode streamCapturedRotationMode = TouchpadRotationMode.OFF;
+    private volatile int cachedBuiltInDisplayRotation = Surface.ROTATION_0;
+    private DisplayManager.DisplayListener builtInDisplayListener;
+    private boolean builtInDisplayListenerRegistered = false;
+    private int lastLoggedCapturedDeviceId = Integer.MIN_VALUE;
+    private TouchpadRotationMode lastLoggedEffectiveMode = null;
 
     // Suppress spurious left-click after two-finger right-click tap
     private boolean suppressNextLeftTap;
@@ -239,14 +256,66 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
         radialMenuGestureY = viewY;
     }
 
+    private void syncBuiltInDisplayListener(boolean attached) {
+        boolean shouldRegister = attached
+                && capturePointerOnExternalMouse
+                && touchpadRotationMode == TouchpadRotationMode.AUTO;
+        if (shouldRegister == builtInDisplayListenerRegistered) return;
+        DisplayManager displayManager = getContext().getSystemService(DisplayManager.class);
+        if (displayManager == null) return;
+        if (shouldRegister) {
+            refreshCachedBuiltInDisplayRotation();
+            if (builtInDisplayListener == null) {
+                builtInDisplayListener = new DisplayManager.DisplayListener() {
+                    @Override
+                    public void onDisplayAdded(int displayId) {
+                        if (displayId == Display.DEFAULT_DISPLAY) {
+                            refreshCachedBuiltInDisplayRotation();
+                        }
+                    }
+
+                    @Override
+                    public void onDisplayRemoved(int displayId) {}
+
+                    @Override
+                    public void onDisplayChanged(int displayId) {
+                        if (displayId == Display.DEFAULT_DISPLAY) {
+                            refreshCachedBuiltInDisplayRotation();
+                        }
+                    }
+                };
+            }
+            displayManager.registerDisplayListener(builtInDisplayListener, new Handler(Looper.getMainLooper()));
+            builtInDisplayListenerRegistered = true;
+        } else if (builtInDisplayListener != null) {
+            displayManager.unregisterDisplayListener(builtInDisplayListener);
+            builtInDisplayListenerRegistered = false;
+        }
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        syncBuiltInDisplayListener(true);
+    }
+
     @Override
     protected void onDetachedFromWindow() {
+        syncBuiltInDisplayListener(false);
         // Full cleanup on detach: cancels timers, refresh runnable, releases
         // any held drag/long-press/2F/3F-hold injections, and resets gesture
         // state. Avoids leaking pressed buttons/keys when the view is removed
         // mid-gesture (e.g., game exit while a hold is active).
         cancelTouchInput();
         super.onDetachedFromWindow();
+    }
+
+    @Override
+    protected void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (capturePointerOnExternalMouse && touchpadRotationMode == TouchpadRotationMode.AUTO) {
+            refreshCachedBuiltInDisplayRotation();
+        }
     }
 
     // Left/right click drag tracking
@@ -290,6 +359,65 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
         super.onWindowFocusChanged(hasFocus);
         // allow re-capture after app returns from background
         if (hasFocus) pointerCaptureRequested = false;
+    }
+
+    @Override
+    public void onPointerCaptureChange(boolean hasCapture) {
+        super.onPointerCaptureChange(hasCapture);
+        if (!hasCapture) {
+            resetCapturedTouchpadFingers();
+        }
+    }
+
+    private void resetCapturedTouchpadFingers() {
+        if (activeCapturedTouchpadStream) {
+            cancelTouchInput();
+        }
+    }
+
+    public TouchpadRotationMode getTouchpadRotationMode() {
+        return touchpadRotationMode;
+    }
+
+    public void setTouchpadRotationMode(TouchpadRotationMode mode) {
+        TouchpadRotationMode next = mode != null ? mode : TouchpadRotationMode.OFF;
+        if (this.touchpadRotationMode != next) {
+            this.touchpadRotationMode = next;
+            Runnable update = () -> {
+                boolean wasRegistered = builtInDisplayListenerRegistered;
+                syncBuiltInDisplayListener(isAttachedToWindow());
+                if (next == TouchpadRotationMode.AUTO && (!builtInDisplayListenerRegistered || wasRegistered)) {
+                    refreshCachedBuiltInDisplayRotation();
+                }
+                resetCapturedTouchpadFingers();
+            };
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                update.run();
+            } else {
+                post(update);
+            }
+        }
+    }
+
+    private void refreshCachedBuiltInDisplayRotation() {
+        DisplayManager displayManager = getContext().getSystemService(DisplayManager.class);
+        if (displayManager != null) {
+            Display defaultDisplay = displayManager.getDisplay(Display.DEFAULT_DISPLAY);
+            if (defaultDisplay != null) {
+                cachedBuiltInDisplayRotation = defaultDisplay.getRotation();
+                return;
+            }
+        }
+        Display viewDisplay = getDisplay();
+        cachedBuiltInDisplayRotation = viewDisplay != null ? viewDisplay.getRotation() : Surface.ROTATION_0;
+    }
+
+    private TouchpadRotationMode resolveEffectiveTouchpadRotationMode() {
+        TouchpadRotationMode mode = this.touchpadRotationMode;
+        int displayRotation = mode == TouchpadRotationMode.AUTO
+                ? cachedBuiltInDisplayRotation
+                : Surface.ROTATION_0;
+        return TouchpadRotationMode.resolveEffectiveMode(mode, displayRotation);
     }
 
     private static StateListDrawable createTransparentBackground() {
@@ -476,7 +604,23 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
         xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_RIGHT);
     }
 
+    private static float rotateCoordX(float rawX, float rawY, TouchpadRotationMode mode) {
+        return mode != TouchpadRotationMode.OFF ? TouchpadRotationMode.rotateX(rawX, rawY, mode) : rawX;
+    }
+
+    private static float rotateCoordY(float rawX, float rawY, TouchpadRotationMode mode) {
+        return mode != TouchpadRotationMode.OFF ? TouchpadRotationMode.rotateY(rawX, rawY, mode) : rawY;
+    }
+
     private boolean handleTouchpadEvent(MotionEvent event) {
+        return handleTouchpadEvent(event, false, TouchpadRotationMode.OFF);
+    }
+
+    private boolean handleTouchpadEvent(
+            MotionEvent event,
+            boolean fromCapturedTouchpad,
+            TouchpadRotationMode effectiveRotation
+    ) {
         int actionMasked = event.getActionMasked();
         if (actionMasked == MotionEvent.ACTION_CANCEL) {
             cancelTouchInput();
@@ -487,16 +631,34 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
         int pointerId = event.getPointerId(actionIndex);
         if (pointerId >= MAX_FINGERS) return true;
 
+        if (numFingers > 0 && activeCapturedTouchpadStream != fromCapturedTouchpad) {
+            cancelTouchInput();
+        }
+
         switch (actionMasked) {
             case MotionEvent.ACTION_DOWN:
-            case MotionEvent.ACTION_POINTER_DOWN:
-                if (event.isFromSource(InputDevice.SOURCE_MOUSE)) return true;
+            case MotionEvent.ACTION_POINTER_DOWN: {
+                if (!fromCapturedTouchpad && event.isFromSource(InputDevice.SOURCE_MOUSE)) return true;
+                if (numFingers == 0) {
+                    activeCapturedTouchpadStream = fromCapturedTouchpad;
+                    streamCapturedRotationMode = fromCapturedTouchpad ? effectiveRotation : TouchpadRotationMode.OFF;
+                }
+                TouchpadRotationMode strokeMode = activeCapturedTouchpadStream
+                        ? streamCapturedRotationMode
+                        : TouchpadRotationMode.OFF;
+                boolean rotateCoords = strokeMode != TouchpadRotationMode.OFF;
                 scrollAccumY = 0;
                 scrolling = false;
                 suppressNextLeftTap = false;
-                fingers[pointerId] = new Finger(event.getX(actionIndex), event.getY(actionIndex));
-                numFingers++;
-                if (simTouchScreen) {
+                float downRawX = event.getX(actionIndex);
+                float downRawY = event.getY(actionIndex);
+                float downX = rotateCoordX(downRawX, downRawY, strokeMode);
+                float downY = rotateCoordY(downRawX, downRawY, strokeMode);
+                if (fingers[pointerId] == null) {
+                    numFingers++;
+                }
+                fingers[pointerId] = new Finger(downX, downY);
+                if (simTouchScreen && !rotateCoords) {
                     if (pointerId == 0) {
                         continueClick = true;
                         if (Math.hypot(fingers[0].x - lastTouchedPosX, fingers[0].y - lastTouchedPosY) * resolutionScale > EFFECTIVE_TOUCH_DISTANCE) {
@@ -519,37 +681,62 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
                     }
                 }
                 break;
-            case MotionEvent.ACTION_MOVE:
-                if (event.isFromSource(InputDevice.SOURCE_MOUSE)) {
+            }
+            case MotionEvent.ACTION_MOVE: {
+                if (!fromCapturedTouchpad && event.isFromSource(InputDevice.SOURCE_MOUSE)) {
                     float[] transformedPoint = XForm.transformPoint(xform, event.getX(), event.getY());
                     moveCursorTo((int) transformedPoint[0], (int) transformedPoint[1]);
                 } else {
+                    TouchpadRotationMode strokeMode = activeCapturedTouchpadStream
+                            ? streamCapturedRotationMode
+                            : TouchpadRotationMode.OFF;
                     for (byte i = 0; i < MAX_FINGERS; i++) {
                         if (fingers[i] != null) {
                             int pointerIndex = event.findPointerIndex(i);
                             if (pointerIndex >= 0) {
-                                fingers[i].update(event.getX(pointerIndex), event.getY(pointerIndex));
+                                float moveRawX = event.getX(pointerIndex);
+                                float moveRawY = event.getY(pointerIndex);
+                                float moveX = rotateCoordX(moveRawX, moveRawY, strokeMode);
+                                float moveY = rotateCoordY(moveRawX, moveRawY, strokeMode);
+                                fingers[i].update(moveX, moveY);
                                 handleFingerMove(fingers[i]);
                             } else {
                                 handleFingerUp(fingers[i]);
                                 fingers[i] = null;
                                 numFingers--;
-                                if (numFingers == 0) cancelSimulatedTouchPress();
+                                if (numFingers == 0) {
+                                    activeCapturedTouchpadStream = false;
+                                    streamCapturedRotationMode = TouchpadRotationMode.OFF;
+                                    cancelSimulatedTouchPress();
+                                }
                             }
                         }
                     }
                 }
                 break;
+            }
             case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_POINTER_UP:
+            case MotionEvent.ACTION_POINTER_UP: {
                 if (fingers[pointerId] != null) {
-                    fingers[pointerId].update(event.getX(actionIndex), event.getY(actionIndex));
+                    TouchpadRotationMode strokeMode = activeCapturedTouchpadStream
+                            ? streamCapturedRotationMode
+                            : TouchpadRotationMode.OFF;
+                    float upRawX = event.getX(actionIndex);
+                    float upRawY = event.getY(actionIndex);
+                    float upX = rotateCoordX(upRawX, upRawY, strokeMode);
+                    float upY = rotateCoordY(upRawX, upRawY, strokeMode);
+                    fingers[pointerId].update(upX, upY);
                     handleFingerUp(fingers[pointerId]);
                     fingers[pointerId] = null;
                     numFingers--;
-                    if (numFingers == 0) cancelSimulatedTouchPress();
+                    if (numFingers == 0) {
+                        activeCapturedTouchpadStream = false;
+                        streamCapturedRotationMode = TouchpadRotationMode.OFF;
+                        cancelSimulatedTouchPress();
+                    }
                 }
                 break;
+            }
         }
 
         return true;
@@ -557,6 +744,8 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
 
     void cancelTouchInput() {
         hasAbsoluteMousePosition = false;
+        activeCapturedTouchpadStream = false;
+        streamCapturedRotationMode = TouchpadRotationMode.OFF;
         cancelSimulatedTouchPress();
         cancelPointerButtonLeft(fingerPointerButtonLeft);
         cancelPointerButtonRight(fingerPointerButtonRight);
@@ -2069,9 +2258,11 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
         switch (this.numFingers) {
             case 1:
                 if (finger1.isTap() && !suppressNextLeftTap) {
-                    if (this.moveCursorToTouchpoint) {
+                    boolean capturedRotationActive = this.activeCapturedTouchpadStream
+                            && this.streamCapturedRotationMode != TouchpadRotationMode.OFF;
+                    if (this.moveCursorToTouchpoint && !capturedRotationActive) {
                         moveAbsoluteMouse(finger1.x, finger1.y);
-                }
+                    }
                     pressPointerButtonLeft(finger1);
                     break;
                 }
@@ -2134,7 +2325,9 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
                 }
             }
             if (!this.scrolling && (b = this.numFingers) <= 2 && !skipPointerMove) {
-                if (!this.moveCursorToTouchpoint || b != 1) {
+                boolean capturedRotationActive = this.activeCapturedTouchpadStream
+                        && this.streamCapturedRotationMode != TouchpadRotationMode.OFF;
+                if (capturedRotationActive || !this.moveCursorToTouchpoint || b != 1) {
                 int dx = finger1.deltaX();
                 int dy = finger1.deltaY();
                     notifyMouseMovement(dx, dy);
@@ -2367,8 +2560,41 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
 
     @Override // android.view.View.OnCapturedPointerListener
     public boolean onCapturedPointer(View view, MotionEvent event) {
+        TouchpadRotationMode effectiveMode = TouchpadRotationMode.OFF;
+        if (this.touchpadRotationMode != TouchpadRotationMode.OFF) {
+            InputDevice device = event.getDevice();
+            if (TouchpadRotationMode.shouldRotateCapturedEvent(this, event)
+                    && !ExternalController.isGameController(device)) {
+                effectiveMode = resolveEffectiveTouchpadRotationMode();
+            }
+            int deviceId = event.getDeviceId();
+            if (deviceId != lastLoggedCapturedDeviceId || effectiveMode != lastLoggedEffectiveMode) {
+                lastLoggedCapturedDeviceId = deviceId;
+                lastLoggedEffectiveMode = effectiveMode;
+                int deviceSources = device != null ? device.getSources() : 0;
+                String deviceName = device != null ? device.getName() : "null";
+                int vendorId = device != null ? device.getVendorId() : 0;
+                int productId = device != null ? device.getProductId() : 0;
+                String isExternal = (device != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                        ? Boolean.toString(device.isExternal())
+                        : "unknown";
+                Timber.tag("TouchpadView").d(
+                        "onCapturedPointer: configuredMode=%s effectiveMode=%s displayRotation=%d eventSource=0x%x deviceId=%d deviceName=%s vendorId=0x%x productId=0x%x isExternal=%s deviceSources=0x%x",
+                        this.touchpadRotationMode,
+                        effectiveMode,
+                        cachedBuiltInDisplayRotation,
+                        event.getSource(),
+                        deviceId,
+                        deviceName,
+                        vendorId,
+                        productId,
+                        isExternal,
+                        deviceSources);
+            }
+        }
+
         if (event.isFromSource(InputDevice.SOURCE_TOUCHPAD)) {
-            return handleTouchpadEvent(event);
+            return handleTouchpadEvent(event, true, effectiveMode);
         }
         if (event.getAction() == MotionEvent.ACTION_MOVE ||
             event.getAction() == MotionEvent.ACTION_HOVER_MOVE) {
@@ -2383,6 +2609,22 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
 
             dx += event.getAxisValue(MotionEvent.AXIS_RELATIVE_X);
             dy += event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y);
+            if (effectiveMode != TouchpadRotationMode.OFF
+                    && (event.getSource() & InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE
+                    && dx == 0f && dy == 0f) {
+                for (int i = 0; i < historySize; i++) {
+                    dx += event.getHistoricalAxisValue(MotionEvent.AXIS_X, i);
+                    dy += event.getHistoricalAxisValue(MotionEvent.AXIS_Y, i);
+                }
+                dx += event.getAxisValue(MotionEvent.AXIS_X);
+                dy += event.getAxisValue(MotionEvent.AXIS_Y);
+            }
+            if (effectiveMode != TouchpadRotationMode.OFF) {
+                float rotatedDx = TouchpadRotationMode.rotateX(dx, dy, effectiveMode);
+                float rotatedDy = TouchpadRotationMode.rotateY(dx, dy, effectiveMode);
+                dx = rotatedDx;
+                dy = rotatedDy;
+            }
             this.xServer.injectPointerMoveDelta(Mathf.roundPoint(dx), Mathf.roundPoint(dy));
             return true;
         }

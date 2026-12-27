@@ -685,6 +685,13 @@
     <string name="show_controller_debug_menu">Vis controller-fejlfindingsmenu</string>
     <string name="show_controller_debug_menu_subtitle">Vis det live P1-P4-controller-slotpanel i hurtigmenuen i spillet</string>
     <string name="disable_mouse_input">Deaktivér musinput</string>
+    <string name="touchpad_rotation_title">Rotation af fastgjort touchpad</string>
+    <string name="touchpad_rotation_subtitle">Ret roterede pegefeltakser på tilsluttede tablettastaturer</string>
+    <string name="touchpad_rotation_off">Fra</string>
+    <string name="touchpad_rotation_auto">Automatisk</string>
+    <string name="touchpad_rotation_90_ccw">90° mod uret</string>
+    <string name="touchpad_rotation_180">180°</string>
+    <string name="touchpad_rotation_90_cw">90° med uret</string>
     <string name="touchscreen_mode">Touchskærmstilstand</string>
     <string name="touchscreen_mode_description">Til visuelle romaner og RTS-spil</string>
     <string name="shooter_mode_toggle">Shooter-tilstand</string>

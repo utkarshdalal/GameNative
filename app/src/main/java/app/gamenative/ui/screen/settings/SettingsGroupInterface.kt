@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Rotate90DegreesCcw
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -99,6 +100,7 @@ import app.gamenative.service.amazon.AmazonAuthManager
 import app.gamenative.utils.PlatformOAuthHandlers
 import app.gamenative.utils.StorageUtils
 import app.gamenative.data.GameSource
+import app.gamenative.data.TouchpadRotationMode
 import app.gamenative.sync.FrontendSyncManager
 import app.gamenative.ui.util.PlatformAuthUiHelpers
 import app.gamenative.ui.util.SnackbarManager
@@ -152,6 +154,8 @@ fun SettingsGroupInterface(
     var showStatusBarLoadingDialog by rememberSaveable { mutableStateOf(false) }
     var hideStatusBar by rememberSaveable { mutableStateOf(PrefManager.hideStatusBarWhenNotInGame) }
     var swapFaceButtons by rememberSaveable { mutableStateOf(PrefManager.swapFaceButtons) }
+    var touchpadRotationMode by remember { mutableStateOf(PrefManager.touchpadRotationMode) }
+    var openTouchpadRotationDialog by rememberSaveable { mutableStateOf(false) }
 
     // Controller/gamepad hints visibility
     var showGamepadHints by rememberSaveable { mutableStateOf(PrefManager.showGamepadHints) }
@@ -340,6 +344,21 @@ fun SettingsGroupInterface(
                 swapFaceButtons = it
                 PrefManager.swapFaceButtons = it
             },
+        )
+
+        SettingsMenuLink(
+            colors = settingsTileColorsAlt(),
+            title = { Text(text = stringResource(R.string.touchpad_rotation_title)) },
+            subtitle = {
+                Text(
+                    text = stringResource(
+                        R.string.touchpad_rotation_summary_format,
+                        stringResource(touchpadRotationMode.labelResId),
+                        stringResource(R.string.touchpad_rotation_subtitle),
+                    ),
+                )
+            },
+            onClick = { openTouchpadRotationDialog = true },
         )
 
         // Steam Controller (2026 "Triton") support is opt-in: when on, every game launch connects to the controller
@@ -847,6 +866,24 @@ fun SettingsGroupInterface(
         visible = showStatusBarLoadingDialog,
         progress = -1f, // Indeterminate progress
         message = context.getString(R.string.settings_saving_restarting),
+    )
+
+    val touchpadRotationLabels = TouchpadRotationMode.entries.map { stringResource(it.labelResId) }
+    SingleChoiceDialog(
+        openDialog = openTouchpadRotationDialog,
+        icon = Icons.Default.Rotate90DegreesCcw,
+        iconDescription = stringResource(R.string.touchpad_rotation_title),
+        title = stringResource(R.string.touchpad_rotation_title),
+        items = touchpadRotationLabels,
+        currentItem = touchpadRotationMode.ordinal,
+        onSelected = { index ->
+            val selectedMode = TouchpadRotationMode.entries[index]
+            touchpadRotationMode = selectedMode
+            PrefManager.touchpadRotationMode = selectedMode
+            PluviaApp.touchpadView?.setTouchpadRotationMode(selectedMode)
+            openTouchpadRotationDialog = false
+        },
+        onDismiss = { openTouchpadRotationDialog = false },
     )
 
     // Language selection dialog
