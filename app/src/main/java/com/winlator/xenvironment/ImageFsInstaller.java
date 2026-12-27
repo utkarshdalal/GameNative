@@ -87,23 +87,30 @@ public abstract class ImageFsInstaller {
         }
     }
 
-    // Version of the flat wx shim asset; an installed shim with a different stamp is replaced.
-    private static final String WX_SHIM_VERSION = "12";
+    private static final String LOOKUP_SHIM_VERSION = "1";
 
     // Modern flavor ships an additional bionic preload shipped as a flat asset
     // (src/modern/assets/) until it's folded into redirect.tzst. Copy it next to
     // the tarball-extracted variant so BionicProgramLauncherComponent can find it.
-    // The version stamp replaces an older wx shim once: #2289's deadlocks on jemalloc libcs,
+    // The stamp replaces an existing wx shim once: #2289's deadlocks on jemalloc libcs,
     // and the exists check alone would keep it on installed images.
     private static void ensureBionicLib(Context context, File imagefs) {
+        String lookupName = BuildConfig.MODERN_ANDROID ? "libredirect-bionic-wx-lookup.so" : "libredirect-bionic-lookup.so";
+        File lookupDest = new File(imagefs, "usr/lib/" + lookupName);
+        File lookupStamp = new File(imagefs, ".lookup_shim_version");
+        String lookupStamped = lookupStamp.isFile() ? FileUtils.readFirstLine(lookupStamp) : null;
+        if (!lookupDest.exists() || lookupStamped == null || !LOOKUP_SHIM_VERSION.equals(lookupStamped.trim())) {
+            FileUtils.copy(context, lookupName, lookupDest);
+            chmod(lookupDest);
+            FileUtils.writeString(lookupStamp, LOOKUP_SHIM_VERSION);
+        }
         if (BuildConfig.MODERN_ANDROID) {
             File wxDest = new File(imagefs, "usr/lib/libredirect-bionic-wx.so");
             File wxStamp = new File(imagefs, ".wx_shim_restored");
-            String stamped = wxStamp.exists() ? FileUtils.readString(wxStamp).trim() : "";
-            if (!wxDest.exists() || !WX_SHIM_VERSION.equals(stamped)) {
+            if (!wxDest.exists() || !wxStamp.exists()) {
                 FileUtils.copy(context, "libredirect-bionic-wx.so", wxDest);
                 chmod(wxDest);
-                FileUtils.writeString(wxStamp, WX_SHIM_VERSION);
+                FileUtils.writeString(wxStamp, "1");
             }
             File wxMinimalDest = new File(imagefs, "usr/lib/libredirect-bionic-wx-minimal.so");
             if (!wxMinimalDest.exists()) {
