@@ -29,6 +29,8 @@ import timber.log.Timber
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.file.Files
+import java.nio.file.attribute.FileTime
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -44,6 +46,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * covers whatever the first one did not finish (the app closed, a launch stopped it). Each image is
  * recompiled only when its cumulative map grew by [REBUILD_GROWTH_PERCENT]; a new FEX build or FEX
  * setting deletes every cache, because FEX does not check that a cache matches the build that loads it.
+ * An image is compiled only while the file at its path has the image's id: a game can replace the file
+ * during a session, and the compiler does not check what it opened.
  * An image whose compile fails or gets stuck (a packed exe whose file is not the code that ran) is
  * not compiled again until the FEX build or settings change.
  */
@@ -83,6 +87,7 @@ object FexCodeCaches {
     private const val MAX_INBOX_FILES = 20
     private const val STALE_IMAGE_MS = 60L * 24 * 60 * 60 * 1000
     private const val LOG_TAIL_LINES = 12
+    private const val MAX_RECORD_BYTES = 4096
 
     // FEX options that change generated code, by the name of their environment variable.
     private val CODEGEN_OPTIONS = listOf(
@@ -157,7 +162,8 @@ object FexCodeCaches {
             } else {
                 deleteCachesWhileOff(container, state)
             }
-            if (changed) writeState(container, state)
+            val dropped = dropUnverifiedCaches(container, state)
+            if (changed || dropped) writeState(container, state)
             if (PrefManager.fexCodeMapUploadEnabled) {
                 captureLauncher = launcher
                 // Once per container, marked as the launch starts whatever happens in the session.
@@ -306,8 +312,8 @@ object FexCodeCaches {
      * Pre-launch step: merges the inbox and compiles every block no cache covers yet before the guest
      * starts, so this launch already loads the result. Blocking; shows its progress on the booting
      * splash and offers Skip. Skip or [isCancelled] stops the compile at once; finished caches are kept
-     * and the rest stays pending. Decides that there is nothing to do from the state file and directory
-     * listings alone. Never throws.
+     * and the rest stays pending. Decides that there is nothing to do from the state file, directory
+     * listings and the headers of the images to build. Never throws.
      */
     @JvmStatic
     fun buildBeforeLaunch(context: Context, launcher: BionicProgramLauncherComponent, isCancelled: () -> Boolean) {
@@ -390,6 +396,7 @@ object FexCodeCaches {
     }
 
     private fun nothingToBuild(container: Container, selection: Selection) {
+        withCompiler(container, selection.images, log = true)
         val waiting = if (selection.waitingBlocks > 0) " (${selection.waitingBlocks} new blocks below the rebuild threshold)" else ""
         Timber.tag(TAG).i("Nothing to build for ${container.id}$waiting")
     }
@@ -684,6 +691,10 @@ object FexCodeCaches {
             val (key, entry) = image
             val name = entry.optString("name")
             val blocks = entry.optInt("blocks")
+            if (!fileMatches(container, key)) {
+                Timber.tag(TAG).w("Dropped the compile of $name ($key): its file changed meanwhile")
+                continue
+            }
             val output = staging.listFiles { f -> f.isFile && f.name.endsWith("-$key$CACHE_SUFFIX") }?.firstOrNull()
             val exit = File(logs, "$key.exit.txt").takeIf { it.isFile }?.readText()?.trim()
             if (output != null && output.length() > 0 && (exit == null || exit == "0")) {
@@ -691,7 +702,7 @@ object FexCodeCaches {
                 // this rename puts the finished file where FEX looks in one step.
                 val target = File(cacheDir, output.name)
                 if (output.renameTo(target)) {
-                    entry.put("builtBlocks", blocks).put("cacheName", target.name).put("cacheSize", target.length())
+                    entry.put("builtBlocks", blocks).put("cacheName", target.name).put("cacheSize", target.length()).put("verified", true)
                     entry.remove("uncacheableBlocks")
                     entry.remove("evictedAtBlocks")
                     produced++
@@ -760,16 +771,65 @@ object FexCodeCaches {
         }
     }
 
-    /** [images] whose bitness has an offline compiler in the prefix. */
-    private fun withCompiler(container: Container, images: List<Pair<String, JSONObject>>, log: Boolean): List<Pair<String, JSONObject>> {
+    /** [images] whose bitness has an offline compiler in the prefix and whose file is still the image that was recorded. */
+    internal fun withCompiler(container: Container, images: List<Pair<String, JSONObject>>, log: Boolean): List<Pair<String, JSONObject>> {
         val system32 = File(container.rootDir, ".wine/drive_c/windows/system32")
         return images.filter { (key, entry) ->
             val bits = entry.optInt("bits")
             val ok = File(system32, "FEXOfflineCompiler$bits.exe").isFile
             if (!ok && log) Timber.tag(TAG).i("Skip ${entry.optString("name")} ($key): no FEXOfflineCompiler$bits.exe in system32")
-            ok
+            ok && fileMatches(container, key).also {
+                if (!it && log) Timber.tag(TAG).i("Skip ${entry.optString("name")} ($key): the file at its path is not this image now")
+            }
         }
     }
+
+    /** The host file the compiler opens for the image [key], when that file has the id [key]. */
+    private fun matchingFile(container: Container, key: String): File? = runCatching {
+        val head = File(mapsDir(container), "$key.bin").inputStream().use { input ->
+            val bytes = ByteArray(MAX_RECORD_BYTES)
+            bytes.copyOf(input.read(bytes).coerceAtLeast(0))
+        }
+        val path = recordPath(head)
+        // An app file outside the container is recorded under Z: with its full host path, whatever Z: links to now.
+        val onRoot = path.removePrefix("\\??\\").takeIf { it.startsWith("z:\\", ignoreCase = true) }
+        val host = FexCodePages.hostFile(container.rootDir, container.drives, path)
+            ?: onRoot?.let { FileUtils.resolveCaseInsensitive(File("/"), it.substring(3)) }
+        host?.takeIf { file -> FexImageId.of(file, imageName(path))?.let { fileIdHex(it) } == key }
+    }.getOrNull()
+
+    private fun fileMatches(container: Container, key: String): Boolean = matchingFile(container, key) != null
+
+    /**
+     * Deletes caches compiled before the file was checked, unless the file is the image and has not changed
+     * since the cache was written. Returns whether [state] changed.
+     */
+    internal fun dropUnverifiedCaches(container: Container, state: JSONObject): Boolean {
+        val entries = imagesOf(state)
+        var changed = false
+        for (key in entries.keys()) {
+            val entry = entries.getJSONObject(key)
+            val cacheName = entry.optString("cacheName")
+            if (cacheName.isEmpty() || entry.optBoolean("verified")) continue
+            val cache = File(cacheDir(container), cacheName)
+            val file = matchingFile(container, key)
+            changed = true
+            if (file != null && changedAt(file) < cache.lastModified()) {
+                entry.put("verified", true)
+                continue
+            }
+            cache.delete()
+            entry.remove("builtBlocks")
+            entry.remove("cacheName")
+            entry.remove("cacheSize")
+            Timber.tag(TAG).i("Deleted $cacheName: it may be compiled from another file")
+        }
+        return changed
+    }
+
+    // The inode change time: unlike the modification time, a copy or an installer cannot set it back.
+    private fun changedAt(file: File): Long =
+        runCatching { (Files.getAttribute(file.toPath(), "unix:ctime") as FileTime).toMillis() }.getOrDefault(Long.MAX_VALUE)
 
     /**
      * Images to build, fewest blocks first so a stuck large image cannot hold back the small ones, and
