@@ -12,7 +12,7 @@ import timber.log.Timber
 object OpenALRedist {
     const val DLL_OVERRIDE = "openal32=native,builtin"
 
-    private val SEARCH_DIRS = listOf("_CommonRedist/OpenAL", "redist", "Redist")
+    private val SEARCH_DIRS = listOf("_CommonRedist/OpenAL", "redist", "Redist", "support/openal")
 
     internal fun isInstaller(file: File): Boolean =
         file.isFile &&
@@ -21,7 +21,7 @@ object OpenALRedist {
 
     fun hasInstaller(gameDir: File): Boolean =
         SEARCH_DIRS
-            .map { File(gameDir, it) }
+            .mapNotNull { RedistPaths.resolve(gameDir, it) }
             .filter { it.isDirectory }
             .any { dir -> dir.walkTopDown().any(::isInstaller) }
 
