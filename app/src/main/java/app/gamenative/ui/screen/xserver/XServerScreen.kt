@@ -4803,6 +4803,7 @@ private fun setupXEnvironment(
         }
 
         envVars.putAll(container.envVars)
+        if (gameSource == GameSource.STEAM && !bootToContainer) addSteamOverlayStandIn(container, imageFs.getRootDir(), envVars)
         if (container.isLoadMods && !bootToContainer && !testGraphics) ModDllOverrides.apply(container, envVars)
         StoreLaunch.applyEnvironment(envVars, storeLaunchEnvironment)
         immersiveHooks?.windowsVr?.afterContainerEnvironmentMerged(envVars, container)
@@ -6510,6 +6511,15 @@ private fun hasContainerVariantChanged(container: Container, imageFs: ImageFs): 
     val wineVersionMismatch = markersAvail && container.wineVersion != appliedWineVersionSeen
     val imgVersionMismatch = container.getExtra("imgVersion") != imageFs.getVersion().toString()
     return variantMismatch || wineVersionMismatch || imgVersionMismatch
+}
+
+internal fun addSteamOverlayStandIn(container: Container, rootDir: File, envVars: EnvVars) {
+    if (!container.isLaunchHeadlessSteam || LinuxFexHybrid.isEnabled(container)) return
+    val dir = File(rootDir, "opt/steamhost-overlay")
+    if (!dir.isDirectory) return
+    val current = envVars.get("WINEDLLPATH")
+    if (dir.path in current.split(':')) return
+    envVars.put("WINEDLLPATH", if (current.isEmpty()) dir.path else "${dir.path}:$current")
 }
 
 /** Launch-time check that the container selects X11; */
