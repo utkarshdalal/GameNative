@@ -23,6 +23,9 @@ object RockstarConstants {
      */
     const val TOKEN_FILE = "socialclub_scauth.txt"
 
+    /** Beside [TOKEN_FILE], only for accounts with two-step verification; the stub deletes it once read. */
+    const val MACHINE_TOKEN_FILE = "socialclub_machine.txt"
+
     /** The observed ScAuthToken: opaque base64, no JWT structure. Used to recognise one. */
     const val TOKEN_LENGTH = 164
     val TOKEN_SHAPE = Regex("^[A-Za-z0-9+/]{120,400}={0,2}$")

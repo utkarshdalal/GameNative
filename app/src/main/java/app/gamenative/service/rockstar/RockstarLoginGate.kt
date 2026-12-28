@@ -53,9 +53,9 @@ object RockstarLoginGate {
      * offline launch.
      */
     private suspend fun storedSessionRejected(context: Context): Boolean {
-        val token = RockstarAuthManager.load(context)?.scAuthToken ?: return false
+        val credentials = RockstarAuthManager.load(context) ?: return false
         val rejected = try {
-            RockstarCloudApi.createLauncherTicket(token, quick = true)
+            RockstarCloudApi.createLauncherTicket(credentials, quick = true)
             false
         } catch (e: RockstarCloudException) {
             e.code?.startsWith("AuthenticationFailed", ignoreCase = true) == true
