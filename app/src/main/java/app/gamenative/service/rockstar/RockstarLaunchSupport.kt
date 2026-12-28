@@ -128,7 +128,7 @@ object RockstarLaunchSupport {
         for (installDir in steam + epic) {
             if (!isRockstarTitle(installDir)) continue
             val gameDir = RockstarHelperArchive.titleDir(installDir)
-            for (name in listOf(RockstarConstants.TOKEN_FILE, RockstarConstants.TOKEN_FILE + ".previous")) {
+            for (name in listOf(RockstarConstants.TOKEN_FILE, RockstarConstants.TOKEN_FILE + ".previous", RockstarConstants.MACHINE_TOKEN_FILE)) {
                 val file = File(gameDir, name)
                 if (file.exists() && file.delete()) Timber.i("Rockstar: removed %s from %s", name, gameDir.name)
             }
@@ -160,6 +160,7 @@ object RockstarLaunchSupport {
         val gameDir = RockstarHelperArchive.titleDir(installDir)
         val target = File(gameDir, RockstarConstants.TOKEN_FILE)
         return runCatching {
+            placeMachineToken(gameDir, creds.rememberedMachineToken)
             if (target.exists()) {
                 val existing = target.readText().trim()
                 if (existing == creds.scAuthToken) {
@@ -174,6 +175,12 @@ object RockstarLaunchSupport {
             Timber.i("Rockstar: token placed in %s (%d chars)", gameDir.name, creds.scAuthToken.length)
             true
         }.onFailure { Timber.e(it, "Rockstar: could not write the token") }.getOrDefault(false)
+    }
+
+    internal fun placeMachineToken(gameDir: File, machineToken: String) {
+        val file = File(gameDir, RockstarConstants.MACHINE_TOKEN_FILE)
+        if (machineToken.isEmpty()) file.delete() else file.writeText(machineToken)
+        Timber.i("Rockstar: machine token %d chars", machineToken.length)
     }
 
 }

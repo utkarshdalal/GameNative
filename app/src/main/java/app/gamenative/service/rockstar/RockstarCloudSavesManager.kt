@@ -160,7 +160,7 @@ object RockstarCloudSavesManager {
         }
         if (title.cloudSaveRoot != null) Timber.tag(TAG).i("title.rgl cloudSaveRoot=${title.cloudSaveRoot}; saves are read from Documents")
 
-        val session = RockstarCloudApi.createLauncherTicket(credentials.scAuthToken)
+        val session = RockstarCloudApi.createLauncherTicket(credentials)
         val accessToken = RockstarCloudApi.titleAccessToken(session, title.rosTitleId)
         val manifest = RockstarCloudApi.manifest(session, accessToken)
         val accountId = session.rockstarId ?: credentials.rockstarId.takeIf { it.isNotBlank() }
@@ -295,7 +295,7 @@ object RockstarCloudSavesManager {
             return true
         }
 
-        val ticket = RockstarCloudApi.createLauncherTicket(credentials.scAuthToken)
+        val ticket = RockstarCloudApi.createLauncherTicket(credentials)
         if (ticket.rockstarId != null && session.rockstarId != null && ticket.rockstarId != session.rockstarId) {
             Timber.tag(TAG).w("Cloud save push skipped for ${session.titleId}: Rockstar account changed since launch")
             return false

@@ -93,13 +93,17 @@ object RockstarCloudApi {
         .connectTimeout(5, TimeUnit.SECONDS).callTimeout(5, TimeUnit.SECONDS)
         .build()
 
-    suspend fun createLauncherTicket(scAuthToken: String, quick: Boolean = false): LauncherSession = io("Rockstar launcher ticket") {
-        val form = "ticket=&scAuthToken=${urlenc(scAuthToken)}&platformName=pcros&rememberedMachineToken="
+    suspend fun createLauncherTicket(credentials: RockstarCredentials, quick: Boolean = false): LauncherSession = io("Rockstar launcher ticket") {
+        val form = launcherTicketForm(credentials)
         val root = postXml(PRIMARY_HOST, AUTH_PATH, form, if (quick) quickClient else client)
         val ticket = field(root, "Ticket")?.takeIf { it.isNotEmpty() }
             ?: throw RockstarCloudException("Rockstar launcher ticket: no ticket in response")
         LauncherSession(ticket, field(root, "RockstarId")?.takeIf { it.isNotEmpty() })
     }
+
+    internal fun launcherTicketForm(credentials: RockstarCredentials): String =
+        "ticket=&scAuthToken=${urlenc(credentials.scAuthToken)}&platformName=pcros" +
+            "&rememberedMachineToken=${urlenc(credentials.rememberedMachineToken)}"
 
     suspend fun titleAccessToken(session: LauncherSession, rosTitleId: Int): String = io("Rockstar title access token") {
         val form = "ticket=${urlenc(session.ticket)}&titleId=$rosTitleId&platformId=$PLATFORM_ID"
