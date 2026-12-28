@@ -22,6 +22,7 @@ object OpenALRedist {
     fun hasInstaller(gameDir: File): Boolean =
         SEARCH_DIRS
             .mapNotNull { RedistPaths.resolve(gameDir, it) }
+            .distinctBy { it.absolutePath }
             .filter { it.isDirectory }
             .any { dir -> dir.walkTopDown().any(::isInstaller) }
 
