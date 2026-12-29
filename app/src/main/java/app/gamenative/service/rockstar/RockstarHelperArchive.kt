@@ -18,7 +18,7 @@ import timber.log.Timber
 /** Versioned helper cache. Does not overwrite game executables, mods, INIs or credentials. */
 object RockstarHelperArchive {
     /** The build this app was released with. The download server may name a newer one, see [HelperVersions]. */
-    const val VERSION = "20261228"
+    const val VERSION = "20261228.3"
     const val SIGNIN_SHIM = "rockstar-signin-shim.js"
     private const val HELPER = "rgschost"
 
