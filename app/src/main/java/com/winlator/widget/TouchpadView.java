@@ -638,10 +638,13 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
         switch (actionMasked) {
             case MotionEvent.ACTION_DOWN:
             case MotionEvent.ACTION_POINTER_DOWN: {
-                if (!fromCapturedTouchpad && event.isFromSource(InputDevice.SOURCE_MOUSE)) return true;
+                TouchpadRotationMode downStrokeMode = (numFingers > 0 && activeCapturedTouchpadStream)
+                        ? streamCapturedRotationMode
+                        : (fromCapturedTouchpad ? effectiveRotation : TouchpadRotationMode.OFF);
+                if (downStrokeMode == TouchpadRotationMode.OFF && event.isFromSource(InputDevice.SOURCE_MOUSE)) return true;
                 if (numFingers == 0) {
                     activeCapturedTouchpadStream = fromCapturedTouchpad;
-                    streamCapturedRotationMode = fromCapturedTouchpad ? effectiveRotation : TouchpadRotationMode.OFF;
+                    streamCapturedRotationMode = downStrokeMode;
                 }
                 TouchpadRotationMode strokeMode = activeCapturedTouchpadStream
                         ? streamCapturedRotationMode
@@ -683,13 +686,13 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
                 break;
             }
             case MotionEvent.ACTION_MOVE: {
-                if (!fromCapturedTouchpad && event.isFromSource(InputDevice.SOURCE_MOUSE)) {
+                TouchpadRotationMode strokeMode = activeCapturedTouchpadStream
+                        ? streamCapturedRotationMode
+                        : TouchpadRotationMode.OFF;
+                if (strokeMode == TouchpadRotationMode.OFF && event.isFromSource(InputDevice.SOURCE_MOUSE)) {
                     float[] transformedPoint = XForm.transformPoint(xform, event.getX(), event.getY());
                     moveCursorTo((int) transformedPoint[0], (int) transformedPoint[1]);
                 } else {
-                    TouchpadRotationMode strokeMode = activeCapturedTouchpadStream
-                            ? streamCapturedRotationMode
-                            : TouchpadRotationMode.OFF;
                     for (byte i = 0; i < MAX_FINGERS; i++) {
                         if (fingers[i] != null) {
                             int pointerIndex = event.findPointerIndex(i);

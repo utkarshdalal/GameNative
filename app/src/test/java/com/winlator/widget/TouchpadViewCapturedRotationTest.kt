@@ -434,6 +434,25 @@ class TouchpadViewCapturedRotationTest {
     }
 
     @Test
+    fun compositeTouchpadAndMouseEvent_offMode_preservesLegacyMousePath() {
+        val fixture = createView(mode = TouchpadRotationMode.OFF)
+        val compositeSource = InputDevice.SOURCE_TOUCHPAD or InputDevice.SOURCE_MOUSE
+        val compositeDevice = mockDevice(compositeSource or InputDevice.SOURCE_KEYBOARD)
+
+        fixture.view.onCapturedPointer(
+            fixture.view,
+            obtainEvent(MotionEvent.ACTION_DOWN, 100f, 100f, compositeSource, compositeDevice),
+        )
+        fixture.view.onCapturedPointer(
+            fixture.view,
+            obtainEvent(MotionEvent.ACTION_MOVE, 140f, 100f, compositeSource, compositeDevice),
+        )
+
+        verify { fixture.xServer.injectPointerMove(140, 100) }
+        verify(exactly = 0) { fixture.xServer.injectPointerMoveDelta(any(), any()) }
+    }
+
+    @Test
     fun capturedRelativeMouseAndDualSenseTouchpad_areNotRotated() {
         val fixture = createView(mode = TouchpadRotationMode.ROTATE_90_CCW)
         val mouseDevice = mockDevice(InputDevice.SOURCE_MOUSE or InputDevice.SOURCE_MOUSE_RELATIVE)

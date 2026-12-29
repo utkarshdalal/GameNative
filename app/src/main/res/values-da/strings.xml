@@ -1,4 +1,4 @@
-﻿<resources>
+<resources>
     <string name="app_name">GameNative</string>
     <string name="login_user">Brugerlogin</string>
     <string name="login_2fa">Tofaktorgodkendelse</string>
@@ -685,7 +685,7 @@
     <string name="show_controller_debug_menu">Vis controller-fejlfindingsmenu</string>
     <string name="show_controller_debug_menu_subtitle">Vis det live P1-P4-controller-slotpanel i hurtigmenuen i spillet</string>
     <string name="disable_mouse_input">Deaktivér musinput</string>
-    <string name="touchpad_rotation_title">Rotation af fastgjort touchpad</string>
+    <string name="touchpad_rotation_title">Rotation af opfanget touchpad</string>
     <string name="touchpad_rotation_subtitle">Ret roterede pegefeltakser på tilsluttede tablettastaturer</string>
     <string name="touchpad_rotation_off">Fra</string>
     <string name="touchpad_rotation_auto">Automatisk</string>
