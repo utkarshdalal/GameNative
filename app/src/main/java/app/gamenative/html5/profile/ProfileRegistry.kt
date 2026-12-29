@@ -23,7 +23,9 @@ object ProfileRegistry {
     fun resolveProfile(context: Context, appId: String?, engineId: String): EngineProfile? {
         val pack = loadPackDefaults(context, engineId) ?: return null
         if (appId.isNullOrBlank()) return pack
-        val overrides = loadPatchOverrides(context, engineId, appId) ?: return pack
+        val overrides = loadPatchOverrides(context, engineId, appId)
+            ?: C3WorkerFileSaves.overrides.takeIf { pack.engine == EnginePackId.C3 && C3WorkerFileSaves.appliesTo(appId) }
+            ?: return pack
         return applyOverrides(pack, overrides)
     }
 
