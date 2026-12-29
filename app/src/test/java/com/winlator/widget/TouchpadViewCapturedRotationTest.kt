@@ -406,16 +406,15 @@ class TouchpadViewCapturedRotationTest {
         val pogoDevice = mockDevice(InputDevice.SOURCE_TOUCHPAD or InputDevice.SOURCE_KEYBOARD)
         setDisplayRotation(Surface.ROTATION_0)
         val fixture = createView(mode = TouchpadRotationMode.AUTO)
+        assertFalse(fixture.view.isDisplayListenerRegistered())
 
         try {
             fixture.view.simulateAttachToWindow()
             assertTrue(fixture.view.isDisplayListenerRegistered())
-            assertEquals(Surface.ROTATION_0, fixture.view.cachedRotation())
 
             // Rotate display via DisplayManager without calling onConfigurationChanged
             setDisplayRotation(Surface.ROTATION_90)
             Shadows.shadowOf(Looper.getMainLooper()).idle()
-            assertEquals(Surface.ROTATION_90, fixture.view.cachedRotation())
 
             fixture.view.onCapturedPointer(
                 fixture.view,
@@ -436,7 +435,6 @@ class TouchpadViewCapturedRotationTest {
             clearMocks(fixture.xServer, answers = false)
             setDisplayRotation(Surface.ROTATION_270)
             Shadows.shadowOf(Looper.getMainLooper()).idle()
-            assertEquals(Surface.ROTATION_270, fixture.view.cachedRotation())
 
             fixture.view.onCapturedPointer(
                 fixture.view,
@@ -458,8 +456,10 @@ class TouchpadViewCapturedRotationTest {
 
     @Test
     fun autoMode_switchingAwayFromAutoOrDetaching_unregistersDisplayListenerAndStopsCacheRefresh() {
+        val pogoDevice = mockDevice(InputDevice.SOURCE_TOUCHPAD or InputDevice.SOURCE_KEYBOARD)
         setDisplayRotation(Surface.ROTATION_90)
         val fixture = createView(mode = TouchpadRotationMode.AUTO)
+        assertFalse(fixture.view.isDisplayListenerRegistered())
 
         try {
             fixture.view.simulateAttachToWindow()
@@ -474,10 +474,26 @@ class TouchpadViewCapturedRotationTest {
             Shadows.shadowOf(Looper.getMainLooper()).idle()
             assertEquals(Surface.ROTATION_90, fixture.view.cachedRotation())
 
-            // Switching back to AUTO while attached re-registers and refreshes cache
+            // Switching back to AUTO while attached re-registers and applies ROTATION_270 clockwise rotation
             fixture.view.touchpadRotationMode = TouchpadRotationMode.AUTO
             assertTrue(fixture.view.isDisplayListenerRegistered())
-            assertEquals(Surface.ROTATION_270, fixture.view.cachedRotation())
+
+            clearMocks(fixture.xServer, answers = false)
+            fixture.view.onCapturedPointer(
+                fixture.view,
+                obtainEvent(MotionEvent.ACTION_DOWN, 100f, 100f, InputDevice.SOURCE_TOUCHPAD, pogoDevice),
+            )
+            fixture.view.onCapturedPointer(
+                fixture.view,
+                obtainEvent(MotionEvent.ACTION_MOVE, 140f, 100f, InputDevice.SOURCE_TOUCHPAD, pogoDevice),
+            )
+            fixture.view.onCapturedPointer(
+                fixture.view,
+                obtainEvent(MotionEvent.ACTION_UP, 140f, 100f, InputDevice.SOURCE_TOUCHPAD, pogoDevice),
+            )
+            verify { fixture.xServer.injectPointerMoveDelta(0, match { it > 0 }) }
+            verify(exactly = 0) { fixture.xServer.injectPointerMoveDelta(match { it > 0 }, any()) }
+            verify(exactly = 0) { fixture.xServer.injectPointerMoveDelta(0, match { it < 0 }) }
 
             // Detaching unregisters the listener and prevents cache refresh
             fixture.view.simulateDetachFromWindow()
