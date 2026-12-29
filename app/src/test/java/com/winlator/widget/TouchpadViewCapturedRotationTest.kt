@@ -453,6 +453,109 @@ class TouchpadViewCapturedRotationTest {
     }
 
     @Test
+    fun compositeTouchpadAndMouseEvent_autoOffDown_staysLegacyAfterMidStrokeRotationAndPointerDown() {
+        setDisplayRotation(Surface.ROTATION_0)
+        val fixture = createView(mode = TouchpadRotationMode.AUTO)
+        val compositeSource = InputDevice.SOURCE_TOUCHPAD or InputDevice.SOURCE_MOUSE
+        val compositeDevice = mockDevice(compositeSource or InputDevice.SOURCE_KEYBOARD)
+
+        fixture.view.onCapturedPointer(
+            fixture.view,
+            obtainEvent(MotionEvent.ACTION_DOWN, 100f, 100f, compositeSource, compositeDevice),
+        )
+
+        setDisplayRotation(Surface.ROTATION_90)
+        fixture.view.onConfigurationChanged(Configuration())
+        fixture.view.onCapturedPointer(
+            fixture.view,
+            obtainMultiTouchEvent(
+                MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),
+                listOf(Triple(0, 100f, 100f), Triple(1, 100f, 150f)),
+                compositeSource,
+                compositeDevice,
+            ),
+        )
+        fixture.view.onCapturedPointer(
+            fixture.view,
+            obtainEvent(MotionEvent.ACTION_MOVE, 140f, 100f, compositeSource, compositeDevice),
+        )
+
+        verify { fixture.xServer.injectPointerMove(140, 100) }
+        verify(exactly = 0) { fixture.xServer.injectPointerMoveDelta(any(), any()) }
+
+        fixture.view.onCapturedPointer(
+            fixture.view,
+            obtainEvent(MotionEvent.ACTION_UP, 140f, 100f, compositeSource, compositeDevice),
+        )
+
+        clearMocks(fixture.xServer, answers = false)
+        fixture.view.onCapturedPointer(
+            fixture.view,
+            obtainEvent(MotionEvent.ACTION_DOWN, 100f, 100f, compositeSource, compositeDevice),
+        )
+        fixture.view.onCapturedPointer(
+            fixture.view,
+            obtainEvent(MotionEvent.ACTION_MOVE, 140f, 100f, compositeSource, compositeDevice),
+        )
+
+        verify { fixture.xServer.injectPointerMoveDelta(0, match { it < 0 }) }
+        verify(exactly = 0) { fixture.xServer.injectPointerMove(any(), any()) }
+    }
+
+    @Test
+    fun compositeTouchpadAndMouseEvent_canceledRotatedStroke_suppressesResidualMoveUntilNextStroke() {
+        val fixture = createView(mode = TouchpadRotationMode.ROTATE_90_CCW)
+        val compositeSource = InputDevice.SOURCE_TOUCHPAD or InputDevice.SOURCE_MOUSE
+        val compositeDevice = mockDevice(compositeSource or InputDevice.SOURCE_KEYBOARD)
+
+        fixture.view.onCapturedPointer(
+            fixture.view,
+            obtainEvent(MotionEvent.ACTION_DOWN, 100f, 100f, compositeSource, compositeDevice),
+        )
+        fixture.view.onCapturedPointer(
+            fixture.view,
+            obtainEvent(MotionEvent.ACTION_MOVE, 140f, 100f, compositeSource, compositeDevice),
+        )
+        verify { fixture.xServer.injectPointerMoveDelta(0, match { it < 0 }) }
+
+        fixture.view.touchpadRotationMode = TouchpadRotationMode.OFF
+        clearMocks(fixture.xServer, answers = false)
+
+        fixture.view.onCapturedPointer(
+            fixture.view,
+            obtainEvent(MotionEvent.ACTION_MOVE, 160f, 100f, compositeSource, compositeDevice),
+        )
+        fixture.view.onCapturedPointer(
+            fixture.view,
+            obtainMultiTouchEvent(
+                MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),
+                listOf(Triple(0, 160f, 100f), Triple(1, 160f, 150f)),
+                compositeSource,
+                compositeDevice,
+            ),
+        )
+        verify(exactly = 0) { fixture.xServer.injectPointerMove(any(), any()) }
+        verify(exactly = 0) { fixture.xServer.injectPointerMoveDelta(any(), any()) }
+
+        fixture.view.onCapturedPointer(
+            fixture.view,
+            obtainEvent(MotionEvent.ACTION_UP, 160f, 100f, compositeSource, compositeDevice),
+        )
+        clearMocks(fixture.xServer, answers = false)
+
+        fixture.view.onCapturedPointer(
+            fixture.view,
+            obtainEvent(MotionEvent.ACTION_DOWN, 100f, 100f, compositeSource, compositeDevice),
+        )
+        fixture.view.onCapturedPointer(
+            fixture.view,
+            obtainEvent(MotionEvent.ACTION_MOVE, 150f, 100f, compositeSource, compositeDevice),
+        )
+        verify { fixture.xServer.injectPointerMove(150, 100) }
+        verify(exactly = 0) { fixture.xServer.injectPointerMoveDelta(any(), any()) }
+    }
+
+    @Test
     fun capturedRelativeMouseAndDualSenseTouchpad_areNotRotated() {
         val fixture = createView(mode = TouchpadRotationMode.ROTATE_90_CCW)
         val mouseDevice = mockDevice(InputDevice.SOURCE_MOUSE or InputDevice.SOURCE_MOUSE_RELATIVE)
@@ -593,7 +696,7 @@ class TouchpadViewCapturedRotationTest {
     }
 
     @Test
-    fun twoFingerScrollAndTapToClick_workUnderRotate90CcwEvenIfCaptureDropsBeforeUp() {
+    fun twoFingerScrollAndTapToClick_workUnderRotate90CcwWhenHasPointerCaptureFlipsBeforeUp() {
         val fixture = createView(mode = TouchpadRotationMode.ROTATE_90_CCW)
         fixture.view.setMoveCursorToTouchpoint(true)
         val pogoDevice = mockDevice(InputDevice.SOURCE_TOUCHPAD or InputDevice.SOURCE_KEYBOARD)
@@ -661,7 +764,8 @@ class TouchpadViewCapturedRotationTest {
             ),
         )
 
-        // Tap-to-click under 90° CCW; flip capture false right before ACTION_UP so frozen stroke
+        // Tap-to-click under 90° CCW; flip hasPointerCapture() false before ACTION_UP (without
+        // running onPointerCaptureChange(false), which is covered separately below) so frozen stroke
         // mode keeps upX/upY in the same coordinate frame and still recognizes the tap.
         clearMocks(fixture.xServer, answers = false)
         val now = System.currentTimeMillis()

@@ -100,6 +100,8 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
     private volatile TouchpadRotationMode touchpadRotationMode = TouchpadRotationMode.OFF;
     private boolean activeCapturedTouchpadStream = false;
     private TouchpadRotationMode streamCapturedRotationMode = TouchpadRotationMode.OFF;
+    private boolean activeLegacyCapturedMouseStroke = false;
+    private boolean suppressResidualCapturedStroke = false;
     private volatile int cachedBuiltInDisplayRotation = Surface.ROTATION_0;
     private DisplayManager.DisplayListener builtInDisplayListener;
     private boolean builtInDisplayListenerRegistered = false;
@@ -307,6 +309,8 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
         // state. Avoids leaking pressed buttons/keys when the view is removed
         // mid-gesture (e.g., game exit while a hold is active).
         cancelTouchInput();
+        activeLegacyCapturedMouseStroke = false;
+        suppressResidualCapturedStroke = false;
         super.onDetachedFromWindow();
     }
 
@@ -366,6 +370,9 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
         super.onPointerCaptureChange(hasCapture);
         if (!hasCapture) {
             resetCapturedTouchpadFingers();
+        } else {
+            activeLegacyCapturedMouseStroke = false;
+            suppressResidualCapturedStroke = false;
         }
     }
 
@@ -624,6 +631,10 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
         int actionMasked = event.getActionMasked();
         if (actionMasked == MotionEvent.ACTION_CANCEL) {
             cancelTouchInput();
+            if (fromCapturedTouchpad) {
+                activeLegacyCapturedMouseStroke = false;
+                suppressResidualCapturedStroke = false;
+            }
             return true;
         }
 
@@ -638,10 +649,24 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
         switch (actionMasked) {
             case MotionEvent.ACTION_DOWN:
             case MotionEvent.ACTION_POINTER_DOWN: {
+                if (actionMasked == MotionEvent.ACTION_DOWN) {
+                    if (fromCapturedTouchpad) {
+                        activeLegacyCapturedMouseStroke = false;
+                        suppressResidualCapturedStroke = false;
+                    }
+                } else if (fromCapturedTouchpad
+                        && (activeLegacyCapturedMouseStroke || suppressResidualCapturedStroke)) {
+                    return true;
+                }
                 TouchpadRotationMode downStrokeMode = (numFingers > 0 && activeCapturedTouchpadStream)
                         ? streamCapturedRotationMode
                         : (fromCapturedTouchpad ? effectiveRotation : TouchpadRotationMode.OFF);
-                if (downStrokeMode == TouchpadRotationMode.OFF && event.isFromSource(InputDevice.SOURCE_MOUSE)) return true;
+                if (downStrokeMode == TouchpadRotationMode.OFF && event.isFromSource(InputDevice.SOURCE_MOUSE)) {
+                    if (fromCapturedTouchpad && actionMasked == MotionEvent.ACTION_DOWN) {
+                        activeLegacyCapturedMouseStroke = true;
+                    }
+                    return true;
+                }
                 if (numFingers == 0) {
                     activeCapturedTouchpadStream = fromCapturedTouchpad;
                     streamCapturedRotationMode = downStrokeMode;
@@ -686,6 +711,9 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
                 break;
             }
             case MotionEvent.ACTION_MOVE: {
+                if (fromCapturedTouchpad && suppressResidualCapturedStroke) {
+                    return true;
+                }
                 TouchpadRotationMode strokeMode = activeCapturedTouchpadStream
                         ? streamCapturedRotationMode
                         : TouchpadRotationMode.OFF;
@@ -720,6 +748,10 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
             }
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_POINTER_UP: {
+                if (actionMasked == MotionEvent.ACTION_UP && fromCapturedTouchpad) {
+                    activeLegacyCapturedMouseStroke = false;
+                    suppressResidualCapturedStroke = false;
+                }
                 if (fingers[pointerId] != null) {
                     TouchpadRotationMode strokeMode = activeCapturedTouchpadStream
                             ? streamCapturedRotationMode
@@ -746,6 +778,11 @@ public class TouchpadView extends View implements View.OnCapturedPointerListener
     }
 
     void cancelTouchInput() {
+        if (activeCapturedTouchpadStream
+                && streamCapturedRotationMode != TouchpadRotationMode.OFF
+                && numFingers > 0) {
+            suppressResidualCapturedStroke = true;
+        }
         hasAbsoluteMousePosition = false;
         activeCapturedTouchpadStream = false;
         streamCapturedRotationMode = TouchpadRotationMode.OFF;
