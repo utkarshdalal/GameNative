@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
 import android.hardware.display.DisplayManager
+import android.os.Looper
 import android.view.Display
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -23,6 +24,9 @@ import io.mockk.mockk
 import io.mockk.spyk
 import io.mockk.verify
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -55,8 +59,34 @@ class TouchpadViewCapturedRotationTest {
         xServer: XServer,
         var isCaptured: Boolean = true,
     ) : TouchpadView(context, xServer, true) {
+        private var attachedToWindowOverride: Boolean = false
+
         override fun hasPointerCapture(): Boolean = isCaptured
+
+        override fun isAttachedToWindow(): Boolean = attachedToWindowOverride || super.isAttachedToWindow()
+
+        fun simulateAttachToWindow() {
+            attachedToWindowOverride = true
+            onAttachedToWindow()
+        }
+
+        fun simulateDetachFromWindow() {
+            attachedToWindowOverride = false
+            onDetachedFromWindow()
+        }
     }
+
+    private fun TouchpadView.cachedRotation(): Int =
+        TouchpadView::class.java.getDeclaredField("cachedBuiltInDisplayRotation").run {
+            isAccessible = true
+            getInt(this@cachedRotation)
+        }
+
+    private fun TouchpadView.isDisplayListenerRegistered(): Boolean =
+        TouchpadView::class.java.getDeclaredField("builtInDisplayListenerRegistered").run {
+            isAccessible = true
+            getBoolean(this@isDisplayListenerRegistered)
+        }
 
     private val createdEvents = mutableListOf<MotionEvent>()
     private val createdDeviceIds = mutableListOf<Int>()
@@ -369,6 +399,96 @@ class TouchpadViewCapturedRotationTest {
             obtainEvent(MotionEvent.ACTION_MOVE, 140f, 100f, InputDevice.SOURCE_TOUCHPAD, pogoDevice),
         )
         verify { fixture.xServer.injectPointerMoveDelta(match { it < 0 }, 0) }
+    }
+
+    @Test
+    fun autoMode_displayListenerRefreshesRotationWithoutConfigurationChanged() {
+        val pogoDevice = mockDevice(InputDevice.SOURCE_TOUCHPAD or InputDevice.SOURCE_KEYBOARD)
+        setDisplayRotation(Surface.ROTATION_0)
+        val fixture = createView(mode = TouchpadRotationMode.AUTO)
+
+        try {
+            fixture.view.simulateAttachToWindow()
+            assertTrue(fixture.view.isDisplayListenerRegistered())
+            assertEquals(Surface.ROTATION_0, fixture.view.cachedRotation())
+
+            // Rotate display via DisplayManager without calling onConfigurationChanged
+            setDisplayRotation(Surface.ROTATION_90)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(Surface.ROTATION_90, fixture.view.cachedRotation())
+
+            fixture.view.onCapturedPointer(
+                fixture.view,
+                obtainEvent(MotionEvent.ACTION_DOWN, 100f, 100f, InputDevice.SOURCE_TOUCHPAD, pogoDevice),
+            )
+            fixture.view.onCapturedPointer(
+                fixture.view,
+                obtainEvent(MotionEvent.ACTION_MOVE, 140f, 100f, InputDevice.SOURCE_TOUCHPAD, pogoDevice),
+            )
+            fixture.view.onCapturedPointer(
+                fixture.view,
+                obtainEvent(MotionEvent.ACTION_UP, 140f, 100f, InputDevice.SOURCE_TOUCHPAD, pogoDevice),
+            )
+            verify { fixture.xServer.injectPointerMoveDelta(0, match { it < 0 }) }
+            verify(exactly = 0) { fixture.xServer.injectPointerMoveDelta(match { it > 0 }, any()) }
+
+            // Rotate again to ROTATION_270 without calling onConfigurationChanged
+            clearMocks(fixture.xServer, answers = false)
+            setDisplayRotation(Surface.ROTATION_270)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(Surface.ROTATION_270, fixture.view.cachedRotation())
+
+            fixture.view.onCapturedPointer(
+                fixture.view,
+                obtainEvent(MotionEvent.ACTION_DOWN, 100f, 100f, InputDevice.SOURCE_TOUCHPAD, pogoDevice),
+            )
+            fixture.view.onCapturedPointer(
+                fixture.view,
+                obtainEvent(MotionEvent.ACTION_MOVE, 140f, 100f, InputDevice.SOURCE_TOUCHPAD, pogoDevice),
+            )
+            fixture.view.onCapturedPointer(
+                fixture.view,
+                obtainEvent(MotionEvent.ACTION_UP, 140f, 100f, InputDevice.SOURCE_TOUCHPAD, pogoDevice),
+            )
+            verify { fixture.xServer.injectPointerMoveDelta(0, match { it > 0 }) }
+        } finally {
+            fixture.view.simulateDetachFromWindow()
+        }
+    }
+
+    @Test
+    fun autoMode_switchingAwayFromAutoOrDetaching_unregistersDisplayListenerAndStopsCacheRefresh() {
+        setDisplayRotation(Surface.ROTATION_90)
+        val fixture = createView(mode = TouchpadRotationMode.AUTO)
+
+        try {
+            fixture.view.simulateAttachToWindow()
+            assertTrue(fixture.view.isDisplayListenerRegistered())
+            assertEquals(Surface.ROTATION_90, fixture.view.cachedRotation())
+
+            // Switching out of AUTO unregisters the listener and prevents cache refresh
+            fixture.view.touchpadRotationMode = TouchpadRotationMode.OFF
+            assertFalse(fixture.view.isDisplayListenerRegistered())
+
+            setDisplayRotation(Surface.ROTATION_270)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(Surface.ROTATION_90, fixture.view.cachedRotation())
+
+            // Switching back to AUTO while attached re-registers and refreshes cache
+            fixture.view.touchpadRotationMode = TouchpadRotationMode.AUTO
+            assertTrue(fixture.view.isDisplayListenerRegistered())
+            assertEquals(Surface.ROTATION_270, fixture.view.cachedRotation())
+
+            // Detaching unregisters the listener and prevents cache refresh
+            fixture.view.simulateDetachFromWindow()
+            assertFalse(fixture.view.isDisplayListenerRegistered())
+
+            setDisplayRotation(Surface.ROTATION_180)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(Surface.ROTATION_270, fixture.view.cachedRotation())
+        } finally {
+            fixture.view.simulateDetachFromWindow()
+        }
     }
 
     @Test
