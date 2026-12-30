@@ -1075,6 +1075,12 @@
         "name": "FEX 2611-gn (14)",
         "url": "https://downloads.gamenative.app/FEXCore-2611-gn-14.wcp",
         "variant": "bionic"
+      },
+      {
+        "id": "2611-gn-15",
+        "name": "FEX 2611-gn (15)",
+        "url": "https://downloads.gamenative.app/FEXCore-2611-gn-15.wcp",
+        "variant": "bionic"
       }
     ],
     "box64": [
