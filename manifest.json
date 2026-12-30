@@ -973,33 +973,9 @@
         "variant": "bionic"
       },
       {
-        "id": "proton-11.0-3-x86_64-1",
-        "name": "Proton 11.0-3 x86-64 (1)",
-        "url": "https://downloads.gamenative.app/proton-11.0-3-x86_64-1.wcp",
-        "variant": "bionic"
-      },
-      {
-        "id": "proton-11.0-3-arm64ec-1",
-        "name": "Proton 11.0-3 ARM64ec (1)",
-        "url": "https://downloads.gamenative.app/proton-11.0-3-arm64ec-1.wcp",
-        "variant": "bionic"
-      },
-      {
-        "id": "proton-11.0-3-x86_64-2",
-        "name": "Proton 11.0-3 x86-64 (2)",
-        "url": "https://downloads.gamenative.app/proton-11.0-3-x86_64-2.wcp",
-        "variant": "bionic"
-      },
-      {
         "id": "proton-11.0-3-arm64ec-2",
         "name": "Proton 11.0-3 ARM64ec (2)",
         "url": "https://downloads.gamenative.app/proton-11.0-3-arm64ec-2.wcp",
-        "variant": "bionic"
-      },
-      {
-        "id": "proton-11.0-3-x86_64-3",
-        "name": "Proton 11.0-3 x86-64 (3)",
-        "url": "https://downloads.gamenative.app/proton-11.0-3-x86_64-3.wcp",
         "variant": "bionic"
       },
       {
@@ -1009,45 +985,9 @@
         "variant": "bionic"
       },
       {
-        "id": "proton-11.0-3-arm64ec-4",
-        "name": "Proton 11.0-3 ARM64ec (4)",
-        "url": "https://downloads.gamenative.app/proton-11.0-3-arm64ec-4.wcp",
-        "variant": "bionic"
-      },
-      {
-        "id": "proton-11.0-3-arm64ec-5",
-        "name": "Proton 11.0-3 ARM64ec (5)",
-        "url": "https://downloads.gamenative.app/proton-11.0-3-arm64ec-5.wcp",
-        "variant": "bionic"
-      },
-      {
         "id": "proton-11.0-3-x86_64-4",
         "name": "Proton 11.0-3 x86-64 (4)",
         "url": "https://downloads.gamenative.app/proton-11.0-3-x86_64-4.wcp",
-        "variant": "bionic"
-      },
-      {
-        "id": "proton-11.0-3-arm64ec-6",
-        "name": "Proton 11.0-3 ARM64ec (6)",
-        "url": "https://downloads.gamenative.app/proton-11.0-3-arm64ec-6.wcp",
-        "variant": "bionic"
-      },
-      {
-        "id": "proton-11.0-3-arm64ec-7",
-        "name": "Proton 11.0-3 ARM64ec (7)",
-        "url": "https://downloads.gamenative.app/proton-11.0-3-arm64ec-7.wcp",
-        "variant": "bionic"
-      },
-      {
-        "id": "proton-11.0-3-arm64ec-8",
-        "name": "Proton 11.0-3 ARM64ec (8)",
-        "url": "https://downloads.gamenative.app/proton-11.0-3-arm64ec-8.wcp",
-        "variant": "bionic"
-      },
-      {
-        "id": "proton-11.0-3-arm64ec-9",
-        "name": "Proton 11.0-3 ARM64ec (9)",
-        "url": "https://downloads.gamenative.app/proton-11.0-3-arm64ec-9.wcp",
         "variant": "bionic"
       },
       {
