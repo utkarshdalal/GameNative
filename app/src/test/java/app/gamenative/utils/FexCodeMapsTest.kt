@@ -520,6 +520,141 @@ class FexCodeMapsTest {
         "8877665544332211001000008877665544332211bc1a0000"
     private val mapHex = mapHeadHex + kind2Hex + kind3Hex + kind9Hex
 
+    // A kind 9 record as FEX writes it: region id, main file id, size, ordinal, flags, code pages, written pages.
+    private fun region(id: Long, size: Long, codePages: Int = 16, writtenPages: Int = 0) = extension(
+        9,
+        1,
+        ByteBuffer.allocate(40).order(ByteOrder.LITTLE_ENDIAN)
+            .putLong(id).putLong(7L).putLong(size).putInt(0).putInt(0).putInt(codePages).putInt(writtenPages).array(),
+    )
+
+    private fun block(fileId: Long, offset: Int) = ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN).putLong(fileId).putInt(offset).array()
+
+    private fun blocks(fileId: Long, offsets: List<Int>) = offsets.map { block(fileId, it) }.toTypedArray()
+
+    // Code that was all there before it ran: blocks in no order of address (here: falling).
+    private fun falling(n: Int, from: Int = 0x90000) = List(n) { from - 8 * it }
+
+    // Code compiled as it is needed: each new piece above the last.
+    private fun climbing(n: Int, from: Int = 0) = List(n) { from + 0x40 * it }
+
+    private val heap = 0x1111111111111111L
+    private val chunk = 0x2222222222222222L
+    private val generatedCode = FexCodeMaps.extensionBit(9)
+
+    private fun blocksOf(map: File, fileId: Long): List<Int> {
+        val found = ArrayList<Int>()
+        FexCodeMaps.forEachRecord(map.readBytes()) { id, blockOffset, _ -> if (id == fileId) found.add(blockOffset) }
+        return found
+    }
+
+    private fun regionsIn(map: File): List<FexGeneratedCode.Region> {
+        val found = ArrayList<FexGeneratedCode.Region>()
+        FexCodeMaps.forEachRecord(map.readBytes()) { _, _, raw -> FexGeneratedCode.parse(raw)?.let { found.add(it) } }
+        return found
+    }
+
+    @Test
+    fun `a region of generated code is judged by its blocks in the order they came`() {
+        val big = FexGeneratedCode.parse(region(heap, 0x2c65000L))!!
+        assertEquals(heap, big.id)
+        assertEquals(0x2c65000L, big.size)
+        assertFalse(FexGeneratedCode.isSent(big, 999, 1))
+        assertTrue(FexGeneratedCode.isSent(big, 1000, 49))
+        assertFalse(FexGeneratedCode.isSent(big, 1000, 50))
+        assertTrue(FexGeneratedCode.isSent(big, 6890, 32))
+        assertFalse(FexGeneratedCode.isSent(FexGeneratedCode.parse(region(chunk, 0x10000L))!!, 1391, 152))
+        // Written over after it ran.
+        assertFalse(FexGeneratedCode.isSent(FexGeneratedCode.parse(region(heap, 0x2c65000L, 16, 5))!!, 5000, 1))
+        assertTrue(FexGeneratedCode.isSent(FexGeneratedCode.parse(region(heap, 0x2c65000L, 16, 4))!!, 5000, 1))
+        // More blocks than the bytes hold as code that stays: a page rewritten in place.
+        assertFalse(FexGeneratedCode.isSent(FexGeneratedCode.parse(region(chunk, 0x1000L))!!, 1596, 8))
+        // Not a region record: another length, another kind.
+        assertNull(FexGeneratedCode.parse(extension(9, 1, ByteArray(10) { 0x55 })))
+        assertNull(FexGeneratedCode.parse(codeWrite(0x2000, 1)))
+    }
+
+    @Test
+    fun `code generated once is uploaded, code compiled while the game runs is not`() {
+        val chunkWrite = extension(3, 1, ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN).putLong(chunk).putInt(0x3000).put(1).array())
+        val chunkPair = ByteBuffer.allocate(36).order(ByteOrder.LITTLE_ENDIAN)
+            .putLong(-1L).putInt(-35).putLong(7L).putInt(0x1010).putLong(chunk).putInt(0x40).array()
+        val map = tmp.newFile("game.exe-0000000000000007.60.bin").apply {
+            writeBytes(
+                mapWith(
+                    region(heap, 0x2c65000L, 4, 0),
+                    region(chunk, 0x10000L),
+                    *blocks(heap, falling(1200)),
+                    *blocks(chunk, climbing(1000)),
+                    chunkWrite,
+                    chunkPair,
+                    region(heap, 0x2c65000L, 40, 0),
+                ),
+            )
+        }
+        val mask = bothKinds or generatedCode
+
+        val first = tmp.newFile("first.delta")
+        assertEquals(2 + 1200, FexCodeMaps.writeDelta(map, first, emptySet(), emptySet(), true, mask))
+        assertEquals(falling(1200), blocksOf(first, heap))
+        assertTrue(blocksOf(first, chunk).isEmpty())
+        // The region that is sent: its last record, once; nothing of the other one.
+        assertEquals(listOf(heap), regionsIn(first).map { it.id })
+        assertEquals(40, regionsIn(first).single().codePages)
+        assertTrue(extensionsIn(first).none { it.kind == 3 })
+        assertEquals(0, FexCodeMaps.readInfo(first)!!.indirectBranches)
+
+        // The same session again: nothing new, so nothing to upload (the region's counters alone are not news).
+        val again = tmp.newFile("again.delta")
+        assertEquals(0, FexCodeMaps.writeDelta(map, again, FexCodeMaps.blockKeysOf(first), emptySet(), true, mask))
+        assertNull("nothing to send", FexCodeMaps.readInfo(again))
+
+        // A later session found three more blocks of the region: they go up with its record.
+        val later = tmp.newFile("game.exe-0000000000000007.61.bin").apply {
+            writeBytes(mapWith(region(heap, 0x2c65000L, 41, 0), *blocks(heap, falling(1200) + listOf(0x10, 0x30, 0x20))))
+        }
+        val next = tmp.newFile("next.delta")
+        assertEquals(3, FexCodeMaps.writeDelta(later, next, FexCodeMaps.blockKeysOf(first), emptySet(), true, mask))
+        assertEquals(listOf(0x10, 0x30, 0x20), blocksOf(next, heap))
+        assertEquals(41, regionsIn(next).single().codePages)
+    }
+
+    @Test
+    fun `a game that compiles as it runs has nothing new to send after its first session`() {
+        val mask = bothKinds or generatedCode
+        val session = { n: Int, from: Int ->
+            tmp.newFile("game.exe-0000000000000007.7$n.bin").apply {
+                writeBytes(mapWith(region(chunk, 0x10000L), *blocks(chunk, climbing(1000, from)), region(chunk, 0x10000L, 20, 0)))
+            }
+        }
+        val first = tmp.newFile("jit-first.delta")
+        assertEquals(2, FexCodeMaps.writeDelta(session(1, 0), first, emptySet(), emptySet(), true, mask))
+        assertTrue(regionsIn(first).isEmpty())
+        // The next launch has the same code at other offsets: still nothing of it, and so no upload.
+        val second = tmp.newFile("jit-second.delta")
+        assertEquals(0, FexCodeMaps.writeDelta(session(2, 0x20), second, FexCodeMaps.blockKeysOf(first), emptySet(), true, mask))
+        assertNull("nothing to send", FexCodeMaps.readInfo(second))
+    }
+
+    @Test
+    fun `no region is uploaded while the server does not take the kind, or from a session too short to judge`() {
+        val map = tmp.newFile("game.exe-0000000000000007.80.bin").apply {
+            writeBytes(mapWith(region(heap, 0x2c65000L), *blocks(heap, falling(1200))))
+        }
+        val off = tmp.newFile("off.delta")
+        assertEquals(2, FexCodeMaps.writeDelta(map, off, emptySet(), emptySet(), true, bothKinds))
+        assertTrue(blocksOf(off, heap).isEmpty())
+        assertTrue(regionsIn(off).isEmpty())
+
+        val short = tmp.newFile("game.exe-0000000000000007.81.bin").apply {
+            writeBytes(mapWith(region(heap, 0x2c65000L), *blocks(heap, falling(999))))
+        }
+        val few = tmp.newFile("few.delta")
+        assertEquals(2, FexCodeMaps.writeDelta(short, few, emptySet(), emptySet(), true, bothKinds or generatedCode))
+        assertTrue(blocksOf(few, heap).isEmpty())
+        assertTrue(regionsIn(few).isEmpty())
+    }
+
     private fun hex(s: String) = ByteArray(s.length / 2) { s.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
 
     @Test

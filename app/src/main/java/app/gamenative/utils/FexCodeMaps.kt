@@ -652,6 +652,13 @@ object FexCodeMaps {
         return pairKey(buf.long, buf.int, buf.long, buf.int)
     }
 
+    /** Whether the jump or call of an indirect branch record, or its target, lies in one of [fileIds]. */
+    private fun pairTouches(record: ByteArray, fileIds: Set<Long>): Boolean {
+        if (fileIds.isEmpty() || record.size < ENTRY_BYTES + PAIR_BYTES) return false
+        val buf = ByteBuffer.wrap(record).order(ByteOrder.LITTLE_ENDIAN)
+        return buf.getLong(ENTRY_BYTES) in fileIds || buf.getLong(2 * ENTRY_BYTES) in fileIds
+    }
+
     private fun pairKey(siteFileId: Long, siteOffset: Int, targetFileId: Long, targetOffset: Int): Long {
         var key = siteFileId
         key = key * 1_000_003 + siteOffset.toLong().and(0xffffffffL)
@@ -871,6 +878,13 @@ object FexCodeMaps {
      *
      * Kind 1 records (blocks that ran) are OR-ed per file and page; only blocks not in [sentExecuted]
      * are written, encoded again at the end, while [sentExecuted] stays under [maxSentExecuted].
+     *
+     * Regions of generated code (kind 9, see [FexGeneratedCode]) are judged on the whole of [source]:
+     * a region is sent only when its code was made once and then run, and the kind is in
+     * [keepExtensions]. A region that is left out goes with everything that points into it (its
+     * blocks, its records, branch pairs from or to it), so a game whose engine compiles as it runs
+     * has nothing new to send after every session. A region that is sent has its last record written
+     * at the end, and only when the delta holds a block of it: its counters alone are not news.
      */
     internal fun writeDelta(
         source: File,
@@ -889,10 +903,22 @@ object FexCodeMaps {
         val extensions = LinkedHashMap<Long, PendingExtension>()
         val executed = FexExecutedBlocks.BlockSet()
         val keepKinds = keepExtensions
+        val scan = FexGeneratedCode.Scan()
+        forEachRecordAt(bytes) { fileId, blockOffset, start, end ->
+            if (fileId != RESERVED_FILE_ID) {
+                scan.entry(fileId, blockOffset)
+            } else if (blockOffset == EXTENSION) {
+                scan.record(bytes.copyOfRange(start, end))
+            }
+        }
+        val regions = scan.regions((keepKinds and FexGeneratedCode.BIT) != 0)
+        val regionsWithBlocks = LinkedHashSet<Long>()
         forEachRecord(bytes) { fileId, blockOffset, raw ->
             if (fileId == RESERVED_FILE_ID && blockOffset == EXTENSION) {
                 val ext = parseExtension(raw) ?: return@forEachRecord
                 if ((extensionBit(ext.kind) and keepKinds) == 0) return@forEachRecord
+                if (ext.kind == FexGeneratedCode.KIND && FexGeneratedCode.parse(raw) != null) return@forEachRecord
+                if ((ext.executed != null || ext.known) && ext.fileId in regions.left) return@forEachRecord
                 if (ext.executed != null) {
                     executed.add(ext.executed)
                 } else if (ext.known) {
@@ -906,15 +932,19 @@ object FexCodeMaps {
                 return@forEachRecord
             }
             val keep = when {
-                fileId != RESERVED_FILE_ID -> blockKey(fileId, blockOffset) !in sent
-                blockOffset == INDIRECT_BRANCH -> keepPairs && pairKey(raw) !in sentPairs
+                fileId != RESERVED_FILE_ID -> fileId !in regions.left && blockKey(fileId, blockOffset) !in sent
+                blockOffset == INDIRECT_BRANCH -> keepPairs && !pairTouches(raw, regions.left) && pairKey(raw) !in sentPairs
                 else -> true
             }
             if (keep) {
                 out.write(raw)
-                if (fileId != RESERVED_FILE_ID) blocks++
+                if (fileId != RESERVED_FILE_ID) {
+                    blocks++
+                    if (fileId in regions.sent) regionsWithBlocks.add(fileId)
+                }
             }
         }
+        for (id in regionsWithBlocks) out.write(regions.sent.getValue(id).record)
         for ((key, ext) in extensions) {
             if (!extensionIsNew(ext.kind, ext.bits, sentExtensions[key])) continue
             out.write(extensionRecord(ext.kind, ext.fileId, ext.offset, ext.bits))
@@ -925,7 +955,11 @@ object FexCodeMaps {
     }
 
     /** Walks a map and hands each entry or record to [visit] with its raw bytes. */
-    internal fun forEachRecord(bytes: ByteArray, visit: (fileId: Long, blockOffset: Int, raw: ByteArray) -> Unit) {
+    internal fun forEachRecord(bytes: ByteArray, visit: (fileId: Long, blockOffset: Int, raw: ByteArray) -> Unit) =
+        forEachRecordAt(bytes) { fileId, blockOffset, start, end -> visit(fileId, blockOffset, bytes.copyOfRange(start, end)) }
+
+    /** [forEachRecord] without the copy: each entry or record is bytes [start, end) of [bytes]. */
+    internal fun forEachRecordAt(bytes: ByteArray, visit: (fileId: Long, blockOffset: Int, start: Int, end: Int) -> Unit) {
         val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         while (buf.remaining() >= ENTRY_BYTES) {
             val start = buf.position()
@@ -955,7 +989,7 @@ object FexCodeMaps {
                     else -> return
                 }
             }
-            visit(fileId, blockOffset, bytes.copyOfRange(start, buf.position()))
+            visit(fileId, blockOffset, start, buf.position())
         }
     }
 
@@ -971,6 +1005,7 @@ object FexCodeMaps {
         put("androidVersion", Build.VERSION.RELEASE)
         put("appVersion", BuildConfig.VERSION_NAME)
         put("sessionLengthSec", sessionLengthSec ?: JSONObject.NULL)
+        put("generatedCodeRule", FexGeneratedCode.RULE)
         val source = ContainerUtils.extractGameSourceFromContainerId(containerId)
         runCatching {
             val install = container.drives?.let { ContainerUtils.getADrivePath(it) }?.let { File(it) }
