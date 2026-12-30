@@ -607,9 +607,7 @@ class FexCodeMapsTest {
         // The same session again: nothing new, so nothing to upload (the region's counters alone are not news).
         val again = tmp.newFile("again.delta")
         assertEquals(0, FexCodeMaps.writeDelta(map, again, FexCodeMaps.blockKeysOf(first), emptySet(), true, mask))
-        val info = FexCodeMaps.readInfo(again)!!
-        assertEquals(0, info.extensions)
-        assertEquals(0, info.indirectBranches)
+        assertNull("nothing to send", FexCodeMaps.readInfo(again))
 
         // A later session found three more blocks of the region: they go up with its record.
         val later = tmp.newFile("game.exe-0000000000000007.61.bin").apply {
@@ -635,7 +633,7 @@ class FexCodeMapsTest {
         // The next launch has the same code at other offsets: still nothing of it, and so no upload.
         val second = tmp.newFile("jit-second.delta")
         assertEquals(0, FexCodeMaps.writeDelta(session(2, 0x20), second, FexCodeMaps.blockKeysOf(first), emptySet(), true, mask))
-        assertEquals(0, FexCodeMaps.readInfo(second)!!.extensions)
+        assertNull("nothing to send", FexCodeMaps.readInfo(second))
     }
 
     @Test
