@@ -1005,6 +1005,7 @@ object FexCodeMaps {
         put("androidVersion", Build.VERSION.RELEASE)
         put("appVersion", BuildConfig.VERSION_NAME)
         put("sessionLengthSec", sessionLengthSec ?: JSONObject.NULL)
+        put("generatedCodeRule", FexGeneratedCode.RULE)
         val source = ContainerUtils.extractGameSourceFromContainerId(containerId)
         runCatching {
             val install = container.drives?.let { ContainerUtils.getADrivePath(it) }?.let { File(it) }

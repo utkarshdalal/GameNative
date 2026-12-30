@@ -30,6 +30,13 @@ internal object FexGeneratedCode {
     /** The kind's bit in FEX's CodeMapExtensions mask. */
     const val BIT = 1 shl (KIND - 1)
 
+    /**
+     * The version of the rule below, sent with every upload as "generatedCodeRule". The server lists
+     * the kind in its replies only to an app that sends it, so an app without the rule never has FEX
+     * record regions at all.
+     */
+    const val RULE = 1
+
     /** A region is sent from a session that recorded at least this many of its blocks ... */
     const val MIN_BLOCKS = 1000
 
