@@ -566,7 +566,12 @@ object CustomGameScanner {
         val q = query.trim()
         val existingAppIds = mutableSetOf<String>()
 
-        for (folderPath in candidateFolders()) {
+        // One listing serves the whole pass: it refreshes the appId cache here so the per-folder
+        // id lookups below read the cache instead of each listing the scan roots again.
+        val folders = candidateFolders()
+        CustomGameCache.syncWithFolders(folders) { folder -> readGameIdFromFile(folder) }
+
+        for (folderPath in folders) {
             // Filter by query if provided
             if (q.isNotEmpty()) {
                 val folderName = File(folderPath).name
@@ -776,14 +781,22 @@ object CustomGameScanner {
     }
 
     /**
-     * Gets or rebuilds the appId cache if needed.
-     * Cache is invalidated when Custom Game manual folders change.
+     * Gets the appId cache, building it if there is none. Does not list the folders when a
+     * cache exists; see [refreshCache].
      */
     private fun getOrRebuildCache(): Map<Int, String> {
         return CustomGameCache.getOrRebuildCache(
             getManualFolders = { candidateFolders() },
             readGameIdFromFile = { folder -> readGameIdFromFile(folder) },
         )
+    }
+
+    /**
+     * Lists the Custom Game folders and rebuilds the appId cache if they have changed, so a
+     * folder added outside the app is found without waiting for the next library scan.
+     */
+    private fun refreshCache(): Map<Int, String> {
+        return CustomGameCache.syncWithFolders(candidateFolders()) { folder -> readGameIdFromFile(folder) }
     }
 
     /**
@@ -868,7 +881,8 @@ object CustomGameScanner {
             }
         }
 
-        return null
+        // Not in the cache: the folder may have been added since it was built
+        return refreshCache()[gameId]
     }
 
     // Helper function to check if game is installed to match pattern of GOG & Steam Service
