@@ -49,4 +49,40 @@ class LibraryLoadPolicyTest {
         assertFalse(teaser(dismissed = 99L, day = 100L))
         assertTrue(teaser(dismissed = 99L, day = 102L))
     }
+
+    private fun loaded(all: List<Int>, hero: Int?, page: Int, pageSize: Int = 50) =
+        LibraryLoadPolicy.loadedItems(all, hero, page, pageSize) { it + 1000 }
+
+    @Test
+    fun loadedItemsGrowByOnePagePerPage() {
+        val all = (0 until 120).toList()
+        assertEquals((0 until 50).toList(), loaded(all, hero = null, page = 0))
+        assertEquals((0 until 100).toList(), loaded(all, hero = null, page = 1))
+        assertEquals(all, loaded(all, hero = null, page = 2))
+        assertEquals(all, loaded(all, hero = null, page = 9))
+        assertEquals(emptyList<Int>(), loaded(emptyList(), hero = null, page = 0))
+    }
+
+    @Test
+    fun heroLeadsTheLoadedItemsAndPushesThemDown() {
+        val all = (0 until 120).toList()
+        val shown = loaded(all, hero = -1, page = 0)
+        assertEquals(51, shown.size)
+        assertEquals(-1, shown.first())
+        assertEquals((1000 until 1050).toList(), shown.drop(1))
+    }
+
+    @Test
+    fun nextPageIsRequestedBeforeTheEndOfTheLoadedItems() {
+        val ahead = LibraryLoadPolicy.LOAD_MORE_AHEAD
+        assertFalse(LibraryLoadPolicy.shouldLoadMore(lastVisibleIndex = 49 - ahead - 1, loadedCount = 50, totalCount = 423))
+        assertTrue(LibraryLoadPolicy.shouldLoadMore(lastVisibleIndex = 49 - ahead, loadedCount = 50, totalCount = 423))
+        assertTrue(LibraryLoadPolicy.shouldLoadMore(lastVisibleIndex = 49, loadedCount = 50, totalCount = 423))
+    }
+
+    @Test
+    fun nothingMoreIsRequestedOnceEverythingIsLoaded() {
+        assertFalse(LibraryLoadPolicy.shouldLoadMore(lastVisibleIndex = 422, loadedCount = 423, totalCount = 423))
+        assertFalse(LibraryLoadPolicy.shouldLoadMore(lastVisibleIndex = 0, loadedCount = 0, totalCount = 0))
+    }
 }

@@ -50,6 +50,7 @@ import app.gamenative.service.amazon.AmazonService
 import app.gamenative.service.epic.EpicService
 import app.gamenative.service.gog.GOGService
 import app.gamenative.ui.enums.AppFilter
+import app.gamenative.ui.model.LibraryLoadPolicy
 import app.gamenative.ui.component.Scrollbar
 import app.gamenative.ui.data.LibraryState
 import app.gamenative.ui.data.statsFor
@@ -184,9 +185,7 @@ internal fun LibraryListPane(
             .filterNotNull()
             .distinctUntilChanged()
             .collect { lastVisibleIndex ->
-                if (lastVisibleIndex >= state.appInfoList.lastIndex &&
-                    state.appInfoList.size < state.totalAppsInFilter
-                ) {
+                if (LibraryLoadPolicy.shouldLoadMore(lastVisibleIndex, state.appInfoList.size, state.totalAppsInFilter)) {
                     onPageChange(1)
                 }
             }

@@ -98,6 +98,7 @@ import app.gamenative.theme.CssValues
 import app.gamenative.theme.HomeRowGeometry
 import app.gamenative.theme.ThemeHero
 import app.gamenative.ui.component.GameStatsRow
+import app.gamenative.ui.model.LibraryLoadPolicy
 import app.gamenative.ui.data.LibraryState
 import app.gamenative.ui.data.statsFor
 import app.gamenative.ui.data.communityCompatibilityFor
@@ -478,9 +479,7 @@ internal fun LibraryCarouselPane(
             .filterNotNull()
             .distinctUntilChanged()
             .collect { lastVisibleIndex ->
-                if (lastVisibleIndex >= state.appInfoList.lastIndex &&
-                    state.appInfoList.size < state.totalAppsInFilter
-                ) {
+                if (LibraryLoadPolicy.shouldLoadMore(lastVisibleIndex, state.appInfoList.size, state.totalAppsInFilter)) {
                     onPageChange(1)
                 }
             }

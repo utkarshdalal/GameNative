@@ -224,6 +224,12 @@ class LibraryViewModel @Inject constructor(
     private var filterJob: Job? = null
     private val filterGeneration = AtomicLong(0L)
 
+    // What the last filter pass published: its whole sorted list and hero card. Loading more of
+    // that same list is a longer slice of it, so it needs no new pass over every source. Any
+    // later pass bumps filterGeneration, which retires this result until that pass publishes.
+    private class FilterResult(val generation: Long, val items: List<LibraryItem>, val hero: LibraryItem?)
+    @Volatile private var lastFilterResult: FilterResult? = null
+
     // Cache GPU name to avoid repeated calls
     private val gpuName: String by lazy {
         try {
@@ -735,7 +741,20 @@ class LibraryViewModel @Inject constructor(
         // Amount to change by
         var toPage = max(0, paginationCurrentPage + pageIncrement)
         toPage = min(toPage, lastPageInCurrentFilter)
+        val result = lastFilterResult
+        if (result != null && result.generation == filterGeneration.get()) {
+            // Nothing changed since the list on screen was built: show more of it.
+            paginationCurrentPage = toPage
+            val pagedList = loadedItems(result.items, result.hero, toPage)
+            fetchCompatibilityForPage(pagedList.map { it.name })
+            _state.update { it.copy(appInfoList = pagedList, currentPaginationPage = toPage + 1) }
+            return
+        }
         onFilterApps(toPage)
+    }
+
+    private fun loadedItems(items: List<LibraryItem>, hero: LibraryItem?, page: Int): List<LibraryItem> {
+        return LibraryLoadPolicy.loadedItems(items, hero, page, PrefManager.itemsPerPage) { it.copy(index = it.index + 1) }
     }
 
     fun onRefresh() {
@@ -1435,9 +1454,7 @@ class LibraryViewModel @Inject constructor(
             val clampedPage = paginationPage.coerceIn(0, lastPageInCurrentFilter)
             // Update internal pagination state
             paginationCurrentPage = clampedPage
-            // Calculate how many items to show: (pagesLoaded * pageSize)
-            val endIndex = min((clampedPage + 1) * pageSize, totalFound)
-            var pagedList = combined.take(endIndex)
+            var shownHero: LibraryItem? = null
 
             // Prepend the hero (featured > recommendation) as first item on ALL tab when
             // enabled and not searching. Until this session's fetch resolves, the slot as last
@@ -1495,10 +1512,10 @@ class LibraryViewModel @Inject constructor(
                     )
                     else -> null
                 }
-                if (heroItem != null) {
-                    pagedList = listOf(heroItem) + pagedList.map { it.copy(index = it.index + 1) }
-                }
+                shownHero = heroItem
             }
+            // The pages loaded so far, behind the hero card when there is one.
+            val pagedList = loadedItems(combined, shownHero, clampedPage)
 
             Timber.tag("LibraryViewModel").d("Filtered list size (with Custom Games): $totalFound")
 
@@ -1524,6 +1541,7 @@ class LibraryViewModel @Inject constructor(
             }.mapTo(mutableSetOf()) { it.item.appId }
             if (generation != filterGeneration.get()) return@launch
             favoriteEligibleAppIds = favoriteEligible
+            lastFilterResult = FilterResult(generation, combined, shownHero)
 
             _state.update {
                 it.copy(
