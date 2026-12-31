@@ -73,8 +73,8 @@ android {
         buildConfigField("boolean", "XR_BUILD", "false")
         buildConfigField("boolean", "MODERN_XR", "false")
 
-        versionCode = 30
-        versionName = "1.4.3-prerelease"
+        versionCode = 33
+        versionName = "1.4.3"
 
         buildConfigField("boolean", "GOLD", "false")
         fun secret(name: String) =
