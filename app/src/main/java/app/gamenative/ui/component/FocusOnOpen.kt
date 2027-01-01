@@ -207,7 +207,11 @@ object LastInput {
         }
         if (event.actionMasked != MotionEvent.ACTION_DOWN) return
         val tool = event.getToolType(0)
-        if (tool == MotionEvent.TOOL_TYPE_FINGER || tool == MotionEvent.TOOL_TYPE_STYLUS) isController = false
+        if (tool == MotionEvent.TOOL_TYPE_FINGER || tool == MotionEvent.TOOL_TYPE_STYLUS ||
+            tool == MotionEvent.TOOL_TYPE_MOUSE
+        ) {
+            isController = false
+        }
     }
 }
 
