@@ -35,6 +35,14 @@ class ManifestArm64ecPackageTest {
     }
 
     @Test
+    fun cpuWithoutLseKeepsTheEntryOnArm64ecProton() {
+        assertSame(dxvk[0], ManifestComponentHelper.packageForProton(dxvk[0], "proton-11.0-arm64ec-3", cpuHasLse = false))
+        assertSame(vkd3d[0], ManifestComponentHelper.packageForProton(vkd3d[0], "proton-11.0-arm64ec-3", cpuHasLse = false))
+        assertEquals("3.2.1-gn2-1", ManifestComponentHelper.versionForProton("3.2.1-gn2-1", "proton-11.0-arm64ec-3", dxvk, cpuHasLse = false))
+        assertEquals("3.2-0", ManifestComponentHelper.versionForProton("3.2-0", "proton-11.0-arm64ec-3", vkd3d, cpuHasLse = false))
+    }
+
+    @Test
     fun x64ProtonAndEntriesWithoutArm64ecKeepTheEntry() {
         assertSame(dxvk[0], ManifestComponentHelper.packageForProton(dxvk[0], "proton-11.0-x86_64-3"))
         assertSame(dxvk[1], ManifestComponentHelper.packageForProton(dxvk[1], "proton-11.0-arm64ec-3"))
