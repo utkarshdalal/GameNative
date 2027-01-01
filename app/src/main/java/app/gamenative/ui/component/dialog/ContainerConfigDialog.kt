@@ -1,5 +1,6 @@
 package app.gamenative.ui.component.dialog
 
+import android.os.SystemClock
 import android.widget.Spinner
 import android.widget.ArrayAdapter
 import android.content.res.Configuration
@@ -479,10 +480,21 @@ private class ConfigTabFocus {
     val content = FocusRequester()
 }
 
+private const val CONFIG_KEY_FOCUS_WINDOW_MS = 300L
+private var lastConfigKeyDownAt = 0L
+
+private fun configFocusCameFromKey(): Boolean =
+    SystemClock.uptimeMillis() - lastConfigKeyDownAt < CONFIG_KEY_FOCUS_WINDOW_MS
+
 // the selected tab holds the requester (open focus); right from any tab enters the content; left or up out of
 // the content lands on the selected tab, not the geometrically nearest one. each tab sits in its own group.
 private fun Modifier.configTabFocus(isSelected: Boolean, focus: ConfigTabFocus): Modifier =
     focusProperties { right = focus.content }
+        .onFocusChanged { state ->
+            if (state.hasFocus && !isSelected && !configFocusCameFromKey()) {
+                runCatching { focus.selectedTab.requestFocus() }
+            }
+        }
         .focusGroup()
         .then(if (isSelected) Modifier.focusRequester(focus.selectedTab) else Modifier)
 
@@ -626,7 +638,7 @@ private fun ConfigTabItem(
             .clip(shape)
             .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
             .onFocusChanged { state ->
-                if (state.isFocused && enabled) onClick()
+                if (state.isFocused && enabled && configFocusCameFromKey()) onClick()
             }
             .selectable(
                 selected = selected,
@@ -677,6 +689,7 @@ private fun ConfigTabFocusEffects(focus: ConfigTabFocus, selectedTab: MutableInt
 // fires wherever focus is in the dialog, top bar included.
 private fun Modifier.tabBumpers(selectedTab: MutableIntState): Modifier = onPreviewKeyEvent { event ->
     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+    lastConfigKeyDownAt = SystemClock.uptimeMillis()
     when (event.key) {
         Key.ButtonR1, Key.ButtonR2 -> {
             selectedTab.intValue = (selectedTab.intValue + 1) % CONFIG_TAB_COUNT
