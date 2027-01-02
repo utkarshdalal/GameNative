@@ -26,22 +26,13 @@ internal object LibraryLoadPolicy {
         else -> null to cachedRecommendation
     }
 
-    /**
-     * The items shown once [page] (0-based) is loaded: every page up to and including it, behind
-     * the hero card when there is one. [behindHero] re-indexes an item that the hero pushed down.
-     */
     fun <T : Any> loadedItems(all: List<T>, hero: T?, page: Int, pageSize: Int, behindHero: (T) -> T): List<T> {
         val loaded = all.take(((page + 1) * pageSize).coerceIn(0, all.size))
         return if (hero == null) loaded else listOf(hero) + loaded.map(behindHero)
     }
 
-    /**
-     * How many items before the end of the loaded list the next page is requested, so it is
-     * already there when the user scrolls to it.
-     */
     const val LOAD_MORE_AHEAD = 20
 
-    /** Whether showing the item at [lastVisibleIndex] should load the next page. */
     fun shouldLoadMore(lastVisibleIndex: Int, loadedCount: Int, totalCount: Int): Boolean =
         loadedCount < totalCount && lastVisibleIndex >= loadedCount - 1 - LOAD_MORE_AHEAD
 

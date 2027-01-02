@@ -566,8 +566,6 @@ object CustomGameScanner {
         val q = query.trim()
         val existingAppIds = mutableSetOf<String>()
 
-        // One listing serves the whole pass: it refreshes the appId cache here so the per-folder
-        // id lookups below read the cache instead of each listing the scan roots again.
         val folders = candidateFolders()
         CustomGameCache.syncWithFolders(folders) { folder -> readGameIdFromFile(folder) }
 
@@ -791,10 +789,6 @@ object CustomGameScanner {
         )
     }
 
-    /**
-     * Lists the Custom Game folders and rebuilds the appId cache if they have changed, so a
-     * folder added outside the app is found without waiting for the next library scan.
-     */
     private fun refreshCache(): Map<Int, String> {
         return CustomGameCache.syncWithFolders(candidateFolders()) { folder -> readGameIdFromFile(folder) }
     }
@@ -881,7 +875,6 @@ object CustomGameScanner {
             }
         }
 
-        // Not in the cache: the folder may have been added since it was built
         return refreshCache()[gameId]
     }
 

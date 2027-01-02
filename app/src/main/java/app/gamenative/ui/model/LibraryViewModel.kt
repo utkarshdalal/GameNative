@@ -224,11 +224,9 @@ class LibraryViewModel @Inject constructor(
     private var filterJob: Job? = null
     private val filterGeneration = AtomicLong(0L)
 
-    // What the last filter pass published: its whole sorted list and hero card. Loading more of
-    // that same list is a longer slice of it, so it needs no new pass over every source. Any
-    // later pass bumps filterGeneration, which retires this result until that pass publishes.
     private class FilterResult(val generation: Long, val items: List<LibraryItem>, val hero: LibraryItem?)
     @Volatile private var lastFilterResult: FilterResult? = null
+    @Volatile private var requestedPage: Int = 0
 
     // Cache GPU name to avoid repeated calls
     private val gpuName: String by lazy {
@@ -743,11 +741,14 @@ class LibraryViewModel @Inject constructor(
         toPage = min(toPage, lastPageInCurrentFilter)
         val result = lastFilterResult
         if (result != null && result.generation == filterGeneration.get()) {
-            // Nothing changed since the list on screen was built: show more of it.
             paginationCurrentPage = toPage
             val pagedList = loadedItems(result.items, result.hero, toPage)
             fetchCompatibilityForPage(pagedList.map { it.name })
             _state.update { it.copy(appInfoList = pagedList, currentPaginationPage = toPage + 1) }
+            return
+        }
+        if (filterJob?.isActive == true) {
+            requestedPage = toPage
             return
         }
         onFilterApps(toPage)
@@ -910,6 +911,7 @@ class LibraryViewModel @Inject constructor(
 
     private fun onFilterApps(paginationPage: Int = 0): Job {
         val generation = filterGeneration.incrementAndGet()
+        requestedPage = paginationPage
         Timber.tag("LibraryViewModel").d("onFilterApps - appList.size: ${appList.size}, isFirstLoad: $isFirstLoad")
         filterJob?.cancel()
         val job = viewModelScope.launch(Dispatchers.IO) {
@@ -1451,7 +1453,7 @@ class LibraryViewModel @Inject constructor(
             // Clamp the requested page to the valid range. Removing favorites (or any other filter
             // change) can shrink the list so the previously shown page no longer exists; without
             // this the pager could report a current page past the last one.
-            val clampedPage = paginationPage.coerceIn(0, lastPageInCurrentFilter)
+            val clampedPage = requestedPage.coerceIn(0, lastPageInCurrentFilter)
             // Update internal pagination state
             paginationCurrentPage = clampedPage
             var shownHero: LibraryItem? = null
@@ -1514,7 +1516,6 @@ class LibraryViewModel @Inject constructor(
                 }
                 shownHero = heroItem
             }
-            // The pages loaded so far, behind the hero card when there is one.
             val pagedList = loadedItems(combined, shownHero, clampedPage)
 
             Timber.tag("LibraryViewModel").d("Filtered list size (with Custom Games): $totalFound")

@@ -42,11 +42,6 @@ internal object CustomGameCache {
 
     /**
      * Returns the appId cache, building it from [getManualFolders] only when there is none.
-     *
-     * An existing cache is returned as is: listing the Custom Game folders to validate it on
-     * every lookup costs one directory listing per call, and a library pass makes one call
-     * per game. Callers that hold a fresh listing bring the cache up to date with
-     * [syncWithFolders] instead.
      */
     @Synchronized
     fun getOrRebuildCache(
@@ -57,10 +52,6 @@ internal object CustomGameCache {
         return rebuild(getManualFolders(), readGameIdFromFile)
     }
 
-    /**
-     * Brings the cache in line with [currentFolders], a listing the caller has just taken.
-     * Rebuilds only when the set of folders differs from the one the cache was built from.
-     */
     @Synchronized
     fun syncWithFolders(
         currentFolders: Set<String>,
