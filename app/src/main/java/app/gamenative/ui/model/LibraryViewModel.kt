@@ -227,6 +227,7 @@ class LibraryViewModel @Inject constructor(
     private class FilterResult(val generation: Long, val items: List<LibraryItem>, val hero: LibraryItem?)
     @Volatile private var lastFilterResult: FilterResult? = null
     @Volatile private var requestedPage: Int = 0
+    private val pageLock = Any()
 
     // Cache GPU name to avoid repeated calls
     private val gpuName: String by lazy {
@@ -739,19 +740,25 @@ class LibraryViewModel @Inject constructor(
         // Amount to change by
         var toPage = max(0, paginationCurrentPage + pageIncrement)
         toPage = min(toPage, lastPageInCurrentFilter)
-        val result = lastFilterResult
-        if (result != null && result.generation == filterGeneration.get()) {
-            paginationCurrentPage = toPage
-            val pagedList = loadedItems(result.items, result.hero, toPage)
-            fetchCompatibilityForPage(pagedList.map { it.name })
-            _state.update { it.copy(appInfoList = pagedList, currentPaginationPage = toPage + 1) }
-            return
-        }
-        if (filterJob?.isActive == true) {
-            requestedPage = toPage
-            return
+        synchronized(pageLock) {
+            val result = lastFilterResult
+            if (result != null && result.generation == filterGeneration.get()) {
+                showPage(result, toPage)
+                return
+            }
+            if (filterJob?.isActive == true) {
+                requestedPage = toPage
+                return
+            }
         }
         onFilterApps(toPage)
+    }
+
+    private fun showPage(result: FilterResult, page: Int) {
+        paginationCurrentPage = page
+        val pagedList = loadedItems(result.items, result.hero, page)
+        fetchCompatibilityForPage(pagedList.map { it.name })
+        _state.update { it.copy(appInfoList = pagedList, currentPaginationPage = page + 1) }
     }
 
     private fun loadedItems(items: List<LibraryItem>, hero: LibraryItem?, page: Int): List<LibraryItem> {
@@ -1542,7 +1549,6 @@ class LibraryViewModel @Inject constructor(
             }.mapTo(mutableSetOf()) { it.item.appId }
             if (generation != filterGeneration.get()) return@launch
             favoriteEligibleAppIds = favoriteEligible
-            lastFilterResult = FilterResult(generation, combined, shownHero)
 
             _state.update {
                 it.copy(
@@ -1569,6 +1575,14 @@ class LibraryViewModel @Inject constructor(
                     curatedListCounts = curatedListCounts,
                     favoritesCount = FavoritesUtils.countPresent(favoriteIds, favoriteEligible),
                 )
+            }
+
+            synchronized(pageLock) {
+                if (generation != filterGeneration.get()) return@launch
+                val result = FilterResult(generation, combined, shownHero)
+                lastFilterResult = result
+                val wanted = requestedPage.coerceIn(0, lastPageInCurrentFilter)
+                if (wanted != clampedPage) showPage(result, wanted)
             }
         }
         filterJob = job
