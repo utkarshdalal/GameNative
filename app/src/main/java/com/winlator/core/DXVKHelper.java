@@ -19,7 +19,7 @@ public class DXVKHelper {
     /** [version] is the DXVK the launch loads, which can differ from the stored one. */
     public static void setEnvVars(Context context, KeyValueSet config, EnvVars envVars, String version) {
         ImageFs imageFs = ImageFs.find(context);
-        envVars.put("DXVK_STATE_CACHE_PATH", "/data/data/app.gamenative/files/imagefs"+ImageFs.CACHE_PATH);
+        envVars.put("DXVK_STATE_CACHE_PATH", imageFs.getRootDir().getPath()+ImageFs.CACHE_PATH);
         envVars.put("DXVK_LOG_LEVEL", "none");
 
         File rootDir = ImageFs.find(context).getRootDir();
