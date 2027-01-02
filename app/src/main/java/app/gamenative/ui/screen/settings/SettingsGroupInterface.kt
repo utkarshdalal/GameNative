@@ -166,14 +166,10 @@ fun SettingsGroupInterface(
     var openLanguageDialog by rememberSaveable { mutableStateOf(false) }
     var showLanguageRestartDialog by rememberSaveable { mutableStateOf(false) }
     var pendingLanguageCode by rememberSaveable { mutableStateOf<String?>(null) }
-    var showLanguageLoadingDialog by rememberSaveable { mutableStateOf(false) }
+    var savingLanguage by rememberSaveable { mutableStateOf<String?>(null) }
     val languageCodes = remember { LocaleHelper.getSupportedLanguageCodes() }
     val languageNames = remember { LocaleHelper.getSupportedLanguageNames() }
-    var selectedLanguageIndex by rememberSaveable {
-        mutableStateOf(
-            languageCodes.indexOf(PrefManager.appLanguage).takeIf { it >= 0 } ?: 0,
-        )
-    }
+    var appLanguage by remember(context) { mutableStateOf(PrefManager.appLanguage) }
 
     // Load Steam regions from assets
     val steamRegionsMap: Map<Int, String> = remember {
@@ -551,7 +547,7 @@ fun SettingsGroupInterface(
         SettingsMenuLink(
             colors = settingsTileColorsAlt(),
             title = { Text(text = stringResource(R.string.settings_language)) },
-            subtitle = { Text(text = LocaleHelper.getLanguageDisplayName(PrefManager.appLanguage)) },
+            subtitle = { Text(text = LocaleHelper.getLanguageDisplayName(appLanguage)) },
             onClick = { openLanguageDialog = true },
         )
 
@@ -856,16 +852,20 @@ fun SettingsGroupInterface(
         iconDescription = stringResource(R.string.settings_language),
         title = stringResource(R.string.settings_select_language),
         items = languageNames,
-        currentItem = selectedLanguageIndex,
+        currentItem = languageCodes.indexOf(appLanguage).coerceAtLeast(0),
         onSelected = { index ->
-            selectedLanguageIndex = index
-            val selectedCode = languageCodes[index]
-            // Check if language actually changed
-            if (selectedCode != PrefManager.appLanguage) {
-                pendingLanguageCode = selectedCode
-                showLanguageRestartDialog = true
-            }
             openLanguageDialog = false
+            val selectedCode = languageCodes[index]
+            if (selectedCode == appLanguage) {
+                return@SingleChoiceDialog
+            }
+            // Android handles configuration changes without terminating the process.
+            if (PrefManager.setSystemLanguage(selectedCode)) {
+                appLanguage = selectedCode
+                return@SingleChoiceDialog
+            }
+            pendingLanguageCode = selectedCode
+            showLanguageRestartDialog = true
         },
         onDismiss = { openLanguageDialog = false },
     )
@@ -879,43 +879,28 @@ fun SettingsGroupInterface(
         dismissBtnText = stringResource(R.string.cancel),
         onConfirmClick = {
             showLanguageRestartDialog = false
-            val newLanguage = pendingLanguageCode ?: return@MessageDialog
-            // Save preference and show loading dialog
-            PrefManager.appLanguage = newLanguage
-            showLanguageLoadingDialog = true
+            savingLanguage = pendingLanguageCode
             pendingLanguageCode = null
         },
         onDismissRequest = {
             showLanguageRestartDialog = false
-            // Revert selection to original value
-            selectedLanguageIndex = languageCodes.indexOf(PrefManager.appLanguage).takeIf { it >= 0 } ?: 0
             pendingLanguageCode = null
         },
         onDismissClick = {
             showLanguageRestartDialog = false
-            // Revert selection to original value
-            selectedLanguageIndex = languageCodes.indexOf(PrefManager.appLanguage).takeIf { it >= 0 } ?: 0
             pendingLanguageCode = null
         },
     )
 
-    // Loading dialog while saving and restarting for language change
-    LaunchedEffect(showLanguageLoadingDialog) {
-        if (showLanguageLoadingDialog) {
-            // Wait a bit for the preference to be saved (DataStore operations are async)
-            delay(300)
-            // Verify the preference was saved by reading it back
-            withContext(Dispatchers.IO) {
-                // Small delay to ensure DataStore write completes
-                delay(200)
-            }
-            // Restart the app
-            AppUtils.restartApplication(context)
-        }
+    // Older Android versions need a restart after the write completes.
+    LaunchedEffect(savingLanguage) {
+        val code = savingLanguage ?: return@LaunchedEffect
+        PrefManager.saveLegacyLanguage(code)
+        AppUtils.restartApplication(context)
     }
 
     LoadingDialog(
-        visible = showLanguageLoadingDialog,
+        visible = savingLanguage != null,
         progress = -1f, // Indeterminate progress
         message = stringResource(R.string.settings_language_changing),
     )
