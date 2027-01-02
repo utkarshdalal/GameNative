@@ -155,7 +155,25 @@ public class XOutputStream {
     }
 
     public XStreamLock lock() {
+        lock.lock();
         return new OutputStreamLock();
+    }
+
+    /**
+     * Pointer motion is replaceable. Do not wait for a writer or reader while the
+     * input dispatcher holds X server locks. The socket readiness check covers
+     * a single 32-byte event, not pending replies or ancillary data.
+     */
+    public XStreamLock tryLockForMotionEvent() {
+        if (!lock.tryLock()) return null;
+        boolean writable = false;
+        try {
+            writable = buffer.position() == 0 && ancillaryFd == -1
+                    && (clientSocket == null || clientSocket.isWritable(false));
+            return writable ? new OutputStreamLock() : null;
+        } finally {
+            if (!writable) lock.unlock();
+        }
     }
 
     private void ensureSpaceIsAvailable(int length) {
@@ -178,10 +196,6 @@ public class XOutputStream {
     }
 
     private class OutputStreamLock implements XStreamLock {
-        public OutputStreamLock() {
-            lock.lock();
-        }
-
         @Override
         public void close() throws IOException {
             try {
