@@ -97,7 +97,11 @@ public final class ContainerOverlayMigrator {
         dropStaleBuiltins(upperWine, baseWine);
     }
 
-    static final String[] BUILTIN_DIRS = {"drive_c/windows/system32", "drive_c/windows/syswow64"};
+    static final String[] BUILTIN_DIRS = {
+        "drive_c/windows/system32",
+        "drive_c/windows/system32/drivers",
+        "drive_c/windows/syswow64",
+    };
     private static final byte[] BUILTIN_MARKER = "Wine builtin DLL".getBytes();
 
     static int dropStaleBuiltins(File upperWine, File baseWine) {
