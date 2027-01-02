@@ -6,7 +6,8 @@ import timber.log.Timber
 
 /**
  * Manages caching of Custom Game app IDs and their folder paths.
- * Provides fast lookups and automatic invalidation when manual folders change.
+ * Provides fast lookups; kept current by [syncWithFolders] on each library scan and by
+ * [invalidate] when a folder is added, moved or removed.
  */
 internal object CustomGameCache {
     // Cache: appId (Int) -> folder path (String)
@@ -40,23 +41,31 @@ internal object CustomGameCache {
     }
 
     /**
-     * Gets or rebuilds the appId cache if needed.
-     * Cache is invalidated when Custom Game manual folders change.
+     * Returns the appId cache, building it from [getManualFolders] only when there is none.
      */
     @Synchronized
     fun getOrRebuildCache(
         getManualFolders: () -> Set<String>,
         readGameIdFromFile: (File) -> Int?
     ): Map<Int, String> {
-        val currentManualFolders = getManualFolders()
-        val cachedManual = cacheManualFolders
-        
-        val existing = appIdCache
-        if (existing != null && cachedManual == currentManualFolders) return existing
+        appIdCache?.let { return it }
+        return rebuild(getManualFolders(), readGameIdFromFile)
+    }
 
-        val rebuilt = buildCache({ currentManualFolders }, readGameIdFromFile)
+    @Synchronized
+    fun syncWithFolders(
+        currentFolders: Set<String>,
+        readGameIdFromFile: (File) -> Int?
+    ): Map<Int, String> {
+        val existing = appIdCache
+        if (existing != null && cacheManualFolders == currentFolders) return existing
+        return rebuild(currentFolders, readGameIdFromFile)
+    }
+
+    private fun rebuild(folders: Set<String>, readGameIdFromFile: (File) -> Int?): Map<Int, String> {
+        val rebuilt = buildCache({ folders }, readGameIdFromFile)
         appIdCache = rebuilt
-        cacheManualFolders = currentManualFolders
+        cacheManualFolders = folders
         return rebuilt
     }
 

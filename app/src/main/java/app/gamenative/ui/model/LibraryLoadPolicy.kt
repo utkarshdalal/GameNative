@@ -26,6 +26,16 @@ internal object LibraryLoadPolicy {
         else -> null to cachedRecommendation
     }
 
+    fun <T : Any> loadedItems(all: List<T>, hero: T?, page: Int, pageSize: Int, behindHero: (T) -> T): List<T> {
+        val loaded = all.take(((page + 1) * pageSize).coerceIn(0, all.size))
+        return if (hero == null) loaded else listOf(hero) + loaded.map(behindHero)
+    }
+
+    const val LOAD_MORE_AHEAD = 20
+
+    fun shouldLoadMore(lastVisibleIndex: Int, loadedCount: Int, totalCount: Int): Boolean =
+        loadedCount < totalCount && lastVisibleIndex >= loadedCount - 1 - LOAD_MORE_AHEAD
+
     /**
      * The frosted pre-consent teaser day rule: never over a featured slot, only before consent,
      * every day until the first "Not now", then that day and one day in three.

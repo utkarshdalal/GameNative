@@ -224,6 +224,11 @@ class LibraryViewModel @Inject constructor(
     private var filterJob: Job? = null
     private val filterGeneration = AtomicLong(0L)
 
+    private class FilterResult(val generation: Long, val items: List<LibraryItem>, val hero: LibraryItem?)
+    @Volatile private var lastFilterResult: FilterResult? = null
+    @Volatile private var requestedPage: Int = 0
+    private val pageLock = Any()
+
     // Cache GPU name to avoid repeated calls
     private val gpuName: String by lazy {
         try {
@@ -735,7 +740,29 @@ class LibraryViewModel @Inject constructor(
         // Amount to change by
         var toPage = max(0, paginationCurrentPage + pageIncrement)
         toPage = min(toPage, lastPageInCurrentFilter)
+        synchronized(pageLock) {
+            val result = lastFilterResult
+            if (result != null && result.generation == filterGeneration.get()) {
+                showPage(result, toPage)
+                return
+            }
+            if (filterJob?.isActive == true) {
+                requestedPage = toPage
+                return
+            }
+        }
         onFilterApps(toPage)
+    }
+
+    private fun showPage(result: FilterResult, page: Int) {
+        paginationCurrentPage = page
+        val pagedList = loadedItems(result.items, result.hero, page)
+        fetchCompatibilityForPage(pagedList.map { it.name })
+        _state.update { it.copy(appInfoList = pagedList, currentPaginationPage = page + 1) }
+    }
+
+    private fun loadedItems(items: List<LibraryItem>, hero: LibraryItem?, page: Int): List<LibraryItem> {
+        return LibraryLoadPolicy.loadedItems(items, hero, page, PrefManager.itemsPerPage) { it.copy(index = it.index + 1) }
     }
 
     fun onRefresh() {
@@ -891,6 +918,7 @@ class LibraryViewModel @Inject constructor(
 
     private fun onFilterApps(paginationPage: Int = 0): Job {
         val generation = filterGeneration.incrementAndGet()
+        requestedPage = paginationPage
         Timber.tag("LibraryViewModel").d("onFilterApps - appList.size: ${appList.size}, isFirstLoad: $isFirstLoad")
         filterJob?.cancel()
         val job = viewModelScope.launch(Dispatchers.IO) {
@@ -1432,12 +1460,10 @@ class LibraryViewModel @Inject constructor(
             // Clamp the requested page to the valid range. Removing favorites (or any other filter
             // change) can shrink the list so the previously shown page no longer exists; without
             // this the pager could report a current page past the last one.
-            val clampedPage = paginationPage.coerceIn(0, lastPageInCurrentFilter)
+            val clampedPage = requestedPage.coerceIn(0, lastPageInCurrentFilter)
             // Update internal pagination state
             paginationCurrentPage = clampedPage
-            // Calculate how many items to show: (pagesLoaded * pageSize)
-            val endIndex = min((clampedPage + 1) * pageSize, totalFound)
-            var pagedList = combined.take(endIndex)
+            var shownHero: LibraryItem? = null
 
             // Prepend the hero (featured > recommendation) as first item on ALL tab when
             // enabled and not searching. Until this session's fetch resolves, the slot as last
@@ -1495,10 +1521,9 @@ class LibraryViewModel @Inject constructor(
                     )
                     else -> null
                 }
-                if (heroItem != null) {
-                    pagedList = listOf(heroItem) + pagedList.map { it.copy(index = it.index + 1) }
-                }
+                shownHero = heroItem
             }
+            val pagedList = loadedItems(combined, shownHero, clampedPage)
 
             Timber.tag("LibraryViewModel").d("Filtered list size (with Custom Games): $totalFound")
 
@@ -1550,6 +1575,14 @@ class LibraryViewModel @Inject constructor(
                     curatedListCounts = curatedListCounts,
                     favoritesCount = FavoritesUtils.countPresent(favoriteIds, favoriteEligible),
                 )
+            }
+
+            synchronized(pageLock) {
+                if (generation != filterGeneration.get()) return@launch
+                val result = FilterResult(generation, combined, shownHero)
+                lastFilterResult = result
+                val wanted = requestedPage.coerceIn(0, lastPageInCurrentFilter)
+                if (wanted != clampedPage) showPage(result, wanted)
             }
         }
         filterJob = job
