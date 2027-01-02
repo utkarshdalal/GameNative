@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<InputBindings>
+    <action name="Move Forward" id="0" device="Keyboard" button="87"/>
+    <action name="Move Backward" id="1" device="Keyboard" button="83"/>
+    <action name="Strafe Left" id="2" device="Keyboard" button="65"/>
+    <action name="Strafe Right" id="3" device="Keyboard" button="68"/>
+    <action name="Turn Left" id="4" device="None"/>
+    <action name="Turn Right" id="5" device="None"/>
+
+    <action name="Interact" id="65" device="Keyboard" button="69"/>
+    <action name="Jump" id="9" device="Keyboard" button="32"/>
+    <action name="Mount/Dismount" id="152" device="Keyboard" button="71"/>
+    <action name="Swap Weapons" id="17" device="Keyboard" button="81"/>
+    <action name="Walk" id="8" device="Keyboard" button="79"/>
+    <action name="Nearest Enemy" id="34" device="Keyboard" button="84"/>
+    <action name="Nearest Ally" id="37" device="Keyboard" button="80"/>
+    <action name="Toggle Action Camera" id="78" device="Keyboard" button="67"/>
+
+    <action name="Weapon Skill 1" id="18" device="Keyboard" button="69" mod="2"/>
+    <action name="Weapon Skill 2" id="19" device="Keyboard" button="32" mod="2"/>
+    <action name="Weapon Skill 3" id="20" device="Keyboard" button="81" mod="2"/>
+    <action name="Weapon Skill 4" id="21" device="Keyboard" button="71" mod="2"/>
+    <action name="Weapon Skill 5" id="22" device="Keyboard" button="16" mod="2" device2="Keyboard" button2="80" mod2="2"/>
+
+    <action name="Healing Skill" id="23" device="Keyboard" button="54" mod="1"/>
+    <action name="Utility Skill 1" id="24" device="Keyboard" button="55" mod="1"/>
+    <action name="Utility Skill 2" id="25" device="Keyboard" button="56" mod="1"/>
+    <action name="Utility Skill 3" id="26" device="Keyboard" button="57" mod="1"/>
+    <action name="Elite Skill" id="27" device="Keyboard" button="80" mod="4"/>
+
+    <action name="Profession Skill 1" id="28" device="Keyboard" button="69" mod="1"/>
+    <action name="Profession Skill 2" id="29" device="Keyboard" button="32" mod="1"/>
+    <action name="Profession Skill 3" id="30" device="Keyboard" button="81" mod="1"/>
+    <action name="Profession Skill 4" id="31" device="Keyboard" button="71" mod="1"/>
+    <action name="Profession Skill 5" id="79" device="Keyboard" button="80" mod="1"/>
+
+    <action name="Inventory Dialog" id="45" device="Keyboard" button="55"/>
+    <action name="Hero Dialog" id="44" device="Keyboard" button="56"/>
+    <action name="Mail Dialog" id="71" device="Keyboard" button="57"/>
+
+    <action name="Special Action" id="82" device="Keyboard" button="69" mod="4"/>
+    <action name="Skyscale Leap" id="208" device="Keyboard" button="32" mod="4"/>
+    <action name="Conjured Doorway" id="211" device="Keyboard" button="71" mod="4"/>
+    <action name="About Face" id="12" device="Keyboard" button="81" mod="4"/>
+
+    <action name="Start Fishing" id="204" device="Keyboard" button="79" mod="2"/>
+    <action name="Summon Skiff" id="205" device="Keyboard" button="79" mod="1"/>
+    <action name="Set Jade Bot Waypoint" id="206" device="Keyboard" button="84" mod="2"/>
+    <action name="Scan for Rift" id="207" device="Keyboard" button="84" mod="1"/>
+</InputBindings>

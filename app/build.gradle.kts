@@ -66,6 +66,8 @@ android {
 
     defaultConfig {
         applicationId = "app.gamenative"
+        // GW2 pad fork: install next to the official GameNative instead of replacing it.
+        applicationIdSuffix = ".gw2pad"
 
         minSdk = 26
 
