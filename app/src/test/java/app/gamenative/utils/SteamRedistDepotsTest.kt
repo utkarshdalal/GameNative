@@ -159,4 +159,61 @@ class SteamRedistDepotsTest {
             gameDir.deleteRecursively()
         }
     }
+
+    private fun scriptComponentsOf(script: String): Set<String> {
+        val gameDir = createTempDirectory(prefix = "dx").toFile()
+        try {
+            File(gameDir, "installscript.vdf").writeText(script.trimIndent())
+            return SteamRedistDepots.scriptComponents(gameDir, "")
+        } finally {
+            gameDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `install script that runs its own directx setup enables direct3d and xaudio`() {
+        val components = scriptComponentsOf(
+            """
+            "InstallScript"
+            {
+                "Run Process"
+                {
+                    "DirectX"
+                    {
+                        "process 1" "%INSTALLDIR%\\redist\\DirectX\\DXSETUP.exe"
+                        "command 1" "/silent"
+                    }
+                }
+            }
+            """,
+        )
+        assertEquals(setOf("direct3d", "xaudio"), components)
+        assertEquals(
+            "direct3d=1,vcrun2010=1,xaudio=1",
+            SteamRedistDepots.mergeComponents("direct3d=1,vcrun2010=1", components),
+        )
+        assertEquals(
+            "direct3d=1,xaudio=0",
+            SteamRedistDepots.mergeComponents("direct3d=1,xaudio=0", components),
+        )
+    }
+
+    @Test
+    fun `install script without a directx setup step enables no directx component`() {
+        val components = scriptComponentsOf(
+            """
+            "InstallScript"
+            {
+                "Run Process"
+                {
+                    "Codec"
+                    {
+                        "process 1" "%INSTALLDIR%\\redist\\codec_setup.exe"
+                    }
+                }
+            }
+            """,
+        )
+        assertEquals(emptySet<String>(), components)
+    }
 }

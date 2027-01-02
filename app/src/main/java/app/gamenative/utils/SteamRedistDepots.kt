@@ -14,6 +14,8 @@ import timber.log.Timber
 object SteamRedistDepots {
     const val STEAMWORKS_SHARED_APP_ID = 228980
 
+    private val DIRECTX_COMPONENTS = setOf("direct3d", "xaudio")
+
     val DEPOT_COMPONENTS: Map<Int, Set<String>> = mapOf(
         228981 to setOf("vcrun2005"), // VC++ 2005
         228982 to setOf("vcrun2008"), // VC++ 2008
@@ -24,8 +26,10 @@ object SteamRedistDepots {
         228987 to setOf("vcrun2022"), // VC++ 2017
         228988 to setOf("vcrun2022"), // VC++ 2019
         228989 to setOf("vcrun2022"), // VC++ 2022
-        228990 to setOf("direct3d", "xaudio"), // DirectX June 2010
+        228990 to DIRECTX_COMPONENTS, // DirectX June 2010
     )
+
+    private val DIRECTX_INSTALLER = Regex("(?i)dxsetup|dxwebsetup")
 
     fun componentsForDepots(depots: Collection<DepotInfo>): Set<String> =
         depots
@@ -47,8 +51,14 @@ object SteamRedistDepots {
 
     internal fun scriptComponents(gameDir: File?, scriptName: String?): Set<String> {
         if (gameDir == null || !gameDir.isDirectory) return emptySet()
-        return RedistInstallerExtractor.familiesOf(RedistInstallerExtractor.scriptStepInstallers(gameDir, scriptName))
+        val steps = SteamInstallScriptRegistry.runProcessSteps(gameDir, scriptName)
+        val families = RedistInstallerExtractor.familiesOf(RedistInstallerExtractor.expandInstallers(steps.mapNotNull { it.file }))
+        return if (steps.any(::runsDirectXSetup)) families + DIRECTX_COMPONENTS else families
     }
+
+    /** A game that ships its own DirectX installer needs the same components as the shared DirectX depot. */
+    private fun runsDirectXSetup(step: SteamInstallScriptRegistry.RunProcessStep): Boolean =
+        DIRECTX_INSTALLER.containsMatchIn(step.path) || step.command?.let(DIRECTX_INSTALLER::containsMatchIn) == true
 
     fun applyForLaunch(container: Container, appId: String) {
         try {
