@@ -766,7 +766,11 @@ public class Container {
     }
 
     public void setWineVersion(String wineVersion) {
-        this.wineVersion = wineVersion;
+        this.wineVersion = correctedWineVersion(wineVersion);
+    }
+
+    public static String correctedWineVersion(String wineVersion) {
+        return "proton-12.0-3-arm64ec-12".equals(wineVersion) ? "proton-11.0-3-arm64ec-12" : wineVersion;
     }
 
     public File getConfigFile() {

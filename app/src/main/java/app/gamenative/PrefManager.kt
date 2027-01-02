@@ -430,9 +430,9 @@ object PrefManager {
 
     private val WINE_VERSION = stringPreferencesKey("wine_version")
     var wineVersion: String
-        get() = getPref(WINE_VERSION, Container.DEFAULT_WINE_VERSION)
+        get() = Container.correctedWineVersion(getPref(WINE_VERSION, Container.DEFAULT_WINE_VERSION))
         set(value) {
-            setPref(WINE_VERSION, value)
+            setPref(WINE_VERSION, Container.correctedWineVersion(value))
         }
 
     private val EMULATOR = stringPreferencesKey("emulator")

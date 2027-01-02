@@ -340,6 +340,9 @@ object BestConfigService {
         val effectiveMatchType = if (preserveConfigValues) "exact_gpu_match" else matchType
         val filteredConfig = filterConfigByMatchType(configJson, effectiveMatchType, storeMatch)
         val filteredJson = JSONObject(filteredConfig.toString())
+        if (filteredJson.has("wineVersion") && !filteredJson.isNull("wineVersion")) {
+            filteredJson.put("wineVersion", Container.correctedWineVersion(filteredJson.getString("wineVersion")))
+        }
         return if (preserveConfigValues) {
             filteredJson
         } else {
