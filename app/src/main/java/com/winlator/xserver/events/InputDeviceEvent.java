@@ -35,7 +35,12 @@ public class InputDeviceEvent extends Event {
 
     @Override
     public void send(short sequenceNumber, XOutputStream outputStream) throws IOException {
-        try (XStreamLock lock = outputStream.lock()) {
+        send(sequenceNumber, outputStream, outputStream.lock());
+    }
+
+    protected final void send(short sequenceNumber, XOutputStream outputStream, XStreamLock streamLock)
+            throws IOException {
+        try (XStreamLock lock = streamLock) {
             outputStream.writeByte(code);
             outputStream.writeByte(detail);
             outputStream.writeShort(sequenceNumber);

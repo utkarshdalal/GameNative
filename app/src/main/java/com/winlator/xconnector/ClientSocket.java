@@ -69,17 +69,21 @@ public class ClientSocket {
      * other value, which throws NetworkOnMainThreadException on the UI thread.
      */
     public boolean isWritable() {
+        return isWritable(true);
+    }
+
+    boolean isWritable(boolean onPollError) {
         try {
             if (pollFd == null) pollFd = ParcelFileDescriptor.fromFd(fd);
             StructPollfd pfd = new StructPollfd();
             pfd.fd = pollFd.getFileDescriptor();
             pfd.events = (short) OsConstants.POLLOUT;
             int res = Os.poll(new StructPollfd[] {pfd}, 0);
-            if (res < 0) return true;   // let write() report the error as before
+            if (res < 0) return onPollError;
             return (pfd.revents & OsConstants.POLLOUT) != 0;
         } catch (Exception e) {
             if (pollFailures++ % 1000 == 0) Log.w("ClientSocket", "poll on fd " + fd + " failed", e);
-            return true;                // same: fall through to the blocking write
+            return onPollError;
         }
     }
 
