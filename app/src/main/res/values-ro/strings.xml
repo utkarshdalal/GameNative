@@ -872,6 +872,13 @@
 	<string name="show_controller_debug_menu">Afișează meniul de depanare pentru controllere</string>
 	<string name="show_controller_debug_menu_subtitle">Afișează panoul live cu sloturile controllerelor P1-P4 în meniul rapid din joc</string>
 	<string name="disable_mouse_input">Dezactivează input-ul de mouse</string>
+	<string name="touchpad_rotation_title">Rotația touchpad-ului capturat</string>
+	<string name="touchpad_rotation_subtitle">Corectează axele rotite ale trackpad-ului pe tastaturile atașate pentru tablete</string>
+	<string name="touchpad_rotation_off">Dezactivat</string>
+	<string name="touchpad_rotation_auto">Automat</string>
+	<string name="touchpad_rotation_90_ccw">90° în sens antiorar</string>
+	<string name="touchpad_rotation_180">180°</string>
+	<string name="touchpad_rotation_90_cw">90° în sens orar</string>
 	<string name="touchscreen_mode">Mod touchscreen</string>
 	<string name="touchscreen_mode_description">Pentru visual novels și jocuri RTS</string>
 	<string name="shooter_mode_toggle">Mod shooter</string>

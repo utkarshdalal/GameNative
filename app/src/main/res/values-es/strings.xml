@@ -914,6 +914,13 @@
     <string name="show_controller_debug_menu">Mostrar menú de depuración de mandos</string>
     <string name="show_controller_debug_menu_subtitle">Muestra el panel en vivo de ranuras de mando P1-P4 en el menú rápido del juego</string>
     <string name="disable_mouse_input">Desactivar entrada de ratón</string>
+    <string name="touchpad_rotation_title">Rotación del panel táctil capturado</string>
+    <string name="touchpad_rotation_subtitle">Corregir ejes rotados del panel táctil en teclados acoplados para tablet</string>
+    <string name="touchpad_rotation_off">Desactivado</string>
+    <string name="touchpad_rotation_auto">Automático</string>
+    <string name="touchpad_rotation_90_ccw">90° en sentido antihorario</string>
+    <string name="touchpad_rotation_180">180°</string>
+    <string name="touchpad_rotation_90_cw">90° en sentido horario</string>
     <string name="touchscreen_mode">Modo de pantalla táctil</string>
     <string name="touchscreen_mode_description">Para novelas visuales y juegos de estrategia en tiempo real.</string>
     <string name="shooter_mode_toggle">Modo tirador</string>

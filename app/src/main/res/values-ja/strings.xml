@@ -1070,6 +1070,13 @@
     <string name="show_controller_debug_menu">コントローラー デバッグ メニューを表示</string>
     <string name="show_controller_debug_menu_subtitle">ゲーム内クイックメニューに P1-P4 コントローラー スロットのライブパネルを表示します</string>
     <string name="disable_mouse_input">マウス入力を無効にする</string>
+    <string name="touchpad_rotation_title">キャプチャされたタッチパッドの回転</string>
+    <string name="touchpad_rotation_subtitle">接続されたタブレットキーボードの回転したトラックパッド軸を補正</string>
+    <string name="touchpad_rotation_off">オフ</string>
+    <string name="touchpad_rotation_auto">自動</string>
+    <string name="touchpad_rotation_90_ccw">反時計回りに90°</string>
+    <string name="touchpad_rotation_180">180°</string>
+    <string name="touchpad_rotation_90_cw">時計回りに90°</string>
     <string name="touchscreen_mode">タッチスクリーンモード</string>
     <string name="shooter_mode_toggle">シューターモード</string>
     <string name="shooter_mode_toggle_description">スティック要素をダイナミックジョイスティックに自動置換</string>

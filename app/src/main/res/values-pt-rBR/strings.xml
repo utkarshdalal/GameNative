@@ -1,4 +1,4 @@
-﻿<resources>
+<resources>
     <string name="app_name">GameNative</string>
     <string name="login_user">Login do Usuário</string>
     <string name="login_2fa">Dois Fatores</string>
@@ -685,6 +685,13 @@
     <string name="show_controller_debug_menu">Mostrar menu de depuração de controles</string>
     <string name="show_controller_debug_menu_subtitle">Mostra o painel ao vivo dos slots de controle P1-P4 no menu rápido do jogo</string>
     <string name="disable_mouse_input">Desabilitar entrada do mouse</string>
+    <string name="touchpad_rotation_title">Rotação do touchpad capturado</string>
+    <string name="touchpad_rotation_subtitle">Corrigir eixos rotacionados do trackpad em teclados acoplados a tablets</string>
+    <string name="touchpad_rotation_off">Desativado</string>
+    <string name="touchpad_rotation_auto">Automático</string>
+    <string name="touchpad_rotation_90_ccw">90° no sentido anti-horário</string>
+    <string name="touchpad_rotation_180">180°</string>
+    <string name="touchpad_rotation_90_cw">90° no sentido horário</string>
     <string name="touchscreen_mode">Modo Touchscreen</string>
     <string name="touchscreen_mode_description">Para visual novels e jogos de estratégia em tempo real</string>
     <string name="shooter_mode_toggle">Modo tiro</string>

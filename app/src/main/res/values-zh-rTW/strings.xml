@@ -859,6 +859,13 @@
     <string name="show_controller_debug_menu">顯示控制器除錯選單</string>
     <string name="show_controller_debug_menu_subtitle">在遊戲內快速選單中顯示 P1-P4 控制器插槽即時面板</string>
     <string name="disable_mouse_input">停用滑鼠輸入</string>
+    <string name="touchpad_rotation_title">擷取的觸控板旋轉</string>
+    <string name="touchpad_rotation_subtitle">修正外接平板鍵盤上旋轉的觸控板座標軸</string>
+    <string name="touchpad_rotation_off">關閉</string>
+    <string name="touchpad_rotation_auto">自動</string>
+    <string name="touchpad_rotation_90_ccw">逆時針 90°</string>
+    <string name="touchpad_rotation_180">180°</string>
+    <string name="touchpad_rotation_90_cw">順時針 90°</string>
     <string name="touchscreen_mode">觸屏模式</string>
     <string name="touchscreen_mode_description">適用於視覺小說與即時戰略遊戲</string>
     <string name="shooter_mode_toggle">射擊模式</string>

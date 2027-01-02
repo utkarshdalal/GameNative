@@ -866,6 +866,13 @@
     <string name="show_controller_debug_menu">Показувати меню налагодження контролерів</string>
     <string name="show_controller_debug_menu_subtitle">Показувати живу панель слотів контролерів P1-P4 у швидкому меню гри</string>
     <string name="disable_mouse_input">Вимкнути введення мишею</string>
+    <string name="touchpad_rotation_title">Поворот захопленого тачпада</string>
+    <string name="touchpad_rotation_subtitle">Виправити повернуті осі трекпада на підключених клавіатурах планшетів</string>
+    <string name="touchpad_rotation_off">Вимк.</string>
+    <string name="touchpad_rotation_auto">Авто</string>
+    <string name="touchpad_rotation_90_ccw">90° проти годинникової стрілки</string>
+    <string name="touchpad_rotation_180">180°</string>
+    <string name="touchpad_rotation_90_cw">90° за годинниковою стрілкою</string>
     <string name="touchscreen_mode">Режим сенсорного екрану</string>
     <string name="touchscreen_mode_description">Для візуальних романів та ігор RTS</string>
     <string name="shooter_mode_toggle">Режим шутера</string>

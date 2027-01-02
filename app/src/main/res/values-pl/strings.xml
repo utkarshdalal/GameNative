@@ -878,6 +878,13 @@
     <string name="show_controller_debug_menu">Pokaż menu debugowania kontrolerów</string>
     <string name="show_controller_debug_menu_subtitle">Pokaż panel na żywo slotów kontrolerów P1-P4 w szybkim menu w grze</string>
     <string name="disable_mouse_input">Wyłącz wejście myszy</string>
+    <string name="touchpad_rotation_title">Obrót przechwyconego panelu dotykowego</string>
+    <string name="touchpad_rotation_subtitle">Napraw obrócone osie gładzika w podłączonych klawiaturach tabletowych</string>
+    <string name="touchpad_rotation_off">Wyłączone</string>
+    <string name="touchpad_rotation_auto">Automatycznie</string>
+    <string name="touchpad_rotation_90_ccw">90° przeciwnie do wskazówek zegara</string>
+    <string name="touchpad_rotation_180">180°</string>
+    <string name="touchpad_rotation_90_cw">90° zgodnie ze wskazówkami zegara</string>
     <string name="touchscreen_mode">Tryb ekranu dotykowego</string>
     <string name="touchscreen_mode_description">Dla powieści wizualnych i gier RTS</string>
     <string name="shooter_mode_toggle">Tryb strzelanki</string>

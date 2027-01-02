@@ -872,6 +872,13 @@
     <string name="show_controller_debug_menu">컨트롤러 디버그 메뉴 표시</string>
     <string name="show_controller_debug_menu_subtitle">게임 내 빠른 메뉴에 P1-P4 컨트롤러 슬롯 실시간 패널 표시</string>
     <string name="disable_mouse_input">마우스 입력 비활성화</string>
+    <string name="touchpad_rotation_title">캡처된 터치패드 회전</string>
+    <string name="touchpad_rotation_subtitle">연결된 태블릿 키보드의 회전된 트랙패드 축 보정</string>
+    <string name="touchpad_rotation_off">끄기</string>
+    <string name="touchpad_rotation_auto">자동</string>
+    <string name="touchpad_rotation_90_ccw">반시계 방향 90°</string>
+    <string name="touchpad_rotation_180">180°</string>
+    <string name="touchpad_rotation_90_cw">시계 방향 90°</string>
     <string name="touchscreen_mode">터치스크린 모드</string>
     <string name="shooter_mode_toggle">슈터 모드</string>
     <string name="shooter_mode_toggle_description">스틱 요소를 동적 조이스틱으로 교체</string>

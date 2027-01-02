@@ -19,6 +19,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import app.gamenative.data.EulaInfo
 import app.gamenative.data.GameSource
 import app.gamenative.data.SteamApp
+import app.gamenative.data.TouchpadRotationMode
 import app.gamenative.data.filterForCountry
 import app.gamenative.display.GamescopeSettings
 import app.gamenative.neuralscale.NeuralscaleSettings
@@ -965,6 +966,15 @@ object PrefManager {
         get() = getPref(DISABLE_MOUSE_INPUT, false)
         set(value) {
             setPref(DISABLE_MOUSE_INPUT, value)
+        }
+
+    private val TOUCHPAD_ROTATION_MODE = stringPreferencesKey("touchpad_rotation_mode")
+    var touchpadRotationMode: TouchpadRotationMode
+        get() = TouchpadRotationMode.fromPrefValue(
+            getPref(TOUCHPAD_ROTATION_MODE, TouchpadRotationMode.OFF.prefValue),
+        )
+        set(value) {
+            setPref(TOUCHPAD_ROTATION_MODE, value.prefValue)
         }
 
     private val PORTRAIT_MODE = booleanPreferencesKey("portrait_mode")
