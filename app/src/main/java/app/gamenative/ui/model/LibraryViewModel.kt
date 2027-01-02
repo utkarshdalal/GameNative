@@ -1090,7 +1090,8 @@ class LibraryViewModel @Inject constructor(
 
             // Scan Custom Games roots and create UI items (filtered by search query inside scanner)
             // Only include custom games if GAME filter is selected
-            val customGameItems = if (currentState.appInfoSortType.contains(AppFilter.GAME)) {
+            val includeNonSteamGames = AppFilter.includesNonSteamGames(currentState.appInfoSortType)
+            val customGameItems = if (includeNonSteamGames) {
                 CustomGameScanner.scanAsLibraryItems(
                     query = currentState.searchQuery,
                 )
@@ -1111,6 +1112,7 @@ class LibraryViewModel @Inject constructor(
             // Filter GOG games
             val filteredGOGGames = gogGameList
                 .asSequence()
+                .filter { includeNonSteamGames }
                 .filter { game ->
                     if (currentState.searchQuery.isNotEmpty()) {
                         matches(game.title, currentState.searchQuery)
@@ -1163,6 +1165,7 @@ class LibraryViewModel @Inject constructor(
             // Filter Epic games
             val filteredEpicGames = epicGameList
                 .asSequence()
+                .filter { includeNonSteamGames }
                 .filter { game ->
                     if (currentState.searchQuery.isNotEmpty()) {
                         matches(game.title, currentState.searchQuery)
@@ -1206,6 +1209,7 @@ class LibraryViewModel @Inject constructor(
             // Amazon games
             val filteredAmazonGames = amazonGameList
                 .asSequence()
+                .filter { includeNonSteamGames }
                 .filter { game ->
                     if (currentState.searchQuery.isNotEmpty()) {
                         matches(game.title, currentState.searchQuery)
@@ -1252,6 +1256,7 @@ class LibraryViewModel @Inject constructor(
             val storeInstalledOnly = currentState.currentTab.installedOnly || currentState.appInfoSortType.contains(AppFilter.INSTALLED)
             val storeEntries = storeGameList
                 .asSequence()
+                .filter { includeNonSteamGames }
                 .filter { StoreGames.isSignedIn(context, it.gameSource()) }
                 .filter { currentState.searchQuery.isEmpty() || matches(it.title, currentState.searchQuery) }
                 .filter { !storeInstalledOnly || it.isInstalled }
