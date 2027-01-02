@@ -1,4 +1,17 @@
 <div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="branding/social/readme-banner-dark.png" />
+  <img alt="Nocavo: PC VR games, running on the headset." src="branding/social/readme-banner-light.png" />
+</picture>
+</div>
+
+**Nocavo** is an unofficial fork of [GameNative](https://github.com/utkarshdalal/GameNative) focused on PC VR games on Meta Quest. It is not affiliated with GameNative, Meta or Valve. The code is GPLv3; brand assets are in [`branding/`](branding/).
+
+The original GameNative README follows.
+
+---
+
+<div align="center">
 
 # GameNative
 
