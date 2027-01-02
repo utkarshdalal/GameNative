@@ -324,17 +324,25 @@ object ManifestComponentHelper {
         }
     }
 
-    /** The package of [entry] a container on [wineVersion] uses: the entry's ARM64EC build on an ARM64EC Proton, else the entry. */
-    fun packageForProton(entry: ManifestEntry, wineVersion: String): ManifestEntry {
+    /**
+     * The package of [entry] a container on [wineVersion] uses: the entry's ARM64EC build on an ARM64EC Proton, else the entry.
+     * The ARM64EC builds need the LSE atomics, so a CPU without them ([cpuHasLse] false) keeps the entry.
+     */
+    fun packageForProton(entry: ManifestEntry, wineVersion: String, cpuHasLse: Boolean = CpuFeatures.hasLseAtomics): ManifestEntry {
         val arm64ec = entry.arm64ec?.takeIf { it.id.isNotBlank() && it.url.isNotBlank() } ?: return entry
-        if (!wineVersion.contains("arm64ec", ignoreCase = true)) return entry
+        if (!cpuHasLse || !wineVersion.contains("arm64ec", ignoreCase = true)) return entry
         return entry.copy(id = arm64ec.id, url = arm64ec.url, arm64ec = null)
     }
 
     /** The content id a container on [wineVersion] uses for the selected [version] (see [packageForProton]). */
-    fun versionForProton(version: String, wineVersion: String, entries: List<ManifestEntry>): String {
+    fun versionForProton(
+        version: String,
+        wineVersion: String,
+        entries: List<ManifestEntry>,
+        cpuHasLse: Boolean = CpuFeatures.hasLseAtomics,
+    ): String {
         val entry = findManifestEntryForVersion(version, entries) ?: return version
-        val pkg = packageForProton(entry, wineVersion)
+        val pkg = packageForProton(entry, wineVersion, cpuHasLse)
         return if (pkg === entry) version else pkg.id
     }
 
