@@ -125,6 +125,8 @@ enum class AppFilter(
             return output
         }
 
+        fun includesNonSteamGames(appFilter: EnumSet<AppFilter>): Boolean = appFilter.contains(GAME)
+
         fun fromFlags(flags: Int): EnumSet<AppFilter> {
             val result = EnumSet.noneOf(AppFilter::class.java)
             AppFilter.entries.forEach { appFilter ->
