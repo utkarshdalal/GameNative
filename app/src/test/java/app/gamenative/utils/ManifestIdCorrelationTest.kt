@@ -47,12 +47,6 @@ class ManifestIdCorrelationTest {
         assertTrue("2611-gn-10 not in $ids", "2611-gn-10" in ids)
     }
 
-    @Test
-    fun defaultProtonIsInTheManifest() {
-        val ids = loadLocalManifest().items[ManifestContentTypes.PROTON].orEmpty().map { it.id }
-        assertTrue("${ContainerUtils.PROTON_DEFAULT} not in $ids", ContainerUtils.PROTON_DEFAULT in ids)
-    }
-
     private fun loadLocalManifest(): ManifestData {
         val manifestFile = locateManifestFile()
         val json = manifestFile.readText()

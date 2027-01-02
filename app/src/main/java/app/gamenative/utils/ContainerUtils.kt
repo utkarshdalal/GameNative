@@ -787,7 +787,7 @@ object ContainerUtils {
                 val containerManager = ContainerManager(context)
                 val contentsManager = com.winlator.contents.ContentsManager(context)
                 val ok = containerManager.extractContainerPatternFile(
-                    containerData.wineVersion,
+                    Container.correctedWineVersion(containerData.wineVersion),
                     contentsManager,
                     container.rootDir,
                     null,
