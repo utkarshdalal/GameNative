@@ -55,6 +55,18 @@ class OpenALRedistTest {
     }
 
     @Test
+    fun hasInstaller_detectsOalinstInSupportOpenAl() {
+        touch("support/openal/oalinst.exe")
+        assertTrue(OpenALRedist.hasInstaller(gameDir))
+    }
+
+    @Test
+    fun hasInstaller_matchesSearchPathsCaseInsensitively() {
+        touch("Support/OpenAL/oalinst.exe")
+        assertTrue(OpenALRedist.hasInstaller(gameDir))
+    }
+
+    @Test
     fun hasInstaller_ignoresUnrelatedFiles() {
         touch("_CommonRedist/OpenAL/readme.txt")
         touch("redist/vcredist_x86.exe")
