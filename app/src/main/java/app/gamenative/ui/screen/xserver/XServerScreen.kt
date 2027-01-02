@@ -246,6 +246,7 @@ import com.winlator.inputcontrols.ControllerManager
 import com.winlator.inputcontrols.ControlsProfile
 import com.winlator.inputcontrols.ExternalController
 import com.winlator.inputcontrols.InputControlsManager
+import com.winlator.inputcontrols.OnScreenControlsVisibility
 import com.winlator.inputcontrols.TouchMouse
 import com.winlator.widget.FrameRating
 import com.winlator.widget.InputControlsView
@@ -1217,6 +1218,14 @@ fun XServerScreen(
         onDispose { ui.cancelPointerCaptureRequest() }
     }
 
+    val controlsDefault = container.onScreenControlsVisibility
+
+    fun hideControlsForPhysicalInput() {
+        if (controlsDefault == OnScreenControlsVisibility.SHOW) return
+        hideInputControls()
+        ui.areControlsVisible = false
+    }
+
     fun scanForExternalDevices() {
         val deviceIds = InputDevice.getDeviceIds()
         ui.hasPhysicalKeyboard = deviceIds.any { id ->
@@ -1255,7 +1264,7 @@ fun XServerScreen(
 
                 if (!ui.showElementEditor && !ui.keepPausedForEditor && !ui.showQuickMenu && !ui.isEditMode) {
                     Timber.d("No external devices attached, showing on-screen controls")
-                    if (!ui.areControlsVisible) {
+                    if (!ui.areControlsVisible && controlsDefault != OnScreenControlsVisibility.HIDE) {
                         showInputControls(targetProfile, ui.xServerView!!.getxServer().winHandler, container)
                         ui.areControlsVisible = true
                     }
@@ -1287,8 +1296,7 @@ fun XServerScreen(
                     !ui.hasUpdatedScreenGamepad) {
                     ui.hasUpdatedScreenGamepad = true
 
-                    hideInputControls()
-                    ui.areControlsVisible = false
+                    hideControlsForPhysicalInput()
                 }
             }
             val isMouse = device.supportsSource(InputDevice.SOURCE_MOUSE) ||
@@ -1299,8 +1307,7 @@ fun XServerScreen(
                 if (!ui.hasUpdatedScreenGamepad && tryCapturePointer()) {
                     ui.hasUpdatedScreenGamepad = true
 
-                    hideInputControls()
-                    ui.areControlsVisible = false
+                    hideControlsForPhysicalInput()
                 }
             }
         }
@@ -1315,8 +1322,7 @@ fun XServerScreen(
                 !ui.hasUpdatedScreenGamepad) {
                 ui.hasUpdatedScreenGamepad = true
 
-                hideInputControls()
-                ui.areControlsVisible = false
+                hideControlsForPhysicalInput()
             }
         }
     }
@@ -1919,8 +1925,7 @@ fun XServerScreen(
                         if (!ui.showElementEditor && !ui.keepPausedForEditor && !ui.showQuickMenu && !ui.isEditMode &&
                             !ui.hasUpdatedScreenGamepad) {
                             ui.hasUpdatedScreenGamepad = true
-                            hideInputControls()
-                            ui.areControlsVisible = false
+                            hideControlsForPhysicalInput()
                         }
                     }
                     tryCapturePointer()
@@ -3156,12 +3161,11 @@ fun XServerScreen(
                         // 2. Else if physical controller detected → hide
                         // 3. Else if physical mouse/keyboard detected → hide
                         // 4. Else → show
-                        val shouldShowControls = when {
-                            container.isTouchscreenMode -> false
-                            ui.hasPhysicalController -> false
-                            ui.hasPhysicalKeyboard || ui.hasPhysicalMouse -> false
-                            else -> true
-                        }
+                        val shouldShowControls = shouldShowControlsAtLaunch(
+                            visibility = controlsDefault,
+                            isTouchscreenMode = container.isTouchscreenMode,
+                            hasOtherInputDevice = ui.hasPhysicalController || ui.hasPhysicalKeyboard || ui.hasPhysicalMouse,
+                        )
 
                         if (shouldShowControls) {
                             Timber.d("Auto-showing onscreen controls")

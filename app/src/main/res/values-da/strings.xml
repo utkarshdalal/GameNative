@@ -255,6 +255,11 @@
     <string name="dpad_left">D-Pad venstre</string>
     <string name="dpad_right">D-Pad højre</string>
     <string name="input_controls">On-screen-controller</string>
+    <string name="on_screen_controls_visibility">Standardsynlighed for on-screen-controller</string>
+    <string name="on_screen_controls_visibility_description">Kun Automatisk tilpasser synligheden, når inputenheder tilsluttes eller frakobles. Knappen i spillet tilsidesætter synligheden midlertidigt uden at ændre denne indstilling.</string>
+    <string name="on_screen_controls_visibility_automatic">Automatisk</string>
+    <string name="on_screen_controls_visibility_show">Vis</string>
+    <string name="on_screen_controls_visibility_hide">Skjul</string>
     <string name="edit_controls">Redigér on-screen-controller</string>
     <string name="on_screen_controller_settings">Indstillinger for on-screen-controller</string>
     <string name="mouse_speed">Musehastighed</string>
